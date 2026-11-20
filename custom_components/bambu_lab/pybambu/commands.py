@@ -176,3 +176,24 @@ AIRDUCT_SET_MODE_TEMPLATE = {"print": {"sequence_id": "0", "command": "set_airdu
 # MachineObject::command_switch_camera sends it, peer_name included: how the firmware treats
 # another value is unknown.
 SWITCH_LIVEVIEW_CAMERA_TEMPLATE = {"camera": {"sequence_id": "0", "command": "change_liveview_cam_idx", "camera_id": 4, "peer_name": "studio", "version": 1}}
+
+EXTRUSION_CALI_GET_TEMPLATE = {
+    "print": {
+        "sequence_id": "0",
+        "command": "extrusion_cali_get",
+        "filament_id": "",
+        "nozzle_diameter": "0.4",
+    }
+}
+
+EXTRUSION_CALI_SEL_TEMPLATE = {
+    "print": {
+        "sequence_id": "0",
+        "command": "extrusion_cali_sel",
+        "tray_id": 0,
+        "cali_idx": -1,
+        "filament_id": "",
+        "nozzle_diameter": "0.4",
+    }
+}
+
