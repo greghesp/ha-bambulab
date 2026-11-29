@@ -96,7 +96,8 @@
             "description": "Ces options ne sont nécessaires que si vous avez une configuration non standard.",
             "data": {
               "disable_ssl_verify": "Désactiver la vérification SSL",
-              "enable_firmware_update": "Activer la prise en charge de la mise à jour du micrologiciel"
+              "enable_firmware_update": "Activer la prise en charge de la mise à jour du micrologiciel",
+              "register_cards": "Ajoutez les cartes Bambu Lab aux ressources du tableau de bord (elles restent pendant qu'une imprimante l'active) :"
             }
           }
         }
@@ -119,7 +120,8 @@
             "description": "Ces options ne sont nécessaires que si vous avez une configuration non standard.",
             "data": {
               "disable_ssl_verify": "Désactiver la vérification SSL",
-              "enable_firmware_update": "Activer la prise en charge de la mise à jour du micrologiciel"
+              "enable_firmware_update": "Activer la prise en charge de la mise à jour du micrologiciel",
+              "register_cards": "Ajoutez les cartes Bambu Lab aux ressources du tableau de bord (elles restent pendant qu'une imprimante l'active) :"
             }
           }
         }
@@ -209,8 +211,7 @@
           "print_cache_count": "Nombre de modèles à mettre en cache dans Home Assistant (-1 pour illimité) :",
           "timelapse_cache_count": "Nombre de vidéos timelapse à mettre en cache dans Home Assistant (-1 pour illimité) :",
           "skip_local_mqtt": "Ignorer le test de connexion mqtt local (non recommandé) :",
-          "print_cache_max_mb": "Taille totale maximale des modèles mis en cache en Mo (0 pour aucune limite de taille) :",
-          "register_cards": "Ajoutez les cartes Bambu Lab aux ressources du tableau de bord (elles restent tant que n'importe quelle imprimante l'active) :"
+          "print_cache_max_mb": "Taille totale maximale des modèles mis en cache en Mo (0 pour aucune limite de taille) :"
         },
         "sections": {
           "advanced": {
@@ -218,7 +219,8 @@
             "description": "Ces options avancées sont des fonctionnalités précoces ou risquées. Lisez la documentation et utilisez-les à vos propres risques.",
             "data": {
               "disable_ssl_verify": "Désactiver la vérification SSL",
-              "enable_firmware_update": "Activer la prise en charge de la mise à jour du micrologiciel"
+              "enable_firmware_update": "Activer la prise en charge de la mise à jour du micrologiciel",
+              "register_cards": "Ajoutez les cartes Bambu Lab aux ressources du tableau de bord (elles restent pendant qu'une imprimante l'active) :"
             }
           }
         }
@@ -232,8 +234,7 @@
           "usage_hours": "Heures d'utilisation actuelles (facultatif) :",
           "print_cache_count": "Nombre de modèles à mettre en cache dans Home Assistant (-1 pour illimité) :",
           "timelapse_cache_count": "Nombre de vidéos timelapse à mettre en cache dans Home Assistant (-1 pour illimité) :",
-          "print_cache_max_mb": "Taille totale maximale des modèles mis en cache en Mo (0 pour aucune limite de taille) :",
-          "register_cards": "Ajoutez les cartes Bambu Lab aux ressources du tableau de bord (elles restent tant que n'importe quelle imprimante l'active) :"
+          "print_cache_max_mb": "Taille totale maximale des modèles mis en cache en Mo (0 pour aucune limite de taille) :"
         },
         "sections": {
           "advanced": {
@@ -241,7 +242,8 @@
             "description": "Ces options avancées sont des fonctionnalités précoces ou risquées. Lisez la documentation et utilisez-les à vos propres risques.",
             "data": {
               "disable_ssl_verify": "Désactiver la vérification SSL",
-              "enable_firmware_update": "Activer la prise en charge de la mise à jour du micrologiciel"
+              "enable_firmware_update": "Activer la prise en charge de la mise à jour du micrologiciel",
+              "register_cards": "Ajoutez les cartes Bambu Lab aux ressources du tableau de bord (elles restent pendant qu'une imprimante l'active) :"
             }
           }
         }

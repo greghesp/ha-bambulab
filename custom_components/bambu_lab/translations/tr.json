@@ -112,7 +112,8 @@
             "description": "Bu seçenekler yalnızca standart dışı bir kurulum kullanıyorsanız gereklidir.",
             "data": {
               "disable_ssl_verify": "SSL doğrulamasını devre dışı bırak",
-              "enable_firmware_update": "Aygıt yazılımı güncelleme desteğini etkinleştir"
+              "enable_firmware_update": "Aygıt yazılımı güncelleme desteğini etkinleştir",
+              "register_cards": "Bambu Lab kartlarını kontrol paneli kaynaklarına ekleyin (herhangi bir yazıcıda bu özellik açık olduğu sürece kartlar kalır):"
             }
           }
         }
@@ -135,7 +136,8 @@
             "description": "Bu seçenekler yalnızca standart dışı bir kurulum kullanıyorsanız gereklidir.",
             "data": {
               "disable_ssl_verify": "SSL doğrulamasını devre dışı bırak",
-              "enable_firmware_update": "Aygıt yazılımı güncelleme desteğini etkinleştir"
+              "enable_firmware_update": "Aygıt yazılımı güncelleme desteğini etkinleştir",
+              "register_cards": "Bambu Lab kartlarını kontrol paneli kaynaklarına ekleyin (herhangi bir yazıcıda bu özellik açık olduğu sürece kartlar kalır):"
             }
           }
         }
@@ -230,8 +232,7 @@
           "print_cache_count": "Home Assistant'ta önbelleğe alınacak model sayısı (sınırsız için -1):",
           "print_cache_max_mb": "Önbelleğe alınan modellerin azami toplam boyutu (MB, boyut sınırı olmaması için 0):",
           "timelapse_cache_count": "Home Assistant'ta önbelleğe alınacak hızlandırılmış çekim videosu sayısı (sınırsız için -1):",
-          "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):",
-          "register_cards": "Bambu Lab kartlarını pano kaynaklarına ekle (bu seçenek herhangi bir yazıcıda açık olduğu sürece ekli kalırlar):"
+          "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):"
         },
         "sections": {
           "advanced": {
@@ -239,7 +240,8 @@
             "description": "Bu gelişmiş seçenekler henüz erken aşamadaki veya riskli işlevlerdir. Belgeleri okuyun ve sorumluluğun size ait olduğunu bilerek kullanın.",
             "data": {
               "disable_ssl_verify": "SSL doğrulamasını devre dışı bırak",
-              "enable_firmware_update": "Aygıt yazılımı güncelleme desteğini etkinleştir"
+              "enable_firmware_update": "Aygıt yazılımı güncelleme desteğini etkinleştir",
+              "register_cards": "Bambu Lab kartlarını kontrol paneli kaynaklarına ekleyin (herhangi bir yazıcıda bu özellik açık olduğu sürece kartlar kalır):"
             }
           }
         }
@@ -253,8 +255,7 @@
           "print_cache_count": "Home Assistant'ta önbelleğe alınacak model sayısı (sınırsız için -1):",
           "print_cache_max_mb": "Önbelleğe alınan modellerin azami toplam boyutu (MB, boyut sınırı olmaması için 0):",
           "timelapse_cache_count": "Home Assistant'ta önbelleğe alınacak hızlandırılmış çekim videosu sayısı (sınırsız için -1):",
-          "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):",
-          "register_cards": "Bambu Lab kartlarını pano kaynaklarına ekle (bu seçenek herhangi bir yazıcıda açık olduğu sürece ekli kalırlar):"
+          "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):"
         },
         "sections": {
           "advanced": {
@@ -262,7 +263,8 @@
             "description": "Bu gelişmiş seçenekler henüz erken aşamadaki veya riskli işlevlerdir. Belgeleri okuyun ve sorumluluğun size ait olduğunu bilerek kullanın.",
             "data": {
               "disable_ssl_verify": "SSL doğrulamasını devre dışı bırak",
-              "enable_firmware_update": "Aygıt yazılımı güncelleme desteğini etkinleştir"
+              "enable_firmware_update": "Aygıt yazılımı güncelleme desteğini etkinleştir",
+              "register_cards": "Bambu Lab kartlarını kontrol paneli kaynaklarına ekleyin (herhangi bir yazıcıda bu özellik açık olduğu sürece kartlar kalır):"
             }
           }
         }
