@@ -96,7 +96,8 @@
             "description": "Te opcje są potrzebne tylko przy niestandardowej konfiguracji.",
             "data": {
               "disable_ssl_verify": "Wyłącz weryfikację SSL",
-              "enable_firmware_update": "Włącz aktualizację oprogramowania"
+              "enable_firmware_update": "Włącz aktualizację oprogramowania",
+              "register_cards": "Dodaj karty Bambu Lab do zasobów pulpitu nawigacyjnego (pozostają, dopóki dowolna drukarka ma tę opcję):"
             }
           }
         }
@@ -119,7 +120,8 @@
             "description": "Te opcje są potrzebne tylko przy niestandardowej konfiguracji.",
             "data": {
               "disable_ssl_verify": "Wyłącz weryfikację SSL",
-              "enable_firmware_update": "Włącz aktualizację oprogramowania"
+              "enable_firmware_update": "Włącz aktualizację oprogramowania",
+              "register_cards": "Dodaj karty Bambu Lab do zasobów pulpitu nawigacyjnego (pozostają, dopóki dowolna drukarka ma tę opcję):"
             }
           }
         }
@@ -209,8 +211,7 @@
           "print_cache_count": "Liczba modeli do buforowania asystenta domowego (-1 dla nieograniczonego):",
           "timelapse_cache_count": "Liczba filmów Timelapse do buforowania asystenta domowego (-1 dla nieograniczonego):",
           "skip_local_mqtt": "Pomiń test połączenia lokalnego mqtt (niezalecane):",
-          "print_cache_max_mb": "Maksymalny całkowity rozmiar modeli w pamięci podręcznej w MB (0 dla braku limitu rozmiaru):",
-          "register_cards": "Dodaj karty Bambu Lab do zasobów pulpitu nawigacyjnego (pozostają, dopóki dowolna drukarka ma tę opcję):"
+          "print_cache_max_mb": "Maksymalny całkowity rozmiar modeli w pamięci podręcznej w MB (0 dla braku limitu rozmiaru):"
         },
         "sections": {
           "advanced": {
@@ -218,7 +219,8 @@
             "description": "Te zaawansowane opcje są wczesnymi lub ryzykownymi funkcjami. Zapoznaj się z dokumentacją i korzystaj na własne ryzyko.",
             "data": {
               "disable_ssl_verify": "Wyłącz weryfikację SSL",
-              "enable_firmware_update": "Włącz aktualizację oprogramowania"
+              "enable_firmware_update": "Włącz aktualizację oprogramowania",
+              "register_cards": "Dodaj karty Bambu Lab do zasobów pulpitu nawigacyjnego (pozostają, dopóki dowolna drukarka ma tę opcję):"
             }
           }
         }
@@ -232,8 +234,7 @@
           "usage_hours": "Aktualny czas pracy (opcjonalnie):",
           "print_cache_count": "Liczba modeli do buforowania asystenta domowego (-1 dla nieograniczonego):",
           "timelapse_cache_count": "Liczba filmów Timelapse do buforowania asystenta domowego (-1 dla nieograniczonego):",
-          "print_cache_max_mb": "Maksymalny całkowity rozmiar modeli w pamięci podręcznej w MB (0 dla braku limitu rozmiaru):",
-          "register_cards": "Dodaj karty Bambu Lab do zasobów pulpitu nawigacyjnego (pozostają, dopóki dowolna drukarka ma tę opcję):"
+          "print_cache_max_mb": "Maksymalny całkowity rozmiar modeli w pamięci podręcznej w MB (0 dla braku limitu rozmiaru):"
         },
         "sections": {
           "advanced": {
@@ -241,7 +242,8 @@
             "description": "Te zaawansowane opcje są wczesnymi lub ryzykownymi funkcjami. Zapoznaj się z dokumentacją i korzystaj na własne ryzyko.",
             "data": {
               "disable_ssl_verify": "Wyłącz weryfikację SSL",
-              "enable_firmware_update": "Włącz aktualizację oprogramowania"
+              "enable_firmware_update": "Włącz aktualizację oprogramowania",
+              "register_cards": "Dodaj karty Bambu Lab do zasobów pulpitu nawigacyjnego (pozostają, dopóki dowolna drukarka ma tę opcję):"
             }
           }
         }

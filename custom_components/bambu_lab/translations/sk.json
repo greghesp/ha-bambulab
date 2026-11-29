@@ -96,7 +96,8 @@
             "description": "Tieto možnosti sú potrebné iba vtedy, ak máte neštandardné nastavenie.",
             "data": {
               "disable_ssl_verify": "Zakázať overenie SSL",
-              "enable_firmware_update": "Povoľte podporu aktualizácie firmvéru"
+              "enable_firmware_update": "Povoľte podporu aktualizácie firmvéru",
+              "register_cards": "Pridajte karty Bambu Lab do zdrojov dashboardu (zostanú, kým je zapnutá akákoľvek tlačiareň):"
             }
           }
         }
@@ -119,7 +120,8 @@
             "description": "Tieto možnosti sú potrebné iba vtedy, ak máte neštandardné nastavenie.",
             "data": {
               "disable_ssl_verify": "Zakázať overenie SSL",
-              "enable_firmware_update": "Povoľte podporu aktualizácie firmvéru"
+              "enable_firmware_update": "Povoľte podporu aktualizácie firmvéru",
+              "register_cards": "Pridajte karty Bambu Lab do zdrojov dashboardu (zostanú, kým je zapnutá akákoľvek tlačiareň):"
             }
           }
         }
@@ -209,8 +211,7 @@
           "print_cache_count": "Počet modelov na vyrovnávaciu pamäť na domáceho asistenta (-1 pre Unlimited):",
           "timelapse_cache_count": "Počet videí Timelapse na vyrovnávaciu pamäť na domáceho asistenta (-1 pre Unlimited):",
           "skip_local_mqtt": "Preskočiť test miestneho pripojenia mqtt (neodporúča sa):",
-          "print_cache_max_mb": "Maximálna celková veľkosť modelov uložených vo vyrovnávacej pamäti v MB (0 bez obmedzenia veľkosti):",
-          "register_cards": "Pridajte karty Bambu Lab do zdrojov palubnej dosky (zostanú, kým je zapnutá akákoľvek tlačiareň):"
+          "print_cache_max_mb": "Maximálna celková veľkosť modelov uložených vo vyrovnávacej pamäti v MB (0 bez obmedzenia veľkosti):"
         },
         "sections": {
           "advanced": {
@@ -218,7 +219,8 @@
             "description": "Tieto pokročilé možnosti sú včasnou alebo riskantnou funkciou. Prečítajte si dokumentáciu a použite ich na svoje vlastné riziko.",
             "data": {
               "disable_ssl_verify": "Zakázať overenie SSL",
-              "enable_firmware_update": "Povoľte podporu aktualizácie firmvéru"
+              "enable_firmware_update": "Povoľte podporu aktualizácie firmvéru",
+              "register_cards": "Pridajte karty Bambu Lab do zdrojov dashboardu (zostanú, kým je zapnutá akákoľvek tlačiareň):"
             }
           }
         }
@@ -232,8 +234,7 @@
           "usage_hours": "Aktuálne hodiny používania (voliteľné):",
           "print_cache_count": "Počet modelov na vyrovnávaciu pamäť na domáceho asistenta (-1 pre Unlimited):",
           "timelapse_cache_count": "Počet videí Timelapse na vyrovnávaciu pamäť na domáceho asistenta (-1 pre Unlimited):",
-          "print_cache_max_mb": "Maximálna celková veľkosť modelov uložených vo vyrovnávacej pamäti v MB (0 bez obmedzenia veľkosti):",
-          "register_cards": "Pridajte karty Bambu Lab do zdrojov palubnej dosky (zostanú, kým je zapnutá akákoľvek tlačiareň):"
+          "print_cache_max_mb": "Maximálna celková veľkosť modelov uložených vo vyrovnávacej pamäti v MB (0 bez obmedzenia veľkosti):"
         },
         "sections": {
           "advanced": {
@@ -241,7 +242,8 @@
             "description": "Tieto pokročilé možnosti sú včasnou alebo riskantnou funkciou. Prečítajte si dokumentáciu a použite ich na svoje vlastné riziko.",
             "data": {
               "disable_ssl_verify": "Zakázať overenie SSL",
-              "enable_firmware_update": "Povoľte podporu aktualizácie firmvéru"
+              "enable_firmware_update": "Povoľte podporu aktualizácie firmvéru",
+              "register_cards": "Pridajte karty Bambu Lab do zdrojov dashboardu (zostanú, kým je zapnutá akákoľvek tlačiareň):"
             }
           }
         }

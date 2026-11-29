@@ -96,7 +96,8 @@
             "description": "Disse indstillinger er kun nødvendige, hvis du har en ikke-standardopsætning.",
             "data": {
               "disable_ssl_verify": "Deaktiver SSL -verifikation",
-              "enable_firmware_update": "Aktivér firmwareopdateringsstøtte"
+              "enable_firmware_update": "Aktivér firmwareopdateringsstøtte",
+              "register_cards": "Tilføj Bambu Lab-kortene til dashboard-ressourcerne (de bliver, mens enhver printer har dette tændt):"
             }
           }
         }
@@ -119,7 +120,8 @@
             "description": "Disse indstillinger er kun nødvendige, hvis du har en ikke-standardopsætning.",
             "data": {
               "disable_ssl_verify": "Deaktiver SSL -verifikation",
-              "enable_firmware_update": "Aktivér firmwareopdateringsstøtte"
+              "enable_firmware_update": "Aktivér firmwareopdateringsstøtte",
+              "register_cards": "Tilføj Bambu Lab-kortene til dashboard-ressourcerne (de bliver, mens enhver printer har dette tændt):"
             }
           }
         }
@@ -209,8 +211,7 @@
           "print_cache_count": "Antal modeller til cache til hjemmeassistent (-1 for ubegrænset):",
           "timelapse_cache_count": "Antal Timelapse-videoer til cache til hjemmeassistent (-1 for ubegrænset):",
           "skip_local_mqtt": "Spring lokal mqtt-forbindelsestest over (anbefales ikke):",
-          "print_cache_max_mb": "Maksimal samlet størrelse af cachelagrede modeller i MB (0 for ingen størrelsesgrænse):",
-          "register_cards": "Tilføj Bambu Lab-kortene til dashboard-ressourcerne (de bliver, mens enhver printer har dette tændt):"
+          "print_cache_max_mb": "Maksimal samlet størrelse af cachelagrede modeller i MB (0 for ingen størrelsesgrænse):"
         },
         "sections": {
           "advanced": {
@@ -218,7 +219,8 @@
             "description": "Disse avancerede muligheder er tidlig eller risikabel funktionalitet. Læs dokumentationen, og brug dem på din egen risiko.",
             "data": {
               "disable_ssl_verify": "Deaktiver SSL -verifikation",
-              "enable_firmware_update": "Aktivér firmwareopdateringsstøtte"
+              "enable_firmware_update": "Aktivér firmwareopdateringsstøtte",
+              "register_cards": "Tilføj Bambu Lab-kortene til dashboard-ressourcerne (de bliver, mens enhver printer har dette tændt):"
             }
           }
         }
@@ -232,8 +234,7 @@
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
           "print_cache_count": "Antal modeller til cache til hjemmeassistent (-1 for ubegrænset):",
           "timelapse_cache_count": "Antal Timelapse-videoer til cache til hjemmeassistent (-1 for ubegrænset):",
-          "print_cache_max_mb": "Maksimal samlet størrelse af cachelagrede modeller i MB (0 for ingen størrelsesgrænse):",
-          "register_cards": "Tilføj Bambu Lab-kortene til dashboard-ressourcerne (de bliver, mens enhver printer har dette tændt):"
+          "print_cache_max_mb": "Maksimal samlet størrelse af cachelagrede modeller i MB (0 for ingen størrelsesgrænse):"
         },
         "sections": {
           "advanced": {
@@ -241,7 +242,8 @@
             "description": "Disse avancerede muligheder er tidlig eller risikabel funktionalitet. Læs dokumentationen og brug dem på din egen risiko.",
             "data": {
               "disable_ssl_verify": "Deaktiver SSL -verifikation",
-              "enable_firmware_update": "Aktivér firmwareopdateringsstøtte"
+              "enable_firmware_update": "Aktivér firmwareopdateringsstøtte",
+              "register_cards": "Tilføj Bambu Lab-kortene til dashboard-ressourcerne (de bliver, mens enhver printer har dette tændt):"
             }
           }
         }

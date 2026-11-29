@@ -628,28 +628,39 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                             "serial": device['dev_id']
                     }
                     options = {
-                            "region": self.region,
-                            "email": self.email,
-                            "username": self._bambu_cloud.username,
-                            "name": printer_name,
-                            "host": user_input.get('host', ""),
-                            "local_mqtt": user_input.get('local_mqtt', False),
-                            "auth_token": self._bambu_cloud.auth_token,
-                            "access_code": user_input['access_code'],
-                            "print_cache_count": max(-1, int(user_input['print_cache_count'])),
-                            "print_cache_max_mb": max(0, int(user_input.get('print_cache_max_mb', 0))),
-                            "timelapse_cache_count": max(-1, int(user_input['timelapse_cache_count'])),
-                            "usage_hours": float(user_input['usage_hours']),
-                            "disable_ssl_verify": user_input['advanced']['disable_ssl_verify'],
-                            "enable_firmware_update": user_input['advanced']['enable_firmware_update'],
-                            "force_ip": force_ip,
+                        "region": self.region,
+                        "email": self.email,
+                        "username": self._bambu_cloud.username,
+                        "name": printer_name,
+                        "host": user_input.get("host", ""),
+                        "local_mqtt": user_input.get("local_mqtt", False),
+                        "auth_token": self._bambu_cloud.auth_token,
+                        "access_code": user_input["access_code"],
+                        "print_cache_count": max(
+                            -1, int(user_input["print_cache_count"])
+                        ),
+                        "print_cache_max_mb": max(
+                            0, int(user_input.get("print_cache_max_mb", 0))
+                        ),
+                        "timelapse_cache_count": max(
+                            -1, int(user_input["timelapse_cache_count"])
+                        ),
+                        "usage_hours": float(user_input["usage_hours"]),
+                        "disable_ssl_verify": user_input["advanced"][
+                            "disable_ssl_verify"
+                        ],
+                        "enable_firmware_update": user_input["advanced"][
+                            "enable_firmware_update"
+                        ],
+                        "register_cards": user_input["advanced"].get(
+                            "register_cards", True
+                        ),
+                        "force_ip": force_ip,
                     }
 
                     title = device['dev_id']
                     return self.async_create_entry(
-                        title=title,
-                        data=data,
-                        options=options
+                        title=title, data=data, options=options
                     )
 
         default_host = default_host if user_input is None else user_input['host']
@@ -659,23 +670,37 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         default_usage_hours = "0" if user_input is None else user_input['usage_hours']
         default_disable_ssl_verify = False if user_input is None else user_input.get('advanced', {}).get('disable_ssl_verify', '')
         default_enable_firmware_update = False if user_input is None else user_input.get('advanced', {}).get('enable_firmware_update', '')
+        default_register_cards = (
+            True
+            if user_input is None
+            else user_input.get("advanced", {}).get("register_cards", True)
+        )
 
         # Build form
         fields: OrderedDict[vol.Marker, Any] = OrderedDict()
         fields[vol.Optional('local_mqtt', default = False)] = BOOLEAN_SELECTOR
         fields[vol.Optional('skip_local_mqtt', default = False)] = BOOLEAN_SELECTOR
-        fields[vol.Optional('host', default=default_host)] = TEXT_SELECTOR
+        fields[vol.Optional("host", default=default_host)] = TEXT_SELECTOR
         fields[vol.Optional('access_code', default = default_access_code)] = TEXT_SELECTOR
         fields[vol.Optional('print_cache_count', default=str(default_print_cache_count))] = NUMBER_SELECTOR
         fields[vol.Optional('print_cache_max_mb', default=str(DEFAULT_PRINT_CACHE_MAX_MB if user_input is None else user_input.get('print_cache_max_mb', DEFAULT_PRINT_CACHE_MAX_MB)))] = NUMBER_SELECTOR
         fields[vol.Optional('timelapse_cache_count', default=str(default_timelapse_cache_count))] = NUMBER_SELECTOR
         fields[vol.Optional('usage_hours', default=default_usage_hours)] = NUMBER_SELECTOR
-        fields[vol.Required('advanced')] = section(
-            vol.Schema({
-                vol.Required('disable_ssl_verify', default=default_disable_ssl_verify): BOOLEAN_SELECTOR,
-                vol.Required('enable_firmware_update', default=default_enable_firmware_update): BOOLEAN_SELECTOR,
-            }),
-            {'collapsed': True},
+        fields[vol.Required("advanced")] = section(
+            vol.Schema(
+                {
+                    vol.Required(
+                        "disable_ssl_verify", default=default_disable_ssl_verify
+                    ): BOOLEAN_SELECTOR,
+                    vol.Required(
+                        "enable_firmware_update", default=default_enable_firmware_update
+                    ): BOOLEAN_SELECTOR,
+                    vol.Required(
+                        "register_cards", default=default_register_cards
+                    ): BOOLEAN_SELECTOR,
+                }
+            ),
+            {"collapsed": True},
         )
         
         return self.async_show_form(
@@ -696,38 +721,51 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
 
             LOGGER.debug(f"Config Flow async_step_Lan: Testing local mqtt to '{user_input.get('host','')}'")
             config = {
-                'access_code': user_input['access_code'],
-                'serial': user_input['serial'],
-                'host': user_input['host'],
-                'local_mqtt': True,
-                'disable_ssl_verify': user_input['advanced']['disable_ssl_verify'],
+                "access_code": user_input["access_code"],
+                "serial": user_input["serial"],
+                "host": user_input["host"],
+                "local_mqtt": True,
+                "disable_ssl_verify": user_input["advanced"]["disable_ssl_verify"],
             }
             bambu = BambuClient(config)
             result = await bambu.try_connection()
 
             if result == 0:
-                printer_name = f"{bambu.get_device().info.device_type}-{user_input['serial']}"
+                printer_name = (
+                    f"{bambu.get_device().info.device_type}-{user_input['serial']}"
+                )
                 LOGGER.debug(f"Config Flow: Writing entry for '{printer_name}'")
                 data = {
-                        "device_type": bambu.get_device().info.device_type,
-                        "serial": user_input['serial']
+                    "device_type": bambu.get_device().info.device_type,
+                    "serial": user_input["serial"],
                 }
                 options = {
-                        "region": "",
-                        "email": "",
-                        "username": "",
-                        "name": printer_name,
-                        "host": user_input['host'],
-                        "local_mqtt": True,
-                        "auth_token": "",
-                        "access_code": user_input['access_code'],
-                        "print_cache_count": max(-1, int(user_input['print_cache_count'])),
-                        "print_cache_max_mb": max(0, int(user_input.get('print_cache_max_mb', 0))),
-                        "timelapse_cache_count": max(-1, int(user_input['timelapse_cache_count'])),
-                        "usage_hours": float(user_input['usage_hours']),
-                        "disable_ssl_verify": user_input['advanced']['disable_ssl_verify'],
-                        "enable_firmware_update": user_input['advanced']['enable_firmware_update'],
-                        "force_ip": (user_input['host'] != bambu.get_device().info.ip_address),
+                    "region": "",
+                    "email": "",
+                    "username": "",
+                    "name": printer_name,
+                    "host": user_input["host"],
+                    "local_mqtt": True,
+                    "auth_token": "",
+                    "access_code": user_input["access_code"],
+                    "print_cache_count": max(-1, int(user_input["print_cache_count"])),
+                    "print_cache_max_mb": max(
+                        0, int(user_input.get("print_cache_max_mb", 0))
+                    ),
+                    "timelapse_cache_count": max(
+                        -1, int(user_input["timelapse_cache_count"])
+                    ),
+                    "usage_hours": float(user_input["usage_hours"]),
+                    "disable_ssl_verify": user_input["advanced"]["disable_ssl_verify"],
+                    "enable_firmware_update": user_input["advanced"][
+                        "enable_firmware_update"
+                    ],
+                    "register_cards": user_input["advanced"].get(
+                        "register_cards", True
+                    ),
+                    "force_ip": (
+                        user_input["host"] != bambu.get_device().info.ip_address
+                    ),
                 }
 
                 title = user_input['serial']
@@ -736,27 +774,34 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                     data=data,
                     options=options
                 )
-            elif result == -1: # Timeout
-                errors['base'] = "cannot_connect_local_timeout"
-            elif result == 5: # Access denied
-                errors['base'] = "cannot_connect_local_access_denied"
-            elif result == 7: # Incorrect serial number
+            elif result == -1:  # Timeout
+                errors["base"] = "cannot_connect_local_timeout"
+            elif result == 5:  # Access denied
+                errors["base"] = "cannot_connect_local_access_denied"
+            elif result == 7:  # Incorrect serial number
                 errors['base'] = "cannot_connect_local_incorrect_serial"
             elif result == 111: # Connection refused
                 errors['base'] = "cannot_connect_local_incorrect_address"
-            elif result == 113: # Connection refused
-                errors['base'] = "cannot_connect_local_address_unreachable"
+            elif result == 113:  # Connection refused
+                errors["base"] = "cannot_connect_local_address_unreachable"
             else:
                 errors['base'] = "cannot_connect_local_unknown"
 
         default_host = '' if user_input is None else user_input.get('host', '')
         default_serial = '' if user_input is None else user_input.get('serial', '')
         default_access_code = '' if user_input is None else user_input.get('access_code', '')
-        default_print_cache_count = "100" if user_input is None else int(user_input['print_cache_count'])
+        default_print_cache_count = (
+            "100" if user_input is None else int(user_input["print_cache_count"])
+        )
         default_timelapse_cache_count = "1" if user_input is None else int(user_input['timelapse_cache_count'])
         default_usage_hours = "0" if user_input is None else user_input['usage_hours']
         default_disable_ssl_verify = False if user_input is None else user_input.get('advanced', {}).get('disable_ssl_verify', '')
         default_enable_firmware_update = False if user_input is None else user_input.get('advanced', {}).get('enable_firmware_update', '')
+        default_register_cards = (
+            True
+            if user_input is None
+            else user_input.get("advanced", {}).get("register_cards", True)
+        )
 
         # Build form
         fields: OrderedDict[vol.Marker, Any] = OrderedDict()
@@ -767,12 +812,21 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         fields[vol.Optional('print_cache_max_mb', default=str(DEFAULT_PRINT_CACHE_MAX_MB if user_input is None else user_input.get('print_cache_max_mb', DEFAULT_PRINT_CACHE_MAX_MB)))] = NUMBER_SELECTOR
         fields[vol.Optional('timelapse_cache_count', default=str(default_timelapse_cache_count))] = NUMBER_SELECTOR
         fields[vol.Optional('usage_hours', default=default_usage_hours)] = NUMBER_SELECTOR
-        fields[vol.Required('advanced')] = section(
-            vol.Schema({
-                vol.Required('disable_ssl_verify', default=default_disable_ssl_verify): BOOLEAN_SELECTOR,
-                vol.Required('enable_firmware_update', default=default_enable_firmware_update): BOOLEAN_SELECTOR,
-            }),
-            {'collapsed': True},
+        fields[vol.Required("advanced")] = section(
+            vol.Schema(
+                {
+                    vol.Required(
+                        "disable_ssl_verify", default=default_disable_ssl_verify
+                    ): BOOLEAN_SELECTOR,
+                    vol.Required(
+                        "enable_firmware_update", default=default_enable_firmware_update
+                    ): BOOLEAN_SELECTOR,
+                    vol.Required(
+                        "register_cards", default=default_register_cards
+                    ): BOOLEAN_SELECTOR,
+                }
+            ),
+            {"collapsed": True},
         )
 
         return self.async_show_form(
@@ -1048,19 +1102,25 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
             if result == 0:
                 force_ip = False
                 if user_input.get('local_mqtt', False) or not user_input.get('skip_local_mqtt', False):
-                    LOGGER.debug(f"Options Flow async_step_Bambu_Lan: Testing local mqtt to '{user_input.get('host', '')}'")
+                    LOGGER.debug(
+                        f"Options Flow async_step_Bambu_Lan: Testing local mqtt to '{user_input.get('host', '')}'"
+                    )
                     config = {
-                        'access_code': user_input['access_code'],
-                        'device_type': self._config_entry.data['device_type'],
-                        'host': user_input['host'],
-                        'local_mqtt': True,
-                        'serial': self._config_entry.data['serial'],
-                        'disable_ssl_verify': user_input['advanced']['disable_ssl_verify'],
+                        "access_code": user_input["access_code"],
+                        "device_type": self._config_entry.data["device_type"],
+                        "host": user_input["host"],
+                        "local_mqtt": True,
+                        "serial": self._config_entry.data["serial"],
+                        "disable_ssl_verify": user_input["advanced"][
+                            "disable_ssl_verify"
+                        ],
                     }
                     bambu = BambuClient(config)
                     result = await bambu.try_connection()
                     if result == 0:
-                        force_ip = user_input['host'] != bambu.get_device().info.ip_address
+                        force_ip = (
+                            user_input["host"] != bambu.get_device().info.ip_address
+                        )
                     elif result == -1: # Timeout
                         errors['base'] = "cannot_connect_local_timeout"
                     elif result == 5: # Access denied
@@ -1072,9 +1132,9 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                     elif result == 113: # Connection refused
                         errors['base'] = "cannot_connect_local_address_unreachable"
                     else:
-                        errors['base'] = "cannot_connect_local_unknown"
+                        errors["base"] = "cannot_connect_local_unknown"
                 else:
-                    user_input['host'] = ""
+                    user_input["host"] = ""
 
                 if result == 0:
                     printer_name = device['name']
@@ -1088,34 +1148,43 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                     options["host"] = user_input['host']
                     options["local_mqtt"] = user_input.get('local_mqtt', False)
                     options["auth_token"] = self._bambu_cloud.auth_token
-                    options["access_code"] = user_input['access_code']
-                    options["usage_hours"] = float(user_input['usage_hours'])
-                    options["disable_ssl_verify"] = user_input['advanced']['disable_ssl_verify']
+                    options["access_code"] = user_input["access_code"]
+                    options["usage_hours"] = float(user_input["usage_hours"])
+                    options["disable_ssl_verify"] = user_input["advanced"][
+                        "disable_ssl_verify"
+                    ]
                     options["enable_firmware_update"] = user_input['advanced']['enable_firmware_update']
                     options["print_cache_count"] = max(-1, int(user_input['print_cache_count']))
                     options["print_cache_max_mb"] = max(0, int(user_input.get('print_cache_max_mb', 0)))
                     options["timelapse_cache_count"] = max(-1, int(user_input['timelapse_cache_count']))
                     options["force_ip"] = force_ip
-                    options["register_cards"] = user_input.get("register_cards", True)
+                    options["register_cards"] = user_input["advanced"].get(
+                        "register_cards",
+                        self._config_entry.options.get("register_cards", True),
+                    )
 
-                    title = device['dev_id']
+                    title = device["dev_id"]
                     self.hass.config_entries.async_update_entry(
                         entry=self._config_entry,
                         title=title,
                         data=data,
-                        options=options
+                        options=options,
                     )
-                    await self.hass.config_entries.async_reload(self._config_entry.entry_id)
+                    await self.hass.config_entries.async_reload(
+                        self._config_entry.entry_id
+                    )
                     return self.async_create_entry(title="", data=None)
 
         printer_list = []
-        printer_list.append(SelectOptionDict(value = device['dev_id'], label = f"{device['name']}: {device['dev_id']}"))
-        access_code = device['dev_access_code']
+        printer_list.append(
+            SelectOptionDict(
+                value=device["dev_id"], label=f"{device['name']}: {device['dev_id']}"
+            )
+        )
+        access_code = device["dev_access_code"]
 
         printer_selector = SelectSelector(
-            SelectSelectorConfig(
-                options=printer_list,
-                mode=SelectSelectorMode.LIST)
+            SelectSelectorConfig(options=printer_list, mode=SelectSelectorMode.LIST)
         )
 
         if user_input is not None:
@@ -1123,14 +1192,40 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         default_serial = self._config_entry.data['serial']
         default_local_mqtt = self._config_entry.options.get('local_mqtt', False)
         default_access_code = self._config_entry.options.get('access_code', access_code)
-        default_print_cache_count = self._config_entry.options.get('print_cache_count', "100") if user_input is None else user_input['print_cache_count']
-        default_timelapse_cache_count = self._config_entry.options.get('timelapse_cache_count', "1") if user_input is None else user_input['timelapse_cache_count']
-        default_usage_hours = str(self._config_entry.options.get('usage_hours', 0)) if user_input is None else user_input['usage_hours']
-        default_register_cards = (user_input or self._config_entry.options).get(
-            "register_cards", True
+        default_print_cache_count = (
+            self._config_entry.options.get("print_cache_count", "100")
+            if user_input is None
+            else user_input["print_cache_count"]
         )
-        default_disable_ssl_verify = self._config_entry.options.get('disable_ssl_verify', False) if user_input is None else user_input.get('advanced', {}).get('disable_ssl_verify', self._config_entry.options.get('disable_ssl_verify', ''))
-        default_enable_firmware_update = self._config_entry.options.get('enable_firmware_update', False) if user_input is None else user_input.get('advanced', {}).get('enable_firmware_update', self._config_entry.options.get('enable_firmware_update', ''))
+        default_timelapse_cache_count = self._config_entry.options.get('timelapse_cache_count', "1") if user_input is None else user_input['timelapse_cache_count']
+        default_usage_hours = (
+            str(self._config_entry.options.get("usage_hours", 0))
+            if user_input is None
+            else user_input["usage_hours"]
+        )
+        default_register_cards = (
+            (user_input or {})
+            .get("advanced", {})
+            .get(
+                "register_cards", self._config_entry.options.get("register_cards", True)
+            )
+        )
+        default_disable_ssl_verify = (
+            self._config_entry.options.get("disable_ssl_verify", False)
+            if user_input is None
+            else user_input.get("advanced", {}).get(
+                "disable_ssl_verify",
+                self._config_entry.options.get("disable_ssl_verify", ""),
+            )
+        )
+        default_enable_firmware_update = (
+            self._config_entry.options.get("enable_firmware_update", False)
+            if user_input is None
+            else user_input.get("advanced", {}).get(
+                "enable_firmware_update",
+                self._config_entry.options.get("enable_firmware_update", ""),
+            )
+        )
 
         # Build form
         fields: OrderedDict[vol.Marker, Any] = OrderedDict()
@@ -1141,17 +1236,29 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         fields[vol.Optional('access_code', default=default_access_code)] = TEXT_SELECTOR
         fields[vol.Optional('print_cache_count', default=str(default_print_cache_count))] = NUMBER_SELECTOR
         fields[vol.Optional('print_cache_max_mb', default=str(self._config_entry.options.get('print_cache_max_mb', 0) if user_input is None else user_input.get('print_cache_max_mb', 0)))] = NUMBER_SELECTOR
-        fields[vol.Optional('timelapse_cache_count', default=str(default_timelapse_cache_count))] = NUMBER_SELECTOR
-        fields[vol.Optional('usage_hours', default=default_usage_hours)] = NUMBER_SELECTOR
-        fields[vol.Required("register_cards", default=default_register_cards)] = (
-            BOOLEAN_SELECTOR
+        fields[
+            vol.Optional(
+                "timelapse_cache_count", default=str(default_timelapse_cache_count)
+            )
+        ] = NUMBER_SELECTOR
+        fields[vol.Optional("usage_hours", default=default_usage_hours)] = (
+            NUMBER_SELECTOR
         )
-        fields[vol.Required('advanced')] = section(
-            vol.Schema({
-                vol.Required('disable_ssl_verify', default=default_disable_ssl_verify): BOOLEAN_SELECTOR,
-                vol.Required('enable_firmware_update', default=default_enable_firmware_update): BOOLEAN_SELECTOR,
-            }),
-            {'collapsed': True},
+        fields[vol.Required("advanced")] = section(
+            vol.Schema(
+                {
+                    vol.Required(
+                        "disable_ssl_verify", default=default_disable_ssl_verify
+                    ): BOOLEAN_SELECTOR,
+                    vol.Required(
+                        "enable_firmware_update", default=default_enable_firmware_update
+                    ): BOOLEAN_SELECTOR,
+                    vol.Required(
+                        "register_cards", default=default_register_cards
+                    ): BOOLEAN_SELECTOR,
+                }
+            ),
+            {"collapsed": True},
         )
 
         return self.async_show_form(
@@ -1169,12 +1276,12 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         if user_input is not None:
             LOGGER.debug(f"Options Flow async_step_Lan: Testing local mqtt to '{user_input.get('host', '')}'")
             config = {
-                'access_code': user_input['access_code'],
-                'device_type': self._config_entry.data['device_type'],
-                'host': user_input['host'],
-                'local_mqtt': True,
-                'serial': self._config_entry.data['serial'],
-                'disable_ssl_verify': user_input['advanced']['disable_ssl_verify'],
+                "access_code": user_input["access_code"],
+                "device_type": self._config_entry.data["device_type"],
+                "host": user_input["host"],
+                "local_mqtt": True,
+                "serial": self._config_entry.data["serial"],
+                "disable_ssl_verify": user_input["advanced"]["disable_ssl_verify"],
             }
             bambu = BambuClient(config)
             result = await bambu.try_connection()
@@ -1189,25 +1296,29 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                 options["email"] = ''
                 options["username"] = ''
                 options["name"] = printer_name
-                options["host"] = user_input['host']
+                options["host"] = user_input["host"]
                 options["local_mqtt"] = True
                 options["auth_token"] = ''
                 options["access_code"] = user_input['access_code']
-                options["print_cache_count"] = max(-1, int(user_input['print_cache_count']))
-                options["print_cache_max_mb"] = max(0, int(user_input.get('print_cache_max_mb', 0)))
+                options["print_cache_count"] = max(
+                    -1, int(user_input["print_cache_count"])
+                )
+                options["print_cache_max_mb"] = max(
+                    0, int(user_input.get("print_cache_max_mb", 0))
+                )
                 options["timelapse_cache_count"] = max(-1, int(user_input['timelapse_cache_count']))
                 options["usage_hours"] = float(user_input['usage_hours'])
                 options["disable_ssl_verify"] = user_input['advanced']['disable_ssl_verify']
                 options["enable_firmware_update"] = user_input['advanced']['enable_firmware_update']
                 options["force_ip"] = (user_input['host'] != bambu.get_device().info.ip_address)
-                options["register_cards"] = user_input.get("register_cards", True)
+                options["register_cards"] = user_input["advanced"].get(
+                    "register_cards",
+                    self._config_entry.options.get("register_cards", True),
+                )
 
                 title = self._config_entry.data['serial']
                 self.hass.config_entries.async_update_entry(
-                    entry=self._config_entry,
-                    title=title,
-                    data=data,
-                    options=options
+                    entry=self._config_entry, title=title, data=data, options=options
                 )
                 await self.hass.config_entries.async_reload(self._config_entry.entry_id)
                 return self.async_create_entry(title="", data=None)
@@ -1222,7 +1333,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
             elif result == 113: # Connection refused
                 errors['base'] = "cannot_connect_local_address_unreachable"
             else:
-                errors['base'] = "cannot_connect_local_unknown"
+                errors["base"] = "cannot_connect_local_unknown"
 
         # Build form
         fields: OrderedDict[vol.Marker, Any] = OrderedDict()
@@ -1231,8 +1342,12 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         default_print_cache_count = self._config_entry.options.get('print_cache_count', "100") if user_input is None else user_input['print_cache_count']
         default_timelapse_cache_count = self._config_entry.options.get('timelapse_cache_count', "1") if user_input is None else user_input['timelapse_cache_count']
         default_usage_hours = str(self._config_entry.options.get('usage_hours', 0)) if user_input is None else user_input['usage_hours']
-        default_register_cards = (user_input or self._config_entry.options).get(
-            "register_cards", True
+        default_register_cards = (
+            (user_input or {})
+            .get("advanced", {})
+            .get(
+                "register_cards", self._config_entry.options.get("register_cards", True)
+            )
         )
         default_disable_ssl_verify = self._config_entry.options.get('disable_ssl_verify', False) if user_input is None else user_input.get('advanced', {}).get('disable_ssl_verify', self._config_entry.options.get('disable_ssl_verify', ''))
         default_enable_firmware_update = self._config_entry.options.get('enable_firmware_update', False) if user_input is None else user_input.get('advanced', {}).get('enable_firmware_update', self._config_entry.options.get('enable_firmware_update', ''))
@@ -1243,15 +1358,21 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         fields[vol.Optional('print_cache_max_mb', default=str(self._config_entry.options.get('print_cache_max_mb', 0) if user_input is None else user_input.get('print_cache_max_mb', 0)))] = NUMBER_SELECTOR
         fields[vol.Optional('timelapse_cache_count', default=str(default_timelapse_cache_count))] = NUMBER_SELECTOR
         fields[vol.Optional('usage_hours', default=default_usage_hours)] = NUMBER_SELECTOR
-        fields[vol.Required("register_cards", default=default_register_cards)] = (
-            BOOLEAN_SELECTOR
-        )
-        fields[vol.Required('advanced')] = section(
-            vol.Schema({
-                vol.Required('disable_ssl_verify', default=default_disable_ssl_verify): BOOLEAN_SELECTOR,
-                vol.Required('enable_firmware_update', default=default_enable_firmware_update): BOOLEAN_SELECTOR,
-            }),
-            {'collapsed': True},
+        fields[vol.Required("advanced")] = section(
+            vol.Schema(
+                {
+                    vol.Required(
+                        "disable_ssl_verify", default=default_disable_ssl_verify
+                    ): BOOLEAN_SELECTOR,
+                    vol.Required(
+                        "enable_firmware_update", default=default_enable_firmware_update
+                    ): BOOLEAN_SELECTOR,
+                    vol.Required(
+                        "register_cards", default=default_register_cards
+                    ): BOOLEAN_SELECTOR,
+                }
+            ),
+            {"collapsed": True},
         )
 
         return self.async_show_form(

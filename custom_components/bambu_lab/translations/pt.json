@@ -96,7 +96,8 @@
             "description": "Estas opções só são necessárias se tiveres uma configuração não standard.",
             "data": {
               "disable_ssl_verify": "Desativar verificação SSL",
-              "enable_firmware_update": "Ativar suporte para atualização de firmware"
+              "enable_firmware_update": "Ativar suporte para atualização de firmware",
+              "register_cards": "Adicione os cartões Bambu Lab aos recursos do painel (eles permanecem enquanto qualquer impressora estiver ligada):"
             }
           }
         }
@@ -119,7 +120,8 @@
             "description": "Estas opções só são necessárias se tiveres uma configuração não standard.",
             "data": {
               "disable_ssl_verify": "Desativar verificação SSL",
-              "enable_firmware_update": "Ativar suporte para atualização de firmware"
+              "enable_firmware_update": "Ativar suporte para atualização de firmware",
+              "register_cards": "Adicione os cartões Bambu Lab aos recursos do painel (eles permanecem enquanto qualquer impressora estiver ligada):"
             }
           }
         }
@@ -209,8 +211,7 @@
           "print_cache_count": "Número de modelos em cache no Home Assistant (-1 para ilimitado):",
           "timelapse_cache_count": "Número de vídeos timelapse em cache no Home Assistant (-1 para ilimitado):",
           "usage_hours": "Horas de utilização atuais (opcional):",
-          "print_cache_max_mb": "Tamanho total máximo de modelos em cache em MB (0 sem limite de tamanho):",
-          "register_cards": "Adicione os cartões Bambu Lab aos recursos do painel (eles permanecem enquanto qualquer impressora estiver ligada):"
+          "print_cache_max_mb": "Tamanho total máximo de modelos em cache em MB (0 sem limite de tamanho):"
         },
         "sections": {
           "advanced": {
@@ -218,7 +219,8 @@
             "description": "Estas opções avançadas são funcionalidades experimentais ou de risco. Lê a documentação e usa-as por tua conta e risco.",
             "data": {
               "disable_ssl_verify": "Desativar verificação SSL",
-              "enable_firmware_update": "Ativar suporte para atualização de firmware"
+              "enable_firmware_update": "Ativar suporte para atualização de firmware",
+              "register_cards": "Adicione os cartões Bambu Lab aos recursos do painel (eles permanecem enquanto qualquer impressora estiver ligada):"
             }
           }
         }
@@ -232,8 +234,7 @@
           "print_cache_count": "Número de modelos em cache no Home Assistant (-1 para ilimitado):",
           "timelapse_cache_count": "Número de vídeos timelapse em cache no Home Assistant (-1 para ilimitado):",
           "usage_hours": "Horas de utilização atuais (opcional):",
-          "print_cache_max_mb": "Tamanho total máximo de modelos em cache em MB (0 sem limite de tamanho):",
-          "register_cards": "Adicione os cartões Bambu Lab aos recursos do painel (eles permanecem enquanto qualquer impressora estiver ligada):"
+          "print_cache_max_mb": "Tamanho total máximo de modelos em cache em MB (0 sem limite de tamanho):"
         },
         "sections": {
           "advanced": {
@@ -241,7 +242,8 @@
             "description": "Estas opções avançadas são funcionalidades experimentais ou de risco. Lê a documentação e usa-as por tua conta e risco.",
             "data": {
               "disable_ssl_verify": "Desativar verificação SSL",
-              "enable_firmware_update": "Ativar suporte para atualização de firmware"
+              "enable_firmware_update": "Ativar suporte para atualização de firmware",
+              "register_cards": "Adicione os cartões Bambu Lab aos recursos do painel (eles permanecem enquanto qualquer impressora estiver ligada):"
             }
           }
         }
