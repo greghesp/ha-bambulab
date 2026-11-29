@@ -113,7 +113,10 @@ def test_matching_printer_is_used_whatever_its_position(submit, build, device_li
 
 @FLOWS
 @pytest.mark.parametrize("step", ["Lan", "Bambu_Lan"])
-def test_cards_option_is_in_advanced_and_persisted(monkeypatch, build, step):
+@pytest.mark.parametrize("cards_enabled", [False, True])
+def test_cards_option_is_in_advanced_and_persisted(
+    monkeypatch, build, step, cards_enabled
+):
     client = MagicMock(try_connection=AsyncMock(return_value=0))
     client.get_device.return_value.info.ip_address = "192.0.2.1"
     monkeypatch.setattr(config_flow, "BambuClient", lambda config: client)
@@ -131,7 +134,7 @@ def test_cards_option_is_in_advanced_and_persisted(monkeypatch, build, step):
     flow.async_show_form = lambda **kwargs: kwargs
     flow.async_create_entry = MagicMock(return_value={"type": "create_entry"})
     if build is _options_flow:
-        flow._config_entry.options["register_cards"] = False
+        flow._config_entry.options["register_cards"] = not cards_enabled
 
     captured_sections = []
     original_section = config_flow.section
@@ -147,20 +150,20 @@ def test_cards_option_is_in_advanced_and_persisted(monkeypatch, build, step):
     cards_key = next(
         key for key in captured_sections[-1].schema if str(key) == "register_cards"
     )
-    assert cards_key.default() is (build is _add_flow)
+    assert cards_key.default() is (True if build is _add_flow else not cards_enabled)
 
     user_input = {
         **USER_INPUT,
         "host": "192.0.2.1",
         "serial": "WANTED",
-        "advanced": {**USER_INPUT["advanced"], "register_cards": False},
+        "advanced": {**USER_INPUT["advanced"], "register_cards": cards_enabled},
     }
     client.try_connection.return_value = -1
     asyncio.run(run_step(user_input.copy()))
     cards_key = next(
         key for key in captured_sections[-1].schema if str(key) == "register_cards"
     )
-    assert cards_key.default() is False
+    assert cards_key.default() is cards_enabled
 
     client.try_connection.return_value = 0
     assert asyncio.run(run_step(user_input.copy())) == {"type": "create_entry"}
@@ -170,4 +173,4 @@ def test_cards_option_is_in_advanced_and_persisted(monkeypatch, build, step):
         options = flow.hass.config_entries.async_update_entry.call_args.kwargs[
             "options"
         ]
-    assert options["register_cards"] is False
+    assert options["register_cards"] is cards_enabled
