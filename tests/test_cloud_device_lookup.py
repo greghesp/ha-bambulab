@@ -109,3 +109,65 @@ def test_matching_printer_is_used_whatever_its_position(submit, build, device_li
         update = flow.hass.config_entries.async_update_entry.call_args.kwargs
         assert update["title"] == "WANTED"
         assert update["options"]["name"] == "Wanted printer"
+
+
+@FLOWS
+@pytest.mark.parametrize("step", ["Lan", "Bambu_Lan"])
+def test_cards_option_is_in_advanced_and_persisted(monkeypatch, build, step):
+    client = MagicMock(try_connection=AsyncMock(return_value=0))
+    client.get_device.return_value.info.ip_address = "192.0.2.1"
+    monkeypatch.setattr(config_flow, "BambuClient", lambda config: client)
+
+    async def run_in_executor(func, *args):
+        return func(*args)
+
+    flow = build()
+    flow.hass = MagicMock()
+    flow.hass.async_add_executor_job = run_in_executor
+    flow.hass.config_entries.async_reload = AsyncMock()
+    flow._bambu_cloud = MagicMock(username="u_1", auth_token="token")
+    flow._bambu_cloud.get_device_list.return_value = [WANTED]
+    flow._show_existing = False
+    flow.async_show_form = lambda **kwargs: kwargs
+    flow.async_create_entry = MagicMock(return_value={"type": "create_entry"})
+    if build is _options_flow:
+        flow._config_entry.options["register_cards"] = False
+
+    captured_sections = []
+    original_section = config_flow.section
+
+    def capture_section(schema, options):
+        captured_sections.append(schema)
+        return original_section(schema, options)
+
+    monkeypatch.setattr(config_flow, "section", capture_section)
+    run_step = getattr(flow, f"async_step_{step}")
+    form = asyncio.run(run_step())
+    assert "register_cards" not in [str(key) for key in form["data_schema"].schema]
+    cards_key = next(
+        key for key in captured_sections[-1].schema if str(key) == "register_cards"
+    )
+    assert cards_key.default() is (build is _add_flow)
+
+    user_input = {
+        **USER_INPUT,
+        "host": "192.0.2.1",
+        "serial": "WANTED",
+        "advanced": {**USER_INPUT["advanced"], "register_cards": False},
+    }
+    client.try_connection.return_value = -1
+    asyncio.run(run_step(user_input.copy()))
+    cards_key = next(
+        key for key in captured_sections[-1].schema if str(key) == "register_cards"
+    )
+    assert cards_key.default() is False
+
+    client.try_connection.return_value = 0
+    assert asyncio.run(run_step(user_input.copy())) == {"type": "create_entry"}
+    if build is _add_flow:
+        options = flow.async_create_entry.call_args.kwargs["options"]
+    else:
+        options = flow.hass.config_entries.async_update_entry.call_args.kwargs[
+            "options"
+        ]
+    assert options["register_cards"] is False
