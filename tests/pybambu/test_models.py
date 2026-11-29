@@ -128,12 +128,15 @@ class TestPrintJob(unittest.TestCase):
         self.client._device.external_spool[1].active = False
 
         # Mirrors a real two colour print across an AMS 2 Pro and an AMS HT.
-        self.print_job._ams_print_weights[3] = 1.38   # AMS 1 Tray 4
-        self.print_job._ams_print_weights[16] = 49.43 # AMS HT 1
+        self.print_job._ams_print_weights[16] = 49.43  # AMS HT 1
+        self.print_job._ams_print_weights[3] = 1.38  # AMS 1 Tray 4
 
         self.assertEqual(
             self.print_job.get_print_weights,
             {"AMS 1 Tray 4": 1.38, "AMS HT 1": 49.43},
+        )
+        self.assertEqual(
+            list(self.print_job.get_print_weights), ["AMS 1 Tray 4", "AMS HT 1"]
         )
 
     def test_get_print_lengths_includes_ams_ht(self):
@@ -550,6 +553,27 @@ class TestPrintJob(unittest.TestCase):
         self.assertEqual(self.print_job.get_print_lengths, {"AMS 1 Tray 3": 29.1})
         self.assertEqual(self.print_job.print_bed_type, "textured_plate")
         self.assertEqual(gcode, b"plate-3-gcode")
+
+    def test_metadata_accumulates_filaments_in_same_slot(self):
+        self.client._device.external_spool[0].active = False
+        self.client._device.external_spool[1].active = False
+        self.print_job.ams_mapping = [17, 3, 17]
+        self.print_job._ams_print_weights[2] = 99
+        self.print_job._ams_print_lengths[2] = 99
+        slice_info = (
+            b'<config><plate><metadata key="index" value="1" />'
+            b'<filament id="1" used_m="1.5" used_g="3" />'
+            b'<filament id="2" used_m="3.25" used_g="7" />'
+            b'<filament id="3" used_m="0.5" used_g="1" />'
+            b"</plate></config>"
+        )
+
+        self.assertTrue(self.print_job._parse_and_apply_model_metadata(slice_info))
+        self.assertEqual(self.print_job._ams_print_weights, {17: 4.0, 3: 7.0})
+        self.assertEqual(self.print_job._ams_print_lengths, {17: 2.0, 3: 3.25})
+        self.assertEqual(
+            list(self.print_job.get_print_lengths), ["AMS 1 Tray 4", "AMS HT 2"]
+        )
 
     def test_multi_plate_3mf_without_active_plate_uses_first_plate(self):
         """With no plate_idx from MQTT the first plate is used, as before."""
@@ -1082,8 +1106,8 @@ class TestPrintJob(unittest.TestCase):
 
         self.assertEqual(0, self.print_job.print_weight)
         self.assertEqual(0, self.print_job.print_length)
-        self.assertEqual([0.0] * len(self.print_job._ams_print_weights), self.print_job._ams_print_weights)
-        self.assertEqual([0.0] * len(self.print_job._ams_print_lengths), self.print_job._ams_print_lengths)
+        self.assertEqual({}, self.print_job._ams_print_weights)
+        self.assertEqual({}, self.print_job._ams_print_lengths)
         self.assertEqual("", self.print_job.gcode_file_downloaded)
 
     def test_cloud_task_weight_is_not_applied_to_a_local_print_with_ftp(self):
@@ -1107,7 +1131,7 @@ class TestPrintJob(unittest.TestCase):
 
         self.print_job._download_task_data_from_cloud()
 
-        self.assertEqual([0.0] * len(self.print_job._ams_print_weights), self.print_job._ams_print_weights)
+        self.assertEqual({}, self.print_job._ams_print_weights)
 
     def test_cloud_task_weight_is_still_applied_to_a_cloud_print(self):
         """A sent job has no other weight source, so the cloud task must still be used."""
@@ -1120,6 +1144,22 @@ class TestPrintJob(unittest.TestCase):
 
         self.assertEqual(4.44, self.print_job.print_weight)
         self.assertEqual(4.44, self.print_job._ams_print_weights[2])
+
+    def test_cloud_task_replaces_sparse_ams_usage(self):
+        self.client._device.external_spool[0].active = False
+        self.client._device.external_spool[1].active = False
+        self.print_job._print_type = "cloud"
+        self.print_job._ams_print_weights[3] = 10.0
+        self.print_job._ams_print_lengths[3] = 5.0
+        task = self._stale_cloud_task()
+        task["amsDetailMapping"] = [{"ams": 128, "weight": 4.44}]
+
+        self.print_job._apply_cloud_task(task)
+
+        self.assertEqual({128: 4.44}, self.print_job._ams_print_weights)
+        self.assertEqual({128: 1.45}, self.print_job._ams_print_lengths)
+        self.assertEqual({"AMS HT 1": 4.44}, self.print_job.get_print_weights)
+        self.assertEqual({"AMS HT 1": 1.45}, self.print_job.get_print_lengths)
 
     def test_cloud_task_weight_is_still_applied_to_a_local_print_without_ftp(self):
         """Without FTP there is no 3mf to read, so the cloud task remains the only source."""
