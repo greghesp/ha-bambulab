@@ -1377,8 +1377,8 @@ class PrintJob:
     print_length: int
     print_bed_type: str
     _print_type: str
-    _ams_print_weights: float
-    _ams_print_lengths: float
+    _ams_print_weights: dict[int, float]
+    _ams_print_lengths: dict[int, float]
     _skipped_objects: list
     _printable_objects: dict
     _gcode_file_prepare_percent: int
@@ -1410,8 +1410,8 @@ class PrintJob:
         self.print_weight = 0
         self.ams_mapping = []
         self._tray_mapping = None
-        self._ams_print_weights = [0.0] * AMS_HT_UNIT_END # TODO: Convert to a dict in the future?
-        self._ams_print_lengths = [0.0] * AMS_HT_UNIT_END # TODO: Convert to a dict in the future?
+        self._ams_print_weights = {}
+        self._ams_print_lengths = {}
         self.print_length = 0
         self.print_bed_type = "unknown"
         self.file_type_icon = "mdi:file"
@@ -1513,7 +1513,7 @@ class PrintJob:
         elif self._client._device.external_spool[1].active:
             values["External Spool 2"] = self.print_weight
         else:
-            for index, weight in enumerate(self._ams_print_weights):
+            for index, weight in sorted(self._ams_print_weights.items()):
                 name = ams_slot_name(index)
                 if weight != 0 and name is not None:
                     values[name] = weight
@@ -1527,7 +1527,7 @@ class PrintJob:
         elif self._client._device.external_spool[1].active:
             values["External Spool 2"] = self.print_length
         else:
-            for index, length in enumerate(self._ams_print_lengths):
+            for index, length in sorted(self._ams_print_lengths.items()):
                 name = ams_slot_name(index)
                 if length != 0 and name is not None:
                     values[name] = length
@@ -2919,8 +2919,8 @@ class PrintJob:
         # reported as this one's.
         self.print_weight = 0
         self.print_length = 0
-        self._ams_print_weights = [0.0] * AMS_HT_UNIT_END # TODO: Convert to a dict in the future?
-        self._ams_print_lengths = [0.0] * AMS_HT_UNIT_END # TODO: Convert to a dict in the future?
+        self._ams_print_weights = {}
+        self._ams_print_lengths = {}
         self.gcode_file_downloaded = ""
 
     def _clear_pick_data(self):
@@ -3084,8 +3084,8 @@ class PrintJob:
             plate_filament_count = len(plate.findall('filament'))
 
             # Reset filament data
-            self._ams_print_weights = [0.0] * AMS_HT_UNIT_END # TODO: Convert to a dict in the future?
-            self._ams_print_lengths = [0.0] * AMS_HT_UNIT_END # TODO: Convert to a dict in the future?
+            self._ams_print_weights = {}
+            self._ams_print_lengths = {}
 
             if cover_image_bytes is not None:
                 self._client._device.cover_image.set_image(cover_image_bytes)
@@ -3134,8 +3134,14 @@ class PrintJob:
                             ams_name = ams_slot_name(ams_index) if ams_index is not None else None
                             if ams_name is not None:
                                 # We add the filament as you can map multiple slicer filaments to the same physical filament.
-                                self._ams_print_weights[ams_index] += float(metadata.get('used_g'))
-                                self._ams_print_lengths[ams_index] += float(metadata.get('used_m'))
+                                self._ams_print_weights[ams_index] = (
+                                    self._ams_print_weights.get(ams_index, 0.0)
+                                    + float(metadata.get("used_g"))
+                                )
+                                self._ams_print_lengths[ams_index] = (
+                                    self._ams_print_lengths.get(ams_index, 0.0)
+                                    + float(metadata.get("used_m"))
+                                )
                                 log_label = ams_name
                             else:
                                 LOGGER.debug(f"ams_mapping: {self.ams_mapping} mapping: {self._tray_mapping}")
@@ -3543,8 +3549,8 @@ class PrintJob:
 
     def _apply_cloud_task(self, task: dict | None):
         self._task_data = task
-        self._ams_print_weights = [0.0] * AMS_HT_UNIT_END # TODO: Convert to a dict in the future?
-        self._ams_print_lengths = [0.0] * AMS_HT_UNIT_END # TODO: Convert to a dict in the future?
+        self._ams_print_weights = {}
+        self._ams_print_lengths = {}
         if self._task_data is None:
             LOGGER.debug("No bambu cloud task data found for printer.")
             self._client._device.cover_image.set_image(None)

@@ -1175,21 +1175,37 @@ for _zone in range(2):
         ("temp", "zone_temperature", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, float),
         ("humidity_raw", "zone_humidity", PERCENTAGE, SensorDeviceClass.HUMIDITY, int),
     ):
-        AMS_SENSORS += (BambuLabAMSSensorEntityDescription(
-            key=f"zone_{_zone + 1}_{_field}",
-            translation_key=_translation_key,
-            translation_placeholders={"zone_number": str(_zone + 1)},
-            native_unit_of_measurement=_unit,
-            device_class=_device_class,
-            value_fn=lambda self, z=_zone, f=_field, c=_converter: _ams_zone_value(self, z, f, c),
-            exists_fn=lambda coordinator, index, z=_zone: _has_ams_zone(coordinator, index, z),
-            extra_attributes=lambda self, z=_zone: {
-                "zone": z + 1,
-                "zone_id": z,
-                "slots": [slot + 1 for slot in self.coordinator.get_model().ams.data[self.index].zones.get(z, {}).get("zone_slots", [])],
-                "dry_setting": self.coordinator.get_model().ams.data[self.index].zones.get(z, {}).get("dry_setting", {}),
-            },
-        ),)
+        AMS_SENSORS += (
+            BambuLabAMSSensorEntityDescription(
+                key=f"zone_{_zone + 1}_{_field}",
+                translation_key=_translation_key,
+                translation_placeholders={"zone_number": str(_zone + 1)},
+                native_unit_of_measurement=_unit,
+                suggested_display_precision=0,
+                device_class=_device_class,
+                value_fn=lambda self, z=_zone, f=_field, c=_converter: _ams_zone_value(
+                    self, z, f, c
+                ),
+                exists_fn=lambda coordinator, index, z=_zone: _has_ams_zone(
+                    coordinator, index, z
+                ),
+                extra_attributes=lambda self, z=_zone: {
+                    "zone": z + 1,
+                    "zone_id": z,
+                    "slots": [
+                        slot + 1
+                        for slot in self.coordinator.get_model()
+                        .ams.data[self.index]
+                        .zones.get(z, {})
+                        .get("zone_slots", [])
+                    ],
+                    "dry_setting": self.coordinator.get_model()
+                    .ams.data[self.index]
+                    .zones.get(z, {})
+                    .get("dry_setting", {}),
+                },
+            ),
+        )
 
 
 HOTEND_RACK_SENSORS: tuple[BambuLabHotendRackSensorEntityDescription, ...] = (
