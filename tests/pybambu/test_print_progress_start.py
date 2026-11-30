@@ -33,7 +33,9 @@ class TestPrintProgressStart(unittest.TestCase):
     def test_progress_is_cleared_before_print_started_event(self):
         self._last_print("FINISH", 100)
         seen = []
-        self.client.callback.side_effect = lambda event: seen.append((event, self.job.print_percentage))
+        self.client.callback.side_effect = lambda event: seen.append(
+            (event, self.job.print_percentage)
+        )
         self.job.print_update({"gcode_state": "PREPARE"})
         self.assertIn(("event_print_started", 0), seen)
 

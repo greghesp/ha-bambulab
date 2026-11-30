@@ -1770,8 +1770,11 @@ class PrintJob:
         # to be resumed: a resume after a power loss goes from idle or failed to running part way through.
         # Whether this message has mc_percent says nothing: incremental payloads often leave it out, and
         # full ones can repeat the finished print's value. Compare with the value the print finished at.
-        return (previous_gcode_state == "FINISH" and self.gcode_state == "RUNNING"
-                and self.print_percentage == self._finished_print_percentage)
+        return (
+            previous_gcode_state == "FINISH"
+            and self.gcode_state == "RUNNING"
+            and self.print_percentage == self._finished_print_percentage
+        )
 
     def _is_printing(self) -> bool:
         return self.gcode_state not in ("IDLE", "FAILED", "FINISH", "unknown")
