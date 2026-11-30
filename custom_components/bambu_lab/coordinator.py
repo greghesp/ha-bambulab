@@ -52,7 +52,7 @@ from .file_cache import cache_root, legacy_cache_dir, migrate_legacy_cache
 from .pybambu import BambuClient
 from .pybambu.bambu_cloud import BambuCloud
 from .makerworld import remove_legacy_makerworld_device
-from .printer_address import find_moved_printer
+from .printer_address import can_follow, listen_for_printer, verify_moved_printer
 from .pybambu.utils import ams_tray_number_from_unique_id, build_print_project_file_command
 from .pybambu.models import FilamentInventory
 from .pybambu.const import (
@@ -76,9 +76,9 @@ from .pybambu.commands import (
     DONE_LOAD_FILAMENT_TEMPLATE
 )
 
-# Seconds between looking up the address of a printer that can't be reached. Most of the time
-# it is just switched off.
-ADDRESS_LOOKUP_INTERVAL = 600
+# Seconds before a new address the printer announced, but that didn't answer, is tried again.
+# The printer announces itself every few seconds.
+ADDRESS_RETRY_INTERVAL = 300
 
 
 def file_cache_dir(hass: HomeAssistant, serial: str) -> Path:
@@ -115,8 +115,11 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # Guards the access denied recovery so one failure episode triggers at most one
         # cloud lookup. Reset once the printer connects successfully again.
         self._access_denied_handled = False
-        self._next_address_lookup = 0.0
-        self._address_lookup_running = False
+        # While the printer can't be reached, its LAN announcements are watched for a new address.
+        self._listening_for_printer = False
+        self._announcement_listener = None
+        self._address_check_running = False
+        self._failed_address = None
         self.data = self.get_model()
         self._eventloop = asyncio.get_running_loop()
         # Pass LOGGERFORHA logger into HA as otherwise it generates a debug output line every single time we tell it we have an update
@@ -163,7 +166,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             self._hass.async_create_task(self._async_handle_access_denied())
 
         elif event == "event_printer_unreachable":
-            self._handle_printer_unreachable()
+            self._start_listening_for_printer()
 
         elif event == "event_printer_no_external_storage":
             self._report_no_external_storage_issue()
@@ -186,6 +189,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         elif event == "event_printer_ready":
             # A successful connection ends any access denied episode.
             self._access_denied_handled = False
+            self._stop_listening_for_printer()
             self._printer_ready()
 
         elif event == "event_light_update":
@@ -257,9 +261,10 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
     def shutdown(self) -> None:
         """ Halt the MQTT listener thread """
         self._shutdown = True
-        
+
         # Remove event listeners
         self._service_call_listener()
+        self._stop_listening_for_printer()
         
         # Disconnect client - this will handle its own thread cleanup
         self.client.disconnect()
@@ -1297,38 +1302,67 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 # such as the printer being powered off or mid-boot. Nothing to repair here,
                 # unless the printer moved and another one now has its old address.
                 LOGGER.debug("Printer rejected the access code but it matches Bambu Cloud. Not an access code problem.")
-                await self._async_follow_moved_printer()
+                self._start_listening_for_printer()
                 return
         # LAN-only setup, or the cloud lookup failed - the user has to read the new code off
         # the printer's screen, so tell them with a visible repair issue instead of a log line.
         self._report_access_code_rejected_issue()
 
-    def _handle_printer_unreachable(self):
-        # Sent for every failed connection attempt, so every few seconds while the printer is off.
-        now = time.monotonic()
-        if now < self._next_address_lookup:
+    def _start_listening_for_printer(self):
+        # A local connection only has the stored address to go by, so it never recovers on its
+        # own when the router gives the printer a different one. The printer's own LAN
+        # announcements say where it went, without asking Bambu Cloud. Called for every failed
+        # connection attempt, so every few seconds while the printer is off.
+        if self._listening_for_printer or not can_follow(self.config_entry.options):
             return
-        self._next_address_lookup = now + ADDRESS_LOOKUP_INTERVAL
+        self._listening_for_printer = True
+        self._hass.async_create_task(self._async_open_announcement_listener())
+
+    async def _async_open_announcement_listener(self):
+        transport = await listen_for_printer(self.config_entry.data['serial'], self._printer_announced)
+        if transport is None:
+            return
+        if not self._listening_for_printer or self._shutdown or self._announcement_listener is not None:
+            # Connected again, or unloaded, while the socket was being opened.
+            transport.close()
+            return
+        self._announcement_listener = transport
+
+    def _stop_listening_for_printer(self):
+        self._listening_for_printer = False
+        if self._announcement_listener is not None:
+            self._announcement_listener.close()
+            self._announcement_listener = None
+
+    @callback
+    def _printer_announced(self, address: str):
+        # Arrives every few seconds from a printer that is switched on.
+        if address == self.config_entry.options.get('host') or self._address_check_running:
+            return
+        if self._failed_address is not None:
+            failed_address, failed_at = self._failed_address
+            if failed_address == address and time.monotonic() - failed_at < ADDRESS_RETRY_INTERVAL:
+                return
+        self._address_check_running = True
         # In the background as it can take half a minute, which would hold up startup.
         self._hass.async_create_background_task(
-            self._async_follow_moved_printer(), name="bambu_lab printer address lookup")
+            self._async_follow_moved_printer(address), name="bambu_lab printer address check")
 
-    async def _async_follow_moved_printer(self):
-        # A local connection only has the stored address to go by, so it never recovers on its
-        # own when the router gives the printer a different one.
-        if self._address_lookup_running:
-            return
-        self._address_lookup_running = True
+    async def _async_follow_moved_printer(self, address: str):
         try:
             changes = await self._hass.async_add_executor_job(
-                find_moved_printer, self.config_entry.data, self.config_entry.options)
+                verify_moved_printer, self.config_entry.data, self.config_entry.options, address)
         except Exception as e:
-            LOGGER.error(f"Looking up the printer's address failed: {type(e)} Args: {e}")
-            return
+            LOGGER.error(f"Checking the printer's new address failed: {type(e)} Args: {e}")
+            changes = None
         finally:
-            self._address_lookup_running = False
-        if changes is None or self._shutdown:
+            self._address_check_running = False
+        if changes is None:
+            self._failed_address = (address, time.monotonic())
             return
+        if self._shutdown:
+            return
+        self._stop_listening_for_printer()
         LOGGER.info(f"Printer moved to {changes['host']}. Updating the config entry and reloading.")
         self._hass.config_entries.async_update_entry(
             entry=self.config_entry,
