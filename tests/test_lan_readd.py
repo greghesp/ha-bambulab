@@ -8,6 +8,7 @@ the same serial. Its entities collided with the first entry's unique ids, and
 removing it stopped the printer's threads on the event loop, freezing Home
 Assistant for several seconds (issue 892).
 """
+
 import asyncio
 import threading
 from types import SimpleNamespace
@@ -44,13 +45,17 @@ EXISTING_OPTIONS = {
 
 
 def _entry(entry_id, domain=DOMAIN, options=None, **data):
-    return SimpleNamespace(entry_id=entry_id, domain=domain, data=data, options=options or {})
+    return SimpleNamespace(
+        entry_id=entry_id, domain=domain, data=data, options=options or {}
+    )
 
 
 def _add_lan(monkeypatch, entries):
     """Run the LAN step for SERIAL1; returns (flow, result)."""
     client = MagicMock(try_connection=AsyncMock(return_value=0))
-    client.get_device.return_value.info = SimpleNamespace(device_type="A1", ip_address="192.168.1.50")
+    client.get_device.return_value.info = SimpleNamespace(
+        device_type="A1", ip_address="192.168.1.50"
+    )
     monkeypatch.setattr(config_flow, "BambuClient", lambda config: client)
 
     flow = BambuLabFlowHandler()
@@ -60,10 +65,14 @@ def _add_lan(monkeypatch, entries):
     ]
     flow.async_create_entry = lambda **kwargs: {"type": "create_entry", **kwargs}
     flow.async_update_reload_and_abort = lambda entry, **kwargs: {
-        "type": "update_reload_and_abort", "entry": entry, **kwargs
+        "type": "update_reload_and_abort",
+        "entry": entry,
+        **kwargs,
     }
 
-    result = asyncio.run(flow.async_step_Lan(dict(USER_INPUT, advanced=dict(USER_INPUT["advanced"]))))
+    result = asyncio.run(
+        flow.async_step_Lan(dict(USER_INPUT, advanced=dict(USER_INPUT["advanced"])))
+    )
     return flow, result
 
 
@@ -112,12 +121,16 @@ def test_shutdown_disconnects_off_the_event_loop():
     coordinator._disconnected = False
     coordinator._service_call_listener = MagicMock()
     coordinator.client = MagicMock()
-    coordinator.client.disconnect.side_effect = lambda: seen.setdefault("thread", threading.get_ident())
+    coordinator.client.disconnect.side_effect = lambda: seen.setdefault(
+        "thread", threading.get_ident()
+    )
 
     async def run():
         loop = asyncio.get_running_loop()
         coordinator.hass = SimpleNamespace(
-            async_add_executor_job=lambda func, *args: loop.run_in_executor(None, func, *args)
+            async_add_executor_job=lambda func, *args: loop.run_in_executor(
+                None, func, *args
+            )
         )
         # The unload stops sensor reinitialization first, which also sets _shutdown.
         coordinator._shutdown = True

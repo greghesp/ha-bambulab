@@ -737,7 +737,9 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                 # entities, so update the existing entry's connection details instead.
                 existing_entry = self._existing_printer_entry(user_input["serial"])
                 if existing_entry is not None:
-                    LOGGER.debug(f"Config Flow: Updating existing entry {existing_entry.entry_id}")
+                    LOGGER.debug(
+                        f"Config Flow: Updating existing entry {existing_entry.entry_id}"
+                    )
                     return self.async_update_reload_and_abort(
                         existing_entry,
                         options={
@@ -745,7 +747,9 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                             "host": user_input["host"],
                             "local_mqtt": True,
                             "access_code": user_input["access_code"],
-                            "disable_ssl_verify": user_input["advanced"]["disable_ssl_verify"],
+                            "disable_ssl_verify": user_input["advanced"][
+                                "disable_ssl_verify"
+                            ],
                             "force_ip": force_ip,
                         },
                         reason="already_configured_updated",
