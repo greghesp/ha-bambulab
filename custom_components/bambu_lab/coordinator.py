@@ -1119,7 +1119,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             "type": event,
             **extra_data,
         }
-        LOGGER.debug(f"BUS EVENT: {event}: {event_data}")
+        if event != "event_print_layer_changed":
+            LOGGER.debug(f"BUS EVENT: {event}: {event_data}")
         self._hass.bus.async_fire(f"{DOMAIN}_event", event_data)
 
     def image_update_signal(self, image_type: str) -> str:
