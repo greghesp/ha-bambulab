@@ -1,4 +1,6 @@
+import asyncio
 import socket
+import tempfile
 import threading
 import time
 import unittest
@@ -39,6 +41,155 @@ class TestAccessDeniedDisconnect(unittest.TestCase):
         self.client.on_disconnect(client_=None, userdata=None, result_code=5)
 
         self.assertEqual(self.events.count("event_printer_access_denied"), 1)
+
+
+class TestRefusedConnection(unittest.TestCase):
+    """paho calls on_connect with the CONNACK code the printer sent, then reports every refused
+    connection to on_disconnect as code 5, whatever the reason. Only CONNACK 4 (bad user name or
+    password) and 5 (not authorised) mean the access code was rejected."""
+
+    def setUp(self):
+        self.client = BambuClient(
+            {
+                "host": "192.0.2.10",
+                "serial": "TESTSERIAL123",
+                "enable_camera": False,
+            }
+        )
+        self.events = []
+        self.client._callback = self.events.append
+        self.client.client = MagicMock()
+
+    def _refuse(self, connack_code):
+        self.client.on_connect(
+            client_=None, userdata=None, flags={}, result_code=connack_code
+        )
+        self.client.on_disconnect(client_=None, userdata=None, result_code=5)
+
+    def test_a_refused_connection_is_not_used(self):
+        self.client.on_connect(client_=None, userdata=None, flags={}, result_code=5)
+
+        self.assertFalse(self.client.connected)
+        self.client.client.subscribe.assert_not_called()
+        self.client.client.publish.assert_not_called()
+
+    def test_server_unavailable_is_retried(self):
+        self._refuse(3)
+
+        self.assertNotIn("event_printer_access_denied", self.events)
+        self.client.client.disconnect.assert_not_called()
+
+    def test_bad_user_name_or_password_is_access_denied(self):
+        self._refuse(4)
+
+        self.assertIn("event_printer_access_denied", self.events)
+        self.client.client.disconnect.assert_called_once()
+
+    def test_access_denied_after_server_unavailable_still_fires_the_event(self):
+        self._refuse(3)
+        self._refuse(5)
+
+        self.assertEqual(self.events.count("event_printer_access_denied"), 1)
+        self.client.client.disconnect.assert_called_once()
+
+
+class _StubBroker:
+    """A plain-TCP MQTT 3.1.1 broker that answers the Nth CONNECT with codes[N] (the last code
+    repeats) and then acknowledges subscriptions and pings."""
+
+    def __init__(self, codes):
+        self.codes = list(codes)
+        self.connacks = []
+        self._server = socket.create_server(("127.0.0.1", 0))
+        self.port = self._server.getsockname()[1]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def close(self):
+        self._server.close()
+
+    def _accept(self):
+        while True:
+            try:
+                conn, _ = self._server.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
+
+    @staticmethod
+    def _read_packet(conn):
+        header = conn.recv(1)
+        if not header:
+            return None, b""
+        length, multiplier = 0, 1
+        while True:
+            byte = conn.recv(1)[0]
+            length += (byte & 0x7F) * multiplier
+            multiplier *= 128
+            if not byte & 0x80:
+                break
+        body = b""
+        while len(body) < length:
+            chunk = conn.recv(length - len(body))
+            if not chunk:
+                return None, b""
+            body += chunk
+        return header[0] >> 4, body
+
+    def _serve(self, conn):
+        with conn:
+            try:
+                packet_type, _ = self._read_packet(conn)
+                if packet_type != 1:  # CONNECT
+                    return
+                code = self.codes[min(len(self.connacks), len(self.codes) - 1)]
+                self.connacks.append(code)
+                conn.sendall(bytes([0x20, 0x02, 0x00, code]))
+                while code == 0:
+                    packet_type, body = self._read_packet(conn)
+                    if packet_type is None or packet_type == 14:  # closed / DISCONNECT
+                        return
+                    if packet_type == 8:  # SUBSCRIBE -> SUBACK
+                        conn.sendall(bytes([0x90, 0x03]) + body[:2] + b"\x00")
+                    elif packet_type == 12:  # PINGREQ -> PINGRESP
+                        conn.sendall(b"\xd0\x00")
+            except OSError:
+                pass
+
+
+class TestRefusedConnectionWithPaho(unittest.TestCase):
+    """The same, end to end with the real paho client: a printer that turns the first connection
+    away as "server unavailable" is connected on the next attempt."""
+
+    def test_server_unavailable_then_accepted(self):
+        broker = _StubBroker([3, 0])
+        self.addCleanup(broker.close)
+        client = BambuClient(
+            {
+                "host": "127.0.0.1",
+                "serial": "TESTSERIAL123",
+                "access_code": "12345678",
+                "local_mqtt": True,
+                "enable_camera": False,
+                "file_cache_path": tempfile.mkdtemp(),
+            }
+        )
+        client._port = broker.port
+        events = []
+
+        with (
+            patch.object(BambuClient, "setup_tls"),
+            patch.object(BambuClient, "probe_remote_media_sources"),
+        ):
+            asyncio.run(client.connect(callback=events.append))
+        self.addCleanup(client.disconnect)
+
+        deadline = time.monotonic() + 10
+        while not client.connected and time.monotonic() < deadline:
+            time.sleep(0.05)
+
+        self.assertTrue(client.connected)
+        self.assertEqual(broker.connacks, [3, 0])
+        self.assertNotIn("event_printer_access_denied", events)
 
 
 class _StuckThread(threading.Thread):
