@@ -212,6 +212,12 @@ AMS_FILAMENT_CHANGE_STEPS = {
     0x0B: "checking_position",
 }
 
+# print_error codes for "Please observe the nozzle. If the filament has been extruded, select 'Continue';
+# if it is not, push the filament forward slightly, and then select 'Retry'." The printer waits here
+# after an external spool load until it gets ams_control done (Continue) or resume (Retry).
+# 07FF is the main (right) extruder, 07FE the deputy (left) one on dual-nozzle printers.
+FILAMENT_LOAD_CONFIRMATION_ERRORS = frozenset({0x07FF8007, 0x07FE8007})
+
 AMS_STATUS_OPTIONS = sorted(set(AMS_STATUS_MAIN.values()) | set(AMS_FILAMENT_CHANGE_STEPS.values()) | {"unknown"})
 
 GCODE_STATE_OPTIONS = [
