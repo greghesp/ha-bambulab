@@ -12,6 +12,7 @@ This module has no Home Assistant imports so it can be unit tested in the
 lightweight test suite. Our own commands are fed back through apply_message
 as an optimistic update, because the device does not echo state changes.
 """
+
 from __future__ import annotations
 
 import json
@@ -62,7 +63,7 @@ def parse_message(raw: str) -> dict[str, Any] | None:
     """Decode one WebSocket text frame, or None if it is not a JSON object."""
     try:
         message = json.loads(raw)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     return message if isinstance(message, dict) else None
 
@@ -72,7 +73,7 @@ def _float(value) -> float | None:
         return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     # json.loads accepts NaN and Infinity; never let them reach int() or a sensor.
     return number if math.isfinite(number) else None
@@ -88,7 +89,14 @@ def _bool(value) -> bool | None:
         return value
     if isinstance(value, (int, float)) and value in (0, 1):
         return bool(value)
-    if isinstance(value, str) and value.strip().upper() in ("ON", "OFF", "TRUE", "FALSE", "1", "0"):
+    if isinstance(value, str) and value.strip().upper() in (
+        "ON",
+        "OFF",
+        "TRUE",
+        "FALSE",
+        "1",
+        "0",
+    ):
         return value.strip().upper() in ("ON", "TRUE", "1")
     return None
 
@@ -96,7 +104,10 @@ def _bool(value) -> bool | None:
 def _chamber_changes(state: PandaBreathState, settings: dict) -> dict:
     calibrated = _float(settings.get("cal_warehouse_temp"))
     if calibrated is not None:
-        return {"chamber_temperature": calibrated, "chamber_temperature_calibrated": True}
+        return {
+            "chamber_temperature": calibrated,
+            "chamber_temperature_calibrated": True,
+        }
     if state.chamber_temperature_calibrated:
         return {}
     for key in ("chamber_temp", "warehouse_temper"):
@@ -153,7 +164,9 @@ def apply_message(state: PandaBreathState, message: dict[str, Any]) -> PandaBrea
         "drying_temperature": _first(settings, ("filament_temp", "custom_temp"), _int),
         "drying_hours": _first(settings, ("filament_timer", "custom_timer"), _int),
         "auto_trigger_bed_temperature": _int(settings.get("hotbedtemp")),
-        "firmware_version": settings.get("fw_version") if isinstance(settings.get("fw_version"), str) else None,
+        "firmware_version": settings.get("fw_version")
+        if isinstance(settings.get("fw_version"), str)
+        else None,
         "heater_sensor_status": SENSOR_STATUS.get(status_number),
         "bound_printer_serial": serial if isinstance(serial, str) and serial else None,
     }
@@ -185,7 +198,9 @@ def build_mode(mode: str) -> list[dict[str, Any]]:
     return _settings(work_mode=WORK_MODE_IDS[mode])
 
 
-def build_target_temperature(mode: str | None, temperature: float) -> list[dict[str, Any]]:
+def build_target_temperature(
+    mode: str | None, temperature: float
+) -> list[dict[str, Any]]:
     """Auto mode stores its target in "temp", Always On in "set_temp"; both send "target_temp".
 
     Drying uses its own temperature, and with an unknown mode we can't tell which
@@ -196,26 +211,38 @@ def build_target_temperature(mode: str | None, temperature: float) -> list[dict[
         return _settings(temp=value, target_temp=value)
     if mode == MODE_ALWAYS_ON:
         return _settings(set_temp=value, target_temp=value)
-    raise ValueError("Target temperature can only be set in Auto or Always on mode. Use the drying temperature while drying.")
+    raise ValueError(
+        "Target temperature can only be set in Auto or Always on mode. Use the drying temperature while drying."
+    )
 
 
 def build_auto_trigger(bed_temperature: float) -> list[dict[str, Any]]:
-    value = _check_range(bed_temperature, AUTO_TRIGGER_RANGE, "Auto trigger bed temperature")
+    value = _check_range(
+        bed_temperature, AUTO_TRIGGER_RANGE, "Auto trigger bed temperature"
+    )
     return _settings(hotbedtemp=value)
 
 
 def build_drying_temperature(temperature: float) -> list[dict[str, Any]]:
-    return _settings(filament_temp=_check_range(temperature, DRYING_TEMPERATURE_RANGE, "Drying temperature"))
+    return _settings(
+        filament_temp=_check_range(
+            temperature, DRYING_TEMPERATURE_RANGE, "Drying temperature"
+        )
+    )
 
 
 def build_drying_time(hours: float) -> list[dict[str, Any]]:
-    return _settings(filament_timer=_check_range(hours, DRYING_HOURS_RANGE, "Drying time"))
+    return _settings(
+        filament_timer=_check_range(hours, DRYING_HOURS_RANGE, "Drying time")
+    )
 
 
 def build_start_drying(temperature: float, hours: float) -> list[dict[str, Any]]:
     return _settings(
         work_mode=WORK_MODE_IDS[MODE_FILAMENT_DRYING],
-        filament_temp=_check_range(temperature, DRYING_TEMPERATURE_RANGE, "Drying temperature"),
+        filament_temp=_check_range(
+            temperature, DRYING_TEMPERATURE_RANGE, "Drying temperature"
+        ),
         filament_timer=_check_range(hours, DRYING_HOURS_RANGE, "Drying time"),
         isrunning=1,
         drying_running=True,

@@ -1,4 +1,5 @@
 """Entities for a BIQU Panda Status / Panda Aura status light linked to a printer."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -12,7 +13,12 @@ from homeassistant.helpers.entity import Entity
 
 from .panda_devices import PANDA_STATUS
 from .panda_entity import PandaEntity
-from .panda_status import EFFECT_MODES, PandaStatusState, build_effect_mode, build_idle_light
+from .panda_status import (
+    EFFECT_MODES,
+    PandaStatusState,
+    build_effect_mode,
+    build_idle_light,
+)
 
 
 class PandaStatusEntity(PandaEntity):
@@ -26,7 +32,9 @@ class PandaStatusEntity(PandaEntity):
 
 class PandaStatusIdleLightSwitch(PandaStatusEntity, SwitchEntity):
     entity_description = SwitchEntityDescription(
-        key="idle_light", translation_key="panda_status_idle_light", icon="mdi:lightbulb",
+        key="idle_light",
+        translation_key="panda_status_idle_light",
+        icon="mdi:lightbulb",
     )
 
     def __init__(self, coordinator) -> None:

@@ -3,6 +3,7 @@
 Both serve unauthenticated JSON at ws://<host>/ws and push fields piecemeal; each
 device supplies its own immutable state type and apply function.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -10,7 +11,6 @@ from collections.abc import Callable
 from typing import Any
 
 import aiohttp
-
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -34,11 +34,12 @@ async def async_test_connection(hass: HomeAssistant, host: str) -> bool:
     try:
         async with asyncio.timeout(CONNECT_TIMEOUT):
             ws = await session.ws_connect(
-                websocket_url(host), timeout=aiohttp.ClientWSTimeout(ws_close=CONNECT_TIMEOUT)
+                websocket_url(host),
+                timeout=aiohttp.ClientWSTimeout(ws_close=CONNECT_TIMEOUT),
             )
             await ws.close()
         return True
-    except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as err:
+    except (TimeoutError, aiohttp.ClientError, OSError) as err:
         LOGGER.debug("Panda device at %s not reachable: %s", host, err)
         return False
 
@@ -121,10 +122,12 @@ class PandaWebSocketClient:
                     await self._async_receive(ws)
             except asyncio.CancelledError:
                 raise
-            except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as err:
+            except (TimeoutError, aiohttp.ClientError, OSError) as err:
                 LOGGER.debug("%s %s connection failed: %s", self.name, self.host, err)
             except Exception:  # noqa: BLE001 - never let one bad frame end the reconnect loop
-                LOGGER.exception("%s %s: unexpected error, reconnecting", self.name, self.host)
+                LOGGER.exception(
+                    "%s %s: unexpected error, reconnecting", self.name, self.host
+                )
             finally:
                 self._ws = None
                 self._notify()
@@ -157,8 +160,10 @@ class PandaWebSocketClient:
         try:
             for message in messages:
                 await ws.send_json(message)
-        except (aiohttp.ClientError, ConnectionResetError, asyncio.TimeoutError) as err:
-            raise HomeAssistantError(f"Could not send to {self.name} at {self.host}: {err}") from err
+        except (TimeoutError, aiohttp.ClientError, ConnectionResetError) as err:
+            raise HomeAssistantError(
+                f"Could not send to {self.name} at {self.host}: {err}"
+            ) from err
         new_state = self._state
         for message in messages:
             new_state = self._apply(new_state, message)

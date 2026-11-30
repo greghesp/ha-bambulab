@@ -11,6 +11,7 @@ community integration https://github.com/juanillo62gm/HA-Panda-PWR.
 This module has no Home Assistant imports so it can be unit tested in the
 lightweight test suite.
 """
+
 from __future__ import annotations
 
 import math
@@ -34,7 +35,7 @@ def _float(value) -> float | None:
         return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     return number if math.isfinite(number) else None
 

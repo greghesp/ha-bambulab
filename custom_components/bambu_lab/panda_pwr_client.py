@@ -3,6 +3,7 @@
 It exposes the same state / connected / async_add_listener / async_send surface so
 the Panda entities can treat every linked Panda device the same way.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -11,7 +12,6 @@ from dataclasses import replace
 from datetime import timedelta
 
 import aiohttp
-
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -45,9 +45,13 @@ async def _async_get_json(session: aiohttp.ClientSession, host: str, path: str):
 async def async_test_pwr_connection(hass: HomeAssistant, host: str) -> bool:
     """Return True if a Panda PWR answers at this host."""
     try:
-        parse_ele_data(await _async_get_json(async_get_clientsession(hass), host, "/update_ele_data"))
+        parse_ele_data(
+            await _async_get_json(
+                async_get_clientsession(hass), host, "/update_ele_data"
+            )
+        )
         return True
-    except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as err:
+    except (TimeoutError, aiohttp.ClientError, OSError, ValueError) as err:
         LOGGER.debug("Panda PWR at %s not reachable: %s", host, err)
         return False
 
@@ -99,8 +103,12 @@ class PandaPwrClient:
     def async_start(self, entry) -> None:
         if self._unsub_timer is not None:
             return
-        self._unsub_timer = async_track_time_interval(self.hass, self._handle_timer, POLL_INTERVAL)
-        entry.async_create_background_task(self.hass, self.async_refresh(fetch_info=True), "panda_pwr_first_poll")
+        self._unsub_timer = async_track_time_interval(
+            self.hass, self._handle_timer, POLL_INTERVAL
+        )
+        entry.async_create_background_task(
+            self.hass, self.async_refresh(fetch_info=True), "panda_pwr_first_poll"
+        )
 
     async def async_stop(self) -> None:
         self._stopped = True
@@ -112,7 +120,9 @@ class PandaPwrClient:
 
     @callback
     def _handle_timer(self, _now) -> None:
-        self.hass.async_create_task(self.async_refresh(fetch_info=self.firmware_version is None))
+        self.hass.async_create_task(
+            self.async_refresh(fetch_info=self.firmware_version is None)
+        )
 
     async def async_refresh(self, fetch_info: bool = False) -> None:
         if self._stopped:
@@ -120,8 +130,10 @@ class PandaPwrClient:
         generation = self._generation
         session = async_get_clientsession(self.hass)
         try:
-            state = parse_ele_data(await _async_get_json(session, self.host, "/update_ele_data"))
-        except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as err:
+            state = parse_ele_data(
+                await _async_get_json(session, self.host, "/update_ele_data")
+            )
+        except (TimeoutError, aiohttp.ClientError, OSError, ValueError) as err:
             if self._stopped:
                 return
             if self._connected:
@@ -141,8 +153,10 @@ class PandaPwrClient:
     async def _async_fetch_info(self, session: aiohttp.ClientSession) -> None:
         """Firmware is only for the device page; a failure here must not mark the device down."""
         try:
-            info = parse_device_info(await _async_get_json(session, self.host, "/get_state"))
-        except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as err:
+            info = parse_device_info(
+                await _async_get_json(session, self.host, "/get_state")
+            )
+        except (TimeoutError, aiohttp.ClientError, OSError, ValueError) as err:
             LOGGER.debug("Panda PWR %s: could not read device info: %s", self.host, err)
             return
         self.firmware_version = info.get("firmware_version") or self.firmware_version
@@ -161,15 +175,21 @@ class PandaPwrClient:
             self._generation += 1
             try:
                 async with asyncio.timeout(REQUEST_TIMEOUT):
-                    async with session.post(f"{base_url(self.host)}/set", data=payload) as response:
+                    async with session.post(
+                        f"{base_url(self.host)}/set", data=payload
+                    ) as response:
                         if response.status != HTTP_OK:
                             raise HomeAssistantError(
                                 f"Panda PWR at {self.host} rejected the command ({response.status})"
                             )
-            except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as err:
-                raise HomeAssistantError(f"Could not reach Panda PWR at {self.host}: {err}") from err
+            except (TimeoutError, aiohttp.ClientError, OSError) as err:
+                raise HomeAssistantError(
+                    f"Could not reach Panda PWR at {self.host}: {err}"
+                ) from err
             self._state = replace(self._state, **optimistic)
             self._notify()
         if self._unsub_confirm is not None:
             self._unsub_confirm()
-        self._unsub_confirm = async_call_later(self.hass, CONFIRM_DELAY_SECONDS, self._handle_confirm)
+        self._unsub_confirm = async_call_later(
+            self.hass, CONFIRM_DELAY_SECONDS, self._handle_confirm
+        )

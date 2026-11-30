@@ -7,6 +7,7 @@ printer, and entities from panda_entities.py. Supported:
   status  Panda Status / Aura status light WebSocket ws://<host>/ws
   pwr     Panda PWR smart power switch     HTTP polling
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -48,15 +49,21 @@ PANDA_KINDS: dict[str, PandaKind] = {
 
 def create_client(hass: HomeAssistant, kind: str, host: str) -> Any:
     if kind == PANDA_BREATH:
-        return PandaWebSocketClient(hass, host, PandaBreathState(), apply_message, "Panda Breath")
+        return PandaWebSocketClient(
+            hass, host, PandaBreathState(), apply_message, "Panda Breath"
+        )
     if kind == PANDA_STATUS:
-        return PandaWebSocketClient(hass, host, PandaStatusState(), apply_status_message, "Panda Status")
+        return PandaWebSocketClient(
+            hass, host, PandaStatusState(), apply_status_message, "Panda Status"
+        )
     if kind == PANDA_PWR:
         return PandaPwrClient(hass, host)
     raise ValueError(f"Unknown Panda device kind: {kind}")
 
 
-async def async_test_panda_connection(hass: HomeAssistant, kind: str, host: str) -> bool:
+async def async_test_panda_connection(
+    hass: HomeAssistant, kind: str, host: str
+) -> bool:
     if kind == PANDA_PWR:
         return await async_test_pwr_connection(hass, host)
     return await async_test_connection(hass, host)
@@ -71,7 +78,10 @@ def firmware_version(kind: str, client) -> str | None:
 
 
 def device_identifier(coordinator, kind: str) -> tuple[str, str]:
-    return (DOMAIN, f"{coordinator.config_entry.data['serial']}_{PANDA_KINDS[kind].identifier_suffix}")
+    return (
+        DOMAIN,
+        f"{coordinator.config_entry.data['serial']}_{PANDA_KINDS[kind].identifier_suffix}",
+    )
 
 
 @callback
@@ -85,7 +95,9 @@ def async_update_panda_device(coordinator, kind: str) -> None:
     if client is None:
         return
     dev_reg = device_registry.async_get(coordinator.hass)
-    device = dev_reg.async_get_device(identifiers={device_identifier(coordinator, kind)})
+    device = dev_reg.async_get_device(
+        identifiers={device_identifier(coordinator, kind)}
+    )
     if device is None:
         return
     changes = {}
@@ -100,21 +112,27 @@ def async_update_panda_device(coordinator, kind: str) -> None:
 
 
 @callback
-def async_setup_panda_devices(hass: HomeAssistant, entry: ConfigEntry, coordinator) -> dict[str, Any]:
+def async_setup_panda_devices(
+    hass: HomeAssistant, entry: ConfigEntry, coordinator
+) -> dict[str, Any]:
     """Start a client for each linked Panda device and drop devices that were unlinked."""
     clients: dict[str, Any] = {}
     dev_reg = device_registry.async_get(hass)
     for kind, spec in PANDA_KINDS.items():
         host = str(entry.options.get(spec.option, "") or "").strip()
         if not host:
-            device = dev_reg.async_get_device(identifiers={device_identifier(coordinator, kind)})
+            device = dev_reg.async_get_device(
+                identifiers={device_identifier(coordinator, kind)}
+            )
             if device is not None:
                 dev_reg.async_remove_device(device.id)
             continue
         client = create_client(hass, kind, host)
         clients[kind] = client
         entry.async_on_unload(
-            client.async_add_listener(lambda kind=kind: async_update_panda_device(coordinator, kind))
+            client.async_add_listener(
+                lambda kind=kind: async_update_panda_device(coordinator, kind)
+            )
         )
         client.async_start(entry)
         entry.async_on_unload(client.async_stop)

@@ -1,4 +1,5 @@
 """Collect the entities of every linked BIQU Panda device for one platform."""
+
 from __future__ import annotations
 
 from homeassistant.helpers.entity import Entity

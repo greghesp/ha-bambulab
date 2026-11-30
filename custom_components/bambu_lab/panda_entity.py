@@ -1,4 +1,5 @@
 """Base entity for BIQU Panda devices linked to a printer."""
+
 from __future__ import annotations
 
 from homeassistant.helpers.entity import DeviceInfo, Entity
@@ -19,7 +20,9 @@ class PandaEntity(Entity):
     def __init__(self, coordinator, key: str) -> None:
         self.coordinator = coordinator
         self.client = coordinator.panda_devices[self.kind]
-        self._attr_unique_id = f"{coordinator.config_entry.data['serial']}_{self.unique_id_prefix}_{key}"
+        self._attr_unique_id = (
+            f"{coordinator.config_entry.data['serial']}_{self.unique_id_prefix}_{key}"
+        )
 
     @property
     def device_info(self) -> DeviceInfo:

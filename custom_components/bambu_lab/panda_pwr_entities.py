@@ -1,4 +1,5 @@
 """Entities for a BIQU Panda PWR smart power switch linked to a printer."""
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -11,7 +12,11 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity, SwitchEntityDescription
+from homeassistant.components.switch import (
+    SwitchDeviceClass,
+    SwitchEntity,
+    SwitchEntityDescription,
+)
 from homeassistant.const import (
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
@@ -90,7 +95,9 @@ class PandaPwrSensor(PandaPwrEntity, SensorEntity):
 class PandaPwrOutputSwitch(PandaPwrEntity, SwitchEntity):
     """Mains output (usually the printer itself) or the USB output."""
 
-    def __init__(self, coordinator, description: SwitchEntityDescription, field: str, build) -> None:
+    def __init__(
+        self, coordinator, description: SwitchEntityDescription, field: str, build
+    ) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
         self._field = field
@@ -115,7 +122,8 @@ def pwr_entities(platform: str, coordinator) -> list[Entity]:
             PandaPwrOutputSwitch(
                 coordinator,
                 SwitchEntityDescription(
-                    key="power", translation_key="panda_pwr_power_output",
+                    key="power",
+                    translation_key="panda_pwr_power_output",
                     device_class=SwitchDeviceClass.OUTLET,
                 ),
                 "power_on",
@@ -123,7 +131,11 @@ def pwr_entities(platform: str, coordinator) -> list[Entity]:
             ),
             PandaPwrOutputSwitch(
                 coordinator,
-                SwitchEntityDescription(key="usb", translation_key="panda_pwr_usb_output", icon="mdi:usb-port"),
+                SwitchEntityDescription(
+                    key="usb",
+                    translation_key="panda_pwr_usb_output",
+                    icon="mdi:usb-port",
+                ),
                 "usb_on",
                 build_usb,
             ),

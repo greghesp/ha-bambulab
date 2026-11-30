@@ -14,6 +14,7 @@ https://github.com/ping-localhost/panda-status:
 This module has no Home Assistant imports so it can be unit tested in the
 lightweight test suite.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
@@ -40,13 +41,15 @@ def _int(value) -> int | None:
         return None
     try:
         return int(float(value))
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         return None
 
 
 def _settings_changes(settings: dict) -> dict:
     changes = {}
-    mode = EFFECT_MODES.get(_int(settings.get("current_mode", settings.get("rgb_info_mode"))))
+    mode = EFFECT_MODES.get(
+        _int(settings.get("current_mode", settings.get("rgb_info_mode")))
+    )
     if mode is not None:
         changes["effect_mode"] = mode
     idle = settings.get("list2")
@@ -70,7 +73,9 @@ def _printer_changes(printer: dict) -> dict:
     return changes
 
 
-def apply_status_message(state: PandaStatusState, message: dict[str, Any]) -> PandaStatusState:
+def apply_status_message(
+    state: PandaStatusState, message: dict[str, Any]
+) -> PandaStatusState:
     """Return a new state with the fields of one device message applied."""
     if not isinstance(message, dict):
         return state
@@ -83,7 +88,9 @@ def apply_status_message(state: PandaStatusState, message: dict[str, Any]) -> Pa
 
 
 def build_idle_light(on: bool) -> list[dict[str, Any]]:
-    return [{"settings": {"rgb_info_brightness": IDLE_LIGHT_ON_BRIGHTNESS if on else "0"}}]
+    return [
+        {"settings": {"rgb_info_brightness": IDLE_LIGHT_ON_BRIGHTNESS if on else "0"}}
+    ]
 
 
 def build_effect_mode(mode: str) -> list[dict[str, Any]]:

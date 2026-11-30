@@ -1,11 +1,17 @@
 """Entities for a BIQU Panda Breath chamber heater linked to a printer."""
+
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberEntityDescription, NumberMode
+from homeassistant.components.number import (
+    NumberDeviceClass,
+    NumberEntity,
+    NumberEntityDescription,
+    NumberMode,
+)
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -18,8 +24,6 @@ from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity import Entity
 
-from .panda_devices import PANDA_BREATH
-from .panda_entity import PandaEntity
 from .panda_breath import (
     AUTO_TRIGGER_RANGE,
     DEFAULT_DRYING_HOURS,
@@ -41,6 +45,8 @@ from .panda_breath import (
     build_stop_drying,
     build_target_temperature,
 )
+from .panda_devices import PANDA_BREATH
+from .panda_entity import PandaEntity
 
 
 class PandaBreathEntity(PandaEntity):
@@ -69,6 +75,7 @@ def _drying_hours(state: PandaBreathState) -> int:
 
 
 # --- Sensors -----------------------------------------------------------------
+
 
 @dataclass(frozen=True, kw_only=True)
 class PandaBreathSensorDescription(SensorEntityDescription):
@@ -129,9 +136,12 @@ class PandaBreathSensor(PandaBreathEntity, SensorEntity):
 
 # --- Switches ----------------------------------------------------------------
 
+
 class PandaBreathPowerSwitch(PandaBreathEntity, SwitchEntity):
     entity_description = SwitchEntityDescription(
-        key="power", translation_key="panda_breath_power", icon="mdi:heat-wave",
+        key="power",
+        translation_key="panda_breath_power",
+        icon="mdi:heat-wave",
     )
 
     def __init__(self, coordinator) -> None:
@@ -152,7 +162,9 @@ class PandaBreathDryingSwitch(PandaBreathEntity, SwitchEntity):
     """Starts drying with the drying temperature and time numbers, or stops it."""
 
     entity_description = SwitchEntityDescription(
-        key="drying", translation_key="panda_breath_drying", icon="mdi:hair-dryer",
+        key="drying",
+        translation_key="panda_breath_drying",
+        icon="mdi:hair-dryer",
     )
 
     def __init__(self, coordinator) -> None:
@@ -164,13 +176,16 @@ class PandaBreathDryingSwitch(PandaBreathEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         state = self.panda_state
-        await self._send(build_start_drying(_drying_temperature(state), _drying_hours(state)))
+        await self._send(
+            build_start_drying(_drying_temperature(state), _drying_hours(state))
+        )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._send(build_stop_drying())
 
 
 # --- Select ------------------------------------------------------------------
+
 
 class PandaBreathModeSelect(PandaBreathEntity, SelectEntity):
     entity_description = SelectEntityDescription(
@@ -197,6 +212,7 @@ class PandaBreathModeSelect(PandaBreathEntity, SelectEntity):
 
 # --- Numbers -----------------------------------------------------------------
 
+
 @dataclass(frozen=True, kw_only=True)
 class PandaBreathNumberDescription(NumberEntityDescription):
     value_fn: Callable[[PandaBreathState], float | None]
@@ -204,7 +220,11 @@ class PandaBreathNumberDescription(NumberEntityDescription):
 
 
 def _bounds(bounds: tuple[int, int]) -> dict[str, float]:
-    return {"native_min_value": bounds[0], "native_max_value": bounds[1], "native_step": 1}
+    return {
+        "native_min_value": bounds[0],
+        "native_max_value": bounds[1],
+        "native_step": 1,
+    }
 
 
 PANDA_BREATH_NUMBERS: tuple[PandaBreathNumberDescription, ...] = (
@@ -280,7 +300,10 @@ def breath_entities(platform: str, coordinator) -> list[Entity]:
     if platform == "sensor":
         return [PandaBreathSensor(coordinator, d) for d in PANDA_BREATH_SENSORS]
     if platform == "switch":
-        return [PandaBreathPowerSwitch(coordinator), PandaBreathDryingSwitch(coordinator)]
+        return [
+            PandaBreathPowerSwitch(coordinator),
+            PandaBreathDryingSwitch(coordinator),
+        ]
     if platform == "select":
         return [PandaBreathModeSelect(coordinator)]
     if platform == "number":
