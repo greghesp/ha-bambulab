@@ -13,13 +13,19 @@ ORCA_FILAMENT = {
     "nozzle_temperature_range_high": 230,
 }
 
-BAMBU_SETTINGS = {"filament": {"private": [{
-    "name": "Bambu PETG @Bambu Lab P1S 0.4 nozzle",
-    "filament_id": "PBAMBU",
-    "filament_vendor": "Bambu",
-    "filament_type": "PETG",
-    "nozzle_temperature": [220, 260],
-}]}}
+BAMBU_SETTINGS = {
+    "filament": {
+        "private": [
+            {
+                "name": "Bambu PETG @Bambu Lab P1S 0.4 nozzle",
+                "filament_id": "PBAMBU",
+                "filament_vendor": "Bambu",
+                "filament_type": "PETG",
+                "nozzle_temperature": [220, 260],
+            }
+        ]
+    }
+}
 
 
 def _client(bambu_token="", orca_filaments=None, orca_error=None, bambu_settings=None):
@@ -66,8 +72,11 @@ class TestSlicerSettingsOrcaCloud(unittest.TestCase):
 
     def test_both_clouds_are_combined_and_orca_wins_on_conflict(self):
         newer = dict(ORCA_FILAMENT, name="Renamed in Orca")
-        client = _client(bambu_token="tok", bambu_settings=BAMBU_SETTINGS,
-                         orca_filaments={"PORCA": ORCA_FILAMENT, "PBAMBU": newer})
+        client = _client(
+            bambu_token="tok",
+            bambu_settings=BAMBU_SETTINGS,
+            orca_filaments={"PORCA": ORCA_FILAMENT, "PBAMBU": newer},
+        )
         settings = SlicerSettings(client)
 
         settings.update()
@@ -76,16 +85,22 @@ class TestSlicerSettingsOrcaCloud(unittest.TestCase):
         self.assertEqual(settings.filaments["PBAMBU"].name, "Renamed in Orca")
 
     def test_orca_auth_failure_raises_orca_event_and_keeps_bambu_filaments(self):
-        client = _client(bambu_token="tok", bambu_settings=BAMBU_SETTINGS,
-                         orca_error=OrcaCloudAuthError("rejected"))
+        client = _client(
+            bambu_token="tok",
+            bambu_settings=BAMBU_SETTINGS,
+            orca_error=OrcaCloudAuthError("rejected"),
+        )
         settings = SlicerSettings(client)
 
         settings.update()
 
-        self.assertCountEqual(_events(client), [
-            "event_orca_cloud_authentication_failed",
-            "event_printer_bambu_authentication_succeeded",
-        ])
+        self.assertCountEqual(
+            _events(client),
+            [
+                "event_orca_cloud_authentication_failed",
+                "event_printer_bambu_authentication_succeeded",
+            ],
+        )
         self.assertIn("PBAMBU", settings.filaments)
 
     def test_orca_outage_is_not_reported_as_auth_failure(self):
@@ -111,11 +126,16 @@ class TestSlicerSettingsOrcaCloud(unittest.TestCase):
         client = _client(bambu_token="tok", orca_filaments={"PORCA": ORCA_FILAMENT})
         settings = SlicerSettings(client)
         seen_while_waiting = []
-        self.sleep.side_effect = lambda _: seen_while_waiting.append(set(settings.filaments))
+        self.sleep.side_effect = lambda _: seen_while_waiting.append(
+            set(settings.filaments)
+        )
 
         settings.update()
 
-        self.assertEqual(client.bambu_cloud.get_slicer_settings.call_count, SlicerSettings.MAX_ATTEMPTS)
+        self.assertEqual(
+            client.bambu_cloud.get_slicer_settings.call_count,
+            SlicerSettings.MAX_ATTEMPTS,
+        )
         self.assertEqual(seen_while_waiting, [{"PORCA"}] * SlicerSettings.MAX_ATTEMPTS)
         self.assertEqual(set(settings.filaments), {"PORCA"})
 
@@ -130,15 +150,24 @@ class TestSlicerSettingsOrcaCloud(unittest.TestCase):
 
         settings.update()
 
-        self.assertEqual(_events(client), ["event_printer_bambu_authentication_succeeded"])
+        self.assertEqual(
+            _events(client), ["event_printer_bambu_authentication_succeeded"]
+        )
         self.assertEqual(set(settings.filaments), {"PBAMBU"})
 
     def test_reconnect_keeps_orca_filaments_when_orca_fetch_fails(self):
         # #2338: a failed refresh keeps what was loaded, for Orca Cloud as for Bambu Cloud.
-        for error in (OrcaCloudError("503"), OrcaCloudAuthError("rejected"), ValueError("odd")):
+        for error in (
+            OrcaCloudError("503"),
+            OrcaCloudAuthError("rejected"),
+            ValueError("odd"),
+        ):
             with self.subTest(error=type(error).__name__):
-                client = _client(bambu_token="tok", bambu_settings=BAMBU_SETTINGS,
-                                 orca_filaments={"PORCA": ORCA_FILAMENT})
+                client = _client(
+                    bambu_token="tok",
+                    bambu_settings=BAMBU_SETTINGS,
+                    orca_filaments={"PORCA": ORCA_FILAMENT},
+                )
                 settings = SlicerSettings(client)
                 settings.update()
 
@@ -148,8 +177,11 @@ class TestSlicerSettingsOrcaCloud(unittest.TestCase):
                 self.assertEqual(set(settings.filaments), {"PORCA", "PBAMBU"})
 
     def test_reconnect_keeps_bambu_filaments_when_bambu_fetch_fails(self):
-        client = _client(bambu_token="tok", bambu_settings=BAMBU_SETTINGS,
-                         orca_filaments={"PORCA": ORCA_FILAMENT})
+        client = _client(
+            bambu_token="tok",
+            bambu_settings=BAMBU_SETTINGS,
+            orca_filaments={"PORCA": ORCA_FILAMENT},
+        )
         settings = SlicerSettings(client)
         settings.update()
 
@@ -160,8 +192,11 @@ class TestSlicerSettingsOrcaCloud(unittest.TestCase):
         self.assertEqual(set(settings.filaments), {"PBAMBU"})
 
     def test_no_bambu_token_drops_only_bambu_filaments(self):
-        client = _client(bambu_token="tok", bambu_settings=BAMBU_SETTINGS,
-                         orca_filaments={"PORCA": ORCA_FILAMENT})
+        client = _client(
+            bambu_token="tok",
+            bambu_settings=BAMBU_SETTINGS,
+            orca_filaments={"PORCA": ORCA_FILAMENT},
+        )
         settings = SlicerSettings(client)
         settings.update()
 
@@ -171,8 +206,11 @@ class TestSlicerSettingsOrcaCloud(unittest.TestCase):
         self.assertEqual(set(settings.filaments), {"PORCA"})
 
     def test_unlinking_orca_drops_orca_filaments(self):
-        client = _client(bambu_token="tok", bambu_settings=BAMBU_SETTINGS,
-                         orca_filaments={"PORCA": ORCA_FILAMENT})
+        client = _client(
+            bambu_token="tok",
+            bambu_settings=BAMBU_SETTINGS,
+            orca_filaments={"PORCA": ORCA_FILAMENT},
+        )
         settings = SlicerSettings(client)
         settings.update()
 
@@ -188,7 +226,9 @@ class TestSlicerSettingsOrcaCloud(unittest.TestCase):
         settings.update()
 
         self.assertEqual(settings.filaments["PBAMBU"].name, "Bambu PETG")
-        self.assertEqual(settings.filaments["PBAMBU"].nozzle_temperature_range_high, 260)
+        self.assertEqual(
+            settings.filaments["PBAMBU"].nozzle_temperature_range_high, 260
+        )
 
 
 if __name__ == "__main__":

@@ -895,7 +895,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         if user_input is not None:
             if user_input['printer_mode'] == AMS_HEATER_MODE:
                 return await self.async_step_ams_heater(None)
-            elif user_input['printer_mode'] == ORCA_CLOUD_MODE:
+            elif user_input["printer_mode"] == ORCA_CLOUD_MODE:
                 return await self.async_step_orca_cloud(None)
             elif user_input['printer_mode'] == "lan":
                 self._bambu_cloud = BambuCloud("", "", "", "")
@@ -1451,7 +1451,9 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
             data_schema=vol.Schema(fields),
         )
 
-    async def async_step_orca_cloud(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_orca_cloud(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
         """Pick an Orca Cloud sign-in provider, or unlink the current account."""
         is_linked = self._config_entry.options.get(CONF_ORCA_REFRESH_TOKEN, "") != ""
 
@@ -1460,24 +1462,34 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
             if choice == ORCA_UNLINK:
                 return await self._async_save_orca_token("")
             self._orca_pkce = create_pkce()
-            self._orca_authorize_url = build_authorize_url(choice, self._orca_pkce.challenge)
+            self._orca_authorize_url = build_authorize_url(
+                choice, self._orca_pkce.challenge
+            )
             return await self.async_step_orca_cloud_code(None)
 
-        choices = [SelectOptionDict(value=provider, label="") for provider in ORCA_PROVIDERS]
+        choices = [
+            SelectOptionDict(value=provider, label="") for provider in ORCA_PROVIDERS
+        ]
         if is_linked:
             choices.append(SelectOptionDict(value=ORCA_UNLINK, label=""))
-        selector = SelectSelector(SelectSelectorConfig(
-            options=choices,
-            translation_key="orca_action",
-            mode=SelectSelectorMode.LIST,
-        ))
+        selector = SelectSelector(
+            SelectSelectorConfig(
+                options=choices,
+                translation_key="orca_action",
+                mode=SelectSelectorMode.LIST,
+            )
+        )
         return self.async_show_form(
             step_id="orca_cloud",
-            data_schema=vol.Schema({vol.Required("orca_action", default=ORCA_PROVIDERS[0]): selector}),
+            data_schema=vol.Schema(
+                {vol.Required("orca_action", default=ORCA_PROVIDERS[0]): selector}
+            ),
             last_step=False,
         )
 
-    async def async_step_orca_cloud_code(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_orca_cloud_code(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
         """Show the sign-in link and take back the URL the browser was redirected to."""
         if self._orca_pkce is None:
             return await self.async_step_orca_cloud(None)
@@ -1503,6 +1515,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
 
     async def _async_link_orca(self, code: str) -> dict[str, str]:
         """Exchange the sign-in code and prove the session works. Returns form errors."""
+
         def link() -> str:
             cloud = OrcaCloud(OrcaCloud.exchange_code(code, self._orca_pkce.verifier))
             cloud.link()
@@ -1529,8 +1542,12 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         # and its in-flight rotations can no longer overwrite this change.
         drop_shared_orca_client(self._config_entry.entry_id)
         serial = self._config_entry.data.get("serial", "")
-        issue_registry.async_delete_issue(self.hass, DOMAIN, f"orca_cloud_authentication_failed_{serial}")
-        self.hass.config_entries.async_update_entry(entry=self._config_entry, options=options)
+        issue_registry.async_delete_issue(
+            self.hass, DOMAIN, f"orca_cloud_authentication_failed_{serial}"
+        )
+        self.hass.config_entries.async_update_entry(
+            entry=self._config_entry, options=options
+        )
         await self.hass.config_entries.async_reload(self._config_entry.entry_id)
         return self.async_create_entry(title="", data=None)
 

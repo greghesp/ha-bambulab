@@ -6072,7 +6072,9 @@ class SlicerSettings:
         try:
             filaments = orca_cloud.get_filament_profiles()
         except OrcaCloudAuthError as e:
-            LOGGER.warning(f"Orca Cloud sign-in is no longer valid, custom Orca filaments not refreshed: {e}")
+            LOGGER.warning(
+                f"Orca Cloud sign-in is no longer valid, custom Orca filaments not refreshed: {e}"
+            )
             self._client.callback("event_orca_cloud_authentication_failed")
             return None
         except OrcaCloudError as e:
@@ -6080,7 +6082,9 @@ class SlicerSettings:
             return None
         except Exception as e:
             # The API is undocumented. An unexpected response must not stop Bambu Cloud loading.
-            LOGGER.error(f"Unexpected error loading custom filaments from Orca Cloud: {type(e).__name__}: {e}")
+            LOGGER.error(
+                f"Unexpected error loading custom filaments from Orca Cloud: {type(e).__name__}: {e}"
+            )
             return None
         LOGGER.debug(f"Got {len(filaments)} custom filaments from Orca Cloud.")
         return {

@@ -125,7 +125,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         self._eventloop = asyncio.get_running_loop()
         # Shared across reloads so the single-use refresh token is never spent twice.
         # Unlinking or re-linking drops it and detaches this listener.
-        self.client.orca_cloud = get_shared_orca_client(entry.entry_id, config.get(CONF_ORCA_REFRESH_TOKEN, ""))
+        self.client.orca_cloud = get_shared_orca_client(
+            entry.entry_id, config.get(CONF_ORCA_REFRESH_TOKEN, "")
+        )
         if self.client.orca_cloud is not None:
             self.client.orca_cloud.set_token_listener(self._on_orca_token_refreshed)
         # Pass LOGGERFORHA logger into HA as otherwise it generates a debug output line every single time we tell it we have an update
@@ -150,9 +152,13 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # token on every use and invalidates the old one, so it is saved even while
         # shutting down, or the next start-up could not sign in.
         try:
-            self._eventloop.call_soon_threadsafe(self._persist_orca_token, refresh_token)
+            self._eventloop.call_soon_threadsafe(
+                self._persist_orca_token, refresh_token
+            )
         except RuntimeError:
-            LOGGER.warning("Home Assistant stopped before the rotated Orca Cloud token could be saved; you may need to link Orca Cloud again.")
+            LOGGER.warning(
+                "Home Assistant stopped before the rotated Orca Cloud token could be saved; you may need to link Orca Cloud again."
+            )
 
     def _persist_orca_token(self, refresh_token: str) -> None:
         options = dict(self._entry.options)
@@ -174,7 +180,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         if self._shutdown:
             # Handle race conditions when the integration is being deleted by re-registering and existing device.
             return
-        
+
         if event == "event_printer_bambu_authentication_failed":
             self._report_authentication_issue()
 

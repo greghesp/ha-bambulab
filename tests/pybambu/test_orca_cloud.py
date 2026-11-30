@@ -33,7 +33,11 @@ def _token_payload(access="access-1", refresh="refresh-2"):
 class TestPkce(unittest.TestCase):
     def test_challenge_is_unpadded_base64url_sha256_of_verifier(self):
         pkce = create_pkce()
-        expected = base64.urlsafe_b64encode(hashlib.sha256(pkce.verifier.encode()).digest()).decode().rstrip("=")
+        expected = (
+            base64.urlsafe_b64encode(hashlib.sha256(pkce.verifier.encode()).digest())
+            .decode()
+            .rstrip("=")
+        )
         self.assertEqual(pkce.challenge, expected)
         self.assertGreaterEqual(len(pkce.verifier), 43)
 
@@ -59,10 +63,15 @@ class TestAuthorizeUrl(unittest.TestCase):
 
 class TestExtractAuthCode(unittest.TestCase):
     def test_full_redirect_url(self):
-        self.assertEqual(extract_auth_code("http://localhost:41172/callback?code=abc-123&state=x"), "abc-123")
+        self.assertEqual(
+            extract_auth_code("http://localhost:41172/callback?code=abc-123&state=x"),
+            "abc-123",
+        )
 
     def test_surrounding_whitespace_is_ignored(self):
-        self.assertEqual(extract_auth_code("  http://localhost:41172/callback?code=abc  \n"), "abc")
+        self.assertEqual(
+            extract_auth_code("  http://localhost:41172/callback?code=abc  \n"), "abc"
+        )
 
     def test_bare_code(self):
         self.assertEqual(extract_auth_code("a1b2c3d4-e5f6"), "a1b2c3d4-e5f6")
@@ -76,7 +85,9 @@ class TestExtractAuthCode(unittest.TestCase):
 
     def test_provider_error_is_rejected(self):
         with self.assertRaises(ValueError):
-            extract_auth_code("http://localhost:41172/callback?error=access_denied&error_description=nope")
+            extract_auth_code(
+                "http://localhost:41172/callback?error=access_denied&error_description=nope"
+            )
 
     def test_empty_input_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -85,37 +96,48 @@ class TestExtractAuthCode(unittest.TestCase):
 
 class TestParseFilamentProfiles(unittest.TestCase):
     def test_filament_with_serialized_string_values(self):
-        upserts = [{
-            "id": "uuid-1",
-            "name": "Sunlu PLA+ @Bambu Lab P1S 0.4 nozzle",
-            "content": {
+        upserts = [
+            {
+                "id": "uuid-1",
                 "name": "Sunlu PLA+ @Bambu Lab P1S 0.4 nozzle",
-                "filament_id": "P1234567",
-                "filament_vendor": "\"Sunlu\"",
-                "filament_type": "\"PLA\"",
-                "nozzle_temperature_range_low": "190",
-                "nozzle_temperature_range_high": "230",
-            },
-        }]
-        result = parse_filament_profiles(upserts)
-        self.assertEqual(result, {
-            "P1234567": {
-                "name": "Sunlu PLA+",
-                "filament_vendor": "Sunlu",
-                "filament_type": "PLA",
-                "nozzle_temperature_range_low": 190,
-                "nozzle_temperature_range_high": 230,
+                "content": {
+                    "name": "Sunlu PLA+ @Bambu Lab P1S 0.4 nozzle",
+                    "filament_id": "P1234567",
+                    "filament_vendor": '"Sunlu"',
+                    "filament_type": '"PLA"',
+                    "nozzle_temperature_range_low": "190",
+                    "nozzle_temperature_range_high": "230",
+                },
             }
-        })
+        ]
+        result = parse_filament_profiles(upserts)
+        self.assertEqual(
+            result,
+            {
+                "P1234567": {
+                    "name": "Sunlu PLA+",
+                    "filament_vendor": "Sunlu",
+                    "filament_type": "PLA",
+                    "nozzle_temperature_range_low": 190,
+                    "nozzle_temperature_range_high": 230,
+                }
+            },
+        )
 
     def test_filament_with_list_values(self):
-        upserts = [{"id": "u", "name": "Fancy PETG", "content": {
-            "filament_id": "PABCDEF",
-            "filament_vendor": ["Fancy"],
-            "filament_type": ["PETG"],
-            "nozzle_temperature_range_low": ["220"],
-            "nozzle_temperature_range_high": [260],
-        }}]
+        upserts = [
+            {
+                "id": "u",
+                "name": "Fancy PETG",
+                "content": {
+                    "filament_id": "PABCDEF",
+                    "filament_vendor": ["Fancy"],
+                    "filament_type": ["PETG"],
+                    "nozzle_temperature_range_low": ["220"],
+                    "nozzle_temperature_range_high": [260],
+                },
+            }
+        ]
         info = parse_filament_profiles(upserts)["PABCDEF"]
         self.assertEqual(info["name"], "Fancy PETG")
         self.assertEqual(info["filament_type"], "PETG")
@@ -123,12 +145,18 @@ class TestParseFilamentProfiles(unittest.TestCase):
         self.assertEqual(info["nozzle_temperature_range_high"], 260)
 
     def test_multi_extruder_serialized_values_use_first(self):
-        upserts = [{"id": "u", "name": "Dual", "content": {
-            "filament_id": "PDUAL",
-            "filament_type": "\"PLA\";\"PLA\"",
-            "nozzle_temperature_range_low": "200,205",
-            "nozzle_temperature_range_high": "[\"240\", \"245\"]",
-        }}]
+        upserts = [
+            {
+                "id": "u",
+                "name": "Dual",
+                "content": {
+                    "filament_id": "PDUAL",
+                    "filament_type": '"PLA";"PLA"',
+                    "nozzle_temperature_range_low": "200,205",
+                    "nozzle_temperature_range_high": '["240", "245"]',
+                },
+            }
+        ]
         info = parse_filament_profiles(upserts)["PDUAL"]
         self.assertEqual(info["filament_type"], "PLA")
         self.assertEqual(info["nozzle_temperature_range_low"], 200)
@@ -136,17 +164,40 @@ class TestParseFilamentProfiles(unittest.TestCase):
 
     def test_non_filament_profiles_are_skipped(self):
         upserts = [
-            {"id": "p", "name": "0.20mm Standard", "content": {"layer_height": "0.2", "type": "process"}},
-            {"id": "m", "name": "My P1S", "content": {"printer_model": "Bambu Lab P1S", "type": "machine"}},
+            {
+                "id": "p",
+                "name": "0.20mm Standard",
+                "content": {"layer_height": "0.2", "type": "process"},
+            },
+            {
+                "id": "m",
+                "name": "My P1S",
+                "content": {"printer_model": "Bambu Lab P1S", "type": "machine"},
+            },
         ]
         self.assertEqual(parse_filament_profiles(upserts), {})
 
     def test_filament_without_id_is_skipped(self):
-        upserts = [{"id": "u", "name": "No id", "content": {"filament_type": "PLA", "filament_id": ""}}]
+        upserts = [
+            {
+                "id": "u",
+                "name": "No id",
+                "content": {"filament_type": "PLA", "filament_id": ""},
+            }
+        ]
         self.assertEqual(parse_filament_profiles(upserts), {})
 
     def test_missing_fields_fall_back_to_defaults(self):
-        upserts = [{"id": "u", "name": "Bare", "content": {"filament_id": "PBARE", "nozzle_temperature_range_low": "junk"}}]
+        upserts = [
+            {
+                "id": "u",
+                "name": "Bare",
+                "content": {
+                    "filament_id": "PBARE",
+                    "nozzle_temperature_range_low": "junk",
+                },
+            }
+        ]
         info = parse_filament_profiles(upserts)["PBARE"]
         self.assertEqual(info["filament_vendor"], "")
         self.assertEqual(info["filament_type"], "")
@@ -154,20 +205,28 @@ class TestParseFilamentProfiles(unittest.TestCase):
         self.assertEqual(info["nozzle_temperature_range_high"], 0)
 
     def test_malformed_entries_are_ignored(self):
-        self.assertEqual(parse_filament_profiles([None, "x", {"content": None}, {"content": "str"}]), {})
+        self.assertEqual(
+            parse_filament_profiles([None, "x", {"content": None}, {"content": "str"}]),
+            {},
+        )
 
 
 class TestOrcaCloudAuth(unittest.TestCase):
     def test_exchange_code_posts_pkce_body_and_returns_refresh_token(self):
         session = MagicMock()
-        session.post.return_value = _response(200, _token_payload(refresh="new-refresh"))
+        session.post.return_value = _response(
+            200, _token_payload(refresh="new-refresh")
+        )
 
         token = OrcaCloud.exchange_code("the-code", "the-verifier", session=session)
 
         self.assertEqual(token, "new-refresh")
         url = session.post.call_args.args[0]
         self.assertTrue(url.endswith("/auth/v1/token?grant_type=pkce"))
-        self.assertEqual(session.post.call_args.kwargs["json"], {"auth_code": "the-code", "code_verifier": "the-verifier"})
+        self.assertEqual(
+            session.post.call_args.kwargs["json"],
+            {"auth_code": "the-code", "code_verifier": "the-verifier"},
+        )
         self.assertIn("apikey", session.post.call_args.kwargs["headers"])
 
     def test_exchange_code_rejected_raises_auth_error(self):
@@ -194,14 +253,20 @@ class TestOrcaCloudProfiles(unittest.TestCase):
 
     def test_fetch_refreshes_then_pulls_with_bearer_token(self):
         session = MagicMock()
-        session.post.return_value = _response(200, _token_payload(access="acc", refresh="refresh-2"))
-        session.get.return_value = _response(200, {"next_cursor": 5, "upserts": [{"id": "a"}], "deletes": []})
+        session.post.return_value = _response(
+            200, _token_payload(access="acc", refresh="refresh-2")
+        )
+        session.get.return_value = _response(
+            200, {"next_cursor": 5, "upserts": [{"id": "a"}], "deletes": []}
+        )
         listener = MagicMock()
 
         upserts = self._cloud(session, listener).get_profiles()
 
         self.assertEqual(upserts, [{"id": "a"}])
-        self.assertEqual(session.post.call_args.kwargs["json"], {"refresh_token": "refresh-1"})
+        self.assertEqual(
+            session.post.call_args.kwargs["json"], {"refresh_token": "refresh-1"}
+        )
         listener.assert_called_once_with("refresh-2")
         get_kwargs = session.get.call_args.kwargs
         self.assertTrue(session.get.call_args.args[0].endswith("/api/v1/sync/pull"))
@@ -225,16 +290,23 @@ class TestOrcaCloudProfiles(unittest.TestCase):
             _response(200, _token_payload(access="stale", refresh="r2")),
             _response(200, _token_payload(access="fresh", refresh="r3")),
         ]
-        session.get.side_effect = [_response(401), _response(200, {"upserts": [{"id": "b"}]})]
+        session.get.side_effect = [
+            _response(401),
+            _response(200, {"upserts": [{"id": "b"}]}),
+        ]
 
         cloud = self._cloud(session)
         self.assertEqual(cloud.get_profiles(), [{"id": "b"}])
-        self.assertEqual(session.get.call_args.kwargs["headers"]["Authorization"], "Bearer fresh")
+        self.assertEqual(
+            session.get.call_args.kwargs["headers"]["Authorization"], "Bearer fresh"
+        )
         self.assertEqual(cloud.refresh_token, "r3")
 
     def test_rejected_refresh_token_raises_auth_error(self):
         session = MagicMock()
-        session.post.return_value = _response(400, {"error": "refresh_token_already_used"})
+        session.post.return_value = _response(
+            400, {"error": "refresh_token_already_used"}
+        )
         with self.assertRaises(OrcaCloudAuthError):
             self._cloud(session).get_profiles()
         session.get.assert_not_called()

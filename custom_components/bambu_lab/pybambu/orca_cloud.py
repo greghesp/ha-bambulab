@@ -15,6 +15,7 @@ OrcaCloudServiceAgent that are needed to read those presets:
 * Profiles come from GET /api/v1/sync/pull. Each upsert's `content` is the same
   flat key/value preset map that Bambu Cloud stores.
 """
+
 from __future__ import annotations
 
 import base64
@@ -72,12 +73,14 @@ def create_pkce() -> PkceChallenge:
 def build_authorize_url(provider: str, code_challenge: str) -> str:
     if provider not in ORCA_PROVIDERS:
         raise ValueError(f"Unsupported Orca Cloud sign-in provider: {provider}")
-    query = urlencode({
-        "provider": provider,
-        "redirect_to": ORCA_REDIRECT_URI,
-        "code_challenge": code_challenge,
-        "code_challenge_method": "s256",
-    })
+    query = urlencode(
+        {
+            "provider": provider,
+            "redirect_to": ORCA_REDIRECT_URI,
+            "code_challenge": code_challenge,
+            "code_challenge_method": "s256",
+        }
+    )
     return f"{ORCA_AUTH_URL}{_AUTHORIZE_PATH}?{query}"
 
 
@@ -93,7 +96,9 @@ def extract_auth_code(pasted: str) -> str:
     # Accept a bare "code=...&state=..." query string as well as a full URL.
     params = parse_qs(parsed.query if "://" in text or "?" in text else text)
     # Some providers hand results back in the fragment instead of the query.
-    params.update({k: v for k, v in parse_qs(parsed.fragment).items() if k not in params})
+    params.update(
+        {k: v for k, v in parse_qs(parsed.fragment).items() if k not in params}
+    )
     if "error" in params:
         description = params.get("error_description", params["error"])[0]
         raise ValueError(f"Sign-in failed: {description}")
@@ -132,7 +137,7 @@ def _as_str(value: Any) -> str:
 def _as_int(value: Any) -> int:
     try:
         return int(float(_first(value)))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return 0
 
 
@@ -153,13 +158,17 @@ def parse_filament_profiles(upserts: list) -> dict[str, dict]:
             continue
         name = _as_str(content.get("name")) or str(upsert.get("name") or filament_id)
         if " @" in name:
-            name = name[:name.index(" @")]
+            name = name[: name.index(" @")]
         filaments[filament_id] = {
             "name": name,
             "filament_vendor": _as_str(content.get("filament_vendor")),
             "filament_type": _as_str(content.get("filament_type")),
-            "nozzle_temperature_range_low": _as_int(content.get("nozzle_temperature_range_low")),
-            "nozzle_temperature_range_high": _as_int(content.get("nozzle_temperature_range_high")),
+            "nozzle_temperature_range_low": _as_int(
+                content.get("nozzle_temperature_range_low")
+            ),
+            "nozzle_temperature_range_high": _as_int(
+                content.get("nozzle_temperature_range_high")
+            ),
         }
     return filaments
 
@@ -171,11 +180,15 @@ def _base_headers() -> dict[str, str]:
 def _post_token(session, grant_type: str, body: dict) -> dict:
     url = f"{ORCA_AUTH_URL}{_TOKEN_PATH}?grant_type={grant_type}"
     try:
-        response = session.post(url, json=body, headers=_base_headers(), timeout=_REQUEST_TIMEOUT_S)
+        response = session.post(
+            url, json=body, headers=_base_headers(), timeout=_REQUEST_TIMEOUT_S
+        )
     except Exception as e:
         raise OrcaCloudError(f"Could not reach Orca Cloud: {e}") from e
     if response.status_code in (400, 401, 403):
-        raise OrcaCloudAuthError(f"Orca Cloud rejected the sign-in ({response.status_code})")
+        raise OrcaCloudAuthError(
+            f"Orca Cloud rejected the sign-in ({response.status_code})"
+        )
     if response.status_code != 200:
         raise OrcaCloudError(f"Orca Cloud sign-in failed ({response.status_code})")
     try:
@@ -242,7 +255,11 @@ class OrcaCloud:
     @staticmethod
     def exchange_code(auth_code: str, code_verifier: str, session=None) -> str:
         """Finish the PKCE sign-in and return the refresh token to store."""
-        payload = _post_token(session or requests, "pkce", {"auth_code": auth_code, "code_verifier": code_verifier})
+        payload = _post_token(
+            session or requests,
+            "pkce",
+            {"auth_code": auth_code, "code_verifier": code_verifier},
+        )
         return payload["refresh_token"]
 
     def get_profiles(self) -> list[dict]:
@@ -258,7 +275,9 @@ class OrcaCloud:
         if response.status_code == 401:
             raise OrcaCloudAuthError("Orca Cloud rejected the session")
         if response.status_code != 200:
-            raise OrcaCloudError(f"Orca Cloud profile sync failed ({response.status_code})")
+            raise OrcaCloudError(
+                f"Orca Cloud profile sync failed ({response.status_code})"
+            )
         try:
             payload = response.json()
         except ValueError as e:
@@ -276,7 +295,9 @@ class OrcaCloud:
         sign-in code has already been spent, and the session is still worth keeping.
         """
         try:
-            LOGGER.debug(f"Orca Cloud linked, {len(self.get_filament_profiles())} custom filaments found.")
+            LOGGER.debug(
+                f"Orca Cloud linked, {len(self.get_filament_profiles())} custom filaments found."
+            )
         except OrcaCloudAuthError:
             raise
         except OrcaCloudError as e:
@@ -285,12 +306,18 @@ class OrcaCloud:
     def _pull(self):
         headers = {**_base_headers(), "Authorization": f"Bearer {self._access_token}"}
         try:
-            return self._session.get(f"{ORCA_API_URL}{_SYNC_PULL_PATH}", headers=headers, timeout=_REQUEST_TIMEOUT_S)
+            return self._session.get(
+                f"{ORCA_API_URL}{_SYNC_PULL_PATH}",
+                headers=headers,
+                timeout=_REQUEST_TIMEOUT_S,
+            )
         except Exception as e:
             raise OrcaCloudError(f"Could not reach Orca Cloud: {e}") from e
 
     def _refresh(self) -> None:
-        payload = _post_token(self._session, "refresh_token", {"refresh_token": self._refresh_token})
+        payload = _post_token(
+            self._session, "refresh_token", {"refresh_token": self._refresh_token}
+        )
         self._access_token = payload["access_token"]
         expires_in = payload.get("expires_in") or _DEFAULT_EXPIRES_IN_S
         self._expires_at = time.time() + max(0, int(expires_in) - _EXPIRY_SKEW_S)
