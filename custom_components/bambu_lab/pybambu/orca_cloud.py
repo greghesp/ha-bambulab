@@ -24,8 +24,9 @@ import json
 import secrets
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import requests
@@ -203,11 +204,11 @@ def _post_token(session, grant_type: str, body: dict) -> dict:
 # One client per config entry, kept across integration reloads. The refresh token
 # is single-use, so two clients built from the same stored token would spend it
 # twice, and the second would be rejected. Keyed by config entry id.
-_SHARED_CLIENTS: dict[str, "OrcaCloud"] = {}
+_SHARED_CLIENTS: dict[str, OrcaCloud] = {}
 _SHARED_LOCK = threading.Lock()
 
 
-def get_shared_client(key: str, refresh_token: str) -> "OrcaCloud | None":
+def get_shared_client(key: str, refresh_token: str) -> OrcaCloud | None:
     """Return the live client for `key`, creating it from `refresh_token` if needed."""
     if not refresh_token:
         drop_shared_client(key)
