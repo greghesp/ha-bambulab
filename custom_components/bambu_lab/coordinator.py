@@ -20,6 +20,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.const import (
     EVENT_HOMEASSISTANT_STOP,
     Platform
@@ -354,6 +355,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                     result = await self._service_call_delete_cached_file(data)
             else:
                 result = self._run_service_call(data)
+        except HomeAssistantError as err:
+            # A reason the user can act on: pass it back so the action shows it in the UI.
+            result = err
         except Exception:
             LOGGER.exception(f"Service call '{data.get('service')}' failed")
             result = False
@@ -364,7 +368,11 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             # The caller already timed out, or the integration was reloaded meanwhile.
             LOGGER.error(f"No pending service call for '{data.get('service')}'")
             return
-        if not future.done():
+        if future.done():
+            return
+        if isinstance(result, HomeAssistantError):
+            future.set_exception(result)
+        else:
             future.set_result(False if result is None else result)
 
     def _run_service_call(self, data: dict) -> Any:
@@ -590,19 +598,32 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         return ams_device, entity_id        
     
     def _service_call_filament_drying(self, data:dict):
-        device_id = data["device_id"]
+        device_id = data.get("device_id")
         if device_id is None:
             LOGGER.error(f"Invalid data payload, missing device_id: {data}")
             return False
 
         dev_reg = device_registry.async_get(self._hass)
         ams_device = dev_reg.async_get(device_id)
-        model = ams_device.model
+        model = ams_device.model if ams_device is not None else None
         if model not in AMS_DRYING_MODELS:
             LOGGER.error("Passed device is not an AMS 2, AMS 3H, or AMS HT.")
-            return False
-        
+            raise ServiceValidationError(
+                "Select the AMS 2 Pro, AMS 3H or AMS HT device to dry, not the printer or another AMS."
+            )
+
+        if not self.get_model().supports_feature(Features.AMS_REMOTE_DRYING):
+            # The printer acknowledges the command with "success" but ignores it.
+            LOGGER.error("Printer firmware does not support starting or stopping AMS drying remotely.")
+            raise ServiceValidationError(
+                "This printer's firmware does not support starting or stopping AMS drying remotely "
+                "(Bambu Studio and Bambu Handy don't offer it either). Use the printer screen."
+            )
+
         ams_index = self._get_ams_index_from_device(ams_device)
+        if ams_index is None:
+            LOGGER.error("Unable to locate AMS.")
+            raise ServiceValidationError("This AMS is not currently reported by the printer.")
         command = copy.deepcopy(AMS_FILAMENT_DRYING_TEMPLATE)
         command['print']['ams_id'] = ams_index
         

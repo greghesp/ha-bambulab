@@ -12,14 +12,23 @@ import pytest
 
 pytest.importorskip("homeassistant")
 
+from homeassistant.exceptions import ServiceValidationError
+
 from custom_components.bambu_lab import coordinator as coordinator_module
 from custom_components.bambu_lab.coordinator import BambuDataUpdateCoordinator
+from custom_components.bambu_lab.pybambu.const import Features
 
 
-def _call_filament_drying(model: str, data: dict, ams_index: int = 32) -> tuple[bool, list]:
+def _call_filament_drying(
+    model: str | None,
+    data: dict,
+    ams_index: int | None = 32,
+    remote_drying: bool = True,
+    client: MagicMock | None = None,
+) -> tuple[bool, list]:
     """Invoke _service_call_filament_drying for a mocked AMS device and return (result, published)."""
     ams_serial = "AMS3H_SERIAL"
-    ams_device = SimpleNamespace(
+    ams_device = None if model is None else SimpleNamespace(
         id="ams-device",
         model=model,
         identifiers={("bambu_lab", ams_serial)},
@@ -29,16 +38,27 @@ def _call_filament_drying(model: str, data: dict, ams_index: int = 32) -> tuple[
 
     coordinator = object.__new__(BambuDataUpdateCoordinator)
     coordinator._hass = MagicMock()
-    coordinator.client = MagicMock()
+    coordinator.client = client or MagicMock()
+    ams_data = {} if ams_index is None else {ams_index: SimpleNamespace(serial=ams_serial)}
     coordinator.get_model = lambda: SimpleNamespace(
-        ams=SimpleNamespace(data={ams_index: SimpleNamespace(serial=ams_serial)})
+        ams=SimpleNamespace(data=ams_data),
+        supports_feature=lambda feature: feature == Features.AMS_REMOTE_DRYING and remote_drying,
     )
 
     with patch.object(coordinator_module.device_registry, "async_get", return_value=device_reg):
-        result = coordinator._service_call_filament_drying({"device_id": ams_device.id, **data})
+        result = coordinator._service_call_filament_drying({"device_id": "ams-device", **data})
 
     published = [call.args[0] for call in coordinator.client.publish.call_args_list]
     return result, published
+
+
+def _rejected(model: str | None, data: dict, **kwargs) -> str:
+    """Return the error the user sees, checking that nothing was published."""
+    client = MagicMock()
+    with pytest.raises(ServiceValidationError) as err:
+        _call_filament_drying(model, data, client=client, **kwargs)
+    client.publish.assert_not_called()
+    return str(err.value)
 
 
 def test_start_filament_drying_accepts_ams_3h():
@@ -82,11 +102,41 @@ def test_start_filament_drying_rejects_excessive_temp_for_ams_3h():
 
 
 def test_start_filament_drying_rejects_unsupported_ams():
-    result, published = _call_filament_drying(
+    message = _rejected(
         "AMS",
         {"service": "start_filament_drying", "temp": 50, "duration": 6},
         ams_index=0,
     )
 
-    assert result is False
-    assert published == []
+    assert "AMS 2 Pro" in message
+
+
+def test_filament_drying_rejects_the_printer_device():
+    # Issue #2109: the printer device was picked instead of the AMS.
+    message = _rejected("A1", {"service": "start_filament_drying", "temp": 55, "duration": 1})
+
+    assert "not the printer" in message
+
+
+def test_filament_drying_rejects_unknown_device():
+    message = _rejected(None, {"service": "stop_filament_drying"})
+
+    assert "AMS 2 Pro" in message
+
+
+@pytest.mark.parametrize("service", ["start_filament_drying", "stop_filament_drying"])
+def test_filament_drying_rejected_when_firmware_lacks_remote_drying(service):
+    # Issue #2109: an A1 with an AMS 2 Pro acknowledges the command but never dries.
+    message = _rejected(
+        "AMS 2 Pro",
+        {"service": service, "temp": 55, "duration": 1},
+        remote_drying=False,
+    )
+
+    assert "does not support" in message
+
+
+def test_filament_drying_rejected_when_ams_is_not_reported():
+    message = _rejected("AMS 2 Pro", {"service": "stop_filament_drying"}, ams_index=None)
+
+    assert "not currently reported" in message
