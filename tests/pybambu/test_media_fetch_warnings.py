@@ -1,4 +1,5 @@
 """Failures fetching models and timelapses from the printer must be visible at the default log level (#2062)."""
+
 import logging
 import tempfile
 import unittest
@@ -43,12 +44,16 @@ class TestCollectRemoteFilesWarnings(unittest.TestCase):
 
     def test_warns_when_every_source_fails(self):
         sources = [
-            _source("ftps", error=ConnectionRefusedError("[Errno 111] Connection refused")),
+            _source(
+                "ftps", error=ConnectionRefusedError("[Errno 111] Connection refused")
+            ),
             _source("tcp6000", error=TimeoutError("timed out")),
         ]
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            files = self.print_job._collect_remote_files(sources, media_type="timelapse", extensions=[".mp4"])
+            files = self.print_job._collect_remote_files(
+                sources, media_type="timelapse", extensions=[".mp4"]
+            )
 
         self.assertEqual(files, [])
         warnings = _warnings(logs)
@@ -62,16 +67,29 @@ class TestCollectRemoteFilesWarnings(unittest.TestCase):
         failing = [_source("ftps", error=OSError("No route to host"))]
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            self.print_job._collect_remote_files(failing, media_type="model", extensions=[".3mf"])
-            self.print_job._collect_remote_files(failing, media_type="timelapse", extensions=[".mp4"])
+            self.print_job._collect_remote_files(
+                failing, media_type="model", extensions=[".3mf"]
+            )
+            self.print_job._collect_remote_files(
+                failing, media_type="timelapse", extensions=[".mp4"]
+            )
         self.assertEqual(len(_warnings(logs)), 1)
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            self.print_job._collect_remote_files([_source("ftps")], media_type="model", extensions=[".3mf"])
-        self.assertTrue(any(r.levelno == logging.INFO and "reachable" in r.getMessage() for r in logs.records))
+            self.print_job._collect_remote_files(
+                [_source("ftps")], media_type="model", extensions=[".3mf"]
+            )
+        self.assertTrue(
+            any(
+                r.levelno == logging.INFO and "reachable" in r.getMessage()
+                for r in logs.records
+            )
+        )
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            self.print_job._collect_remote_files(failing, media_type="model", extensions=[".3mf"])
+            self.print_job._collect_remote_files(
+                failing, media_type="model", extensions=[".3mf"]
+            )
         self.assertEqual(len(_warnings(logs)), 1)
 
     def test_no_warning_when_one_source_works(self):
@@ -81,13 +99,17 @@ class TestCollectRemoteFilesWarnings(unittest.TestCase):
         ]
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            self.print_job._collect_remote_files(sources, media_type="model", extensions=[".3mf"])
+            self.print_job._collect_remote_files(
+                sources, media_type="model", extensions=[".3mf"]
+            )
 
         self.assertEqual(_warnings(logs), [])
 
     def test_no_warning_without_sources(self):
         with self.assertNoLogs(LOGGER_NAME, level="WARNING"):
-            self.print_job._collect_remote_files([], media_type="model", extensions=[".3mf"])
+            self.print_job._collect_remote_files(
+                [], media_type="model", extensions=[".3mf"]
+            )
 
 
 class TestTimelapseDownloadWarning(unittest.TestCase):
@@ -103,14 +125,18 @@ class TestTimelapseDownloadWarning(unittest.TestCase):
         self.print_job._close_remote_media_sources = MagicMock()
         self.print_job._remote_file_is_stable = MagicMock(return_value=True)
         self.print_job._download_timelapse_thumbnail = MagicMock()
-        self.print_job._remote_file_aliases = MagicMock(side_effect=lambda candidates, selected: [selected])
+        self.print_job._remote_file_aliases = MagicMock(
+            side_effect=lambda candidates, selected: [selected]
+        )
         self.print_job._collect_remote_files = MagicMock(return_value=[_remote_file()])
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def test_warns_when_timelapse_download_fails(self):
-        self.print_job._download_remote_file_atomic = MagicMock(side_effect=PermissionError("[Errno 13] Permission denied"))
+        self.print_job._download_remote_file_atomic = MagicMock(
+            side_effect=PermissionError("[Errno 13] Permission denied")
+        )
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
             self.print_job._async_download_timelapse()

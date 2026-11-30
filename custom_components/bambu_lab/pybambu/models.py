@@ -1970,7 +1970,9 @@ class PrintJob:
         self._report_media_reachability(media_type, sources, errors)
         return sort_newest_first(dedupe_remote_files(files))
 
-    def _report_media_reachability(self, media_type: str, sources: list[RemoteMediaSource], errors: list[str]) -> None:
+    def _report_media_reachability(
+        self, media_type: str, sources: list[RemoteMediaSource], errors: list[str]
+    ) -> None:
         """Warn once when no media source could be read, and say when one works again."""
         if not sources:
             return
@@ -1984,7 +1986,9 @@ class PrintJob:
                 )
         elif self._media_unreachable_warned:
             self._media_unreachable_warned = False
-            LOGGER.info("The printer's storage is reachable again for model and timelapse downloads.")
+            LOGGER.info(
+                "The printer's storage is reachable again for model and timelapse downloads."
+            )
 
     def _download_remote_file_atomic(
         self,
@@ -2842,7 +2846,7 @@ class PrintJob:
                 sources,
                 media_type="timelapse",
                 extensions=video_extensions,
-                ftps_search_paths=['/timelapse'],
+                ftps_search_paths=["/timelapse"],
             )
             if not candidates:
                 LOGGER.debug("No remote timelapse candidates found.")
