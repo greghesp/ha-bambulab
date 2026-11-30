@@ -886,6 +886,9 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                 return await self.async_step_Bambu_Lan(None)
 
         if user_input is None:
+            # Only offer a saved account whose login still works. Choosing one Bambu Cloud
+            # now rejects can only fail at the next step.
+            self.email = ''
             # Iterate over all existing entries and try any existing credentials to see if they work
             config_entries = self.hass.config_entries.async_entries(DOMAIN)
             LOGGER.debug(f"Found {len(config_entries)} existing config entries for the integration.")
@@ -904,13 +907,17 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                         LOGGER.debug("Found working credentials.")
                         self.region = region
                         self.email = email
-                        self.bambu_cloud = BambuCloud(
+                        self._bambu_cloud = BambuCloud(
                             region,
                             email,
                             username,
                             auth_token
                         )
                         break
+
+            if self.email == '' and self._config_entry.options.get('auth_token', '') != '':
+                LOGGER.warning("Bambu Cloud did not accept the saved login. Asking to log in again.")
+                errors['base'] = 'saved_login_failed'
 
         # Build form
         default_option = ''
