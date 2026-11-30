@@ -23,7 +23,6 @@ CHAMBER_CAMERA_SENSOR = BambuLabSensorEntityDescription(
         translation_key="p1p_camera",
         value_fn=lambda self: self.coordinator.get_model().get_camera_image(),
         exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.CAMERA_IMAGE) and
-                                      coordinator.get_option_enabled(Options.CAMERA) and
                                       not coordinator.get_option_enabled(Options.IMAGECAMERA)
     )
 
@@ -60,20 +59,24 @@ async def async_setup_entry(
     # Before that, we skip it rather than crashing; it will be registered on the
     # next _reinitialize_sensors() pass after event_printer_ready fires.
 
-    if coordinator.get_option_enabled(Options.CAMERA):
-        if coordinator.get_model().supports_feature(Features.CAMERA_RTSP):
-            # Printer supports RTSP and camera option is enabled.
-            # Register the entity now; stream_source() will return None (gracefully)
-            # until the printer is online and rtsp_url is populated.
-            async_add_entities([BambuLabRtspCamera(coordinator, entry)])
-        elif coordinator.get_model().has_full_printer_data:
-            # Full printer data is available: we can reliably evaluate CAMERA_IMAGE
-            # support and the IMAGECAMERA option. Only register if the feature is
-            # actually present (some printers don't have a chamber camera at all).
-            if CHAMBER_CAMERA_SENSOR.exists_fn(coordinator):
-                async_add_entities([BambuLabImageCamera(coordinator, entry)])
-        # If neither branch matches (no full data yet, non-RTSP printer), the entity
-        # will be registered on the next _reinitialize_sensors() pass.
+    #
+    # The camera switch (Options.CAMERA) does not decide whether the entity exists.
+    # Leaving the entity out would make the dead entity cleanup delete it from the
+    # registry, breaking dashboards and automations that use it (issue #2077).
+    # Instead the entity stays and goes unavailable while the switch is off.
+
+    if coordinator.get_model().supports_feature(Features.CAMERA_RTSP):
+        # Register the entity now; stream_source() will return None (gracefully)
+        # until the printer is online and rtsp_url is populated.
+        async_add_entities([BambuLabRtspCamera(coordinator, entry)])
+    elif coordinator.get_model().has_full_printer_data:
+        # Full printer data is available: we can reliably evaluate CAMERA_IMAGE
+        # support and the IMAGECAMERA option. Only register if the feature is
+        # actually present (some printers don't have a chamber camera at all).
+        if CHAMBER_CAMERA_SENSOR.exists_fn(coordinator):
+            async_add_entities([BambuLabImageCamera(coordinator, entry)])
+    # If neither branch matches (no full data yet, non-RTSP printer), the entity
+    # will be registered on the next _reinitialize_sensors() pass.
 
 
 class BambuLabRtspCamera(BambuLabEntity, Camera):
@@ -119,8 +122,9 @@ class BambuLabRtspCamera(BambuLabEntity, Camera):
 
     @property
     def available(self) -> bool:
-        """Return whether the printer is online and has supplied a usable RTSP endpoint."""
+        """Return whether the camera is switched on, the printer is online and has supplied a usable RTSP endpoint."""
         return (super().available
+                and self.coordinator.get_option_enabled(Options.CAMERA)
                 and self.coordinator.get_model().info.online
                 and self._stream_source() is not None)
 
@@ -151,6 +155,8 @@ class BambuLabRtspCamera(BambuLabEntity, Camera):
         return stream
 
     def _stream_source(self, host: str | None = None) -> str | None:
+        if not self.coordinator.get_option_enabled(Options.CAMERA):
+            return None
         model = self.coordinator.get_model()
         return get_authenticated_rtsp_url(
             model.camera.rtsp_url,
@@ -232,8 +238,11 @@ class BambuLabImageCamera(BambuLabEntity, Camera):
 
     @property
     def available(self) -> bool:
-        """Go unavailable while the printer is offline rather than serving the last stale frame."""
-        return super().available and self.coordinator.get_model().info.online
+        """Go unavailable while the camera is switched off or the printer is offline
+        rather than serving the last stale frame."""
+        return (super().available
+                and self.coordinator.get_option_enabled(Options.CAMERA)
+                and self.coordinator.get_model().info.online)
 
     @property
     def is_streaming(self) -> bool:
