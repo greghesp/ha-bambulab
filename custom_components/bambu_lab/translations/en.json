@@ -1355,6 +1355,10 @@
     }
   },
   "issues": {
+    "file_cache_not_persistent": {
+      "title": "Media Folder Not On Persistent Storage",
+      "description": "Home Assistant's media folder `{media_dir}` is not on a mounted volume, so anything in it is lost when the container is recreated, for example to update Home Assistant. The Bambu Lab print file and timelapse cache is therefore kept in `{cache_dir}` instead, where it is not shown in the media browser and is included in configuration backups.\n\nTo keep the cache in the media folder, map `{media_dir}` to a folder on the host (for Docker, add a volume such as `-v /path/on/host:{media_dir}`) and restart Home Assistant. The cache is moved there automatically and this message clears."
+    },
     "authentication_failed": {
       "title": "Authentication Failed",
       "description": "Attempting to connect to Bambu Lab failed for {device}. Please reconfigure the integration and provide fresh credentials."
