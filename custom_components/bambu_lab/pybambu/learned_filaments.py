@@ -16,6 +16,7 @@ import json
 import os
 import tempfile
 import threading
+import weakref
 from dataclasses import asdict, dataclass
 from zipfile import ZipFile
 
@@ -97,6 +98,15 @@ class LearnedFilamentStore:
         self._path = path
         self._lock = threading.Lock()
         self._filaments: dict[str, FilamentInfo] = self._read_file()
+        # Weak references, so a printer that is unloaded or reloaded doesn't stay alive
+        # (or keep being called) just because the store is shared and long-lived.
+        self._listeners: list[weakref.WeakMethod] = []
+
+    def add_listener(self, callback) -> None:
+        """Call the bound method `callback(changed_ids)` whenever filaments are learned."""
+        with self._lock:
+            self._listeners = [ref for ref in self._listeners if ref() is not None]
+            self._listeners.append(weakref.WeakMethod(callback))
 
     @property
     def filaments(self) -> dict[str, FilamentInfo]:
@@ -118,9 +128,18 @@ class LearnedFilamentStore:
             merged = {**current, **learned}
             if merged == self._filaments:
                 return False
+            changed = {fid for fid, info in merged.items() if self._filaments.get(fid) != info}
             self._filaments = merged
             self._write_file(merged)
+            listeners = [ref() for ref in self._listeners]
         LOGGER.debug(f"Learned custom filaments: {sorted(learned)}")
+        for listener in listeners:
+            if listener is None:
+                continue
+            try:
+                listener(changed)
+            except Exception as e:
+                LOGGER.debug(f"Learned filament listener failed: {type(e)} Args: {e}")
         return True
 
     def _read_file(self) -> dict[str, FilamentInfo]:

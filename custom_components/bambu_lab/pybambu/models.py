@@ -3036,6 +3036,14 @@ class PrintJob:
 
             slice_info_bytes = self._read_active_metadata_file(source, f"{metadata_dir}/slice_info.config")
             if slice_info_bytes:
+                project_settings_bytes = self._read_active_metadata_file(
+                    source, f"{metadata_dir}/project_settings.config"
+                )
+                if project_settings_bytes:
+                    try:
+                        self._client.slicer_settings.learned.learn_from_project_settings(project_settings_bytes)
+                    except Exception as e:
+                        LOGGER.debug(f"Failed to learn custom filaments from project_settings.config: {e}")
                 plate_json_bytes = self._read_active_metadata_file(
                     source, f"{metadata_dir}/plate_{self.plate_idx}.json"
                 )
@@ -6025,6 +6033,25 @@ class SlicerSettings:
         self.custom_filaments = {}
         # Filaments seen in print files. The only source of custom filament names in LAN mode.
         self.learned = get_learned_filament_store(getattr(client, "custom_filament_store_path", None))
+        self.learned.add_listener(self._on_filaments_learned)
+
+    def _on_filaments_learned(self, filament_ids: set):
+        """Rename loaded trays that fell back to their type for a filament just learned.
+
+        Without this a tray keeps showing "PLA" until the printer happens to resend it."""
+        device = getattr(self._client, "_device", None)
+        if device is None:
+            return
+        trays = list(device.external_spool)
+        for ams in list(device.ams.data.values()):
+            trays.extend(tray for tray in ams.tray if tray is not None)
+        renamed = False
+        for tray in trays:
+            if tray.idx in filament_ids and tray.name == tray.type:
+                tray.name = tray._resolve_tray_name(tray.idx, tray.type)
+                renamed = renamed or tray.name != tray.type
+        if renamed:
+            self._client.callback("event_printer_data_update")
 
     @property
     def filaments(self):
