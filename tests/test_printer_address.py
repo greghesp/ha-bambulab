@@ -270,7 +270,7 @@ class _Listeners:
 @pytest.fixture
 def listeners(monkeypatch):
     listeners = _Listeners()
-    monkeypatch.setattr(coordinator_module, "listen_for_printer", listeners.listen)
+    monkeypatch.setattr(printer_address, "listen_for_printer", listeners.listen)
     return listeners
 
 
@@ -398,7 +398,7 @@ def test_unavailable_port_is_not_retried_on_every_failure(
         attempts.append(serial)
         return await original(serial, on_address)
 
-    monkeypatch.setattr(coordinator_module, "listen_for_printer", counting)
+    monkeypatch.setattr(printer_address, "listen_for_printer", counting)
 
     _run(coordinator, UNREACHABLE, UNREACHABLE)
 
@@ -453,7 +453,7 @@ def test_failing_check_is_logged_and_can_run_again(
         raise KeyError("devices")
 
     with monkeypatch.context() as patch:
-        patch.setattr(coordinator_module, "verify_moved_printer", fail)
+        patch.setattr(printer_address, "verify_moved_printer", fail)
         _run(coordinator, UNREACHABLE, lambda: listeners.current.announce(NEW_IP))
     assert "devices" in caplog.text
     coordinator._hass.config_entries.async_reload.assert_not_awaited()

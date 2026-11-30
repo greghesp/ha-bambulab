@@ -52,7 +52,6 @@ from .file_cache import cache_root, legacy_cache_dir, migrate_legacy_cache
 from .pybambu import BambuClient
 from .pybambu.bambu_cloud import BambuCloud
 from .makerworld import remove_legacy_makerworld_device
-from .printer_address import can_follow, listen_for_printer, verify_moved_printer
 from .pybambu.utils import ams_tray_number_from_unique_id, build_print_project_file_command
 from .pybambu.models import FilamentInventory
 from .pybambu.const import (
@@ -1389,12 +1388,16 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # own when the router gives the printer a different one. The printer's own LAN
         # announcements say where it went, without asking Bambu Cloud. Called for every failed
         # connection attempt, so every few seconds while the printer is off.
+        from .printer_address import can_follow
+
         if self._listening_for_printer or not can_follow(self.config_entry.options):
             return
         self._listening_for_printer = True
         self._hass.async_create_task(self._async_open_announcement_listener())
 
     async def _async_open_announcement_listener(self):
+        from .printer_address import listen_for_printer
+
         transport = await listen_for_printer(
             self.config_entry.data["serial"], self._printer_announced
         )
@@ -1439,6 +1442,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         )
 
     async def _async_follow_moved_printer(self, address: str):
+        from .printer_address import verify_moved_printer
+
         try:
             changes = await self._hass.async_add_executor_job(
                 verify_moved_printer,
