@@ -26,7 +26,6 @@ import asyncio
 from .air_purifier import AirPurifier
 from .bambu_cloud import CloudAuthError
 from .filament_colors import get_filament_color_name
-from .learned_filaments import FilamentInfo, get_learned_filament_store
 from .utils import (
     search,
     fan_percentage,
@@ -6037,6 +6036,8 @@ class SlicerSettings:
     custom_filaments: dict = field(default_factory=dict)
 
     def __init__(self, client):
+        from .learned_filaments import get_learned_filament_store
+
         self._client = client
         self.custom_filaments = {}
         # Filaments seen in print files. The only source of custom filament names in LAN mode.
@@ -6069,6 +6070,8 @@ class SlicerSettings:
         return {**self.learned.filaments, **self.custom_filaments}
 
     def _load_custom_filaments(self, slicer_settings: dict):
+        from .learned_filaments import FilamentInfo
+
         filaments = slicer_settings.get("filament")
         if filaments is not None:
             # Build the new set aside and swap it in whole, so readers on other threads

@@ -17,7 +17,6 @@ from homeassistant.helpers import (
     entity_registry
 )
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.storage import STORAGE_DIR
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.core import Event, HomeAssistant, callback
@@ -29,7 +28,6 @@ from homeassistant.helpers import issue_registry
 from homeassistant.helpers import entity_registry as er
 
 from .const import (
-    LEARNED_FILAMENTS_STORAGE_FILE,
     BRAND,
     DOMAIN,
     LOGGER,
@@ -98,6 +96,10 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
     latest_usage_hours: float
 
     def __init__(self, hass, *, entry: ConfigEntry) -> None:
+        from homeassistant.helpers.storage import STORAGE_DIR
+
+        from .const import LEARNED_FILAMENTS_STORAGE_FILE
+
         self._hass = hass
         self._entry = entry
         LOGGER.debug(f"ConfigEntry.Id: {entry.entry_id}")
