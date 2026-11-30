@@ -628,7 +628,9 @@ class BambuClient:
         LOGGER.debug(f"On Connect: Connected to printer: {result_code}")
         self._on_connect()
 
-    def on_connect_fail(self, client_: mqtt.Client | None = None, userdata: None = None):
+    def on_connect_fail(
+        self, client_: mqtt.Client | None = None, userdata: None = None
+    ):
         """Called when a connection attempt fails: by MqttThread for the first connection and
         by paho for its own reconnects."""
         if self._local_mqtt:

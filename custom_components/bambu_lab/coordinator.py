@@ -281,7 +281,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # Remove event listeners
         self._service_call_listener()
         self._stop_listening_for_printer()
-        
+
         # Disconnect client - this will handle its own thread cleanup
         self.client.disconnect()
 
@@ -1395,10 +1395,16 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         self._hass.async_create_task(self._async_open_announcement_listener())
 
     async def _async_open_announcement_listener(self):
-        transport = await listen_for_printer(self.config_entry.data['serial'], self._printer_announced)
+        transport = await listen_for_printer(
+            self.config_entry.data["serial"], self._printer_announced
+        )
         if transport is None:
             return
-        if not self._listening_for_printer or self._shutdown or self._announcement_listener is not None:
+        if (
+            not self._listening_for_printer
+            or self._shutdown
+            or self._announcement_listener is not None
+        ):
             # Connected again, or unloaded, while the socket was being opened.
             transport.close()
             return
@@ -1413,23 +1419,37 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
     @callback
     def _printer_announced(self, address: str):
         # Arrives every few seconds from a printer that is switched on.
-        if address == self.config_entry.options.get('host') or self._address_check_running:
+        if (
+            address == self.config_entry.options.get("host")
+            or self._address_check_running
+        ):
             return
         if self._failed_address is not None:
             failed_address, failed_at = self._failed_address
-            if failed_address == address and time.monotonic() - failed_at < ADDRESS_RETRY_INTERVAL:
+            if (
+                failed_address == address
+                and time.monotonic() - failed_at < ADDRESS_RETRY_INTERVAL
+            ):
                 return
         self._address_check_running = True
         # In the background as it can take half a minute, which would hold up startup.
         self._hass.async_create_background_task(
-            self._async_follow_moved_printer(address), name="bambu_lab printer address check")
+            self._async_follow_moved_printer(address),
+            name="bambu_lab printer address check",
+        )
 
     async def _async_follow_moved_printer(self, address: str):
         try:
             changes = await self._hass.async_add_executor_job(
-                verify_moved_printer, self.config_entry.data, self.config_entry.options, address)
+                verify_moved_printer,
+                self.config_entry.data,
+                self.config_entry.options,
+                address,
+            )
         except Exception as e:
-            LOGGER.error(f"Checking the printer's new address failed: {type(e)} Args: {e}")
+            LOGGER.error(
+                f"Checking the printer's new address failed: {type(e)} Args: {e}"
+            )
             changes = None
         finally:
             self._address_check_running = False
@@ -1439,11 +1459,14 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         if self._shutdown:
             return
         self._stop_listening_for_printer()
-        LOGGER.info(f"Printer moved to {changes['host']}. Updating the config entry and reloading.")
+        LOGGER.info(
+            f"Printer moved to {changes['host']}. Updating the config entry and reloading."
+        )
         self._hass.config_entries.async_update_entry(
             entry=self.config_entry,
             data=self.config_entry.data,
-            options={**self.config_entry.options, **changes})
+            options={**self.config_entry.options, **changes},
+        )
         await self.hass.config_entries.async_reload(self.config_entry.entry_id)
 
     def _report_access_code_rejected_issue(self):

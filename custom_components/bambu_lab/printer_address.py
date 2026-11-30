@@ -9,7 +9,8 @@ account, and a printer that is switched off simply stays quiet.
 import asyncio
 import ipaddress
 import socket
-from typing import Any, Callable, Mapping
+from collections.abc import Callable, Mapping
+from typing import Any
 
 from .const import LOGGER
 from .pybambu import BambuClient, BambuCloud
@@ -90,9 +91,8 @@ def _announcement_socket(port: int) -> socket.socket:
 
 
 async def listen_for_printer(
-        serial: str,
-        on_address: Callable[[str], None],
-        port: int = ANNOUNCEMENT_PORT) -> asyncio.DatagramTransport | None:
+    serial: str, on_address: Callable[[str], None], port: int = ANNOUNCEMENT_PORT
+) -> asyncio.DatagramTransport | None:
     """Call on_address with the address in every announcement from this printer until the
     returned transport is closed. None if the port can't be opened."""
     try:
@@ -101,14 +101,14 @@ async def listen_for_printer(
         LOGGER.debug(f"Can't listen for printer announcements on UDP port {port}: {e}")
         return None
     transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(
-        lambda: _AnnouncementProtocol(serial, on_address), sock=sock)
+        lambda: _AnnouncementProtocol(serial, on_address), sock=sock
+    )
     return transport
 
 
 def verify_moved_printer(
-        data: Mapping[str, Any],
-        options: Mapping[str, Any],
-        address: str) -> dict[str, str] | None:
+    data: Mapping[str, Any], options: Mapping[str, Any], address: str
+) -> dict[str, str] | None:
     """Return the host and access code to save for a printer seen at a new address, or None
     if it doesn't answer there. Blocking: run in the executor."""
     access_code = options.get("access_code", "")
@@ -125,14 +125,16 @@ def verify_moved_printer(
 
 def _connects(data: Mapping[str, Any], address: str, access_code: str) -> bool:
     LOGGER.debug(f"Printer announced itself at {address}. Testing it.")
-    client = BambuClient({
-        "access_code": access_code,
-        "device_type": data["device_type"],
-        "host": address,
-        "local_mqtt": True,
-        "serial": data["serial"],
-        "disable_ssl_verify": False,
-    })
+    client = BambuClient(
+        {
+            "access_code": access_code,
+            "device_type": data["device_type"],
+            "host": address,
+            "local_mqtt": True,
+            "serial": data["serial"],
+            "disable_ssl_verify": False,
+        }
+    )
     # try_connection blocks, so it gets an event loop of its own rather than Home Assistant's.
     return asyncio.run(client.try_connection()) == 0
 
@@ -144,6 +146,14 @@ def _get_cloud_access_code(serial: str, options: Mapping[str, Any]) -> str:
         options.get("region", ""),
         options.get("email", ""),
         options.get("username", ""),
-        options["auth_token"])
-    device = next((device for device in cloud.get_device_list() or [] if device.get("dev_id") == serial), None)
+        options["auth_token"],
+    )
+    device = next(
+        (
+            device
+            for device in cloud.get_device_list() or []
+            if device.get("dev_id") == serial
+        ),
+        None,
+    )
     return "" if device is None else device.get("dev_access_code") or ""

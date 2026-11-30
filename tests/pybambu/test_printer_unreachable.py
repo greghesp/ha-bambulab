@@ -4,6 +4,7 @@ address, so it can look up a new one (issue #1954).
 These use a real paho client against real sockets: paho handles a failed first
 connection and a failed reconnect differently, and only the first one raises.
 """
+
 import asyncio
 import socket
 import tempfile
@@ -41,16 +42,17 @@ def _closed_port():
 
 
 class TestPrinterUnreachable(unittest.TestCase):
-
     def _connect(self, port, local_mqtt=True):
         events = []
-        client = BambuClient({
-            'host': '127.0.0.1',
-            'local_mqtt': local_mqtt,
-            'serial': 'TESTSERIAL123',
-            'enable_camera': False,
-            'file_cache_path': tempfile.mkdtemp(),
-        })
+        client = BambuClient(
+            {
+                "host": "127.0.0.1",
+                "local_mqtt": local_mqtt,
+                "serial": "TESTSERIAL123",
+                "enable_camera": False,
+                "file_cache_path": tempfile.mkdtemp(),
+            }
+        )
         client._port = port
         client.setup_tls = lambda: None
         client.probe_remote_media_sources = lambda: False
@@ -79,16 +81,19 @@ class TestPrinterUnreachable(unittest.TestCase):
 
 
 class TestConnectionTestTimeout(unittest.TestCase):
-
     def test_a_silent_address_is_a_timeout(self):
         # socket.timeout carries no errno, so it used to come back as an unknown error.
-        client = BambuClient({'host': '192.0.2.10', 'local_mqtt': True, 'serial': 'TESTSERIAL123'})
+        client = BambuClient(
+            {"host": "192.0.2.10", "local_mqtt": True, "serial": "TESTSERIAL123"}
+        )
         client.setup_tls = lambda: None
-        with patch("paho.mqtt.client.Client.connect", side_effect=TimeoutError("timed out")):
+        with patch(
+            "paho.mqtt.client.Client.connect", side_effect=TimeoutError("timed out")
+        ):
             result = asyncio.run(client.try_connection())
 
         self.assertEqual(result, -1)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

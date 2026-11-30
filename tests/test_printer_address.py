@@ -3,6 +3,7 @@
 
 Run in a Home Assistant Python environment; skips when Home Assistant is absent.
 """
+
 import asyncio
 import socket
 from types import SimpleNamespace
@@ -37,22 +38,30 @@ ACCESS_DENIED = "event_printer_access_denied"
 READY = "event_printer_ready"
 
 
-def _announcement(serial=SERIAL, location=NEW_IP, nt="urn:bambulab-com:device:3dprinter:1", start="NOTIFY * HTTP/1.1"):
+def _announcement(
+    serial=SERIAL,
+    location=NEW_IP,
+    nt="urn:bambulab-com:device:3dprinter:1",
+    start="NOTIFY * HTTP/1.1",
+):
     # As captured from a P2S; the Host header is informational, the packet goes to UDP 2021.
-    return "\r\n".join([
-        start,
-        "Host: 239.255.255.250:1990",
-        "Server: UPnP/1.0",
-        f"Location: {location}",
-        f"NT: {nt}",
-        "NTS: ssdp:alive",
-        f"USN: {serial}",
-        "Cache-Control: max-age=1800",
-        "DevModel.bambu.com: C12",
-        "DevName.bambu.com: P1S: workshop",
-        "DevConnect.bambu.com: cloud",
-        "", "",
-    ]).encode()
+    return "\r\n".join(
+        [
+            start,
+            "Host: 239.255.255.250:1990",
+            "Server: UPnP/1.0",
+            f"Location: {location}",
+            f"NT: {nt}",
+            "NTS: ssdp:alive",
+            f"USN: {serial}",
+            "Cache-Control: max-age=1800",
+            "DevModel.bambu.com: C12",
+            "DevName.bambu.com: P1S: workshop",
+            "DevConnect.bambu.com: cloud",
+            "",
+            "",
+        ]
+    ).encode()
 
 
 class _Network:
@@ -60,7 +69,10 @@ class _Network:
 
     def __init__(self):
         self.device = {"dev_id": SERIAL, "dev_access_code": "11111111", "online": True}
-        self.devices = [{"dev_id": "OTHER", "dev_access_code": "99999999", "online": True}, self.device]
+        self.devices = [
+            {"dev_id": "OTHER", "dev_access_code": "99999999", "online": True},
+            self.device,
+        ]
         self.printer_at = (NEW_IP, "11111111")
         self.tested = []
         self.cloud_calls = 0
@@ -78,6 +90,7 @@ class _Network:
         def get_device_list():
             self.cloud_calls += 1
             return self.devices
+
         return SimpleNamespace(get_device_list=get_device_list)
 
 
@@ -92,19 +105,23 @@ def network(monkeypatch):
 
 # Announcements
 
+
 def test_announcement_gives_serial_and_address():
     assert printer_address.parse_announcement(_announcement()) == (SERIAL, NEW_IP)
 
 
-@pytest.mark.parametrize("packet", [
-    _announcement(start="M-SEARCH * HTTP/1.1"),
-    _announcement(nt="urn:schemas-upnp-org:device:MediaRenderer:1"),
-    _announcement(location="printer.example.com"),
-    _announcement(location="http://192.0.2.198/desc.xml"),
-    _announcement(serial=""),
-    b"\xff\xfe garbage",
-    b"",
-])
+@pytest.mark.parametrize(
+    "packet",
+    [
+        _announcement(start="M-SEARCH * HTTP/1.1"),
+        _announcement(nt="urn:schemas-upnp-org:device:MediaRenderer:1"),
+        _announcement(location="printer.example.com"),
+        _announcement(location="http://192.0.2.198/desc.xml"),
+        _announcement(serial=""),
+        b"\xff\xfe garbage",
+        b"",
+    ],
+)
 def test_other_packets_are_ignored(packet):
     assert printer_address.parse_announcement(packet) is None
 
@@ -128,10 +145,15 @@ def test_listener_reports_only_its_printer_over_a_real_socket():
 
         transport = await printer_address.listen_for_printer(SERIAL, on_address, port)
         # Another entry, or Bambu Studio, can listen on the same port at the same time.
-        other = await printer_address.listen_for_printer("OTHER", lambda address: None, port)
+        other = await printer_address.listen_for_printer(
+            "OTHER", lambda address: None, port
+        )
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
-                sender.sendto(_announcement(serial="OTHER", location="192.0.2.50"), ("127.0.0.1", port))
+                sender.sendto(
+                    _announcement(serial="OTHER", location="192.0.2.50"),
+                    ("127.0.0.1", port),
+                )
                 sender.sendto(_announcement(), ("127.0.0.1", port))
             await asyncio.wait_for(received.wait(), 5)
         finally:
@@ -151,10 +173,14 @@ def test_port_that_cannot_be_opened_is_reported_as_none(monkeypatch):
 
     monkeypatch.setattr(printer_address, "_announcement_socket", fail)
 
-    assert asyncio.run(printer_address.listen_for_printer(SERIAL, lambda address: None)) is None
+    assert (
+        asyncio.run(printer_address.listen_for_printer(SERIAL, lambda address: None))
+        is None
+    )
 
 
 # Checking the new address
+
 
 def _verify(**options):
     return printer_address.verify_moved_printer(DATA, {**OPTIONS, **options}, NEW_IP)
@@ -188,7 +214,9 @@ def test_lan_only_entry_never_asks_the_cloud(network):
     assert network.cloud_calls == 0
 
 
-@pytest.mark.parametrize("devices", [None, [], [{"dev_id": "OTHER", "dev_access_code": "99999999"}]])
+@pytest.mark.parametrize(
+    "devices", [None, [], [{"dev_id": "OTHER", "dev_access_code": "99999999"}]]
+)
 def test_printer_missing_from_the_account_changes_nothing(network, devices):
     network.printer_at = None
     network.devices = devices
@@ -202,17 +230,21 @@ def test_entries_that_follow_the_printer():
     assert printer_address.can_follow({**OPTIONS, "auth_token": ""})
 
 
-@pytest.mark.parametrize("options", [
-    {"force_ip": True},
-    {"local_mqtt": False},
-    {"host": "printer.example.com"},
-    {"disable_ssl_verify": True},
-])
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"force_ip": True},
+        {"local_mqtt": False},
+        {"host": "printer.example.com"},
+        {"disable_ssl_verify": True},
+    ],
+)
 def test_entries_that_keep_their_address(options):
     assert not printer_address.can_follow({**OPTIONS, **options})
 
 
 # The coordinator
+
 
 class _Listeners:
     """Stands in for the UDP socket."""
@@ -225,7 +257,9 @@ class _Listeners:
         if not self.available:
             return None
         transport = MagicMock()
-        self.opened.append(SimpleNamespace(serial=serial, announce=on_address, transport=transport))
+        self.opened.append(
+            SimpleNamespace(serial=serial, announce=on_address, transport=transport)
+        )
         return transport
 
     @property
@@ -250,7 +284,9 @@ def coordinator():
     coordinator._address_check_running = False
     coordinator._failed_address = None
     coordinator._printer_ready = MagicMock()
-    coordinator.config_entry = SimpleNamespace(entry_id="entry", data=DATA, options=dict(OPTIONS))
+    coordinator.config_entry = SimpleNamespace(
+        entry_id="entry", data=DATA, options=dict(OPTIONS)
+    )
 
     def update_entry(entry, *, data, options):
         entry.options = options
@@ -265,13 +301,19 @@ def coordinator():
 def _run(coordinator, *steps):
     """Run each step (an event name or a callable) on an event loop, letting the tasks it
     starts finish before the next step."""
+
     async def run():
         loop = asyncio.get_running_loop()
         tasks = []
-        coordinator._hass.async_add_executor_job = (
-            lambda func, *args: loop.run_in_executor(None, func, *args))
-        coordinator._hass.async_create_task = lambda coro, *args, **kwargs: tasks.append(loop.create_task(coro))
-        coordinator._hass.async_create_background_task = coordinator._hass.async_create_task
+        coordinator._hass.async_add_executor_job = lambda func, *args: (
+            loop.run_in_executor(None, func, *args)
+        )
+        coordinator._hass.async_create_task = lambda coro, *args, **kwargs: (
+            tasks.append(loop.create_task(coro))
+        )
+        coordinator._hass.async_create_background_task = (
+            coordinator._hass.async_create_task
+        )
         for step in steps:
             if callable(step):
                 step()
@@ -283,7 +325,9 @@ def _run(coordinator, *steps):
     asyncio.run(run())
 
 
-def test_unreachable_printer_is_listened_for_without_the_cloud(coordinator, listeners, network):
+def test_unreachable_printer_is_listened_for_without_the_cloud(
+    coordinator, listeners, network
+):
     _run(coordinator, UNREACHABLE, UNREACHABLE, UNREACHABLE)
 
     assert [listener.serial for listener in listeners.opened] == [SERIAL]
@@ -291,7 +335,9 @@ def test_unreachable_printer_is_listened_for_without_the_cloud(coordinator, list
     assert network.tested == []
 
 
-def test_printer_announced_at_a_new_address_is_moved_there(coordinator, listeners, network):
+def test_printer_announced_at_a_new_address_is_moved_there(
+    coordinator, listeners, network
+):
     _run(coordinator, UNREACHABLE, lambda: listeners.current.announce(NEW_IP))
 
     assert coordinator.config_entry.options == {**OPTIONS, "host": NEW_IP}
@@ -300,7 +346,9 @@ def test_printer_announced_at_a_new_address_is_moved_there(coordinator, listener
     assert network.cloud_calls == 0
 
 
-def test_printer_announced_at_its_own_address_is_left_alone(coordinator, listeners, network):
+def test_printer_announced_at_its_own_address_is_left_alone(
+    coordinator, listeners, network
+):
     _run(coordinator, UNREACHABLE, lambda: listeners.current.announce(OLD_IP))
 
     assert network.tested == []
@@ -316,14 +364,21 @@ def test_listening_stops_once_connected(coordinator, listeners):
 
 
 def test_listener_opened_after_connecting_is_closed(coordinator, listeners):
-    _run(coordinator, lambda: (coordinator.event_handler_internal(UNREACHABLE),
-                               coordinator.event_handler_internal(READY)))
+    _run(
+        coordinator,
+        lambda: (
+            coordinator.event_handler_internal(UNREACHABLE),
+            coordinator.event_handler_internal(READY),
+        ),
+    )
 
     listeners.current.transport.close.assert_called_once()
     assert coordinator._announcement_listener is None
 
 
-@pytest.mark.parametrize("options", [{"force_ip": True}, {"host": "printer.example.com"}])
+@pytest.mark.parametrize(
+    "options", [{"force_ip": True}, {"host": "printer.example.com"}]
+)
 def test_entries_that_keep_their_address_do_not_listen(coordinator, listeners, options):
     coordinator.config_entry.options = {**OPTIONS, **options}
 
@@ -332,7 +387,9 @@ def test_entries_that_keep_their_address_do_not_listen(coordinator, listeners, o
     assert listeners.opened == []
 
 
-def test_unavailable_port_is_not_retried_on_every_failure(coordinator, listeners, monkeypatch):
+def test_unavailable_port_is_not_retried_on_every_failure(
+    coordinator, listeners, monkeypatch
+):
     attempts = []
     listeners.available = False
     original = listeners.listen
@@ -348,9 +405,13 @@ def test_unavailable_port_is_not_retried_on_every_failure(coordinator, listeners
     assert attempts == [SERIAL]
 
 
-def test_address_that_does_not_answer_is_retried_only_after_a_while(coordinator, listeners, network, monkeypatch):
+def test_address_that_does_not_answer_is_retried_only_after_a_while(
+    coordinator, listeners, network, monkeypatch
+):
     clock = SimpleNamespace(now=1000.0)
-    monkeypatch.setattr(coordinator_module, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(
+        coordinator_module, "time", SimpleNamespace(monotonic=lambda: clock.now)
+    )
     network.printer_at = None
 
     _run(coordinator, UNREACHABLE, *[lambda: listeners.current.announce(NEW_IP)] * 3)
@@ -373,7 +434,9 @@ def test_only_one_check_runs_at_a_time(coordinator, listeners, network):
     coordinator._hass.config_entries.async_reload.assert_awaited_once_with("entry")
 
 
-def test_entry_unloaded_during_the_check_is_not_touched(coordinator, listeners, network):
+def test_entry_unloaded_during_the_check_is_not_touched(
+    coordinator, listeners, network
+):
     def announce_then_unload():
         listeners.current.announce(NEW_IP)
         coordinator._shutdown = True
@@ -383,7 +446,9 @@ def test_entry_unloaded_during_the_check_is_not_touched(coordinator, listeners, 
     coordinator._hass.config_entries.async_update_entry.assert_not_called()
 
 
-def test_failing_check_is_logged_and_can_run_again(coordinator, listeners, network, monkeypatch, caplog):
+def test_failing_check_is_logged_and_can_run_again(
+    coordinator, listeners, network, monkeypatch, caplog
+):
     def fail(data, options, address):
         raise KeyError("devices")
 
@@ -398,7 +463,9 @@ def test_failing_check_is_logged_and_can_run_again(coordinator, listeners, netwo
     assert coordinator.config_entry.options["host"] == NEW_IP
 
 
-def test_access_denied_by_another_printer_on_the_old_address(coordinator, listeners, network):
+def test_access_denied_by_another_printer_on_the_old_address(
+    coordinator, listeners, network
+):
     _run(coordinator, ACCESS_DENIED, lambda: listeners.current.announce(NEW_IP))
 
     assert coordinator.config_entry.options["host"] == NEW_IP
@@ -408,23 +475,29 @@ def test_access_denied_by_another_printer_on_the_old_address(coordinator, listen
 
 # The reconfigure form
 
+
 def _access_code_in_form(monkeypatch, cloud_code, user_input=None):
     """The access code the reconfigure form shows. The printer refuses any code submitted."""
+
     def client(config):
         info = SimpleNamespace(ip_address=NEW_IP)
         return SimpleNamespace(
             try_connection=AsyncMock(return_value=5 if config["local_mqtt"] else 0),
-            get_device=lambda: SimpleNamespace(info=info))
+            get_device=lambda: SimpleNamespace(info=info),
+        )
 
     monkeypatch.setattr(config_flow, "BambuClient", client)
     flow = BambuOptionsFlowHandler(SimpleNamespace(data=DATA, options=dict(OPTIONS)))
     flow.hass = MagicMock()
     flow.hass.async_add_executor_job = AsyncMock(
-        return_value=[{"dev_id": SERIAL, "name": "P1S", "dev_access_code": cloud_code}])
+        return_value=[{"dev_id": SERIAL, "name": "P1S", "dev_access_code": cloud_code}]
+    )
 
     result = asyncio.run(flow.async_step_Bambu_Lan(user_input))
 
-    return next(key.default() for key in result["data_schema"].schema if key == "access_code")
+    return next(
+        key.default() for key in result["data_schema"].schema if key == "access_code"
+    )
 
 
 def test_form_shows_the_current_code_from_the_cloud(monkeypatch):
