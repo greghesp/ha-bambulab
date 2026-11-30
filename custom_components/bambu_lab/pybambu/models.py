@@ -97,7 +97,6 @@ from .commands import (
     HEATBED_LIGHT_ON,
     HEATBED_LIGHT_OFF,
 )
-from .orca_cloud import OrcaCloudAuthError, OrcaCloudError
 from .media_sources import (
     Ftps990MediaSource,
     RemoteMediaError,
@@ -6066,6 +6065,8 @@ class SlicerSettings:
     def _fetch_orca_filaments(self) -> dict | None:
         """Return the Orca Cloud filaments, {} when Orca Cloud isn't linked, or None when
         the fetch failed and the ones already loaded should be kept."""
+        from .orca_cloud import OrcaCloudAuthError, OrcaCloudError
+
         orca_cloud = getattr(self._client, "orca_cloud", None)
         if orca_cloud is None:
             return {}

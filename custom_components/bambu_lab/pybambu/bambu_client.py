@@ -22,7 +22,6 @@ from typing import Any
 import paho.mqtt.client as mqtt
 
 from .bambu_cloud import BambuCloud
-from .orca_cloud import OrcaCloud
 from .const import (
     LOGGER,
     Features,
@@ -431,6 +430,8 @@ class BambuClient:
     client = None
 
     def __init__(self, config):
+        from .orca_cloud import OrcaCloud
+
         self._config = config
         self.host = config['host']
         self._callback = None

@@ -24,11 +24,8 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from homeassistant.helpers import issue_registry
-
 from .const import (
     CONF_AMS_HEATERS,
-    CONF_ORCA_REFRESH_TOKEN,
     DOMAIN,
     ENTRY_TYPE,
     ENTRY_TYPE_FILAMENT_INVENTORY,
@@ -39,17 +36,6 @@ from .const import (
     OPTION_FILAMENT_INVENTORY_INTERVAL,
 )
 from .pybambu import BambuClient, BambuCloud
-from .pybambu.orca_cloud import (
-    ORCA_PROVIDERS,
-    OrcaCloud,
-    OrcaCloudAuthError,
-    OrcaCloudError,
-    PkceChallenge,
-    build_authorize_url,
-    create_pkce,
-    drop_shared_client as drop_shared_orca_client,
-    extract_auth_code,
-)
 from .pybambu.bambu_cloud import (
     CloudflareError,
     CurlUnavailableError,
@@ -866,7 +852,8 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
     authentication_type: str = None
     _logging_level: None
     _config_entry: config_entries.ConfigEntry = None
-    _orca_pkce: PkceChallenge | None = None
+    # A pybambu.orca_cloud.PkceChallenge while an Orca Cloud sign-in is in progress.
+    _orca_pkce = None
     _orca_authorize_url: str = ""
     _orca_refresh_token: str = ""
 
@@ -1455,6 +1442,9 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         """Pick an Orca Cloud sign-in provider, or unlink the current account."""
+        from .const import CONF_ORCA_REFRESH_TOKEN
+        from .pybambu.orca_cloud import ORCA_PROVIDERS, build_authorize_url, create_pkce
+
         is_linked = self._config_entry.options.get(CONF_ORCA_REFRESH_TOKEN, "") != ""
 
         if user_input is not None:
@@ -1491,6 +1481,8 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         """Show the sign-in link and take back the URL the browser was redirected to."""
+        from .pybambu.orca_cloud import extract_auth_code
+
         if self._orca_pkce is None:
             return await self.async_step_orca_cloud(None)
         errors = {}
@@ -1515,6 +1507,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
 
     async def _async_link_orca(self, code: str) -> dict[str, str]:
         """Exchange the sign-in code and prove the session works. Returns form errors."""
+        from .pybambu.orca_cloud import OrcaCloud, OrcaCloudAuthError, OrcaCloudError
 
         def link() -> str:
             cloud = OrcaCloud(OrcaCloud.exchange_code(code, self._orca_pkce.verifier))
@@ -1533,6 +1526,11 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         return {}
 
     async def _async_save_orca_token(self, refresh_token: str) -> FlowResult:
+        from homeassistant.helpers import issue_registry
+
+        from .const import CONF_ORCA_REFRESH_TOKEN
+        from .pybambu.orca_cloud import drop_shared_client as drop_shared_orca_client
+
         options = dict(self._config_entry.options)
         if refresh_token:
             options[CONF_ORCA_REFRESH_TOKEN] = refresh_token

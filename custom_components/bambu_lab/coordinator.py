@@ -29,7 +29,6 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import (
     BRAND,
-    CONF_ORCA_REFRESH_TOKEN,
     DOMAIN,
     LOGGER,
     LOGGERFORHA,
@@ -55,7 +54,6 @@ from .pybambu.bambu_cloud import BambuCloud
 from .makerworld import remove_legacy_makerworld_device
 from .pybambu.utils import ams_tray_number_from_unique_id, build_print_project_file_command
 from .pybambu.models import FilamentInventory
-from .pybambu.orca_cloud import get_shared_client as get_shared_orca_client
 from .pybambu.const import (
     AMS_MODELS,
     AMS_DRYING_MODELS,
@@ -98,6 +96,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
     latest_usage_hours: float
 
     def __init__(self, hass, *, entry: ConfigEntry) -> None:
+        from .const import CONF_ORCA_REFRESH_TOKEN
+        from .pybambu.orca_cloud import get_shared_client as get_shared_orca_client
+
         self._hass = hass
         self._entry = entry
         LOGGER.debug(f"ConfigEntry.Id: {entry.entry_id}")
@@ -161,6 +162,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             )
 
     def _persist_orca_token(self, refresh_token: str) -> None:
+        from .const import CONF_ORCA_REFRESH_TOKEN
+
         options = dict(self._entry.options)
         if options.get(CONF_ORCA_REFRESH_TOKEN, "") in ("", refresh_token):
             # Unchanged, or Orca Cloud was unlinked while a refresh was in flight.
