@@ -104,7 +104,9 @@ class TestLearnedFilamentStore(unittest.TestCase):
         second = LearnedFilamentStore(self.path)
         first.learn_from_project_settings(_project_settings())
         second.learn_from_project_settings(
-            _project_settings(filament_ids=["P1111111"], filament_settings_id=["Other @X"])
+            _project_settings(
+                filament_ids=["P1111111"], filament_settings_id=["Other @X"]
+            )
         )
 
         reloaded = LearnedFilamentStore(self.path)
@@ -124,8 +126,12 @@ class TestLearnedFilamentStore(unittest.TestCase):
         self.assertIn("P9816594", store.filaments)
 
     def test_shared_store_per_path(self):
-        self.assertIs(get_learned_filament_store(self.path), get_learned_filament_store(self.path))
-        self.assertIsNot(get_learned_filament_store(None), get_learned_filament_store(None))
+        self.assertIs(
+            get_learned_filament_store(self.path), get_learned_filament_store(self.path)
+        )
+        self.assertIsNot(
+            get_learned_filament_store(None), get_learned_filament_store(None)
+        )
 
     def test_learn_from_3mf(self):
         buf = io.BytesIO()
@@ -162,20 +168,28 @@ class TestSlicerSettingsUsesLearnedFilaments(unittest.TestCase):
         settings.learned.learn_from_project_settings(_project_settings())
         settings.update()  # LAN mode: no cloud token, must not drop learned entries
 
-        self.assertEqual(get_filament_name("P9816594", settings.filaments), "ELEGOO PLA Black")
+        self.assertEqual(
+            get_filament_name("P9816594", settings.filaments), "ELEGOO PLA Black"
+        )
 
     def test_cloud_entries_take_precedence(self):
         settings = SlicerSettings(_FakeClient(None))
         settings.learned.learn_from_project_settings(_project_settings())
-        settings._load_custom_filaments({
-            "filament": {"private": [{
-                "name": "Cloud Name @X",
-                "filament_id": "P9816594",
-                "filament_vendor": "ELEGOO",
-                "filament_type": "PLA",
-                "nozzle_temperature": [190, 240],
-            }]}
-        })
+        settings._load_custom_filaments(
+            {
+                "filament": {
+                    "private": [
+                        {
+                            "name": "Cloud Name @X",
+                            "filament_id": "P9816594",
+                            "filament_vendor": "ELEGOO",
+                            "filament_type": "PLA",
+                            "nozzle_temperature": [190, 240],
+                        }
+                    ]
+                }
+            }
+        )
         self.assertEqual(settings.filaments["P9816594"].name, "Cloud Name")
 
 
@@ -196,7 +210,9 @@ class TestStoreListeners(unittest.TestCase):
         store.learn_from_project_settings(_project_settings())
         store.learn_from_project_settings(_project_settings())  # nothing new
         store.learn_from_project_settings(
-            _project_settings(filament_ids=["P1111111"], filament_settings_id=["Other @X"])
+            _project_settings(
+                filament_ids=["P1111111"], filament_settings_id=["Other @X"]
+            )
         )
 
         self.assertEqual(listener.calls, [{"P9816594"}, {"P1111111"}])
@@ -235,7 +251,9 @@ def _printer(store_path):
 
 def _loaded_tray(client, idx, tray_type="PLA"):
     tray = AMSTray(client)
-    tray.print_update({"id": "0", "state": 11, "tray_info_idx": idx, "tray_type": tray_type})
+    tray.print_update(
+        {"id": "0", "state": 11, "tray_info_idx": idx, "tray_type": tray_type}
+    )
     return tray
 
 
@@ -266,7 +284,9 @@ class TestLoadedTraysAreRenamed(unittest.TestCase):
         first = _printer(self.path)
         second = _printer(self.path)
         spool = ExternalSpool(client=second, index=0)
-        spool.print_update({"vt_tray": {"id": "254", "tray_info_idx": "P9816594", "tray_type": "PLA"}})
+        spool.print_update(
+            {"vt_tray": {"id": "254", "tray_info_idx": "P9816594", "tray_type": "PLA"}}
+        )
         second._device.external_spool = [spool]
         self.assertEqual(spool.name, "PLA")
 
@@ -293,6 +313,7 @@ class TestLearnsFromActiveMetadataOverTcp6000(unittest.TestCase):
             Path(local_path).parent.mkdir(parents=True, exist_ok=True)
             Path(local_path).write_bytes(remote_files[remote_file.path])
             return len(remote_files[remote_file.path])
+
         return download
 
     def _run(self, remote_files):
@@ -305,25 +326,33 @@ class TestLearnsFromActiveMetadataOverTcp6000(unittest.TestCase):
         source.name = Tcp6000MediaSource.name
         with tempfile.TemporaryDirectory() as temp_dir:
             client.cache_path = temp_dir
-            print_job._download_remote_file_atomic = MagicMock(side_effect=self._download(remote_files))
+            print_job._download_remote_file_atomic = MagicMock(
+                side_effect=self._download(remote_files)
+            )
             result = print_job._try_active_metadata_from_printer([source])
         return client, print_job, result
 
     def test_project_settings_are_learned(self):
-        client, _, result = self._run({
-            "/data/Metadata/slice_info.config": b'<config><plate><metadata key="index" value="1" /></plate></config>',
-            "/data/Metadata/project_settings.config": _project_settings(),
-        })
+        client, _, result = self._run(
+            {
+                "/data/Metadata/slice_info.config": b'<config><plate><metadata key="index" value="1" /></plate></config>',
+                "/data/Metadata/project_settings.config": _project_settings(),
+            }
+        )
 
         self.assertTrue(result)
-        client.slicer_settings.learned.learn_from_project_settings.assert_called_once_with(_project_settings())
+        client.slicer_settings.learned.learn_from_project_settings.assert_called_once_with(
+            _project_settings()
+        )
 
     def test_a_learning_failure_does_not_stop_the_metadata(self):
         client = MagicMock()
-        client.slicer_settings.learned.learn_from_project_settings.side_effect = RuntimeError("boom")
+        client.slicer_settings.learned.learn_from_project_settings.side_effect = (
+            RuntimeError("boom")
+        )
         remote_files = {
             "/data/Metadata/slice_info.config": b'<config><plate><metadata key="index" value="1" />'
-                                                b'<metadata key="weight" value="12.5" /></plate></config>',
+            b'<metadata key="weight" value="12.5" /></plate></config>',
             "/data/Metadata/project_settings.config": _project_settings(),
         }
         print_job = PrintJob(client)
@@ -334,16 +363,20 @@ class TestLearnsFromActiveMetadataOverTcp6000(unittest.TestCase):
         source.name = Tcp6000MediaSource.name
         with tempfile.TemporaryDirectory() as temp_dir:
             client.cache_path = temp_dir
-            print_job._download_remote_file_atomic = MagicMock(side_effect=self._download(remote_files))
+            print_job._download_remote_file_atomic = MagicMock(
+                side_effect=self._download(remote_files)
+            )
             self.assertTrue(print_job._try_active_metadata_from_printer([source]))
 
         self.assertEqual(print_job.print_weight, 12.5)
 
     def test_missing_project_settings_still_loads_the_metadata(self):
-        client, print_job, result = self._run({
-            "/data/Metadata/slice_info.config": b'<config><plate><metadata key="index" value="1" />'
-                                                b'<metadata key="weight" value="7.5" /></plate></config>',
-        })
+        client, print_job, result = self._run(
+            {
+                "/data/Metadata/slice_info.config": b'<config><plate><metadata key="index" value="1" />'
+                b'<metadata key="weight" value="7.5" /></plate></config>',
+            }
+        )
 
         self.assertTrue(result)
         self.assertEqual(print_job.print_weight, 7.5)

@@ -3041,9 +3041,13 @@ class PrintJob:
                 )
                 if project_settings_bytes:
                     try:
-                        self._client.slicer_settings.learned.learn_from_project_settings(project_settings_bytes)
+                        self._client.slicer_settings.learned.learn_from_project_settings(
+                            project_settings_bytes
+                        )
                     except Exception as e:
-                        LOGGER.debug(f"Failed to learn custom filaments from project_settings.config: {e}")
+                        LOGGER.debug(
+                            f"Failed to learn custom filaments from project_settings.config: {e}"
+                        )
                 plate_json_bytes = self._read_active_metadata_file(
                     source, f"{metadata_dir}/plate_{self.plate_idx}.json"
                 )
@@ -3265,9 +3269,13 @@ class PrintJob:
                 try:
                     settings_buf = io.BytesIO()
                     ftp.retrbinary("RETR project_settings.config", settings_buf.write)
-                    self._client.slicer_settings.learned.learn_from_project_settings(settings_buf.getvalue())
+                    self._client.slicer_settings.learned.learn_from_project_settings(
+                        settings_buf.getvalue()
+                    )
                 except Exception as e:
-                    LOGGER.debug(f"Failed to learn custom filaments from project_settings.config: {e}")
+                    LOGGER.debug(
+                        f"Failed to learn custom filaments from project_settings.config: {e}"
+                    )
 
             pick_image_bytes = None
             # Like the cover, single-plate exports can name the pick image pick_1.png
@@ -6032,7 +6040,9 @@ class SlicerSettings:
         self._client = client
         self.custom_filaments = {}
         # Filaments seen in print files. The only source of custom filament names in LAN mode.
-        self.learned = get_learned_filament_store(getattr(client, "custom_filament_store_path", None))
+        self.learned = get_learned_filament_store(
+            getattr(client, "custom_filament_store_path", None)
+        )
         self.learned.add_listener(self._on_filaments_learned)
 
     def _on_filaments_learned(self, filament_ids: set):

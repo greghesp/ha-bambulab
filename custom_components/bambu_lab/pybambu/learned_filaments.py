@@ -10,6 +10,7 @@ observed and persist them so the names survive restarts.
 One store exists per file path and is shared by every printer in the process,
 so a filament learned from a print on one printer names trays on all of them.
 """
+
 from __future__ import annotations
 
 import json
@@ -53,7 +54,7 @@ def _item(settings: dict, key: str, index: int) -> str:
 def _number(value: str, cast, default=0):
     try:
         return cast(float(value))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return default
 
 
@@ -61,7 +62,7 @@ def parse_project_settings(payload: bytes) -> dict[str, FilamentInfo]:
     """Return {filament_id: FilamentInfo} for the custom filaments in a project_settings.config."""
     try:
         settings = json.loads(payload.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except UnicodeDecodeError, ValueError:
         LOGGER.debug("project_settings.config is not valid JSON")
         return {}
     if not isinstance(settings, dict):
@@ -73,7 +74,11 @@ def parse_project_settings(payload: bytes) -> dict[str, FilamentInfo]:
 
     result = {}
     for index, filament_id in enumerate(ids):
-        if not isinstance(filament_id, str) or not filament_id or filament_id in FILAMENT_NAMES:
+        if (
+            not isinstance(filament_id, str)
+            or not filament_id
+            or filament_id in FILAMENT_NAMES
+        ):
             # Bambu's own filaments already have names; only custom ones need learning.
             continue
         name = _strip_printer_suffix(_item(settings, "filament_settings_id", index))
@@ -85,8 +90,12 @@ def parse_project_settings(payload: bytes) -> dict[str, FilamentInfo]:
             filament_type=_item(settings, "filament_type", index),
             filament_density=_number(_item(settings, "filament_density", index), float),
             nozzle_temperature=0,
-            nozzle_temperature_range_high=_number(_item(settings, "nozzle_temperature_range_high", index), int),
-            nozzle_temperature_range_low=_number(_item(settings, "nozzle_temperature_range_low", index), int),
+            nozzle_temperature_range_high=_number(
+                _item(settings, "nozzle_temperature_range_high", index), int
+            ),
+            nozzle_temperature_range_low=_number(
+                _item(settings, "nozzle_temperature_range_low", index), int
+            ),
         )
     return result
 
@@ -128,7 +137,9 @@ class LearnedFilamentStore:
             merged = {**current, **learned}
             if merged == self._filaments:
                 return False
-            changed = {fid for fid, info in merged.items() if self._filaments.get(fid) != info}
+            changed = {
+                fid for fid, info in merged.items() if self._filaments.get(fid) != info
+            }
             self._filaments = merged
             self._write_file(merged)
             listeners = [ref() for ref in self._listeners]
@@ -153,7 +164,9 @@ class LearnedFilamentStore:
                 for filament_id, fields in data.get("filaments", {}).items()
             }
         except (OSError, ValueError, TypeError, AttributeError) as e:
-            LOGGER.warning(f"Ignoring unreadable learned filament file {self._path}: {e}")
+            LOGGER.warning(
+                f"Ignoring unreadable learned filament file {self._path}: {e}"
+            )
             return {}
 
     def _write_file(self, filaments: dict[str, FilamentInfo]) -> None:
@@ -161,13 +174,18 @@ class LearnedFilamentStore:
             return
         payload = {
             "version": _STORE_VERSION,
-            "filaments": {filament_id: asdict(info) for filament_id, info in sorted(filaments.items())},
+            "filaments": {
+                filament_id: asdict(info)
+                for filament_id, info in sorted(filaments.items())
+            },
         }
         directory = os.path.dirname(self._path) or "."
         try:
             os.makedirs(directory, exist_ok=True)
             # Write then rename so a crash or concurrent reader never sees a partial file.
-            fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".learned_filaments.", suffix=".tmp")
+            fd, tmp_path = tempfile.mkstemp(
+                dir=directory, prefix=".learned_filaments.", suffix=".tmp"
+            )
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
                     json.dump(payload, f, indent=2)
