@@ -148,6 +148,12 @@ def test_listener_reports_only_its_printer_over_a_real_socket():
         other = await printer_address.listen_for_printer(
             "OTHER", lambda address: None, port
         )
+        # Printers broadcast, which reaches every listener on the port. These test packets
+        # are unicast, which Linux hands to only one of the sockets sharing a port
+        # (SO_REUSEPORT), so the other listener has to be gone before they are sent.
+        if other is not None:
+            other.close()
+            await asyncio.sleep(0)  # The socket itself is closed on the next loop pass.
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
                 sender.sendto(
@@ -158,8 +164,6 @@ def test_listener_reports_only_its_printer_over_a_real_socket():
             await asyncio.wait_for(received.wait(), 5)
         finally:
             transport.close()
-            if other is not None:
-                other.close()
         return heard, other
 
     heard, other = asyncio.run(run())
