@@ -2,17 +2,18 @@ import os
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from io import BytesIO
 from PIL import Image, ImageDraw
 
 from .const import DOMAIN, LOGGER, Options
 from .models import BambuLabEntity
 from .pybambu.const import Features
-from .pybambu.utils import get_authenticated_rtsp_url
+from .pybambu.utils import async_resolve_ipv4, get_authenticated_rtsp_url
 from .definitions import BambuLabSensorEntityDescription
 
 from homeassistant.components.camera import Camera, CameraEntityFeature
+from homeassistant.components.stream import Stream
 from homeassistant.components.stream.const import CONF_USE_WALLCLOCK_AS_TIMESTAMPS
 
 from .coordinator import BambuDataUpdateCoordinator
@@ -99,6 +100,18 @@ class BambuLabRtspCamera(BambuLabEntity, Camera):
         # The stream worker aborts when that gap exceeds 30 seconds.
         # Arrival-time timestamps keep the live view open.
         self.stream_options[CONF_USE_WALLCLOCK_AS_TIMESTAMPS] = True
+        self._had_stream_source = False
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        # Home Assistant only picks a WebRTC provider (go2rtc) when a camera is added.
+        # LAN Only Liveview may be off at that point, so look again when the stream URL
+        # appears or goes away. Otherwise the camera stays on HLS until a reload.
+        has_stream_source = self._stream_source() is not None
+        if has_stream_source != self._had_stream_source:
+            self._had_stream_source = has_stream_source
+            self.hass.async_create_task(self.async_refresh_providers())
+        super()._handle_coordinator_update()
 
     @property
     def is_streaming(self) -> bool:
@@ -106,8 +119,10 @@ class BambuLabRtspCamera(BambuLabEntity, Camera):
 
     @property
     def available(self) -> bool:
-        """Return whether the printer has supplied a usable RTSP endpoint."""
-        return super().available and self._stream_source() is not None
+        """Return whether the printer is online and has supplied a usable RTSP endpoint."""
+        return (super().available
+                and self.coordinator.get_model().info.online
+                and self._stream_source() is not None)
 
     @property
     def is_recording(self) -> bool:
@@ -118,14 +133,28 @@ class BambuLabRtspCamera(BambuLabEntity, Camera):
         return True
 
     async def stream_source(self) -> str | None:
-        return self._stream_source()
+        # go2rtc checks the certificate when the URL contains a hostname, but not when
+        # it contains an IP address. The printer's certificate never carries the user's
+        # hostname, so the connection fails unless the name is resolved here.
+        if self._stream_source() is None:
+            return None
+        host = self.coordinator.get_model().info.ip_address
+        return self._stream_source(await async_resolve_ipv4(host))
 
-    def _stream_source(self) -> str | None:
+    async def async_create_stream(self) -> Stream | None:
+        # Home Assistant keeps this stream's URL for the life of the entity, so a resolved
+        # address would go stale if DHCP moved the printer. ffmpeg doesn't check the
+        # certificate, so it can keep using the hostname.
+        stream = await super().async_create_stream()
+        if stream and (source := self._stream_source()):
+            stream.source = source
+        return stream
+
+    def _stream_source(self, host: str | None = None) -> str | None:
         model = self.coordinator.get_model()
-        ip_address = model.info.ip_address
         return get_authenticated_rtsp_url(
             model.camera.rtsp_url,
-            ip_address,
+            host or model.info.ip_address,
             self._access_code,
         )
 
@@ -202,9 +231,14 @@ class BambuLabImageCamera(BambuLabEntity, Camera):
         return self.coordinator.get_model().chamber_image.get_image()
 
     @property
+    def available(self) -> bool:
+        """Go unavailable while the printer is offline rather than serving the last stale frame."""
+        return super().available and self.coordinator.get_model().info.online
+
+    @property
     def is_streaming(self) -> bool:
         return self.available and self._camera_enabled
-    
+
     @property
     def is_recording(self) -> bool:
         return False

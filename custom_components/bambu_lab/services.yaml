@@ -297,6 +297,17 @@ get_filament_data:
         device:
           integration: bambu_lab
 
+get_filament_inventory:
+  name: Get filament inventory
+  description: Return the latest full filament inventory response from Bambu Cloud.
+  fields:
+    device_id:
+      name: Filament Inventory
+      required: true
+      selector:
+        device:
+          integration: bambu_lab
+
 read_rfid:
   name: Read the RFID tag on a Bambu spool
   description: Triggers the AMS to attempt to re-read the RFID tag on the current spool.
@@ -401,3 +412,26 @@ clear_file_cache:
               value: prints
             - label: Timelapses only
               value: timelapse
+
+delete_cached_file:
+  name: Delete Cached File
+  description: >-
+    Delete one cached print model or timelapse and its related sidecar files from
+    Home Assistant. The path must be relative to the printer cache, such as
+    prints/cache/model.3mf or timelapse/video.mp4. Nothing on the printer is deleted.
+  fields:
+    device_id:
+      name: Printer
+      description: The printer whose local cache contains the file.
+      required: true
+      selector:
+        device:
+          integration: bambu_lab
+    path:
+      name: Cached file path
+      description: >-
+        The file path relative to the printer cache, beginning with prints/ or
+        timelapse/. Do not include the printer serial prefix from the file listing.
+      required: true
+      selector:
+        text:
