@@ -3,6 +3,7 @@
 The printer reports the print profile's title as the subtask_name of a MakerWorld print. The job's
 Bambu Cloud task has that same title as instanceTitle and the model's name as designTitle.
 """
+
 import unittest
 from unittest.mock import MagicMock
 

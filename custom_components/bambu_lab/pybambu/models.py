@@ -1269,6 +1269,7 @@ def model_name_pattern(name: str) -> re.Pattern:
 
 def is_same_reported_name(title: str, reported_name: str) -> bool:
     """Whether a printer's reported name is this title. P1 and A1 printers report "/" as "_"."""
+
     def normalize(name: str) -> str:
         return "".join("_" if c in FILENAME_ILLEGAL_CHARS else c for c in name).strip()
 
@@ -1554,11 +1555,19 @@ class PrintJob:
         """
         # Read once, a new print clears it on another thread.
         task = self._task_data
-        if self._subtask_name != "" and task is not None and self._is_own_cloud_task(task):
-            model_title = task.get('designTitle')
-            profile_title = task.get('instanceTitle')
+        if (
+            self._subtask_name != ""
+            and task is not None
+            and self._is_own_cloud_task(task)
+        ):
+            model_title = task.get("designTitle")
+            profile_title = task.get("instanceTitle")
             # A name the user gave the print is not the profile title and is kept.
-            if model_title and profile_title and is_same_reported_name(profile_title, self._subtask_name):
+            if (
+                model_title
+                and profile_title
+                and is_same_reported_name(profile_title, self._subtask_name)
+            ):
                 return model_title
         return self.subtask_name
 
@@ -2925,7 +2934,9 @@ class PrintJob:
         if self._ftpThread is None:
             # Only start a new thread if there
             LOGGER.debug("Starting remote media thread.")
-            self._ftpThread = threading.Thread(target=self._async_download_task_data_from_printer)
+            self._ftpThread = threading.Thread(
+                target=self._async_download_task_data_from_printer
+            )
             self._ftpThread.start()
         else:
             LOGGER.debug("Remote media thread already running.")
