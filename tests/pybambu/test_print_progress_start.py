@@ -70,6 +70,20 @@ class TestPrintProgressStart(unittest.TestCase):
         self.job.print_update({"gcode_state": "RUNNING", "mc_percent": 1})
         self.assertEqual(self.job.print_percentage, 1)
 
+    def test_start_without_prepare_ignores_repeated_finished_progress(self):
+        # A full status can repeat the finished print's mc_percent.
+        self._last_print("FINISH", 100)
+        self.job.print_update({"gcode_state": "RUNNING", "mc_percent": 100})
+        self.assertEqual(self.job.print_percentage, 0)
+
+    def test_start_without_prepare_keeps_progress_reported_before_state_change(self):
+        # Incremental payloads often leave out mc_percent, so the new print's progress can
+        # arrive in an earlier message than the one that changes the state.
+        self._last_print("FINISH", 100)
+        self.job.print_update({"mc_percent": 1})
+        self.job.print_update({"gcode_state": "RUNNING"})
+        self.assertEqual(self.job.print_percentage, 1)
+
     def test_resumed_print_keeps_its_progress(self):
         # Resuming after a power loss goes from idle to running part way through.
         self._last_print("IDLE", 78)

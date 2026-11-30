@@ -1313,10 +1313,12 @@ class PrintJob:
     _ftpRunAgain: bool
     _ftpThread: threading.Thread
     _ftp_download_percentage: int
+    _finished_print_percentage: int | None
 
     def __init__(self, client):
         self._client = client
         self.print_percentage = 0
+        self._finished_print_percentage = None
         self.gcode_state = "unknown"
         self.gcode_file = ""
         self.gcode_file_downloaded = ""
@@ -1492,7 +1494,9 @@ class PrintJob:
             self.gcode_state = "unknown"
         if previous_gcode_state != self.gcode_state:
             LOGGER.debug(f"GCODE_STATE: {previous_gcode_state} -> {self.gcode_state}")
-        if self._has_stale_print_percentage(data, previous_gcode_state):
+        if self.gcode_state == "FINISH" and previous_gcode_state != "FINISH":
+            self._finished_print_percentage = self.print_percentage
+        if self._has_stale_print_percentage(previous_gcode_state):
             self.print_percentage = 0
         old_gcode_file = self.gcode_file
         self.gcode_file = data.get("gcode_file", self.gcode_file)
@@ -1665,7 +1669,7 @@ class PrintJob:
 
         return (old_data != f"{self.__dict__}")
 
-    def _has_stale_print_percentage(self, data, previous_gcode_state) -> bool:
+    def _has_stale_print_percentage(self, previous_gcode_state) -> bool:
         """Whether print_percentage is still the previous print's value.
 
         While a new print is being prepared, mc_percent can still be the previous print's value.
@@ -1674,7 +1678,10 @@ class PrintJob:
             return True
         # A print can also start without passing through PREPARE. Only a finished print is known not
         # to be resumed: a resume after a power loss goes from idle or failed to running part way through.
-        return previous_gcode_state == "FINISH" and self.gcode_state == "RUNNING" and "mc_percent" not in data
+        # Whether this message has mc_percent says nothing: incremental payloads often leave it out, and
+        # full ones can repeat the finished print's value. Compare with the value the print finished at.
+        return (previous_gcode_state == "FINISH" and self.gcode_state == "RUNNING"
+                and self.print_percentage == self._finished_print_percentage)
 
     def _is_printing(self) -> bool:
         return self.gcode_state not in ("IDLE", "FAILED", "FINISH", "unknown")
