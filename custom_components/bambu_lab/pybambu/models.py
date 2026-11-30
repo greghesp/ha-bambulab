@@ -73,7 +73,6 @@ from .const import (
     AMS_STATUS_MAIN_IDLE,
     AMS_STATUS_MAIN_FILAMENT_CHANGE,
     AMS_STATUS_MAIN_ASSIST,
-    FILAMENT_LOAD_CONFIRMATION_ERRORS,
     AMS_FILAMENT_CHANGE_STEPS,
     AMSTrayStateFlags,
     RACK_AMS_MODULES,
@@ -5687,6 +5686,8 @@ class PrintError:
     @property
     def awaiting_filament_load_confirmation(self) -> bool:
         """The printer is waiting for Retry / Continue after loading an external spool."""
+        from .const import FILAMENT_LOAD_CONFIRMATION_ERRORS
+
         return self._code in FILAMENT_LOAD_CONFIRMATION_ERRORS
 
 

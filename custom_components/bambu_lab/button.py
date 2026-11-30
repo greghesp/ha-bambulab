@@ -6,16 +6,7 @@ from homeassistant.helpers.entity import EntityCategory
 
 from .const import DOMAIN, LOGGER
 from .models import BambuLabEntity, HotendRackEntity
-from .pybambu.commands import (
-    PAUSE,
-    RESUME,
-    STOP,
-    BUZZER_SET_SILENT,
-    BUZZER_SET_ALARM,
-    BUZZER_SET_BEEPING,
-    RETRY_LOAD_FILAMENT_TEMPLATE,
-    DONE_LOAD_FILAMENT_TEMPLATE,
-)
+from .pybambu.commands import PAUSE, RESUME, STOP, BUZZER_SET_SILENT, BUZZER_SET_ALARM, BUZZER_SET_BEEPING
 from .pybambu.const import Features, SWAPTEK_TOOL_COUNT
 
 from homeassistant.components.button import (
@@ -240,14 +231,24 @@ class BambuLabRetryLoadFilamentButton(BambuLabLoadFilamentPromptButton):
     """Retry pushing the external spool filament into the extruder."""
 
     entity_description = RETRY_LOAD_FILAMENT_BUTTON_DESCRIPTION
-    _command = RETRY_LOAD_FILAMENT_TEMPLATE
+
+    @property
+    def _command(self) -> dict:
+        from .pybambu.commands import RETRY_LOAD_FILAMENT_TEMPLATE
+
+        return RETRY_LOAD_FILAMENT_TEMPLATE
 
 
 class BambuLabDoneLoadFilamentButton(BambuLabLoadFilamentPromptButton):
     """Filament has come out of the nozzle: finish the load."""
 
     entity_description = DONE_LOAD_FILAMENT_BUTTON_DESCRIPTION
-    _command = DONE_LOAD_FILAMENT_TEMPLATE
+
+    @property
+    def _command(self) -> dict:
+        from .pybambu.commands import DONE_LOAD_FILAMENT_TEMPLATE
+
+        return DONE_LOAD_FILAMENT_TEMPLATE
 
 
 class BambuLabRefreshButton(BambuLabButton):
