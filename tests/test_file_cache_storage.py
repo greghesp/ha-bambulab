@@ -16,6 +16,7 @@ import pytest
 pytest.importorskip("homeassistant")
 
 from custom_components.bambu_lab import coordinator as coordinator_module
+from custom_components.bambu_lab import file_cache as file_cache_module
 from custom_components.bambu_lab.const import DOMAIN
 from custom_components.bambu_lab.coordinator import (
     FILE_CACHE_NOT_PERSISTENT_ISSUE,
@@ -45,7 +46,7 @@ def _write(path: Path, content: bytes) -> None:
 
 def _set_persistent(monkeypatch, persistent: bool) -> None:
     monkeypatch.setattr(
-        coordinator_module, "media_dir_is_persistent", lambda *_: persistent
+        file_cache_module, "media_dir_is_persistent", lambda *_: persistent
     )
 
 

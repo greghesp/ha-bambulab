@@ -48,15 +48,7 @@ from .const import (
     FILAMENT_INVENTORY_DATA,
 )
 
-from .file_cache import (
-    cache_root,
-    fallback_cache_root,
-    legacy_cache_dir,
-    media_dir_is_persistent,
-    migrate_legacy_cache,
-    move_cache_dir,
-    resolve_cache_root,
-)
+from .file_cache import cache_root, legacy_cache_dir, migrate_legacy_cache
 from .pybambu import BambuClient
 from .pybambu.bambu_cloud import BambuCloud
 from .makerworld import remove_legacy_makerworld_device
@@ -107,6 +99,13 @@ def prepare_file_cache(hass: HomeAssistant, serial: str) -> tuple[Path, bool]:
     container whose media folder is not a mounted volume), in which case it stays under
     <config>/media. Returns the cache root and whether the media dir is persistent.
     """
+    from .file_cache import (
+        fallback_cache_root,
+        media_dir_is_persistent,
+        move_cache_dir,
+        resolve_cache_root,
+    )
+
     media_dir = hass.config.media_dirs.get("local")
     config_dir = hass.config.config_dir
     persistent = media_dir_is_persistent(media_dir, config_dir)
