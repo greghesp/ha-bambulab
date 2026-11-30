@@ -5,6 +5,7 @@ next start. They only show again once the integration creates them again.
 
 Run in a Home Assistant Python environment; skips when Home Assistant is absent.
 """
+
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -24,23 +25,36 @@ ISSUE_ID = "mqtt_encryption_enabled_TESTSERIAL"
 def registry(monkeypatch):
     registry = MagicMock()
     registry.async_get_issue.return_value = None
-    monkeypatch.setattr(coordinator_module.issue_registry, "async_get", lambda _hass: registry)
-    monkeypatch.setattr(coordinator_module.issue_registry, "async_create_issue", MagicMock())
-    monkeypatch.setattr(coordinator_module.issue_registry, "async_delete_issue", MagicMock())
+    monkeypatch.setattr(
+        coordinator_module.issue_registry, "async_get", lambda _hass: registry
+    )
+    monkeypatch.setattr(
+        coordinator_module.issue_registry, "async_create_issue", MagicMock()
+    )
+    monkeypatch.setattr(
+        coordinator_module.issue_registry, "async_delete_issue", MagicMock()
+    )
     return registry
 
 
 @pytest.fixture
 def coordinator(registry, monkeypatch):
     monkeypatch.setattr(coordinator_module.device_registry, "async_get", MagicMock())
-    monkeypatch.setattr(coordinator_module.device_registry, "async_entries_for_config_entry", lambda *_: [])
+    monkeypatch.setattr(
+        coordinator_module.device_registry,
+        "async_entries_for_config_entry",
+        lambda *_: [],
+    )
 
     coordinator = object.__new__(BambuDataUpdateCoordinator)
     coordinator._shutdown = False
     coordinator._controls_set_up = False
     coordinator._hass = coordinator.hass = MagicMock()
     coordinator.config_entry = SimpleNamespace(
-        entry_id="entry", data={"serial": "TESTSERIAL", "device_type": "A1MINI"}, options={"name": "Printer"})
+        entry_id="entry",
+        data={"serial": "TESTSERIAL", "device_type": "A1MINI"},
+        options={"name": "Printer"},
+    )
     coordinator.client = MagicMock()
     coordinator.client.get_device().info.serial = "TESTSERIAL"
     coordinator._reinitialize_sensors = MagicMock()
@@ -48,12 +62,17 @@ def coordinator(registry, monkeypatch):
 
 
 def _created_issue_ids():
-    return [call.kwargs["issue_id"] for call in coordinator_module.issue_registry.async_create_issue.call_args_list]
+    return [
+        call.kwargs["issue_id"]
+        for call in coordinator_module.issue_registry.async_create_issue.call_args_list
+    ]
 
 
 def test_repair_restored_inactive_after_restart_is_raised_again(coordinator, registry):
     registry.async_get_issue.return_value = SimpleNamespace(active=False)
-    print_fun = PrintFun(client=SimpleNamespace(callback=coordinator.event_handler_internal))
+    print_fun = PrintFun(
+        client=SimpleNamespace(callback=coordinator.event_handler_internal)
+    )
 
     print_fun.print_update(DEVELOPER_MODE_OFF)
 
