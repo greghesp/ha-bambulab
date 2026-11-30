@@ -2,6 +2,7 @@ import asyncio
 import copy
 import functools
 import gzip
+import ipaddress
 import json
 import logging
 import math
@@ -29,6 +30,7 @@ from .const import (
     Printers,
     TempEnum,
     AMSTrayStateFlags,
+    SWAPTEK_TOOL_COUNT,
     AMS_TRAY_STATE_LEGACY_MAX,
     LEGACY_SDCARD_PRINTERS,
 )
@@ -67,7 +69,7 @@ def normalize_service_target(data) -> dict:
     return normalized
 
 
-# AMS tray sensor unique IDs end in tray_<n>: 1-4 on 4-slot units, up to 9 on the AMS 3H.
+# AMS tray sensor unique IDs end in tray_<n>: 1-4 on 4-slot units, up to 9 on the AMS 3H and 7 on the AMS 3P.
 _AMS_TRAY_UNIQUE_ID = re.compile(r"_tray_([1-9])$")
 
 
@@ -115,6 +117,33 @@ def build_print_project_file_command(device_type: Printers | str, data: dict) ->
         command["print"]["ams_mapping"] = [int(x) for x in data.get("ams_mapping").split(',')]
     command["print"]["subtask_name"] = os.path.basename(filepath)
     return command
+
+
+HOST_LOOKUP_TIMEOUT = 3
+
+
+async def async_resolve_ipv4(host: str) -> str:
+    """Resolve a hostname to an IPv4 address, or return it unchanged if that isn't possible."""
+    if not host:
+        return host
+    try:
+        ipaddress.ip_address(host)
+        return host
+    except ValueError:
+        pass
+
+    try:
+        addresses = await asyncio.wait_for(
+            asyncio.get_running_loop().getaddrinfo(
+                host, None, family=socket.AF_INET, type=socket.SOCK_STREAM
+            ),
+            HOST_LOOKUP_TIMEOUT,
+        )
+    except (OSError, UnicodeError) as err:
+        # OSError covers failed lookups and the timeout. UnicodeError is a name that can't be encoded.
+        LOGGER.debug(f"Could not resolve {host}: {type(err).__name__} {err}")
+        return host
+    return addresses[0][4][0] if addresses else host
 
 
 def get_authenticated_rtsp_url(
@@ -403,6 +432,7 @@ def get_printer_type(modules, default):
             "Bambu Lab P1P": "P1P",
             "Bambu Lab P1S": "P1S",
             "Bambu Lab P2S": "P2S",
+            "Bambu Lab P3C": "P3C",
             "Bambu Lab H2C": "H2C",
             "Bambu Lab H3C": "H3C",
             "Bambu Lab H2D": "H2D",
@@ -415,9 +445,9 @@ def get_printer_type(modules, default):
             if search(modules, lambda x: x.get('product_name', "") == product_name):
                     return code
 
-    # Keep a known H3C identity when a partial reply omits product_name.
-    # Its AP05 board would otherwise be mistaken for an X1C.
-    if default == "H3C":
+    # Keep a known Swaptek printer's identity when a partial reply omits product_name.
+    # The H3C's AP05 board would otherwise be mistaken for an X1C.
+    if default in SWAPTEK_TOOL_COUNT:
         return default
 
     # Legacy identification logic that became unreliable as they started to re-use hw_ver for different models.
@@ -456,7 +486,7 @@ def get_sw_version(modules, default):
     """Retrieve software version of printer"""
     ota = search(modules, lambda x: x.get('name', "") == "ota")
     if len(ota.keys()) > 1:
-        return ota.get("sw_ver")
+        return ota.get("sw_ver") or default
     return default
 
 def safe_int(part):
