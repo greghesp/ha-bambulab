@@ -1304,7 +1304,10 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             if existing_issue is not None:
                 issue_registry.async_delete_issue(hass=self._hass, domain=DOMAIN, issue_id=issue_id)
         else:
-            if existing_issue is not None:
+            # Home Assistant keeps non-persistent issues across a restart but loads them back
+            # inactive (hidden) until they are created again, so only an active issue counts.
+            # Creating an inactive one again keeps it ignored if the user ignored it.
+            if existing_issue is not None and existing_issue.active:
                 # Issue already exists, no need to create it again
                 return
 
