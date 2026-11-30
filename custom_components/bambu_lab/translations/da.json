@@ -10,7 +10,8 @@
       "event_printer_error": "HMS fejl",
       "event_printer_error_cleared": "HMS fejl ryddet",
       "event_printer_missing_sdcard": "Mangler SD-kort",
-      "event_timelapse_downloaded": "Timelapse downloadet"
+      "event_timelapse_downloaded": "Timelapse downloadet",
+      "event_print_layer_changed": "Udskriftslag ændret"
     }
   },
   "config": {
@@ -21,7 +22,9 @@
       "curl_unavailable": "curl_cffi-biblioteket er ikke tilgængeligt.",
       "no_working_credentials": "Ingen fungerende Bambu Cloud-printerlegitimationsoplysninger er tilgængelige for denne konto.",
       "reconfigure_not_supported": "Kun MakerWorld-kontoposter kan omkonfigureres på denne måde.",
-      "reconfigure_successful": "MakerWorld legitimationsoplysninger opdateret."
+      "reconfigure_successful": "MakerWorld legitimationsoplysninger opdateret.",
+      "device_not_found": "Denne printer er ikke på Bambu Cloud-kontoen. Prøv igen og log ind med den konto, som printeren er bundet til.",
+      "device_list_failed": "Kunne ikke hente printerlisten fra Bambu Cloud. Tjek Home Assistant-loggen, og prøv igen."
     },
     "error": {
       "cannot_connect": "Forbindelse mislykkedes. Tjek legitimationsoplysninger.",
@@ -43,7 +46,8 @@
       "cannot_connect_cloud_address_unreachable": "Bambu Labs cloud-adresse kan ikke nås.",
       "cannot_connect_cloud_unknown": "Ukendt fejl ved forbindelse til Bambu Lab-skyen.",
       "cannot_connect_local_unknown": "Kunne ikke oprette forbindelse. Tjek de angivne indstillinger.",
-      "tfa_csrf_fallback": "Bambu Labs tofaktorautentificeringsslutpunkt afviser i øjeblikket anmodninger. En bekræftelseskode er blevet sendt til din e-mail eller telefon i stedet - indtast den nedenfor."
+      "tfa_csrf_fallback": "Bambu Labs tofaktorautentificeringsslutpunkt afviser i øjeblikket anmodninger. En bekræftelseskode er blevet sendt til din e-mail eller telefon i stedet - indtast den nedenfor.",
+      "incorrect_password": "Bambu Lab afviste adgangskoden. Dette skal være adgangskoden til din Bambu Lab-konto, som er adskilt fra din Google-, Apple- eller Facebook-adgangskode. Hvis du ikke har en, skal du lade adgangskoden stå tom for at logge på med en bekræftelseskode."
     },
     "step": {
       "user": {
@@ -62,6 +66,9 @@
           "newCode": "Anmod om ny kode",
           "verifyCode": "E-mail eller telefonbekræftelseskode",
           "tfaCode": "To-faktor autentifikationskode"
+        },
+        "data_description": {
+          "password": "Lad stå tomt for at logge ind med en bekræftelseskode sendt til din e-mail eller telefon, for eksempel hvis du logger ind på Bambu Lab med Google, Apple eller Facebook."
         }
       },
       "Bambu_Choose_Device": {
@@ -80,7 +87,8 @@
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
           "print_cache_count": "Antal modeller til cache til hjemmeassistent (-1 for ubegrænset):",
           "timelapse_cache_count": "Antal Timelapse-videoer til cache til hjemmeassistent (-1 for ubegrænset):",
-          "skip_local_mqtt": "Spring lokal mqtt-forbindelsestest over (anbefales ikke):"
+          "skip_local_mqtt": "Spring lokal mqtt-forbindelsestest over (anbefales ikke):",
+          "print_cache_max_mb": "Maksimal samlet størrelse af cachelagrede modeller i MB (0 for ingen størrelsesgrænse):"
         },
         "sections": {
           "advanced": {
@@ -89,8 +97,7 @@
             "data": {
               "disable_ssl_verify": "Deaktiver SSL -verifikation",
               "enable_firmware_update": "Aktivér firmwareopdateringsstøtte",
-              "enable_filament_inventory": "Aktiver filamentbeholdning (Filament Manager, kræver Bambu Cloud)",
-              "filament_inventory_interval": "Opdateringsinterval for filamentbeholdning (minutter):"
+              "register_cards": "Tilføj Bambu Lab-kortene til dashboard-ressourcerne (de bliver, mens enhver printer har dette tændt):"
             }
           }
         }
@@ -104,7 +111,8 @@
           "access_code": "Adgangskode:",
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
           "print_cache_count": "Antal modeller til cache til hjemmeassistent (-1 for ubegrænset):",
-          "timelapse_cache_count": "Antal Timelapse-videoer til cache til hjemmeassistent (-1 for ubegrænset):"
+          "timelapse_cache_count": "Antal Timelapse-videoer til cache til hjemmeassistent (-1 for ubegrænset):",
+          "print_cache_max_mb": "Maksimal samlet størrelse af cachelagrede modeller i MB (0 for ingen størrelsesgrænse):"
         },
         "sections": {
           "advanced": {
@@ -113,8 +121,7 @@
             "data": {
               "disable_ssl_verify": "Deaktiver SSL -verifikation",
               "enable_firmware_update": "Aktivér firmwareopdateringsstøtte",
-              "enable_filament_inventory": "Aktiver filamentbeholdning (Filament Manager, kræver Bambu Cloud)",
-              "filament_inventory_interval": "Opdateringsinterval for filamentbeholdning (minutter):"
+              "register_cards": "Tilføj Bambu Lab-kortene til dashboard-ressourcerne (de bliver, mens enhver printer har dette tændt):"
             }
           }
         }
@@ -125,6 +132,15 @@
         "data": {
           "username": "Bambu konto:"
         }
+      },
+      "filament_inventory": {
+        "title": "Filament inventar",
+        "description": "Brug fungerende Bambu Cloud-legitimationsoplysninger fra en eksisterende printerpost. Der kræves ikke yderligere login.",
+        "data": {
+          "username": "Bambu konto:",
+          "credential_source": "Oplysningskilde:",
+          "filament_inventory_interval": "Opdateringsinterval for filamentbeholdning (minutter):"
+        }
       }
     }
   },
@@ -133,7 +149,9 @@
       "cloudflare": "Cloudflare har blokeret forbindelsesforsøget.",
       "curl_unavailable": "curl_cffi-biblioteket er ikke tilgængeligt.",
       "no_working_credentials": "Ingen fungerende Bambu Cloud-printerlegitimationsoplysninger er tilgængelige for denne konto.",
-      "no_ams": "Ingen AMS er blevet identificeret på denne printer endnu. Vent på, at printeren har oprettet forbindelse og rapporterer sine AMS-enheder, og prøv derefter igen."
+      "no_ams": "Ingen AMS er blevet identificeret på denne printer endnu. Vent på, at printeren har oprettet forbindelse og rapporterer sine AMS-enheder, og prøv derefter igen.",
+      "device_not_found": "Denne printer er ikke på Bambu Cloud-kontoen. Prøv igen og log ind med den konto, som printeren er bundet til.",
+      "device_list_failed": "Kunne ikke hente printerlisten fra Bambu Cloud. Hvis dit gemte login er udløbet, skal du omkonfigurere igen og vælge Bambu Lab cloud for at logge på. Ellers skal du tjekke Home Assistant-loggen og prøve igen."
     },
     "error": {
       "cannot_connect": "Forbindelse mislykkedes",
@@ -155,7 +173,8 @@
       "cannot_connect_cloud_address_unreachable": "Bambu Labs cloud-adresse kan ikke nås.",
       "cannot_connect_cloud_unknown": "Ukendt fejl ved forbindelse til Bambu Lab-skyen.",
       "cannot_connect_local_unknown": "Kunne ikke oprette forbindelse. Tjek de angivne indstillinger.",
-      "tfa_csrf_fallback": "Bambu Labs tofaktorautentificeringsslutpunkt afviser i øjeblikket anmodninger. En bekræftelseskode er blevet sendt til din e-mail eller telefon i stedet - indtast den nedenfor."
+      "tfa_csrf_fallback": "Bambu Labs tofaktorautentificeringsslutpunkt afviser i øjeblikket anmodninger. En bekræftelseskode er blevet sendt til din e-mail eller telefon i stedet - indtast den nedenfor.",
+      "incorrect_password": "Bambu Lab afviste adgangskoden. Dette skal være adgangskoden til din Bambu Lab-konto, som er adskilt fra din Google-, Apple- eller Facebook-adgangskode. Hvis du ikke har en, skal du lade adgangskoden stå tom for at logge på med en bekræftelseskode."
     },
     "step": {
       "init": {
@@ -175,6 +194,9 @@
           "newCode": "Anmod om ny kode",
           "verifyCode": "E-mail eller telefonbekræftelseskode",
           "tfaCode": "To-faktor autentifikationskode"
+        },
+        "data_description": {
+          "password": "Lad stå tomt for at logge ind med en bekræftelseskode sendt til din e-mail eller telefon, for eksempel hvis du logger ind på Bambu Lab med Google, Apple eller Facebook."
         }
       },
       "Bambu_Lan": {
@@ -188,7 +210,8 @@
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
           "print_cache_count": "Antal modeller til cache til hjemmeassistent (-1 for ubegrænset):",
           "timelapse_cache_count": "Antal Timelapse-videoer til cache til hjemmeassistent (-1 for ubegrænset):",
-          "skip_local_mqtt": "Spring lokal mqtt-forbindelsestest over (anbefales ikke):"
+          "skip_local_mqtt": "Spring lokal mqtt-forbindelsestest over (anbefales ikke):",
+          "print_cache_max_mb": "Maksimal samlet størrelse af cachelagrede modeller i MB (0 for ingen størrelsesgrænse):"
         },
         "sections": {
           "advanced": {
@@ -197,8 +220,7 @@
             "data": {
               "disable_ssl_verify": "Deaktiver SSL -verifikation",
               "enable_firmware_update": "Aktivér firmwareopdateringsstøtte",
-              "enable_filament_inventory": "Aktiver filamentbeholdning (Filament Manager, kræver Bambu Cloud)",
-              "filament_inventory_interval": "Opdateringsinterval for filamentbeholdning (minutter):"
+              "register_cards": "Tilføj Bambu Lab-kortene til dashboard-ressourcerne (de bliver, mens enhver printer har dette tændt):"
             }
           }
         }
@@ -211,7 +233,8 @@
           "access_code": "Adgangskode:",
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
           "print_cache_count": "Antal modeller til cache til hjemmeassistent (-1 for ubegrænset):",
-          "timelapse_cache_count": "Antal Timelapse-videoer til cache til hjemmeassistent (-1 for ubegrænset):"
+          "timelapse_cache_count": "Antal Timelapse-videoer til cache til hjemmeassistent (-1 for ubegrænset):",
+          "print_cache_max_mb": "Maksimal samlet størrelse af cachelagrede modeller i MB (0 for ingen størrelsesgrænse):"
         },
         "sections": {
           "advanced": {
@@ -220,8 +243,7 @@
             "data": {
               "disable_ssl_verify": "Deaktiver SSL -verifikation",
               "enable_firmware_update": "Aktivér firmwareopdateringsstøtte",
-              "enable_filament_inventory": "Aktiver filamentbeholdning (Filament Manager, kræver Bambu Cloud)",
-              "filament_inventory_interval": "Opdateringsinterval for filamentbeholdning (minutter):"
+              "register_cards": "Tilføj Bambu Lab-kortene til dashboard-ressourcerne (de bliver, mens enhver printer har dette tændt):"
             }
           }
         }
@@ -236,6 +258,15 @@
         "data": {
           "username": "Bambu konto:",
           "credential_source": "Bambu konto:"
+        }
+      },
+      "filament_inventory": {
+        "title": "Filament inventar",
+        "description": "Brug fungerende Bambu Cloud-legitimationsoplysninger fra en eksisterende printerpost. Der kræves ikke yderligere login.",
+        "data": {
+          "username": "Bambu konto:",
+          "credential_source": "Oplysningskilde:",
+          "filament_inventory_interval": "Opdateringsinterval for filamentbeholdning (minutter):"
         }
       }
     }
@@ -423,6 +454,13 @@
           "cooling": "Køling",
           "heating": "Opvarmning"
         }
+      },
+      "liveview_camera": {
+        "name": "Live view kamera",
+        "state": {
+          "main": "Hovedkamera",
+          "birdseye": "BirdsEye kamera"
+        }
       }
     },
     "sensor": {
@@ -557,7 +595,7 @@
           "measuring_rotary_attachment": "Måling af roterende tilbehør",
           "moving_toolhead_above_purge_chute": "Bevægelse af værktøjshoved over skylleskakt",
           "cooling_nozzle": "Kølemundstykke",
-          "moving_toolhead_to_center_of_heatbed": "Flytning af værktøjshovedet til midten af ​​heatbed",
+          "moving_toolhead_to_center_of_heatbed": "Flytning af værktøjshovedet til midten af heatbed",
           "active_arc_fitting": "Aktiv lysbue fitting",
           "hotend_type_detection": "Hotend type detektion",
           "build_plate_alignment_detection": "Detektion af byggepladejustering",
@@ -721,6 +759,9 @@
           },
           "dry_time": {
             "name": "Tørretid"
+          },
+          "color_name": {
+            "name": "Farvenavn"
           }
         }
       },
@@ -786,6 +827,9 @@
           },
           "tray_weight": {
             "name": "Maksimal vægt af glødetråd"
+          },
+          "color_name": {
+            "name": "Farvenavn"
           }
         }
       },
@@ -1219,7 +1263,18 @@
         "name": "PrintTool {tool_number} udskrivningstid"
       },
       "filament_inventory": {
-        "name": "Filament inventar"
+        "name": "Filament inventar",
+        "state_attributes": {
+          "spools": {
+            "name": "Spoler"
+          },
+          "groups": {
+            "name": "Filamentgrupper"
+          },
+          "total_remaining_g": {
+            "name": "Samlet resterende filament"
+          }
+        }
       },
       "processing_material": {
         "name": "Laser/skærer materiale"
@@ -1252,6 +1307,9 @@
           "debug": "Debug",
           "unknown": "Ukendt"
         }
+      },
+      "filament_inventory_total_remaining": {
+        "name": "Filamentbeholdning tilbage"
       }
     },
     "camera": {
@@ -1291,7 +1349,8 @@
         "bambu": "Bambu Lab sky",
         "lan": "Lan-tilstand",
         "makerworld": "MakerWorld-konto",
-        "ams_heater": "Ekstern AMS varmelegeme eller tørretumbler (smart stik)"
+        "ams_heater": "Ekstern AMS varmelegeme eller tørretumbler (smart stik)",
+        "filament_inventory": "Filament inventar"
       }
     }
   },
