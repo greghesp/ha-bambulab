@@ -88,7 +88,9 @@ def test_set_filament_without_color_publishes_empty_color():
 
 
 def test_set_filament_selects_default_k_value_for_new_filament():
-    published = _publish_set_filament({"tray_color": "FF0000", "tray_type": "PLA", "tray_info_idx": "GFA00"})
+    published = _publish_set_filament(
+        {"tray_color": "FF0000", "tray_type": "PLA", "tray_info_idx": "GFA00"}
+    )
 
     assert published[0]["print"]["command"] == "ams_filament_setting"
     assert published[1] == {
@@ -121,9 +123,9 @@ def test_default_k_value_uses_installed_nozzle_diameter(nozzle_diameter, expecte
 @pytest.mark.parametrize(
     ("ams_index", "tray_index", "expected_tray_id"),
     [
-        (0, 0, 0),      # first AMS, first slot
+        (0, 0, 0),  # first AMS, first slot
         (0, 3, 3),
-        (1, 2, 6),      # second AMS: ams_id * 4 + slot
+        (1, 2, 6),  # second AMS: ams_id * 4 + slot
         (3, 3, 15),
         (128, 0, 128),  # AMS HT: Studio uses the AMS id
         (129, 0, 129),
@@ -134,7 +136,9 @@ def test_default_k_value_command_tray_ids(ams_index, tray_index, expected_tray_i
     coordinator.client = MagicMock()
     coordinator.client.get_device().info.active_nozzle_diameter = 0.4
 
-    command = coordinator._default_k_value_command(ams_index, tray_index, "GFL99")["print"]
+    command = coordinator._default_k_value_command(ams_index, tray_index, "GFL99")[
+        "print"
+    ]
 
     assert command["ams_id"] == ams_index
     assert command["slot_id"] == tray_index

@@ -74,7 +74,7 @@ from .pybambu.commands import (
     AMS_READ_RFID_GCODE,
     AMS_FILAMENT_DRYING_TEMPLATE,
     RETRY_LOAD_FILAMENT_TEMPLATE,
-    DONE_LOAD_FILAMENT_TEMPLATE
+    DONE_LOAD_FILAMENT_TEMPLATE,
 )
 
 # AMS HT units report ids from 128 up.
@@ -727,9 +727,15 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         command['print']['nozzle_temp_max'] = data.get('nozzle_temp_max', '240')
 
         self.client.publish(command)
-        self.client.publish(self._default_k_value_command(ams_index, tray_index, command['print']['tray_info_idx']))
+        self.client.publish(
+            self._default_k_value_command(
+                ams_index, tray_index, command["print"]["tray_info_idx"]
+            )
+        )
 
-    def _default_k_value_command(self, ams_index: int, tray_index: int, filament_id: str) -> dict:
+    def _default_k_value_command(
+        self, ams_index: int, tray_index: int, filament_id: str
+    ) -> dict:
         """Build the command that selects the filament's default K value for a slot.
 
         Bambu Studio sends this after every filament change. Without it the
@@ -744,14 +750,16 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         else:
             ams_id, slot_id, tray_id = ams_index, tray_index, ams_index * 4 + tray_index
 
-        diameter = self.get_model().info.active_nozzle_diameter or DEFAULT_NOZZLE_DIAMETER
+        diameter = (
+            self.get_model().info.active_nozzle_diameter or DEFAULT_NOZZLE_DIAMETER
+        )
 
         command = copy.deepcopy(EXTRUSION_CALI_SEL_TEMPLATE)
-        command['print']['ams_id'] = ams_id
-        command['print']['slot_id'] = slot_id
-        command['print']['tray_id'] = tray_id
-        command['print']['filament_id'] = filament_id
-        command['print']['nozzle_diameter'] = f"{diameter:.1f}"
+        command["print"]["ams_id"] = ams_id
+        command["print"]["slot_id"] = slot_id
+        command["print"]["tray_id"] = tray_id
+        command["print"]["filament_id"] = filament_id
+        command["print"]["nozzle_diameter"] = f"{diameter:.1f}"
         return command
 
     def _service_call_get_filament_data(self, data: dict):
