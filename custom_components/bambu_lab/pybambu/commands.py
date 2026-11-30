@@ -128,6 +128,22 @@ AMS_FILAMENT_SETTING_TEMPLATE = {
     }
 }
 
+# Selects which pressure advance (K) calibration a slot uses. Bambu Studio sends
+# this right after ams_filament_setting; cali_idx -1 means the filament's default
+# K, so without it the printer keeps the previous filament's value.
+EXTRUSION_CALI_SEL_TEMPLATE = {
+    "print": {
+        "sequence_id": "0",
+        "command": "extrusion_cali_sel",
+        "tray_id": 0,               # Global tray index, e.g. ams_id * 4 + slot_id
+        "ams_id": 0,                # Index of the AMS
+        "slot_id": 0,               # Index of the tray with the AMS
+        "cali_idx": -1,             # -1 selects the default K for the filament
+        "filament_id": "",          # The setting ID of the filament profile
+        "nozzle_diameter": "0.4"    # Formatted with one decimal place
+    }
+}
+
 AMS_READ_RFID_TEMPLATE = {
     "print": {
         "sequence_id": "0",
