@@ -67,7 +67,6 @@ from .const import (
     NOZZLE_SIDES,
     TempEnum,
     Print_Fun_Values,
-    Print_Fun2_Values,
     Print_Flag3_Values,
     UNKNOWN_TRAY_LABEL,
     AMS_STATUS_MAIN,
@@ -6000,6 +5999,8 @@ class PrintFun:
         Printers that don't report "fun2" (A1, P1 series) acknowledge the command
         with "success" but never start drying.
         """
+        from .const import Print_Fun2_Values
+
         try:
             fun2 = int(
                 self._fun2_value.strip().removeprefix("0x").removeprefix("0X"), 16

@@ -20,7 +20,6 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.const import (
     EVENT_HOMEASSISTANT_STOP,
     Platform
@@ -332,6 +331,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         return device_entry  # Returns a DeviceEntry object or None
 
     async def _handle_service_call_event(self, event: Event) -> Any:
+        from homeassistant.exceptions import HomeAssistantError
+
         data = event.data
         # handle_service_call waits on this future, so every path that handles the call must
         # resolve it. Otherwise the caller only ever sees "Service call timed out".
@@ -598,6 +599,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         return ams_device, entity_id        
     
     def _service_call_filament_drying(self, data:dict):
+        from homeassistant.exceptions import ServiceValidationError
+
         device_id = data.get("device_id")
         if device_id is None:
             LOGGER.error(f"Invalid data payload, missing device_id: {data}")
