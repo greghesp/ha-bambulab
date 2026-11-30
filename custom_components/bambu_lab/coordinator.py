@@ -69,12 +69,11 @@ from .pybambu.commands import (
     EXTRUDER_GCODE,
     SWITCH_AMS_TEMPLATE,
     AMS_FILAMENT_SETTING_TEMPLATE,
-    EXTRUSION_CALI_SEL_TEMPLATE,
     AMS_READ_RFID_TEMPLATE,
     AMS_READ_RFID_GCODE,
     AMS_FILAMENT_DRYING_TEMPLATE,
     RETRY_LOAD_FILAMENT_TEMPLATE,
-    DONE_LOAD_FILAMENT_TEMPLATE,
+    DONE_LOAD_FILAMENT_TEMPLATE
 )
 
 # AMS HT units report ids from 128 up.
@@ -741,6 +740,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         Bambu Studio sends this after every filament change. Without it the
         printer keeps the K value of the filament that was in the slot before.
         """
+        from .pybambu.commands import EXTRUSION_CALI_SEL_TEMPLATE
+
         if ams_index == 255:
             # External spool: same ids as the filament setting above.
             ams_id, slot_id, tray_id = 255, 0, 254
