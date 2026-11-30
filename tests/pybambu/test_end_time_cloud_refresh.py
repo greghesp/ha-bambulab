@@ -5,8 +5,9 @@ not the expected finish. While the model data is missing the cloud task is read 
 5 minutes, and that placeholder replaced the end time worked out from mc_remaining_time until the
 next minute's remaining time arrived.
 """
+
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
 from pybambu.bambu_cloud import BambuCloud
@@ -56,15 +57,19 @@ class EndTimeCloudRefreshTest(unittest.TestCase):
         self.job._download_task_data_from_printer = MagicMock()
 
         self.job.print_update({"gcode_state": "IDLE"})
-        self.job.print_update({
-            "gcode_state": "PREPARE",
-            "print_type": "cloud",
-            "subtask_name": "plate",
-            "task_id": TASK_ID,
-            "subtask_id": TASK_ID,
-        })
+        self.job.print_update(
+            {
+                "gcode_state": "PREPARE",
+                "print_type": "cloud",
+                "subtask_name": "plate",
+                "task_id": TASK_ID,
+                "subtask_id": TASK_ID,
+            }
+        )
         # Reaching RUNNING without the model data reads the cloud task in the same update.
-        self.job.print_update({"gcode_state": "RUNNING", "mc_remaining_time": REMAINING_MINUTES})
+        self.job.print_update(
+            {"gcode_state": "RUNNING", "mc_remaining_time": REMAINING_MINUTES}
+        )
         self.expected_end = self.job.end_time
 
     def _media_retry(self):
@@ -74,7 +79,7 @@ class EndTimeCloudRefreshTest(unittest.TestCase):
         self.job.print_update({"mc_percent": 5, "mc_remaining_time": REMAINING_MINUTES})
 
     def test_end_time_comes_from_the_remaining_time(self):
-        expected = datetime.now(timezone.utc) + timedelta(minutes=REMAINING_MINUTES)
+        expected = datetime.now(UTC) + timedelta(minutes=REMAINING_MINUTES)
 
         self.assertLess(abs(self.expected_end - expected), timedelta(minutes=2))
 
@@ -89,7 +94,9 @@ class EndTimeCloudRefreshTest(unittest.TestCase):
     def test_media_retry_still_takes_the_cloud_start_time(self):
         self._media_retry()
 
-        self.assertEqual(datetime(2026, 11, 25, 21, 57, 54, tzinfo=timezone.utc), self.job.start_time)
+        self.assertEqual(
+            datetime(2026, 11, 25, 21, 57, 54, tzinfo=UTC), self.job.start_time
+        )
 
     def test_cloud_outage_during_a_media_retry_keeps_the_times(self):
         started = self.job.start_time

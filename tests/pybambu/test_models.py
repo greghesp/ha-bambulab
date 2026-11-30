@@ -1192,7 +1192,7 @@ class TestPrintJob(unittest.TestCase):
         self.client.bambu_cloud.auth_token = "token"
         self.client.bambu_cloud.get_latest_task_for_printer.return_value = self._stale_cloud_task()
         self.print_job._print_type = "cloud"
-        end_from_remaining_time = datetime(2026, 9, 23, 16, 0, tzinfo=timezone.utc)
+        end_from_remaining_time = datetime.fromisoformat("2026-09-23T16:00:00+00:00")
         self.print_job.end_time = end_from_remaining_time
 
         self.print_job._download_task_data_from_cloud()
