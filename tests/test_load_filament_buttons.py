@@ -52,10 +52,13 @@ def test_no_buttons_when_commands_need_signing(context):
     assert not entities
 
 
-@pytest.mark.parametrize("cls,command", [
-    (BambuLabRetryLoadFilamentButton, RETRY_LOAD_FILAMENT_TEMPLATE),
-    (BambuLabDoneLoadFilamentButton, DONE_LOAD_FILAMENT_TEMPLATE),
-])
+@pytest.mark.parametrize(
+    "cls,command",
+    [
+        (BambuLabRetryLoadFilamentButton, RETRY_LOAD_FILAMENT_TEMPLATE),
+        (BambuLabDoneLoadFilamentButton, DONE_LOAD_FILAMENT_TEMPLATE),
+    ],
+)
 def test_press_sends_command_while_printer_waits(context, cls, command):
     coordinator, entry, _ = context
     button = cls(coordinator, entry)
@@ -64,7 +67,9 @@ def test_press_sends_command_while_printer_waits(context, cls, command):
     coordinator.client.publish.assert_called_once_with(command)
 
 
-@pytest.mark.parametrize("cls", [BambuLabRetryLoadFilamentButton, BambuLabDoneLoadFilamentButton])
+@pytest.mark.parametrize(
+    "cls", [BambuLabRetryLoadFilamentButton, BambuLabDoneLoadFilamentButton]
+)
 def test_unavailable_when_printer_is_not_waiting(context, cls):
     coordinator, entry, _ = context
     coordinator.data.print_error.awaiting_filament_load_confirmation = False
