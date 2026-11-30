@@ -531,7 +531,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
     # Halt the mqtt listener thread
-    coordinator.shutdown()
+    await coordinator.async_disconnect()
 
     # Delete existing config entry
     del hass.data[DOMAIN][entry.entry_id]

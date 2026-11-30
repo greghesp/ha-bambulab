@@ -731,6 +731,26 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             result = await bambu.try_connection()
 
             if result == 0:
+                force_ip = user_input["host"] != bambu.get_device().info.ip_address
+
+                # A second entry for the same printer would clash with the first one's
+                # entities, so update the existing entry's connection details instead.
+                existing_entry = self._existing_printer_entry(user_input["serial"])
+                if existing_entry is not None:
+                    LOGGER.debug(f"Config Flow: Updating existing entry {existing_entry.entry_id}")
+                    return self.async_update_reload_and_abort(
+                        existing_entry,
+                        options={
+                            **existing_entry.options,
+                            "host": user_input["host"],
+                            "local_mqtt": True,
+                            "access_code": user_input["access_code"],
+                            "disable_ssl_verify": user_input["advanced"]["disable_ssl_verify"],
+                            "force_ip": force_ip,
+                        },
+                        reason="already_configured_updated",
+                    )
+
                 printer_name = (
                     f"{bambu.get_device().info.device_type}-{user_input['serial']}"
                 )
@@ -763,9 +783,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                     "register_cards": user_input["advanced"].get(
                         "register_cards", True
                     ),
-                    "force_ip": (
-                        user_input["host"] != bambu.get_device().info.ip_address
-                    ),
+                    "force_ip": force_ip,
                 }
 
                 title = user_input['serial']
@@ -835,6 +853,13 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors or {},
             last_step=True,
         )
+
+    def _existing_printer_entry(self, serial: str) -> config_entries.ConfigEntry | None:
+        """Return this integration's entry for the printer with this serial, if any."""
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if entry.data.get("serial") == serial:
+                return entry
+        return None
 
     async def async_step_ssdp(
             self, discovery_info: ssdp.SsdpServiceInfo
