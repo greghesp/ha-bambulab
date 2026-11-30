@@ -6001,11 +6001,13 @@ class PrintFun:
         with "success" but never start drying.
         """
         try:
-            fun2 = int(self._fun2_value.strip().removeprefix("0x").removeprefix("0X"), 16)
+            fun2 = int(
+                self._fun2_value.strip().removeprefix("0x").removeprefix("0X"), 16
+            )
         except ValueError:
             return False
         return (fun2 & Print_Fun2_Values.REMOTE_DRYING) != 0
-    
+
 
 @dataclass
 class FilamentInfo:

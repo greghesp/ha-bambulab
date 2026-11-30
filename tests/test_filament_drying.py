@@ -28,10 +28,14 @@ def _call_filament_drying(
 ) -> tuple[bool, list]:
     """Invoke _service_call_filament_drying for a mocked AMS device and return (result, published)."""
     ams_serial = "AMS3H_SERIAL"
-    ams_device = None if model is None else SimpleNamespace(
-        id="ams-device",
-        model=model,
-        identifiers={("bambu_lab", ams_serial)},
+    ams_device = (
+        None
+        if model is None
+        else SimpleNamespace(
+            id="ams-device",
+            model=model,
+            identifiers={("bambu_lab", ams_serial)},
+        )
     )
     device_reg = MagicMock()
     device_reg.async_get.return_value = ams_device
@@ -39,14 +43,22 @@ def _call_filament_drying(
     coordinator = object.__new__(BambuDataUpdateCoordinator)
     coordinator._hass = MagicMock()
     coordinator.client = client or MagicMock()
-    ams_data = {} if ams_index is None else {ams_index: SimpleNamespace(serial=ams_serial)}
+    ams_data = (
+        {} if ams_index is None else {ams_index: SimpleNamespace(serial=ams_serial)}
+    )
     coordinator.get_model = lambda: SimpleNamespace(
         ams=SimpleNamespace(data=ams_data),
-        supports_feature=lambda feature: feature == Features.AMS_REMOTE_DRYING and remote_drying,
+        supports_feature=lambda feature: (
+            feature == Features.AMS_REMOTE_DRYING and remote_drying
+        ),
     )
 
-    with patch.object(coordinator_module.device_registry, "async_get", return_value=device_reg):
-        result = coordinator._service_call_filament_drying({"device_id": "ams-device", **data})
+    with patch.object(
+        coordinator_module.device_registry, "async_get", return_value=device_reg
+    ):
+        result = coordinator._service_call_filament_drying(
+            {"device_id": "ams-device", **data}
+        )
 
     published = [call.args[0] for call in coordinator.client.publish.call_args_list]
     return result, published
@@ -113,7 +125,9 @@ def test_start_filament_drying_rejects_unsupported_ams():
 
 def test_filament_drying_rejects_the_printer_device():
     # Issue #2109: the printer device was picked instead of the AMS.
-    message = _rejected("A1", {"service": "start_filament_drying", "temp": 55, "duration": 1})
+    message = _rejected(
+        "A1", {"service": "start_filament_drying", "temp": 55, "duration": 1}
+    )
 
     assert "not the printer" in message
 
@@ -137,6 +151,8 @@ def test_filament_drying_rejected_when_firmware_lacks_remote_drying(service):
 
 
 def test_filament_drying_rejected_when_ams_is_not_reported():
-    message = _rejected("AMS 2 Pro", {"service": "stop_filament_drying"}, ams_index=None)
+    message = _rejected(
+        "AMS 2 Pro", {"service": "stop_filament_drying"}, ams_index=None
+    )
 
     assert "not currently reported" in message

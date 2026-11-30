@@ -614,7 +614,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
 
         if not self.get_model().supports_feature(Features.AMS_REMOTE_DRYING):
             # The printer acknowledges the command with "success" but ignores it.
-            LOGGER.error("Printer firmware does not support starting or stopping AMS drying remotely.")
+            LOGGER.error(
+                "Printer firmware does not support starting or stopping AMS drying remotely."
+            )
             raise ServiceValidationError(
                 "This printer's firmware does not support starting or stopping AMS drying remotely "
                 "(Bambu Studio and Bambu Handy don't offer it either). Use the printer screen."
@@ -623,7 +625,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         ams_index = self._get_ams_index_from_device(ams_device)
         if ams_index is None:
             LOGGER.error("Unable to locate AMS.")
-            raise ServiceValidationError("This AMS is not currently reported by the printer.")
+            raise ServiceValidationError(
+                "This AMS is not currently reported by the printer."
+            )
         command = copy.deepcopy(AMS_FILAMENT_DRYING_TEMPLATE)
         command['print']['ams_id'] = ams_index
         

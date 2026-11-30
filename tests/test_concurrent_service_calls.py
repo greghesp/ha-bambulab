@@ -103,7 +103,9 @@ def test_validation_error_reaches_the_caller():
         hass = SimpleNamespace(data={DOMAIN: {}}, bus=_Bus())
         hass.bus.coordinator = _coordinator(hass, refuse)
         with pytest.raises(ServiceValidationError, match="not supported"):
-            await async_call_service(hass, "start_filament_drying", {"device_id": "ams"})
+            await async_call_service(
+                hass, "start_filament_drying", {"device_id": "ams"}
+            )
         return hass
 
     hass = asyncio.run(run())
