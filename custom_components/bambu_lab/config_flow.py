@@ -35,7 +35,6 @@ from .const import (
     DEFAULT_PRINT_CACHE_MAX_MB,
     OPTION_FILAMENT_INVENTORY_INTERVAL,
 )
-from .panda_devices import PANDA_KINDS, async_test_panda_connection
 from .pybambu import BambuClient, BambuCloud
 from .pybambu.bambu_cloud import (
     CloudflareError,
@@ -1392,6 +1391,8 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         """Link (or unlink, with an empty field) BIQU Panda devices by IP address or host name."""
+        from .panda_devices import PANDA_KINDS, async_test_panda_connection
+
         errors = {}
         hosts = {
             spec.option: self._config_entry.options.get(spec.option, "")

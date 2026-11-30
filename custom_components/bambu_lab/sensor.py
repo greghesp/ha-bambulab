@@ -35,7 +35,6 @@ from .definitions import (
     BambuLabSensorEntityDescription,
 )
 from .coordinator import BambuDataUpdateCoordinator
-from . import panda_entities
 from .makerworld import MakerWorldDataUpdateCoordinator, MakerWorldEntity
 from .filamentinventory import BambuFilamentCoordinator
 from .models import AirPurifierEntity, BambuLabEntity, AMSEntity, VirtualTrayEntity, HotendRackEntity, FilamentInventoryEntity
@@ -91,6 +90,8 @@ async def async_setup_entry(
         return
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+
+    from . import panda_entities
 
     # Panda devices are on the network in their own right, so their
     # entities don't wait for the printer to report in.

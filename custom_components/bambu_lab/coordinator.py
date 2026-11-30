@@ -49,7 +49,6 @@ from .const import (
 )
 
 from .file_cache import cache_root, legacy_cache_dir, migrate_legacy_cache
-from .panda_devices import PANDA_KINDS, device_identifier, firmware_version
 from .pybambu import BambuClient
 from .pybambu.bambu_cloud import BambuCloud
 from .makerworld import remove_legacy_makerworld_device
@@ -1207,6 +1206,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
 
     def get_panda_device(self, kind: str):
         """DeviceInfo for a BIQU Panda device linked to this printer (see panda_devices.py)."""
+        from .panda_devices import PANDA_KINDS, device_identifier, firmware_version
+
         printer_serial = self.config_entry.data["serial"]
         device_type = self.config_entry.data["device_type"]
         spec = PANDA_KINDS[kind]
