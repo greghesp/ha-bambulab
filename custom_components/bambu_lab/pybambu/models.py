@@ -421,6 +421,8 @@ class Device:
             if model in x1_printer:
                 return self.supports_sw_version("01.08.50.18")
             return True
+        elif feature == Features.AMS_REMOTE_DRYING:
+            return self.print_fun.remote_drying_supported
         elif feature == Features.AMS_DRYING_SETTINGS:
             if model in p2_printers:
                 return self.supports_sw_version("01.01.50.40")
@@ -5935,9 +5937,11 @@ class PrintFun:
     _encryption_enabled: bool
     _fired_encryption_enabled_event: bool
     _flag3_authorization_control: bool
+    _fun2_value: str
 
     def __init__(self, client):
         self._value = ""
+        self._fun2_value = ""
         self._client = client
         self._encryption_enabled = False
         self._int_value: int = 0
@@ -5948,6 +5952,11 @@ class PrintFun:
         old_data = f"{self.__dict__}"
         self._value = data.get("fun", str(self._value))
         self._int_value = int(self._value, 16) if self._value else 0
+
+        # "fun2" is only present in full status frames, so keep the last value.
+        fun2 = data.get("fun2")
+        if isinstance(fun2, str):
+            self._fun2_value = fun2
 
         # Some firmware reports an empty "fun" and signals the newer authorization
         # control system through bit 16 of "flag3" instead. "flag3" is only present
@@ -5977,7 +5986,24 @@ class PrintFun:
     @property
     def mqtt_signature_required(self) -> bool:
         return self._encryption_enabled
-    
+
+    @property
+    def remote_drying_supported(self) -> bool:
+        """Whether the firmware accepts AMS drying commands over the network.
+
+        Printers that don't report "fun2" (A1, P1 series) acknowledge the command
+        with "success" but never start drying.
+        """
+        from .const import Print_Fun2_Values
+
+        try:
+            fun2 = int(
+                self._fun2_value.strip().removeprefix("0x").removeprefix("0X"), 16
+            )
+        except ValueError:
+            return False
+        return (fun2 & Print_Fun2_Values.REMOTE_DRYING) != 0
+
 
 @dataclass
 class FilamentInfo:
