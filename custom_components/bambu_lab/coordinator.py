@@ -76,11 +76,6 @@ from .pybambu.commands import (
     DONE_LOAD_FILAMENT_TEMPLATE
 )
 
-# AMS HT units report ids from 128 up.
-AMS_HT_FIRST_ID = 128
-# Nozzle diameter to report when the printer has not sent one yet, in mm.
-DEFAULT_NOZZLE_DIAMETER = 0.4
-
 # How long unloading the integration waits for a reinitialization pass to stop, in seconds.
 REINITIALIZE_STOP_TIMEOUT = 30
 
@@ -726,42 +721,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         command['print']['nozzle_temp_max'] = data.get('nozzle_temp_max', '240')
 
         self.client.publish(command)
-        self.client.publish(
-            self._default_k_value_command(
-                ams_index, tray_index, command["print"]["tray_info_idx"]
-            )
+        self.get_model().ams.select_default_k_value(
+            ams_index, tray_index, command["print"]["tray_info_idx"]
         )
-
-    def _default_k_value_command(
-        self, ams_index: int, tray_index: int, filament_id: str
-    ) -> dict:
-        """Build the command that selects the filament's default K value for a slot.
-
-        Bambu Studio sends this after every filament change. Without it the
-        printer keeps the K value of the filament that was in the slot before.
-        """
-        from .pybambu.commands import EXTRUSION_CALI_SEL_TEMPLATE
-
-        if ams_index == 255:
-            # External spool: same ids as the filament setting above.
-            ams_id, slot_id, tray_id = 255, 0, 254
-        elif ams_index >= AMS_HT_FIRST_ID:
-            # AMS HT has one slot and Studio uses the AMS id as its tray id.
-            ams_id, slot_id, tray_id = ams_index, tray_index, ams_index
-        else:
-            ams_id, slot_id, tray_id = ams_index, tray_index, ams_index * 4 + tray_index
-
-        diameter = (
-            self.get_model().info.active_nozzle_diameter or DEFAULT_NOZZLE_DIAMETER
-        )
-
-        command = copy.deepcopy(EXTRUSION_CALI_SEL_TEMPLATE)
-        command["print"]["ams_id"] = ams_id
-        command["print"]["slot_id"] = slot_id
-        command["print"]["tray_id"] = tray_id
-        command["print"]["filament_id"] = filament_id
-        command["print"]["nozzle_diameter"] = f"{diameter:.1f}"
-        return command
 
     def _service_call_get_filament_data(self, data: dict):
         # Create a copy of FILAMENT_DATA
