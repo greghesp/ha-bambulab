@@ -90,6 +90,16 @@ def _find_cloud_device(device_list: list[dict], serial: str) -> dict | None:
     return next((device for device in device_list if device['dev_id'] == serial), None)
 
 
+def _saved_cloud_device(entry: config_entries.ConfigEntry) -> dict:
+    """Stand in for a configured printer missing from the cloud device list."""
+    serial = entry.data["serial"]
+    return {
+        "dev_id": serial,
+        "name": entry.options.get("name") or serial,
+        "dev_access_code": entry.options.get("access_code", ""),
+    }
+
+
 async def _get_working_account_credentials(
     hass: HomeAssistant, username: str
 ) -> dict[str, dict[str, str]]:
@@ -1075,10 +1085,18 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
             return self.async_abort(reason='device_list_failed')
 
         # Get the device we are working with.
-        device = _find_cloud_device(device_list, self._config_entry.data['serial'])
-        if device is None:
-            LOGGER.error(f"Unable to find device for serial: {self._config_entry.data['serial']}")
-            return self.async_abort(reason='device_not_found')
+        serial = self._config_entry.data["serial"]
+        device = _find_cloud_device(device_list, serial)
+        missing_from_device_list = device is None
+        if missing_from_device_list:
+            # Bambu Cloud can leave a printer out of the account's device list, sometimes
+            # returning no printers at all, while the account still reaches it over cloud
+            # MQTT. Let the cloud MQTT test below decide, using what is already saved.
+            LOGGER.warning(
+                f"Printer {serial} is not in the Bambu Cloud device list "
+                f"({len(device_list)} printers returned). Checking cloud MQTT access instead."
+            )
+            device = _saved_cloud_device(self._config_entry)
 
         default_host = ""
         LOGGER.debug("Options Flow async_step_Bambu_Lan: Testing cloud mqtt to get printer IP address")
@@ -1106,6 +1124,10 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
             errors['base'] = "cannot_connect_cloud_address_unreachable"
         else:
             errors['base'] = "cannot_connect_cloud_unknown"
+
+        if missing_from_device_list and result != 0:
+            LOGGER.error(f"Unable to find device for serial: {serial}")
+            return self.async_abort(reason="device_not_found")
 
         if user_input is not None:
             if result == 0:
