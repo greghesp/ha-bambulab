@@ -115,6 +115,8 @@ from .media_sources import (
 # is unknown. The delay doubles after each request up to the maximum.
 VERSION_INFO_RETRY_MIN = 5
 VERSION_INFO_RETRY_MAX = 300
+# How many remote file names to log when no model candidate matches the running job.
+MODEL_CANDIDATES_LOGGED = 40
 
 
 class Device:
@@ -2225,6 +2227,15 @@ class PrintJob:
                 return []
             return self._remote_file_aliases(remote_files, sorted_files[0])
 
+        if remote_files:
+            # Without the names there is no telling whether the job's file is missing or named differently.
+            shown = [file.path for file in sort_newest_first(remote_files)[:MODEL_CANDIDATES_LOGGED]]
+            more = len(remote_files) - len(shown)
+            LOGGER.debug(
+                f"No model candidate matched task name '{self._subtask_name}' "
+                f"(tried {filenames_to_try}). Newest files on the printer: {shown}"
+                + (f" and {more} more" if more > 0 else "")
+            )
         return []
 
     def _model_cache_paths(self, remote_file: RemoteMediaFile) -> tuple[Path, Path]:

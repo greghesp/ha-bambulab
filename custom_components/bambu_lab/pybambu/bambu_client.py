@@ -366,6 +366,29 @@ class MqttThread(threading.Thread):
 
         LOGGER.debug("MQTT listener thread exited.")
 
+
+FTPS_PORT = 990
+CLEARTEXT_PROBE_TIMEOUT = 3.0
+CLEARTEXT_PROBE_MAX_BYTES = 256
+
+
+def read_cleartext_reply(host: str, port: int, timeout: float = CLEARTEXT_PROBE_TIMEOUT) -> str | None:
+    """Read the first line a server sends on a plain connection, or None if it sends nothing readable."""
+    deadline = time.monotonic() + timeout
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            sock.settimeout(max(0.05, deadline - time.monotonic()))
+            raw = sock.recv(CLEARTEXT_PROBE_MAX_BYTES)
+    except OSError as e:
+        LOGGER.debug(f"Cleartext probe of {host}:{port} failed: {type(e).__name__}: {e}")
+        return None
+    # A TLS record starts with a content type byte below 0x20; only printable text is a reply.
+    text = raw.decode("ascii", errors="replace").splitlines()[0].strip() if raw else ""
+    if not text or not text.isprintable():
+        return None
+    return text
+
+
 class ImplicitFTP_TLS(ftplib.FTP_TLS):
     """
     FTP_TLS subclass that automatically wraps sockets in SSL to support implicit FTPS.
@@ -460,6 +483,8 @@ class BambuClient:
         self._tcp6000_media_supported = None
         self._tcp6000_media_storages = []
         self._tcp6000_media_probe_time = 0.0
+        # What the printer last answered port 990 with in cleartext, so the warning isn't repeated.
+        self._ftps_cleartext_reply_warned: str | None = None
 
         self._connected = False
         self._device_confirmed = False
@@ -883,10 +908,35 @@ class BambuClient:
 
     def ftp_connection(self) -> ImplicitFTP_TLS:
         ftp = ImplicitFTP_TLS(context=self.local_tls_context)
-        ftp.connect(host=self._device.info.ip_address, port=990, timeout=15)
+        try:
+            ftp.connect(host=self._device.info.ip_address, port=FTPS_PORT, timeout=15)
+        except ssl.SSLError as e:
+            if e.reason == "WRONG_VERSION_NUMBER":
+                self._report_ftps_cleartext_reply()
+            raise
         ftp.login(user='bblp', passwd=self._access_code)
         ftp.prot_p()
         return ftp
+
+    def _report_ftps_cleartext_reply(self) -> None:
+        """Say what the printer answered port 990 with when it was not TLS.
+
+        WRONG_VERSION_NUMBER means the printer's first bytes were not a TLS record, typically an
+        FTP status line such as "421 ..." sent in cleartext. OpenSSL has consumed those bytes,
+        so open one plain connection and read them. Warn once per distinct reply.
+        """
+        reply = read_cleartext_reply(self._device.info.ip_address, FTPS_PORT)
+        if reply is None:
+            LOGGER.debug("Printer answered port 990 with something other than TLS, and nothing readable on a retry.")
+            return
+        if reply == self._ftps_cleartext_reply_warned:
+            LOGGER.debug(f"Printer answered port 990 in cleartext again: {reply}")
+            return
+        self._ftps_cleartext_reply_warned = reply
+        LOGGER.warning(
+            f"The printer refused the FTPS connection on port 990 with a cleartext reply: '{reply}'. "
+            f"Print models, cover images and timelapses can't be read over FTPS while it does."
+        )
 
     async def try_connection(self):
         """Test if we can connect to an MQTT broker."""
