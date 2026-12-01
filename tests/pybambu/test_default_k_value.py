@@ -1,7 +1,8 @@
 """AMSList.select_default_k_value builds the command Bambu Studio sends after a filament change (#2055)."""
-import pytest
+
 from unittest.mock import MagicMock
 
+import pytest
 from pybambu.models import AMSList
 
 
@@ -54,7 +55,10 @@ def test_tray_ids(ams_index, tray_index, expected_tray_id):
     [(0.6, "0.6"), (0.2, "0.2"), (None, "0.4")],
 )
 def test_uses_installed_nozzle_diameter(nozzle_diameter, expected):
-    assert _select(0, 0, nozzle_diameter=nozzle_diameter)["print"]["nozzle_diameter"] == expected
+    assert (
+        _select(0, 0, nozzle_diameter=nozzle_diameter)["print"]["nozzle_diameter"]
+        == expected
+    )
 
 
 def test_does_not_change_the_template():
