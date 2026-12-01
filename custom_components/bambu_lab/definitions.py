@@ -825,7 +825,9 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
             "ams_index": self.coordinator.get_model().ams.active_ams_index,
             "tray_index": self.coordinator.get_model().ams.active_tray_index,
         },
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.AMS)
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.AMS
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="nozzle_diameter",
