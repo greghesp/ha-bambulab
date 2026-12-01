@@ -23,6 +23,11 @@ class TestPrintFunSignatureDetection(unittest.TestCase):
         self.fun.print_update({"fun": "", "flag3": 65552})
         self.assertTrue(self.fun.mqtt_signature_required)
 
+    # A1 mini on 01.07.02.00 in cloud mode, issue #1851: no "fun" key and bit 16 is clear.
+    def test_absent_fun_with_flag3_bit4_and_no_bit16_means_secured(self):
+        self.fun.print_update({"flag3": 8863})  # 0x229F
+        self.assertTrue(self.fun.mqtt_signature_required)
+
     def test_flag3_bit4_is_kept_across_incremental_frames(self):
         self.fun.print_update({"fun": "", "flag3": 65552})
         self.fun.print_update({"gcode_state": "IDLE"})
@@ -84,3 +89,34 @@ class TestPrintFunSignatureDetection(unittest.TestCase):
     def test_no_data_means_not_secured(self):
         self.fun.print_update({})
         self.assertFalse(self.fun.mqtt_signature_required)
+
+
+class TestPrintFunRemoteDrying(unittest.TestCase):
+    """fun2 bit 5 (0x20) is Bambu Studio's is_support_remote_dry, issue #2109."""
+
+    def setUp(self):
+        self.fun = PrintFun(client=MagicMock())
+
+    # A1 on 01.08.01.00 with an AMS 2 Pro, issue #2109: no fun2 in the full report.
+    def test_absent_fun2_means_no_remote_drying(self):
+        self.fun.print_update({"flag3": 221839})
+        self.assertFalse(self.fun.remote_drying_supported)
+
+    # H2D on 01.04.20.00, issue #2254.
+    def test_h2d_fun2_with_bit5_supports_remote_drying(self):
+        self.fun.print_update({"fun2": "1001A131F7"})
+        self.assertTrue(self.fun.remote_drying_supported)
+
+    # H2C on 01.00.11.19, issue #1894.
+    def test_fun2_without_bit5_means_no_remote_drying(self):
+        self.fun.print_update({"fun2": "E"})
+        self.assertFalse(self.fun.remote_drying_supported)
+
+    def test_fun2_is_kept_across_incremental_frames(self):
+        self.fun.print_update({"fun2": "B7B77"})
+        self.fun.print_update({"gcode_state": "IDLE"})
+        self.assertTrue(self.fun.remote_drying_supported)
+
+    def test_unparseable_fun2_means_no_remote_drying(self):
+        self.fun.print_update({"fun2": "not-hex"})
+        self.assertFalse(self.fun.remote_drying_supported)

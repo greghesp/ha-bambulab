@@ -7,10 +7,11 @@
       "event_print_started": "开始打印",
       "event_print_error": "打印错误",
       "event_print_error_cleared": "打印错误已清除",
-      "event_printer_error": "移动管理系统错误",
+      "event_printer_error": "HMS 错误",
       "event_printer_error_cleared": "HMS 错误已清除",
       "event_printer_missing_sdcard": "缺少 SD 卡",
-      "event_timelapse_downloaded": "游戏中时光倒流下载"
+      "event_timelapse_downloaded": "游戏中时光倒流下载",
+      "event_print_layer_changed": "打印层已更改"
     }
   },
   "config": {
@@ -21,7 +22,9 @@
       "curl_unavailable": "curl_cffi 库不可用。",
       "no_working_credentials": "此帐户没有可用的 Bambu Cloud 打印机凭据。",
       "reconfigure_not_supported": "只有 MakerWorld 帐户条目可以通过这种方式重新配置。",
-      "reconfigure_successful": "MakerWorld 凭证已更新。"
+      "reconfigure_successful": "MakerWorld 凭证已更新。",
+      "device_not_found": "该打印机不在 Bambu 云帐户中。重试并使用打印机绑定的帐户登录。",
+      "device_list_failed": "无法从Bambu云获取打印机列表。检查 Home Assistant 日志并重试。"
     },
     "error": {
       "cannot_connect": "连接失败。检查凭据。",
@@ -43,7 +46,8 @@
       "cannot_connect_cloud_connection_refused": "Bambu Lab 云拒绝连接。",
       "cannot_connect_cloud_address_unreachable": "Bambu Lab 云地址无法访问。",
       "cannot_connect_cloud_unknown": "连接到 Bambu Lab 云时出现未知错误。",
-      "cannot_connect_local_unknown": "连接失败。检查提供的设置。"
+      "cannot_connect_local_unknown": "连接失败。检查提供的设置。",
+      "incorrect_password": "Bambu Lab 拒绝了密码。这必须是您的 Bambu Lab 帐户密码，该密码与您的 Google、Apple 或 Facebook 密码分开。如果没有，请将密码留空以使用验证码登录。"
     },
     "step": {
       "user": {
@@ -62,6 +66,9 @@
           "newCode": "请求新代码",
           "verifyCode": "邮箱或短信验证码",
           "tfaCode": "2FA 代码"
+        },
+        "data_description": {
+          "password": "留空可使用发送到您的电子邮件或手机的验证码登录，例如，如果您通过 Google、Apple 或 Facebook 登录 Bambu Lab。"
         }
       },
       "Bambu_Choose_Device": {
@@ -80,7 +87,8 @@
           "usage_hours": "当前使用时间（可选）：",
           "print_cache_count": "缓存到 Home Assistant 的模型数量（-1 表示无限）：",
           "timelapse_cache_count": "缓存到 Home Assistant 的延时摄影数量（-1 表示无限）：",
-          "skip_local_mqtt": "跳过本地mqtt连接测试（不推荐）："
+          "skip_local_mqtt": "跳过本地mqtt连接测试（不推荐）：",
+          "print_cache_max_mb": "缓存模型的最大总大小（以 MB 为单位）（0 表示无大小限制）："
         },
         "sections": {
           "advanced": {
@@ -89,8 +97,7 @@
             "data": {
               "disable_ssl_verify": "禁用SSL验证",
               "enable_firmware_update": "启用固件更新支持",
-              "enable_filament_inventory": "启用灯丝库存（灯丝管理器，需要 Bambu Cloud）",
-              "filament_inventory_interval": "灯丝库存刷新间隔（分钟）："
+              "register_cards": "将 Bambu Lab 卡添加到仪表板资源中（当任何打印机打开该卡时，它们会保留）："
             }
           }
         }
@@ -104,7 +111,8 @@
           "access_code": "访问码",
           "usage_hours": "当前使用时间（可选）：",
           "print_cache_count": "缓存到 Home Assistant 的模型数量（-1 表示无限）：",
-          "timelapse_cache_count": "缓存到 Home Assistant 的延时摄影数量（-1 表示无限）："
+          "timelapse_cache_count": "缓存到 Home Assistant 的延时摄影数量（-1 表示无限）：",
+          "print_cache_max_mb": "缓存模型的最大总大小（以 MB 为单位）（0 表示无大小限制）："
         },
         "sections": {
           "advanced": {
@@ -113,8 +121,7 @@
             "data": {
               "disable_ssl_verify": "禁用SSL验证",
               "enable_firmware_update": "启用固件更新支持",
-              "enable_filament_inventory": "启用灯丝库存（灯丝管理器，需要 Bambu Cloud）",
-              "filament_inventory_interval": "灯丝库存刷新间隔（分钟）："
+              "register_cards": "将 Bambu Lab 卡添加到仪表板资源中（当任何打印机打开该卡时，它们会保留）："
             }
           }
         }
@@ -125,6 +132,15 @@
         "data": {
           "username": "班布帐号："
         }
+      },
+      "filament_inventory": {
+        "title": "长丝库存",
+        "description": "使用现有打印机条目中的有效 Bambu Cloud 凭据。无需额外登录。",
+        "data": {
+          "username": "班布帐号：",
+          "credential_source": "凭证来源：",
+          "filament_inventory_interval": "耗材库存刷新间隔（分钟）："
+        }
       }
     }
   },
@@ -133,7 +149,9 @@
       "cloudflare": "Cloudflare 已阻止连接尝试。",
       "curl_unavailable": "curl_cffi 库不可用。",
       "no_working_credentials": "此帐户没有可用的 Bambu Cloud 打印机凭据。",
-      "no_ams": "此打印机上尚未识别出 AMS。等待打印机连接并报告其 AMS 单位，然后重试。"
+      "no_ams": "此打印机上尚未识别出 AMS。等待打印机连接并报告其 AMS 单位，然后重试。",
+      "device_not_found": "该打印机不在 Bambu 云帐户中。重试并使用打印机绑定的帐户登录。",
+      "device_list_failed": "无法从Bambu云获取打印机列表。如果您保存的登录信息已过期，请重新重新配置并选择 Bambu Lab 云进行登录。否则请检查 Home Assistant 日志并重试。"
     },
     "error": {
       "cannot_connect": "连接失败。检查凭据。",
@@ -155,7 +173,8 @@
       "cannot_connect_cloud_connection_refused": "Bambu Lab 云拒绝连接。",
       "cannot_connect_cloud_address_unreachable": "Bambu Lab 云地址无法访问。",
       "cannot_connect_cloud_unknown": "连接到 Bambu Lab 云时出现未知错误。",
-      "cannot_connect_local_unknown": "连接失败。检查提供的设置。"
+      "cannot_connect_local_unknown": "连接失败。检查提供的设置。",
+      "incorrect_password": "Bambu Lab 拒绝了密码。这必须是您的 Bambu Lab 帐户密码，该密码与您的 Google、Apple 或 Facebook 密码分开。如果没有，请将密码留空以使用验证码登录。"
     },
     "step": {
       "init": {
@@ -175,6 +194,9 @@
           "newCode": "请求新代码",
           "verifyCode": "邮箱或短信验证码",
           "tfaCode": "2FA 代码"
+        },
+        "data_description": {
+          "password": "留空可使用发送到您的电子邮件或手机的验证码登录，例如，如果您通过 Google、Apple 或 Facebook 登录 Bambu Lab。"
         }
       },
       "Bambu_Lan": {
@@ -188,7 +210,8 @@
           "usage_hours": "当前使用时间（可选）：",
           "print_cache_count": "缓存到 Home Assistant 的模型数量（-1 表示无限）：",
           "timelapse_cache_count": "缓存到 Home Assistant 的延时摄影数量（-1 表示无限）：",
-          "skip_local_mqtt": "跳过本地mqtt连接测试（不推荐）："
+          "skip_local_mqtt": "跳过本地mqtt连接测试（不推荐）：",
+          "print_cache_max_mb": "缓存模型的最大总大小（以 MB 为单位）（0 表示无大小限制）："
         },
         "sections": {
           "advanced": {
@@ -197,8 +220,7 @@
             "data": {
               "disable_ssl_verify": "禁用SSL验证",
               "enable_firmware_update": "启用固件更新支持",
-              "enable_filament_inventory": "启用灯丝库存（灯丝管理器，需要 Bambu Cloud）",
-              "filament_inventory_interval": "灯丝库存刷新间隔（分钟）："
+              "register_cards": "将 Bambu Lab 卡添加到仪表板资源中（当任何打印机打开该卡时，它们会保留）："
             }
           }
         }
@@ -211,7 +233,8 @@
           "access_code": "访问码",
           "usage_hours": "当前使用时间（可选）：",
           "print_cache_count": "缓存到 Home Assistant 的模型数量（-1 表示无限）：",
-          "timelapse_cache_count": "缓存到 Home Assistant 的延时摄影数量（-1 表示无限）："
+          "timelapse_cache_count": "缓存到 Home Assistant 的延时摄影数量（-1 表示无限）：",
+          "print_cache_max_mb": "缓存模型的最大总大小（以 MB 为单位）（0 表示无大小限制）："
         },
         "sections": {
           "advanced": {
@@ -220,8 +243,7 @@
             "data": {
               "disable_ssl_verify": "禁用SSL验证",
               "enable_firmware_update": "启用固件更新支持",
-              "enable_filament_inventory": "启用灯丝库存（灯丝管理器，需要 Bambu Cloud）",
-              "filament_inventory_interval": "灯丝库存刷新间隔（分钟）："
+              "register_cards": "将 Bambu Lab 卡添加到仪表板资源中（当任何打印机打开该卡时，它们会保留）："
             }
           }
         }
@@ -236,6 +258,15 @@
         "data": {
           "username": "班布帐号：",
           "credential_source": "班布帐号："
+        }
+      },
+      "filament_inventory": {
+        "title": "长丝库存",
+        "description": "使用现有打印机条目中的有效 Bambu Cloud 凭据。无需额外登录。",
+        "data": {
+          "username": "班布帐号：",
+          "credential_source": "凭证来源：",
+          "filament_inventory_interval": "耗材库存刷新间隔（分钟）："
         }
       }
     }
@@ -270,7 +301,7 @@
         "name": "MQTT加密固件"
       },
       "active_ams": {
-        "name": "积极的"
+        "name": "使用中"
       },
       "drying": {
         "name": "干燥"
@@ -308,7 +339,7 @@
         "name": "调试"
       },
       "buzzer_silence": {
-        "name": "蜂鸣器 - 沉默"
+        "name": "蜂鸣器 - 静音"
       },
       "buzzer_fire_alarm": {
         "name": "蜂鸣器 - 火警警报"
@@ -353,10 +384,10 @@
         "state_attributes": {
           "preset_mode": {
             "state": {
-              "auto": "汽车",
-              "silent": "沉默的",
+              "auto": "自动",
+              "silent": "静音",
               "standard": "标准",
-              "max": "最大限度"
+              "max": "最大"
             }
           }
         }
@@ -422,6 +453,13 @@
         "state": {
           "cooling": "冷却",
           "heating": "加热"
+        }
+      },
+      "liveview_camera": {
+        "name": "实时取景相机",
+        "state": {
+          "main": "主摄像头",
+          "birdseye": "俯视摄像头"
         }
       }
     },
@@ -499,7 +537,7 @@
           "inspecting_first_layer": "扫描首层",
           "identifying_build_plate_type": "识别打印板类型",
           "calibrating_micro_lidar": "校准微型激光雷达",
-          "homing_toolhead": "归位工具头",
+          "homing_toolhead": "工具头归位",
           "cleaning_nozzle_tip": "清理喷嘴头",
           "checking_extruder_temperature": "检查挤出机温度",
           "paused_user": "用户暂停打印",
@@ -531,8 +569,8 @@
           "check_door_and_cover": "自动检查：门和上盖",
           "laser_calibration": "激光校准",
           "check_plaform": "自动检查：平台",
-          "check_birdeye_camera_position": "自动检查：鸟眼相机位置",
-          "calibrate_birdeye_camera": "校准鸟眼相机",
+          "check_birdeye_camera_position": "自动检查：俯视摄像头",
+          "calibrate_birdeye_camera": "校准俯视摄像头",
           "bed_level_phase_1": "自动床平衡 - 阶段1",
           "bed_level_phase_2": "自动床升级 - 第2阶段",
           "heating_chamber": "加热室",
@@ -555,7 +593,7 @@
           "purifying_chamber_air": "净化室空气",
           "preparing_ams": "准备AMS",
           "measuring_rotary_attachment": "测量旋转附件",
-          "moving_toolhead_above_purge_chute": "将工具头移动到清理溜槽上方",
+          "moving_toolhead_above_purge_chute": "工具头移至废料滑梯上方",
           "cooling_nozzle": "冷却喷嘴",
           "moving_toolhead_to_center_of_heatbed": "将工具头移至热床中心",
           "active_arc_fitting": "主动弧形拟合",
@@ -721,6 +759,9 @@
           },
           "dry_time": {
             "name": "干燥时间"
+          },
+          "color_name": {
+            "name": "颜色名称"
           }
         }
       },
@@ -728,7 +769,7 @@
         "name": "料盘 {tray_number}",
         "state_attributes": {
           "slot": {
-            "name": "投币口"
+            "name": "槽位"
           },
           "active": {
             "name": "激活"
@@ -786,6 +827,9 @@
           },
           "dry_time": {
             "name": "干燥时间"
+          },
+          "color_name": {
+            "name": "颜色名称"
           }
         }
       },
@@ -826,7 +870,7 @@
         "name": "SD卡状态",
         "state": {
           "missing": "丢失的",
-          "normal": "普通的",
+          "normal": "正常",
           "abnormal": "异常",
           "readonly": "只读",
           "not_applicable": "不适用"
@@ -882,9 +926,9 @@
         "name": "持有者状态",
         "state": {
           "unknown": "未知",
-          "idle": "闲置的",
-          "hotend_centre": "定心热端",
-          "toolhead_centre": "定心工具头",
+          "idle": "空闲",
+          "hotend_centre": "热端定心",
+          "toolhead_centre": "工具头定心",
           "calibrate_hotend_rack": "检定架",
           "cut_material": "切割材料",
           "unlock_hotend": "解锁热端",
@@ -899,11 +943,11 @@
         "state": {
           "mounted": "已安装",
           "docked": "停靠",
-          "empty": "空的"
+          "empty": "空"
         },
         "state_attributes": {
           "slot": {
-            "name": "投币口"
+            "name": "槽位"
           },
           "nozzle_type": {
             "name": "喷嘴类型",
@@ -927,12 +971,12 @@
             "name": "最高温度"
           },
           "wear": {
-            "name": "穿"
+            "name": "磨损"
           },
           "status": {
-            "name": "地位",
+            "name": "状态",
             "state": {
-              "normal": "普通的",
+              "normal": "正常",
               "abnormal": "异常",
               "unknown": "未知"
             }
@@ -941,10 +985,10 @@
             "name": "颜色"
           },
           "filament_id": {
-            "name": "灯丝内径"
+            "name": "耗材 ID"
           },
           "filament_name": {
-            "name": "灯丝名称"
+            "name": "耗材名称"
           }
         }
       },
@@ -1039,18 +1083,18 @@
         }
       },
       "ams_status": {
-        "name": "地位",
+        "name": "状态",
         "state": {
-          "idle": "闲置的",
-          "changing_filament": "更换灯丝",
+          "idle": "空闲",
+          "changing_filament": "更换耗材",
           "heating_nozzle": "加热喷嘴",
-          "cutting_filament": "切割灯丝",
-          "pulling_back_filament": "拉回电流灯丝",
-          "pushing_new_filament": "推新丝",
-          "purging_old_filament": "清除旧灯丝",
-          "checking_position": "检查灯丝位置",
-          "rfid_identifying": "识别射频识别",
-          "filament_loaded": "灯丝加载",
+          "cutting_filament": "切断耗材",
+          "pulling_back_filament": "回抽耗材",
+          "pushing_new_filament": "送入新耗材",
+          "purging_old_filament": "冲刷旧耗材",
+          "checking_position": "检查耗材位置",
+          "rfid_identifying": "识别 RFID",
+          "filament_loaded": "耗材已装入",
           "calibration": "校准",
           "cold_pull": "冷拉",
           "self_check": "自检",
@@ -1063,7 +1107,7 @@
         "state": {
           "left": "左喷嘴",
           "right": "右喷嘴",
-          "empty": "空的"
+          "empty": "空"
         }
       },
       "connected_nozzle": {
@@ -1149,30 +1193,30 @@
         "name": "Swaptek 状态（原始）"
       },
       "hotend_rack_printtool": {
-        "name": "打印工具 {tool_number}",
+        "name": "打印头 {tool_number}",
         "state": {
           "mounted": "已安装",
           "docked": "停靠",
-          "empty": "空的"
+          "empty": "空"
         },
         "state_attributes": {
           "tool": {
             "name": "工具"
           },
           "filament_diameter": {
-            "name": "灯丝直径"
+            "name": "耗材直径"
           },
           "filament_name": {
-            "name": "灯丝名称"
+            "name": "耗材名称"
           },
           "filament_type": {
-            "name": "灯丝类型"
+            "name": "耗材类型"
           },
           "remaining_weight_g": {
-            "name": "剩余灯丝重量"
+            "name": "剩余耗材重量"
           },
           "remaining_percent": {
-            "name": "剩余灯丝"
+            "name": "剩余耗材"
           },
           "ams_id": {
             "name": "AMS ID"
@@ -1196,13 +1240,13 @@
             "name": "序列号"
           },
           "filament_id": {
-            "name": "灯丝内径"
+            "name": "耗材 ID"
           },
           "color": {
             "name": "颜色"
           },
           "wear": {
-            "name": "穿"
+            "name": "磨损"
           },
           "status_raw": {
             "name": "状态（原始）"
@@ -1219,7 +1263,18 @@
         "name": "PrintTool {tool_number} 打印时间"
       },
       "filament_inventory": {
-        "name": "长丝库存"
+        "name": "耗材库存",
+        "state_attributes": {
+          "spools": {
+            "name": "线轴"
+          },
+          "groups": {
+            "name": "耗材组"
+          },
+          "total_remaining_g": {
+            "name": "剩余耗材总量"
+          }
+        }
       },
       "processing_material": {
         "name": "激光/切割材料"
@@ -1234,24 +1289,27 @@
         "name": "最后一次延时拍摄"
       },
       "filament_change_status": {
-        "name": "灯丝更换状态",
+        "name": "耗材更换状态",
         "state": {
-          "idle": "闲置的",
-          "changing_filament": "更换灯丝",
+          "idle": "空闲",
+          "changing_filament": "更换耗材",
           "heating_nozzle": "加热喷嘴",
-          "cutting_filament": "切割灯丝",
-          "pulling_back_filament": "拉回电流灯丝",
-          "pushing_new_filament": "推新丝",
-          "purging_old_filament": "清除旧灯丝",
-          "checking_position": "检查灯丝位置",
-          "rfid_identifying": "识别射频识别",
-          "filament_loaded": "灯丝加载",
+          "cutting_filament": "切断耗材",
+          "pulling_back_filament": "回抽耗材",
+          "pushing_new_filament": "送入新耗材",
+          "purging_old_filament": "冲刷旧耗材",
+          "checking_position": "检查耗材位置",
+          "rfid_identifying": "识别 RFID",
+          "filament_loaded": "耗材已装入",
           "calibration": "校准",
           "cold_pull": "冷拉",
           "self_check": "自检",
           "debug": "调试",
           "unknown": "未知"
         }
+      },
+      "filament_inventory_total_remaining": {
+        "name": "剩余耗材库存"
       }
     },
     "camera": {
@@ -1291,7 +1349,8 @@
         "bambu": "Bambu Lab 云",
         "lan": "局域网模式",
         "makerworld": "创客世界账户",
-        "ams_heater": "外部 AMS 加热器或干燥器（智能插头）"
+        "ams_heater": "外部 AMS 加热器或干燥器（智能插头）",
+        "filament_inventory": "长丝库存"
       }
     }
   },

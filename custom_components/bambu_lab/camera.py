@@ -2,17 +2,18 @@ import os
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from io import BytesIO
 from PIL import Image, ImageDraw
 
 from .const import DOMAIN, LOGGER, Options
 from .models import BambuLabEntity
 from .pybambu.const import Features
-from .pybambu.utils import get_authenticated_rtsp_url
+from .pybambu.utils import async_resolve_ipv4, get_authenticated_rtsp_url
 from .definitions import BambuLabSensorEntityDescription
 
 from homeassistant.components.camera import Camera, CameraEntityFeature
+from homeassistant.components.stream import Stream
 from homeassistant.components.stream.const import CONF_USE_WALLCLOCK_AS_TIMESTAMPS
 
 from .coordinator import BambuDataUpdateCoordinator
@@ -22,7 +23,6 @@ CHAMBER_CAMERA_SENSOR = BambuLabSensorEntityDescription(
         translation_key="p1p_camera",
         value_fn=lambda self: self.coordinator.get_model().get_camera_image(),
         exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.CAMERA_IMAGE) and
-                                      coordinator.get_option_enabled(Options.CAMERA) and
                                       not coordinator.get_option_enabled(Options.IMAGECAMERA)
     )
 
@@ -59,20 +59,24 @@ async def async_setup_entry(
     # Before that, we skip it rather than crashing; it will be registered on the
     # next _reinitialize_sensors() pass after event_printer_ready fires.
 
-    if coordinator.get_option_enabled(Options.CAMERA):
-        if coordinator.get_model().supports_feature(Features.CAMERA_RTSP):
-            # Printer supports RTSP and camera option is enabled.
-            # Register the entity now; stream_source() will return None (gracefully)
-            # until the printer is online and rtsp_url is populated.
-            async_add_entities([BambuLabRtspCamera(coordinator, entry)])
-        elif coordinator.get_model().has_full_printer_data:
-            # Full printer data is available: we can reliably evaluate CAMERA_IMAGE
-            # support and the IMAGECAMERA option. Only register if the feature is
-            # actually present (some printers don't have a chamber camera at all).
-            if CHAMBER_CAMERA_SENSOR.exists_fn(coordinator):
-                async_add_entities([BambuLabImageCamera(coordinator, entry)])
-        # If neither branch matches (no full data yet, non-RTSP printer), the entity
-        # will be registered on the next _reinitialize_sensors() pass.
+    #
+    # The camera switch (Options.CAMERA) does not decide whether the entity exists.
+    # Leaving the entity out would make the dead entity cleanup delete it from the
+    # registry, breaking dashboards and automations that use it (issue #2077).
+    # Instead the entity stays and goes unavailable while the switch is off.
+
+    if coordinator.get_model().supports_feature(Features.CAMERA_RTSP):
+        # Register the entity now; stream_source() will return None (gracefully)
+        # until the printer is online and rtsp_url is populated.
+        async_add_entities([BambuLabRtspCamera(coordinator, entry)])
+    elif coordinator.get_model().has_full_printer_data:
+        # Full printer data is available: we can reliably evaluate CAMERA_IMAGE
+        # support and the IMAGECAMERA option. Only register if the feature is
+        # actually present (some printers don't have a chamber camera at all).
+        if CHAMBER_CAMERA_SENSOR.exists_fn(coordinator):
+            async_add_entities([BambuLabImageCamera(coordinator, entry)])
+    # If neither branch matches (no full data yet, non-RTSP printer), the entity
+    # will be registered on the next _reinitialize_sensors() pass.
 
 
 class BambuLabRtspCamera(BambuLabEntity, Camera):
@@ -99,6 +103,18 @@ class BambuLabRtspCamera(BambuLabEntity, Camera):
         # The stream worker aborts when that gap exceeds 30 seconds.
         # Arrival-time timestamps keep the live view open.
         self.stream_options[CONF_USE_WALLCLOCK_AS_TIMESTAMPS] = True
+        self._had_stream_source = False
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        # Home Assistant only picks a WebRTC provider (go2rtc) when a camera is added.
+        # LAN Only Liveview may be off at that point, so look again when the stream URL
+        # appears or goes away. Otherwise the camera stays on HLS until a reload.
+        has_stream_source = self._stream_source() is not None
+        if has_stream_source != self._had_stream_source:
+            self._had_stream_source = has_stream_source
+            self.hass.async_create_task(self.async_refresh_providers())
+        super()._handle_coordinator_update()
 
     @property
     def is_streaming(self) -> bool:
@@ -106,8 +122,13 @@ class BambuLabRtspCamera(BambuLabEntity, Camera):
 
     @property
     def available(self) -> bool:
-        """Return whether the printer has supplied a usable RTSP endpoint."""
-        return super().available and self._stream_source() is not None
+        """Return whether the camera is switched on, the printer is online and has supplied a usable RTSP endpoint."""
+        return (
+            super().available
+            and self.coordinator.get_option_enabled(Options.CAMERA)
+            and self.coordinator.get_model().info.online
+            and self._stream_source() is not None
+        )
 
     @property
     def is_recording(self) -> bool:
@@ -118,14 +139,30 @@ class BambuLabRtspCamera(BambuLabEntity, Camera):
         return True
 
     async def stream_source(self) -> str | None:
-        return self._stream_source()
+        # go2rtc checks the certificate when the URL contains a hostname, but not when
+        # it contains an IP address. The printer's certificate never carries the user's
+        # hostname, so the connection fails unless the name is resolved here.
+        if self._stream_source() is None:
+            return None
+        host = self.coordinator.get_model().info.ip_address
+        return self._stream_source(await async_resolve_ipv4(host))
 
-    def _stream_source(self) -> str | None:
+    async def async_create_stream(self) -> Stream | None:
+        # Home Assistant keeps this stream's URL for the life of the entity, so a resolved
+        # address would go stale if DHCP moved the printer. ffmpeg doesn't check the
+        # certificate, so it can keep using the hostname.
+        stream = await super().async_create_stream()
+        if stream and (source := self._stream_source()):
+            stream.source = source
+        return stream
+
+    def _stream_source(self, host: str | None = None) -> str | None:
+        if not self.coordinator.get_option_enabled(Options.CAMERA):
+            return None
         model = self.coordinator.get_model()
-        ip_address = model.info.ip_address
         return get_authenticated_rtsp_url(
             model.camera.rtsp_url,
-            ip_address,
+            host or model.info.ip_address,
             self._access_code,
         )
 
@@ -202,9 +239,19 @@ class BambuLabImageCamera(BambuLabEntity, Camera):
         return self.coordinator.get_model().chamber_image.get_image()
 
     @property
+    def available(self) -> bool:
+        """Go unavailable while the camera is switched off or the printer is offline
+        rather than serving the last stale frame."""
+        return (
+            super().available
+            and self.coordinator.get_option_enabled(Options.CAMERA)
+            and self.coordinator.get_model().info.online
+        )
+
+    @property
     def is_streaming(self) -> bool:
         return self.available and self._camera_enabled
-    
+
     @property
     def is_recording(self) -> bool:
         return False
