@@ -1192,11 +1192,14 @@ class TestPrintJob(unittest.TestCase):
         self.client.bambu_cloud.auth_token = "token"
         self.client.bambu_cloud.get_latest_task_for_printer.return_value = self._stale_cloud_task()
         self.print_job._print_type = "cloud"
+        end_from_remaining_time = datetime.fromisoformat("2026-09-23T16:00:00+00:00")
+        self.print_job.end_time = end_from_remaining_time
 
         self.print_job._download_task_data_from_cloud()
 
         self.assertEqual(datetime(2026, 9, 23, 14, 32, tzinfo=timezone.utc), self.print_job.start_time)
-        self.assertEqual(datetime(2026, 9, 23, 14, 33, 7, tzinfo=timezone.utc), self.print_job.end_time)
+        # A running task's endTime is only a placeholder (#2388).
+        self.assertEqual(end_from_remaining_time, self.print_job.end_time)
 
     def test_usage_hours_count_whole_days_of_a_long_print(self):
         """timedelta.seconds drops the days, so a 26 hour print used to add 2 hours."""

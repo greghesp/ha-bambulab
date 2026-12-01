@@ -3557,8 +3557,10 @@ class PrintJob:
             self.print_weight = 0
             self.print_length = 0
             self.print_bed_type = "unknown"
-            self.start_time = None
-            self.end_time = None
+            # A failed cloud lookup mid-print (an outage) says nothing about the running job's times.
+            if not self._is_printing():
+                self.start_time = None
+                self.end_time = None
         elif self._is_previous_cloud_task(task):
             LOGGER.debug("Newest bambu cloud task belongs to an earlier print.")
             self.print_weight = 0
@@ -3620,16 +3622,9 @@ class PrintJob:
                     self.start_time = cloud_dt.astimezone(tz.UTC)
                     LOGGER.debug(f"CLOUD START TIME2: {self.start_time}")
 
-                # "endTime": "2023-12-21T19:02:35Z"
-                cloud_time_str = self._task_data.get('endTime', "")
-                LOGGER.debug(f"CLOUD END TIME1: {self.end_time}")
-                if cloud_time_str != "":
-                    cloud_dt = parser.parse(cloud_time_str)
-                    if cloud_dt.tzinfo is None:
-                        cloud_dt = cloud_dt.replace(tzinfo=tz.UTC)
-                    # Convert everything to UTC-aware datetime
-                    self.end_time = cloud_dt.astimezone(tz.UTC)
-                    LOGGER.debug(f"CLOUD END TIME2: {self.end_time}")
+                # A running task's "endTime" is a placeholder seconds after its "startTime", not the
+                # expected finish, so the end time stays the one worked out from mc_remaining_time.
+                # Taking it here sent the end time back to the start time on every refresh (#2388).
 
     def _identify_objects_in_pick_image(self, image: Image) -> set:
         LOGGER.debug(f"Processing the pick image for objects")
