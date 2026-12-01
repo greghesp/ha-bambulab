@@ -1175,7 +1175,8 @@ class Upgrade:
                     self.new_version = state.get("ota_new_version_number")
                     if self.upgrade_progress == 100 and state.get("message") == "RK1126 start write flash success":
                         self.upgrade_progress = 0
-                else:
+                elif "new_version_state" in state:
+                    # Incremental progress reports need not repeat version metadata.
                     LOGGER.error(f"Unable to interpret {state}")
             
         return (old_data != f"{self.__dict__}")
