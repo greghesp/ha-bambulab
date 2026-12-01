@@ -1220,6 +1220,29 @@ def has_illegal_filename_chars(name: str) -> bool:
 FILENAME_SEPARATOR_CHARS = " _-"
 
 
+# How many of the newest 3mf files on the printer to open when the task name matches no file name.
+TITLE_SEARCH_LIMIT = 40
+
+_MODEL_TITLE_RE = re.compile(r'<metadata name="Title">([^<]*)</metadata>')
+
+
+def model_title(path: str) -> str:
+    """The Title a 3mf was saved with. A print started from the printer's own file list reports
+    this as its task name, and it need not match the file name."""
+    with ZipFile(path) as archive:
+        with archive.open("3D/3dmodel.model") as model:
+            head = model.read(65536).decode("utf-8", errors="ignore")
+    match = _MODEL_TITLE_RE.search(head)
+    return html.unescape(match.group(1)).strip() if match else ""
+
+
+def model_has_plate(path: str, plate: str) -> bool:
+    if not plate:
+        return True
+    with ZipFile(path) as archive:
+        return f"Metadata/plate_{plate}.gcode" in archive.namelist()
+
+
 def task_name_variants(name: str) -> list[str]:
     """The task name as reported, plus the same with XML character references decoded. The firmware
     copies a 3mf title into the MQTT task name verbatim, so a title containing & < > or quotes
@@ -2324,6 +2347,58 @@ class PrintJob:
             self._end_failed_model_download()
             return None
 
+    def _find_model_by_title(
+        self, sources: list[RemoteMediaSource], remote_files
+    ) -> str | None:
+        """Last resort when no file name matches the task name: the printer reports the 3mf Title
+        as the task name, so open the newest 3mf files and compare their Title. A file that also
+        holds the printing plate wins; one with only the Title is kept as a fallback because
+        plate_idx can still be left over from the previous print."""
+        title = html.unescape(self._subtask_name or "").strip()
+        if not title:
+            return None
+        plate_match = re.search(r"plate_(\d+)\.gcode", self.gcode_file or "")
+        plate = (
+            plate_match.group(1)
+            if plate_match
+            else (str(self.plate_idx) if self.plate_idx else "")
+        )
+
+        candidates = [
+            item
+            for item in sort_newest_first(remote_files)
+            if "Metadata" not in item.path
+        ]
+        title_only = None
+        for remote_file in candidates[:TITLE_SEARCH_LIMIT]:
+            source = next(
+                (item for item in sources if item.name == remote_file.source), None
+            )
+            if source is None:
+                continue
+            path = self._download_model_file_from_remote(source, remote_file)
+            if path is None:
+                continue
+            try:
+                if model_title(path) != title:
+                    continue
+                if model_has_plate(path, plate):
+                    LOGGER.info(
+                        f"Matched task name '{title}' to {remote_file.path} by its 3mf Title"
+                    )
+                    return path
+                title_only = title_only or path
+            except Exception as e:
+                LOGGER.debug(f"Could not read the Title of {path}: {e}")
+
+        if title_only:
+            LOGGER.info(
+                f"Matched task name '{title}' by its 3mf Title only (plate {plate} not in it)"
+            )
+        else:
+            LOGGER.debug(f"No 3mf on the printer has the Title '{title}'")
+        return title_only
+
     def _attempt_remote_model_download(self, sources: list[RemoteMediaSource]) -> str | None:
         filenames_to_try = self._model_filenames_to_try()
         remote_files = self._collect_remote_files(
@@ -2334,7 +2409,7 @@ class PrintJob:
         )
         selected_files = self._select_model_files(remote_files, filenames_to_try)
         if not selected_files:
-            return None
+            return self._find_model_by_title(sources, remote_files)
 
         for selected in selected_files:
             source = next((item for item in sources if item.name == selected.source), None)
