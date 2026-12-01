@@ -749,6 +749,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         command['print']['nozzle_temp_max'] = data.get('nozzle_temp_max', '240')
 
         self.client.publish(command)
+        self.get_model().ams.select_default_k_value(
+            ams_index, tray_index, command["print"]["tray_info_idx"]
+        )
 
     def _service_call_get_filament_data(self, data: dict):
         # Create a copy of FILAMENT_DATA

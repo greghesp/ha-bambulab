@@ -25,8 +25,12 @@ from custom_components.bambu_lab.coordinator import BambuDataUpdateCoordinator
 ENTITY_ID = "sensor.x1c_externalspool_external_spool"
 
 
-def _publish_set_filament(data: dict) -> list:
-    """Fire a set_filament service event at a coordinator and return what it published."""
+def _publish_set_filament(data: dict) -> tuple[list, MagicMock]:
+    """Fire a set_filament service event at a coordinator.
+
+    Returns what it published and the client mock, whose AMS list records the
+    default K value selection.
+    """
     printer_device = SimpleNamespace(id="printer-device")
     spool_device = SimpleNamespace(id="spool-device", via_device_id=printer_device.id)
     entity_entry = SimpleNamespace(
@@ -57,7 +61,8 @@ def _publish_set_filament(data: dict) -> list:
          patch.object(coordinator_module.device_registry, "async_get", return_value=device_reg):
         asyncio.run(fire())
 
-    return [call.args[0] for call in coordinator.client.publish.call_args_list]
+    published = [call.args[0] for call in coordinator.client.publish.call_args_list]
+    return published, coordinator.client
 
 
 @pytest.mark.parametrize(
@@ -73,14 +78,27 @@ def _publish_set_filament(data: dict) -> list:
     ],
 )
 def test_set_filament_publishes_normalized_color(tray_color, expected):
-    published = _publish_set_filament({"tray_color": tray_color, "tray_type": "PLA", "tray_info_idx": "GFA00"})
+    published, _ = _publish_set_filament(
+        {"tray_color": tray_color, "tray_type": "PLA", "tray_info_idx": "GFA00"}
+    )
 
     assert len(published) == 1
     assert published[0]["print"]["tray_color"] == expected
 
 
 def test_set_filament_without_color_publishes_empty_color():
-    published = _publish_set_filament({"tray_type": "PLA", "tray_info_idx": "GFA00"})
+    published, _ = _publish_set_filament({"tray_type": "PLA", "tray_info_idx": "GFA00"})
 
     assert len(published) == 1
     assert published[0]["print"]["tray_color"] == ""
+
+
+def test_set_filament_selects_default_k_value_for_new_filament():
+    published, client = _publish_set_filament(
+        {"tray_color": "FF0000", "tray_type": "PLA", "tray_info_idx": "GFA00"}
+    )
+
+    assert published[0]["print"]["command"] == "ams_filament_setting"
+    client.get_device().ams.select_default_k_value.assert_called_once_with(
+        255, 254, "GFA00"
+    )
