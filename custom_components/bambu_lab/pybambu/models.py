@@ -1426,6 +1426,8 @@ class PrintJob:
         self._ftpThread = None
         self._ftp_download_percentage = 100
         self._next_model_retry_at = 0.0
+        # Set once every media source has failed to list files, so the warning isn't repeated each print.
+        self._media_unreachable_warned = False
         self._task_data = None
         self._cloud_task_retries = 0
         # None until the cloud has been asked about the print that is running.
@@ -1949,6 +1951,7 @@ class PrintJob:
         ftps_search_paths: list[str] | None = None,
     ) -> list[RemoteMediaFile]:
         files: list[RemoteMediaFile] = []
+        errors: list[str] = []
         for source in sources:
             try:
                 source_files = source.list_files(
@@ -1964,7 +1967,30 @@ class PrintJob:
                 LOGGER.debug(
                     f"{source.name} failed listing {media_type}: {type(e)} Args: {e}"
                 )
+                errors.append(f"{source.name}: {type(e).__name__}: {e}")
+
+        self._report_media_reachability(media_type, sources, errors)
         return sort_newest_first(dedupe_remote_files(files))
+
+    def _report_media_reachability(
+        self, media_type: str, sources: list[RemoteMediaSource], errors: list[str]
+    ) -> None:
+        """Warn once when no media source could be read, and say when one works again."""
+        if not sources:
+            return
+        if len(errors) == len(sources):
+            if not self._media_unreachable_warned:
+                self._media_unreachable_warned = True
+                LOGGER.warning(
+                    f"Could not read the printer's storage to fetch {media_type} files "
+                    f"({'; '.join(errors)}). Print models and timelapses will not be cached "
+                    f"until Home Assistant can reach the printer on port 990 (FTPS)."
+                )
+        elif self._media_unreachable_warned:
+            self._media_unreachable_warned = False
+            LOGGER.info(
+                "The printer's storage is reachable again for model and timelapse downloads."
+            )
 
     def _download_remote_file_atomic(
         self,
@@ -2822,11 +2848,12 @@ class PrintJob:
                 sources,
                 media_type="timelapse",
                 extensions=video_extensions,
-                ftps_search_paths=['/timelapse'],
+                ftps_search_paths=["/timelapse"],
             )
             if not candidates:
                 LOGGER.debug("No remote timelapse candidates found.")
             else:
+                download_errors: list[str] = []
                 selected_aliases = self._remote_file_aliases(candidates, candidates[0])
                 for remote_file in selected_aliases:
                     source = next((item for item in sources if item.name == remote_file.source), None)
@@ -2877,6 +2904,15 @@ class PrintJob:
                         LOGGER.debug(
                             f"Failed downloading timelapse {remote_file.path} from "
                             f"{remote_file.source}/{remote_file.storage}: {type(e)} Args: {e}"
+                        )
+                        download_errors.append(
+                            f"{remote_file.source}/{remote_file.storage}: {type(e).__name__}: {e}"
+                        )
+                else:
+                    if download_errors:
+                        LOGGER.warning(
+                            f"Could not download timelapse '{candidates[0].name}' from the printer "
+                            f"({'; '.join(download_errors)})."
                         )
         finally:
             self._close_remote_media_sources(sources)
