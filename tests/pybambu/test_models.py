@@ -188,6 +188,61 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._clear_model_data.assert_not_called()
         self.print_job._update_task_data.assert_not_called()
 
+    def _start_print_without_task_name(self, now):
+        self.client.ftp_enabled = True
+        self.client._device.supports_feature.return_value = False
+        self.print_job.gcode_state = "FINISH"
+        self.print_job._update_task_data = MagicMock()
+        with patch("pybambu.models.time.monotonic", return_value=now):
+            self.print_job.print_update({"gcode_state": "PREPARE", "subtask_name": ""})
+        self.client.publish.reset_mock()
+
+    def test_missing_task_name_requests_pushall(self):
+        """A touchscreen reprint with no task name asks the printer for its full status."""
+        from pybambu import commands
+
+        self._start_print_without_task_name(now=1000)
+
+        with patch("pybambu.models.time.monotonic", return_value=1029):
+            self.print_job.print_update({"gcode_state": "RUNNING"})
+        self.client.publish.assert_not_called()
+
+        with patch("pybambu.models.time.monotonic", return_value=1030):
+            self.print_job.print_update({"gcode_state": "RUNNING"})
+        self.client.publish.assert_called_once_with(commands.PUSH_ALL)
+
+    def test_missing_task_name_requests_are_throttled_and_capped(self):
+        """Pushall is heavy on the P1 series: five minutes apart, three at most."""
+        from pybambu import commands
+
+        self._start_print_without_task_name(now=1000)
+
+        for now in (1030, 1100, 1330, 1500, 1630, 1930, 5000):
+            with patch("pybambu.models.time.monotonic", return_value=now):
+                self.print_job.print_update({"gcode_state": "RUNNING"})
+
+        self.assertEqual(
+            self.client.publish.call_args_list, [call(commands.PUSH_ALL)] * 3
+        )
+
+    def test_known_task_name_does_not_request_pushall(self):
+        """Prints that report their task name never trigger the extra request."""
+        self._start_print_without_task_name(now=1000)
+
+        with patch("pybambu.models.time.monotonic", return_value=1030):
+            self.print_job.print_update(
+                {"gcode_state": "RUNNING", "subtask_name": "Current print"}
+            )
+        self.client.publish.assert_not_called()
+
+    def test_finished_print_does_not_request_pushall(self):
+        """An idle printer with no task name is not a missing name."""
+        self._start_print_without_task_name(now=1000)
+
+        with patch("pybambu.models.time.monotonic", return_value=1030):
+            self.print_job.print_update({"gcode_state": "FINISH"})
+        self.client.publish.assert_not_called()
+
     def test_print_update_tracks_active_print_identity(self):
         """MQTT job identifiers are retained for model-data validation."""
         self.print_job.gcode_state = "RUNNING"
@@ -1075,6 +1130,70 @@ class TestPrintJob(unittest.TestCase):
         selected = self.print_job._select_model_files([newest, unrelated], [])
 
         self.assertEqual([newest], selected)
+
+        # With the active print's own thumbnail already loaded, the guess is skipped.
+        selected = self.print_job._select_model_files(
+            [newest, unrelated], [], allow_newest_fallback=False
+        )
+        self.assertEqual([], selected)
+
+    def test_named_match_ignores_newest_fallback_flag(self):
+        """Disabling the guess never blocks a file matched by the task name."""
+        named = RemoteMediaFile(
+            name="Updated_Ghibli.gcode.3mf",
+            path="/Updated_Ghibli.gcode.3mf",
+            size=100,
+            media_type="model",
+            source=Ftps990MediaSource.name,
+            storage="external",
+            modified=datetime(2026, 9, 22, 11, 0),
+        )
+        self.print_job._subtask_name = "Updated_Ghibli"
+
+        selected = self.print_job._select_model_files(
+            [named],
+            self.print_job._model_filenames_to_try(),
+            allow_newest_fallback=False,
+        )
+
+        self.assertEqual([named], selected)
+
+    def test_worker_keeps_active_cover_instead_of_guessing_newest_3mf(self):
+        """Once the active plate thumbnail loads, the newest-3mf guess is not used."""
+        self.client._device.supports_feature.return_value = True
+        self.print_job.prune_print_history_files = MagicMock()
+        sources = [MagicMock()]
+        self.print_job._remote_media_sources = MagicMock(return_value=sources)
+        self.print_job._close_remote_media_sources = MagicMock()
+        self.print_job._try_active_cover_from_printer = MagicMock(return_value=True)
+        self.print_job._attempt_remote_model_download = MagicMock(return_value=None)
+        self.print_job._attempt_direct_metadata_download = MagicMock(return_value=False)
+        self.print_job._try_active_metadata_from_printer = MagicMock(return_value=False)
+
+        self.print_job._async_download_task_data_from_printer_worker()
+
+        self.print_job._attempt_remote_model_download.assert_called_once_with(
+            sources, allow_newest_fallback=False
+        )
+
+    def test_worker_guesses_newest_3mf_without_active_cover(self):
+        """Without the active thumbnail the existing newest-3mf fallback still applies."""
+        self.client._device.supports_feature.return_value = True
+        self.print_job.prune_print_history_files = MagicMock()
+        sources = [MagicMock()]
+        self.print_job._remote_media_sources = MagicMock(return_value=sources)
+        self.print_job._close_remote_media_sources = MagicMock()
+        self.print_job._try_active_cover_from_printer = MagicMock(return_value=False)
+        self.print_job._attempt_remote_model_download = MagicMock(return_value=None)
+        self.print_job._attempt_direct_metadata_download = MagicMock(return_value=False)
+        self.print_job._try_active_metadata_from_printer = MagicMock(return_value=False)
+
+        self.print_job._async_download_task_data_from_printer_worker()
+
+        self.print_job._attempt_remote_model_download.assert_called_once_with(
+            sources, allow_newest_fallback=True
+        )
+
     # A stale Bambu Cloud task must never be presented as the running print's own
     # figures. Observed on an H2C: a touchscreen print whose 3mf lookup failed
     # reported the weight of a cloud send twelve minutes earlier.

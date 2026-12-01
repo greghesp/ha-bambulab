@@ -1426,6 +1426,10 @@ class PrintJob:
         self._ftpThread = None
         self._ftp_download_percentage = 100
         self._next_model_retry_at = 0.0
+        # A print started from the printer's screen can start without a task name, and the
+        # printer may never send it again unprompted. See _request_missing_task_name.
+        self._task_name_requests = 0
+        self._next_task_name_request_at = None
         # Set once every media source has failed to list files, so the warning isn't repeated each print.
         self._media_unreachable_warned = False
         self._task_data = None
@@ -1660,6 +1664,11 @@ class PrintJob:
             self.finish_time = None
             LOGGER.debug(f"GENERATED START TIME: {self.start_time}")
 
+            self._task_name_requests = 0
+            self._next_task_name_request_at = (
+                time.monotonic() + self.TASK_NAME_REQUEST_DELAY
+            )
+
             if not self._client.ftp_enabled:
                 # We can update task data from the cloud immediately. But ftp has to wait.
                 self._update_task_data()
@@ -1705,6 +1714,8 @@ class PrintJob:
 
         if self._cloud_task_retry_due():
             self._retry_cloud_task()
+
+        self._request_missing_task_name()
 
         print_ended = currently_idle and not previously_idle and previous_gcode_state != "unknown"
         if print_ended:
@@ -1756,6 +1767,41 @@ class PrintJob:
         self._update_active_print_record()
 
         return (old_data != f"{self.__dict__}")
+
+    # Pushall is heavy on the P1 series, so ask sparingly: once shortly after the print starts,
+    # then at most twice more, five minutes apart.
+    TASK_NAME_REQUEST_DELAY = 30
+    TASK_NAME_REQUEST_INTERVAL = 300
+    TASK_NAME_REQUEST_LIMIT = 3
+
+    def _request_missing_task_name(self) -> None:
+        """Ask the printer for its full status while a print it started has no task name.
+
+        A reprint started from the printer's screen reports an empty subtask_name when it
+        starts. Some printers send the name a couple of minutes later; an X1C was seen to
+        send it only in reply to a pushall, three hours into the print. Until the name
+        arrives the model data comes from a guess and can belong to an older print. Once it
+        arrives, print_update reloads the model data for the named print.
+        """
+        if (
+            self._subtask_name != ""
+            or not self._is_printing()
+            or self._next_task_name_request_at is None
+            or self._task_name_requests >= self.TASK_NAME_REQUEST_LIMIT
+        ):
+            return
+        now = time.monotonic()
+        if now < self._next_task_name_request_at:
+            return
+        self._task_name_requests += 1
+        self._next_task_name_request_at = now + self.TASK_NAME_REQUEST_INTERVAL
+        LOGGER.debug(
+            f"Task name still missing; requesting full status "
+            f"({self._task_name_requests}/{self.TASK_NAME_REQUEST_LIMIT})"
+        )
+        from .commands import PUSH_ALL
+
+        self._client.publish(PUSH_ALL)
 
     def _is_printing(self) -> bool:
         return self.gcode_state not in ("IDLE", "FAILED", "FINISH", "unknown")
@@ -2173,6 +2219,7 @@ class PrintJob:
         self,
         remote_files: list[RemoteMediaFile],
         filenames_to_try: list[str],
+        allow_newest_fallback: bool = True,
     ) -> list[RemoteMediaFile]:
         remote_files = [file for file in remote_files if "Metadata" not in file.path]
         for filename in filenames_to_try:
@@ -2219,6 +2266,13 @@ class PrintJob:
                 return aliases + remaining
 
         if self._subtask_name == "":
+            if not allow_newest_fallback:
+                # The newest 3mf is only a guess and often belongs to an older print. When the
+                # active print's own thumbnail is already loaded, keep it rather than guess.
+                LOGGER.debug(
+                    "Task name unknown and active cover already loaded; not guessing the newest 3mf."
+                )
+                return []
             LOGGER.debug("Falling back to newest remote 3mf file across media sources.")
             sorted_files = sort_newest_first(remote_files)
             if not sorted_files:
@@ -2324,15 +2378,23 @@ class PrintJob:
             self._end_failed_model_download()
             return None
 
-    def _attempt_remote_model_download(self, sources: list[RemoteMediaSource]) -> str | None:
+    def _attempt_remote_model_download(
+        self,
+        sources: list[RemoteMediaSource],
+        allow_newest_fallback: bool = True,
+    ) -> str | None:
         filenames_to_try = self._model_filenames_to_try()
         remote_files = self._collect_remote_files(
             sources,
             media_type="model",
-            extensions=['.3mf'],
+            extensions=[".3mf"],
             ftps_search_paths=self.ftp_search_paths,
         )
-        selected_files = self._select_model_files(remote_files, filenames_to_try)
+        selected_files = self._select_model_files(
+            remote_files,
+            filenames_to_try,
+            allow_newest_fallback=allow_newest_fallback,
+        )
         if not selected_files:
             return None
 
@@ -3327,8 +3389,11 @@ class PrintJob:
         sources = self._remote_media_sources()
         try:
             cover_loaded = self._try_active_cover_from_printer(sources)
-            for i in range(1,13):
-                model_file_path = self._attempt_remote_model_download(sources)
+            for i in range(1, 13):
+                model_file_path = self._attempt_remote_model_download(
+                    sources,
+                    allow_newest_fallback=not cover_loaded,
+                )
                 if model_file_path is not None:
                     break
 
