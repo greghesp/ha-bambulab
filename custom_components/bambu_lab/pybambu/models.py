@@ -4645,6 +4645,8 @@ class AMSList:
     _nozzle_tray_index: dict
     _nozzle_ams_index: dict
     _nozzle_target_ams_index: dict
+    _nozzle_has_filament: dict
+    _extruder_info_reported: bool = False
     _ams_status: int = 0
     _first_initialization_done: bool = False
 
@@ -4653,6 +4655,9 @@ class AMSList:
         self._nozzle_tray_index = { 0: 0, 1: 0, 15: 0}
         self._nozzle_ams_index = { 0: 0, 1: 0, 15: 0}
         self._nozzle_target_ams_index = { 0: 255, 1: 255, 15: 255}
+        # Filament sensor state of each extruder (0 = right or only, 1 = left).
+        self._nozzle_has_filament = {0: False, 1: False}
+        self._extruder_info_reported = False
         self.data = {}
         # Latest vir_slot payload per rack AMS virtual slot id.
         self._virtual_slots: dict[int, dict] = {}
@@ -4692,6 +4697,23 @@ class AMSList:
         active_nozzle = self._client._device.extruder.active_nozzle_index
         return self._resolve_virtual_slot(self._nozzle_ams_index[active_nozzle],
                                           self._nozzle_tray_index[active_nozzle])
+
+    def extruder_has_filament(self, extruder_id: int) -> bool:
+        """True when the filament sensor of the given extruder detects filament."""
+        return self._nozzle_has_filament.get(extruder_id, False)
+
+    def is_slot_loaded(self, ams_index: int, tray_index: int) -> bool:
+        """True when any extruder, not only the active one, is loaded from the given slot.
+
+        Same rule as Bambu Studio: the extruder must point at the slot and its
+        filament sensor must detect filament.
+        """
+        return any(
+            self._nozzle_ams_index[extruder_id] == ams_index
+            and self._nozzle_tray_index[extruder_id] == tray_index
+            and self._nozzle_has_filament[extruder_id]
+            for extruder_id in (0, 1)
+        )
 
     @property
     def target_ams_index(self):
@@ -4892,6 +4914,12 @@ class AMSList:
                         self._nozzle_tray_index[entry["id"]] = tray_index
                     if "star" in entry:
                         self._nozzle_target_ams_index[entry["id"]], _ = extruder_slot(entry["star"])
+                    if "info" in entry:
+                        # Bit 1 is the filament sensor of this extruder.
+                        self._nozzle_has_filament[entry["id"]] = bool(
+                            entry["info"] & 0x2
+                        )
+                        self._extruder_info_reported = True
         else:
             tray_tar = ams_data.get('tray_tar')
             if tray_tar is not None:
@@ -4923,6 +4951,11 @@ class AMSList:
                     # Otherwise we need to shift the index down by 2 to get the correct AMS index
                     self._nozzle_ams_index[0] = tray_now >> 2
                     self._nozzle_tray_index[0] = tray_now & 0x3
+
+        # Printers that don't report per-extruder info have a single extruder
+        # whose filament sensor is hw_switch_state.
+        if not self._extruder_info_reported and data.get("hw_switch_state") is not None:
+            self._nozzle_has_filament[0] = data["hw_switch_state"] != 0
 
         # Newer AMS payloads and incremental updates may omit legacy fields.
         # Keep existing values when a field is absent/invalid; zone measurements
@@ -5325,18 +5358,33 @@ class ExternalSpool(AMSTray):
     _index: int
 
     def __init__(self, client, index: int):
-        self._physically_empty = True
         super().__init__(client)
         self._index = index
 
     @property
     def empty(self) -> bool:
-        """True when no spool is mounted. Whether the slot is feeding is in `active`."""
-        return self._physically_empty
+        """True when no extruder is loaded from this slot.
+
+        The holder itself has no sensor and the assigned filament profile outlives
+        the spool, so presence comes from the extruders. The profile fields keep
+        their values while the slot is empty. See `has_profile` for whether a
+        profile is assigned and `active` for whether the slot is feeding.
+        """
+        device = self._client._device
+        if device.supports_feature(Features.AMS):
+            return not device.ams.is_slot_loaded(255 - self._index, 0)
+        # Without an AMS the external spool is the only filament source of its extruder.
+        return not device.ams.extruder_has_filament(self._index)
 
     @empty.setter
     def empty(self, value: bool) -> None:
-        self._physically_empty = bool(value)
+        # Derived from the extruder state; AMSTray assigns it but it has no effect here.
+        pass
+
+    @property
+    def has_profile(self) -> bool:
+        """True when a filament profile is assigned to the holder."""
+        return self._has_filament_metadata()
 
     @property
     def active(self) -> bool:
@@ -5357,8 +5405,7 @@ class ExternalSpool(AMSTray):
         return False
 
     def _reset_empty_slot(self) -> None:
-        """Clear tray fields when no external spool is mounted."""
-        self._physically_empty = True
+        """Clear the profile fields when no filament is assigned to the holder."""
         self.idx = ""
         self.name = "Empty"
         self.type = "Empty"
@@ -5379,13 +5426,12 @@ class ExternalSpool(AMSTray):
         self.bed_temp = 0
 
     def _resolve_loaded_state(self, metadata_only: bool) -> None:
-        """External spool: keep filament data; empty only when nothing is mounted."""
-        # The holder has no sensor, so blank filament fields mean nothing is mounted.
+        """External spool: only the assigned profile is resolved here, see `empty`."""
+        # Blank filament fields mean no profile is assigned to the holder.
         if metadata_only or not self._has_filament_metadata():
             self._reset_empty_slot()
             return
 
-        self._physically_empty = False
         name = self._resolve_tray_name(self.idx, self.type)
         self.name = name
         if name == UNKNOWN_TRAY_LABEL:

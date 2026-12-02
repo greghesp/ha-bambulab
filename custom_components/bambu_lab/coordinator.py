@@ -822,7 +822,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                     ams_index = 255 - i
                     # Unless a target temperature override is set, try and find the
                     # midway temperature of the filament set in the ext spool
-                    if data.get('temperature') is None and not ext_spool.empty:
+                    if data.get("temperature") is None and ext_spool.has_profile:
                         temperature = (int(ext_spool.nozzle_temp_min) + int(ext_spool.nozzle_temp_max)) // 2
                     break
         elif not self.get_model().supports_feature(Features.AMS):

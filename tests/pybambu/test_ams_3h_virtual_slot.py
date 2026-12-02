@@ -147,7 +147,7 @@ class TestAms3hVirtualSlot(unittest.TestCase):
         external = dict(TPU_VIR_SLOT, id="255")
         self.push(vir_slot=vir_slots(external))
 
-        self.assertFalse(self.device.external_spool[0].empty)
+        self.assertTrue(self.device.external_spool[0].has_profile)
         self.assertEqual(self.device.external_spool[0].type, "TPU")
         self.assertEqual(self.device.ams.data[AMS_3H_INDEX].tray[0].type, "PLA")
 
