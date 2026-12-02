@@ -1198,6 +1198,22 @@ AMS_HT_SLOT_BASE = AMS_SLOT_COUNT
 AMS_HT_SLOT_END = AMS_HT_SLOT_BASE + AMS_HT_COUNT
 AMS_HT_UNIT_BASE = 128
 AMS_HT_UNIT_END = AMS_HT_UNIT_BASE + AMS_HT_COUNT
+# The AMS built into a Swaptek printer has a flat slot range of its own, chosen by its model and
+# not its unit id (Bambu Studio's DevAms::GetTrayId). Observed on a P3C: AMS 3P unit 33 tray 3
+# is print.mapping 0x2103 and amsMapping / amsDetailMapping 'ams' 40.
+RACK_AMS_SLOT_BASE = {
+    "AMS 3H": 28,
+    "AMS 3P": 37,
+}
+
+
+def rack_ams_slot(index: int) -> tuple[str, int] | None:
+    """The rack AMS model and tray for a flat slot index, or None if it isn't a rack AMS slot."""
+    for model, base in RACK_AMS_SLOT_BASE.items():
+        if base <= index < base + RACK_AMS_SLOT_COUNT[model]:
+            return model, index - base
+    return None
+
 
 # Characters that cannot appear in a file name on the printer's storage. The printer stores
 # each one in a model name as its hex code with the '%' dropped: a project called
@@ -1289,6 +1305,11 @@ def ams_slot_name(index: int) -> str | None:
     if AMS_HT_UNIT_BASE <= index < AMS_HT_UNIT_END:
         return f"AMS HT {index - AMS_HT_UNIT_BASE + 1}"
 
+    rack = rack_ams_slot(index)
+    if rack is not None:
+        model, tray = rack
+        return f"{model} Tray {tray + 1}"
+
     return None
 
 
@@ -1301,12 +1322,20 @@ def normalize_ams_slot(index: int) -> int:
     return index
 
 
-def ams_slot_location(index: int) -> dict | None:
-    """AMS unit id and tray for a flat slot index, or None if the index isn't a real slot."""
+def ams_slot_location(
+    index: int, rack_units: dict[str, int] | None = None
+) -> dict | None:
+    """AMS unit id and tray for a flat slot index, or None if the index isn't a real slot.
+
+    rack_units maps a rack AMS model to its unit id on this printer.
+    """
     if 0 <= index < AMS_SLOT_COUNT:
         return {"ams": index // AMS_TRAYS_PER_UNIT, "tray": index % AMS_TRAYS_PER_UNIT}
     if AMS_HT_SLOT_BASE <= index < AMS_HT_SLOT_END:
         return {"ams": AMS_HT_UNIT_BASE + index - AMS_HT_SLOT_BASE, "tray": 0}
+    rack = rack_ams_slot(index)
+    if rack is not None and rack[0] in (rack_units or {}):
+        return {"ams": rack_units[rack[0]], "tray": rack[1]}
     return None
 
 
@@ -1318,13 +1347,21 @@ def tray_mapping_location(value: int) -> dict | None:
     return {"ams": value >> 8, "tray": value & 0xFF}
 
 
-def tray_mapping_slot_index(value: int) -> int | None:
-    """Flat AMS slot index for a print.mapping entry, or None for external spools and unused filaments."""
+def tray_mapping_slot_index(
+    value: int, rack_models: dict[int, str] | None = None
+) -> int | None:
+    """Flat AMS slot index for a print.mapping entry, or None for external spools and unused filaments.
+
+    rack_models maps the unit id of a rack AMS on this printer to its model.
+    """
     unit, tray = value >> 8, value & 0xFF
     if 0 <= unit < AMS_UNIT_COUNT and 0 <= tray < AMS_TRAYS_PER_UNIT:
         return unit * AMS_TRAYS_PER_UNIT + tray
     if AMS_HT_UNIT_BASE <= unit < AMS_HT_UNIT_END and tray == 0:
         return AMS_HT_SLOT_BASE + unit - AMS_HT_UNIT_BASE
+    model = (rack_models or {}).get(unit)
+    if model in RACK_AMS_SLOT_BASE and 0 <= tray < RACK_AMS_SLOT_COUNT[model]:
+        return RACK_AMS_SLOT_BASE[model] + tray
     return None
 
 
@@ -1497,8 +1534,22 @@ class PrintJob:
         # ams_mapping, once at the start of a print.
         if self._tray_mapping is not None:
             return [tray_mapping_location(value) for value in self._tray_mapping]
-        return [ams_slot_location(index) for index in self.ams_mapping or []]
-    
+        rack_units = {model: unit for unit, model in self._rack_ams_models().items()}
+        return [
+            ams_slot_location(index, rack_units) for index in self.ams_mapping or []
+        ]
+
+    def _rack_ams_models(self) -> dict[int, str]:
+        """Unit id to model for the AMS built into this printer, if it has one."""
+        models = {}
+        for unit, ams in self._client._device.ams.data.items():
+            # The model reported in the unit's status comes before its version module.
+            for model in (ams.model, ams.reported_model):
+                if model in RACK_AMS_SLOT_BASE:
+                    models[unit] = model
+                    break
+        return models
+
     def _filament_slot_indexes(self) -> list:
         """Flat AMS slot index per slicer filament, None where the filament isn't on an AMS slot.
 
@@ -1507,7 +1558,11 @@ class PrintJob:
         """
         if self.ams_mapping:
             return list(self.ams_mapping)
-        return [tray_mapping_slot_index(value) for value in self._tray_mapping or []]
+        rack_models = self._rack_ams_models()
+        return [
+            tray_mapping_slot_index(value, rack_models)
+            for value in self._tray_mapping or []
+        ]
 
     @property
     def get_print_weights(self) -> dict:
