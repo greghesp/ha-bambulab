@@ -1542,7 +1542,8 @@ class PrintJob:
     def _rack_ams_models(self) -> dict[int, str]:
         """Unit id to model for the AMS built into this printer, if it has one."""
         models = {}
-        for unit, ams in self._client._device.ams.data.items():
+        # A copy: this runs on the model download thread while MQTT can add a unit.
+        for unit, ams in list(self._client._device.ams.data.items()):
             # The model reported in the unit's status comes before its version module.
             for model in (ams.model, ams.reported_model):
                 if model in RACK_AMS_SLOT_BASE:
