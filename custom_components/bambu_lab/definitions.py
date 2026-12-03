@@ -817,19 +817,6 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         value_fn=lambda self: self.coordinator.get_model().ams.status
     ),
     BambuLabSensorEntityDescription(
-        key="active_tray_index",
-        translation_key="active_tray_index",
-        icon="mdi:tray-full",
-        value_fn=lambda self: self.coordinator.get_model().ams.active_global_tray_index,
-        extra_attributes=lambda self: {
-            "ams_index": self.coordinator.get_model().ams.active_ams_index,
-            "tray_index": self.coordinator.get_model().ams.active_tray_index,
-        },
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
-            Features.AMS
-        ),
-    ),
-    BambuLabSensorEntityDescription(
         key="nozzle_diameter",
         translation_key="nozzle_diameter",
         native_unit_of_measurement=UnitOfLength.MILLIMETERS,
@@ -921,6 +908,23 @@ PRINTER_SENSORS += tuple(
         extra_attributes=lambda self: {"source": "device.cam.tl_external_*_kb"},
     )
     for metric in ("total", "used", "free")
+)
+
+
+PRINTER_SENSORS += (
+    BambuLabSensorEntityDescription(
+        key="active_tray_index",
+        translation_key="active_tray_index",
+        icon="mdi:tray-full",
+        value_fn=lambda self: self.coordinator.get_model().ams.active_global_tray_index,
+        extra_attributes=lambda self: {
+            "ams_index": self.coordinator.get_model().ams.active_ams_index,
+            "tray_index": self.coordinator.get_model().ams.active_tray_index,
+        },
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.AMS
+        ),
+    ),
 )
 
 
