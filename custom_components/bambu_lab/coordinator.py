@@ -685,6 +685,26 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             command['print']['param'] = gcode
         self.client.publish(command)
 
+    def _external_spool_filament_setting_ids(self, ams_device) -> tuple[int, int]:
+        """ams_id and tray_id for ams_filament_setting on an external spool.
+
+        tray_id is hardcoded to 254 for both virtual spools. ams_id carries the
+        address: 255 main, 254 deputy. Same devices as extrusion_cali_sel, which
+        uses the real tray id (255 or 254) instead of this hardcoded 254.
+        """
+        tray_id = 254
+        if self.get_model().supports_feature(Features.DUAL_NOZZLES):
+            # ExternalSpool2 is index 0 / vir_slot 255 (main). The unsuffixed
+            # device is index 1 / vir_slot 254 (deputy).
+            suffix_ams = [("2", 255), ("", 254)]
+        else:
+            suffix_ams = [("", 255)]
+        for suffix, ams_id in suffix_ams:
+            vtray = self.get_virtual_tray_device(suffix)
+            if vtray["identifiers"] == ams_device.identifiers:
+                return ams_id, tray_id
+        return 255, tray_id
+
     def _service_call_set_filament(self, data: dict):
         ams_device, entity_id = self._get_ams_device_and_tray(data)
         if entity_id is None:
@@ -698,11 +718,15 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # entity_entry.unique_id is of the form:
         #   X1C_<PRINTERSERIAL>_AMS_<AMSSERIAL>_tray_1
         # or
-        #   X1C_<PRINTERSERIAL>_ExternalSpool_external_spool
+        #   X1C_<PRINTERSERIAL>_ExternalSpool_external_spool    # main, ams_id 255
+        #   H2C_<PRINTERSERIAL>_ExternalSpool2_external_spool   # main, ams_id 255
+        #   H2C_<PRINTERSERIAL>_ExternalSpool_external_spool    # deputy, ams_id 254
 
-        if entity_unique_id.endswith('_external_spool'):
-            ams_index = 255
-            tray_index = 254
+        external_spool = entity_unique_id.endswith("_external_spool")
+        if external_spool:
+            ams_index, tray_index = self._external_spool_filament_setting_ids(
+                ams_device
+            )
         elif not self.get_model().supports_feature(Features.AMS):
             LOGGER.error(f"AMS not available")
             return False
@@ -740,7 +764,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         command['print']['ams_id'] = ams_index
         command['print']['tray_info_idx'] = data.get('tray_info_idx', '')
         command['print']['tray_id'] = tray_index
-        if ams_index == 255:
+        if external_spool:
             # Bambu Studio sends slot_id 0 here too, an X2D hangs without it
             command['print']['slot_id'] = 0
         command['print']['tray_color'] = tray_color
