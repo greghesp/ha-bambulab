@@ -16,6 +16,7 @@ ENTRY_TYPE_MAKERWORLD = "makerworld"
 ENTRY_TYPE_FILAMENT_INVENTORY = "filament_inventory"
 MAKERWORLD_DATA = f"{DOMAIN}_makerworld"
 FILAMENT_INVENTORY_DATA = f"{DOMAIN}_filament_inventory"
+LEGACY_FILE_CACHE_SWEPT = f"{DOMAIN}_legacy_file_cache_swept"
 BRAND = "Bambu Lab"
 URL_BASE = "/bambu_lab"
 

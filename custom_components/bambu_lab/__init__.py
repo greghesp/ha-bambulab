@@ -435,7 +435,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.async_add_executor_job(migrate_legacy_file_cache, hass, entry.data["serial"])
     except Exception as err:
         LOGGER.error(f"Failed to move the file cache out of www/: {err}")
-        
+    await _async_migrate_other_legacy_file_caches(hass)
+
     coordinator = BambuDataUpdateCoordinator(hass, entry=entry)
     await coordinator.async_config_entry_first_refresh()
 
@@ -548,6 +549,32 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     LOGGER.debug("async_remove_entry")
     if _is_printer_entry(entry):
         await _async_unregister_unused_cards(hass, entry)
+
+async def _async_migrate_other_legacy_file_caches(hass: HomeAssistant) -> None:
+    """Once per start, move caches of printers that aren't set up out of www/ (#2432).
+
+    Printers that are set up move their own cache, so they are skipped here.
+    """
+    from .const import LEGACY_FILE_CACHE_SWEPT
+    from .coordinator import migrate_other_legacy_file_caches
+
+    if hass.data.get(LEGACY_FILE_CACHE_SWEPT):
+        return
+    hass.data[LEGACY_FILE_CACHE_SWEPT] = True
+    active = {
+        serial
+        for other in hass.config_entries.async_entries(
+            DOMAIN, include_ignore=False, include_disabled=False
+        )
+        if _is_printer_entry(other) and (serial := other.data.get("serial"))
+    }
+    try:
+        await hass.async_add_executor_job(
+            migrate_other_legacy_file_caches, hass, active
+        )
+    except Exception as err:
+        LOGGER.error(f"Failed to move old file caches out of www/: {err}")
+
 
 def _is_printer_entry(entry: ConfigEntry) -> bool:
     return entry.data.get(ENTRY_TYPE) not in (ENTRY_TYPE_MAKERWORLD, ENTRY_TYPE_FILAMENT_INVENTORY)
