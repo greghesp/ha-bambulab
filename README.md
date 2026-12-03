@@ -112,7 +112,7 @@ A short tour. The complete list, with per-model notes, is in the
 | AMS 3P Zone Temperature / Humidity | Per zone the P3C's AMS 3P reports. Its optional drying module is not supported yet |
 | AMS Drying | Drying state, time left, temperature and filament (AMS 2 Pro / AMS HT) |
 | Active Tray | The slot feeding the nozzle right now |
-| Active Tray Index | Printer-wide number of the slot feeding the nozzle (AMS 0-15, AMS HT 128-135, `external`, `none`). Changes on every tray switch, even between identical filaments |
+| Active Tray Index | Printer-wide number of the slot feeding the nozzle (AMS 0-15, AMS HT 128-135, AMS 3H 8192-8200, AMS 3P 9216-9222, `external`, `none`). Changes on every tray switch, even between identical filaments |
 | External Spool | Filament on the external spool holder, same attributes as a tray |
 | Hotend Rack | Mounted/docked hotends, wear and usage time (H2C Vortek) |
 | External AMS heater | Runs a SUNLU AMS Heater or EIBOS Series X from the smart plug it's powered by, switching on and off at the AMS humidity you set, with a temperature cutoff and maximum runtime ([details](https://docs.page/greghesp/ha-bambulab/entities#external-ams-heater-or-dryer-sunlu-ams-heater-eibos-series-x)) |

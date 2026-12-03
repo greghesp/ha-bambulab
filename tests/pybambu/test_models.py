@@ -1594,6 +1594,9 @@ class TestAMSList(unittest.TestCase):
         cases = {
             (1 << 8) | 2: 6,  # AMS 2, tray 3
             (128 << 8) | 0: 128,  # AMS HT
+            (32 << 8) | 0: 8192,  # AMS 3H (unit 32), tray 1: not AMS HT 128
+            (32 << 8) | 8: 8200,  # AMS 3H, tray 9
+            (36 << 8) | 6: 9222,  # AMS 3P (unit 36), tray 7
             0xFF00: "external",  # external spool (left / main)
             0xFE00: "external_2",  # second external spool
             0xFFFF: "none",  # unloaded
