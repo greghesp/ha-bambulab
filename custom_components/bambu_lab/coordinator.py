@@ -1377,8 +1377,23 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             is_fixable=False,
             severity=severity,
             translation_key=issue,
-            translation_placeholders = {"device": f"'{self.config_entry.options.get('name', '')}'"},
+            translation_placeholders={"device": f"'{self._printer_display_name()}'"},
         )
+
+    def _printer_display_name(self) -> str:
+        """Name of the printer for repair text.
+
+        LAN setups made before v2.2.17 saved an empty name (#2429), so fall back to
+        the name shown for the printer's device, then to the name a LAN setup gives it now.
+        """
+        name = self.config_entry.options.get("name")
+        if name:
+            return name
+        hadevice = self.get_ha_printer_device()
+        if hadevice is not None and (hadevice.name_by_user or hadevice.name):
+            return hadevice.name_by_user or hadevice.name
+        data = self.config_entry.data
+        return f"{data['device_type']}-{data['serial']}"
 
     async def _async_handle_access_denied(self):
         # The printer refused the MQTT connection with CONNACK code 5. The usual cause is a

@@ -1319,7 +1319,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
 
             if result == 0:
                 printer_name = f"{bambu.get_device().info.device_type}-{config['serial']}"
-                printer_name = self._config_entry.options.get('name', printer_name)
+                printer_name = self._config_entry.options.get("name") or printer_name
                 LOGGER.debug(f"Options Flow: Writing entry for '{printer_name}'")
                 data = dict(self._config_entry.data)
                 options = dict(self._config_entry.options)
