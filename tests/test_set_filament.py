@@ -5,6 +5,7 @@ skip when it is absent and make no MQTT connection: the published command is
 captured from a mocked client.
 """
 import asyncio
+import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -115,8 +116,9 @@ def test_set_filament_without_color_publishes_empty_color():
     ],
 )
 def test_set_filament_addresses_the_selected_external_spool(
-    device_type, spool_suffix, expected_ams_id
+    caplog, device_type, spool_suffix, expected_ams_id
 ):
+    caplog.set_level(logging.WARNING)
     published = _publish_set_filament(
         {"tray_type": "PLA", "tray_info_idx": "GFA00"},
         device_type=device_type,
@@ -129,3 +131,7 @@ def test_set_filament_addresses_the_selected_external_spool(
     # Bambu Studio sends tray_id 254 and slot_id 0 for every external spool.
     assert command["tray_id"] == 254
     assert command["slot_id"] == 0
+    # HA 2026.12 deprecated reading DeviceInfo by key; it stops working in 2027.12.
+    assert not [
+        r for r in caplog.records if "device infos are dataclasses" in r.getMessage()
+    ]

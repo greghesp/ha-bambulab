@@ -700,8 +700,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         else:
             suffix_ams = [("", 255)]
         for suffix, ams_id in suffix_ams:
-            vtray = self.get_virtual_tray_device(suffix)
-            if vtray["identifiers"] == ams_device.identifiers:
+            if self._virtual_tray_identifiers(suffix) == ams_device.identifiers:
                 return ams_id, tray_id
         return 255, tray_id
 
@@ -841,8 +840,10 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             if len(self.get_model().external_spool) == 2:
                 suffices = ['2', '']
             for i, ext_spool in enumerate(self.get_model().external_spool):
-                vtray = self.get_virtual_tray_device(suffices[i])
-                if vtray['identifiers'] == ams_device.identifiers:
+                if (
+                    self._virtual_tray_identifiers(suffices[i])
+                    == ams_device.identifiers
+                ):
                     ams_index = 255 - i
                     # Unless a target temperature override is set, try and find the
                     # midway temperature of the filament set in the ext spool
@@ -1195,17 +1196,19 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 return device
         return None
 
-    def _set_via_device(self, device_info: DeviceInfo):
-        """Link a device to its parent printer.
+    def _via_device(self) -> dict:
+        """DeviceInfo arguments that link a device to its parent printer.
 
         HA 2026.8 deprecated the via_device identifier tuple in favor of
-        via_device_id; older versions don't accept via_device_id at all."""
+        via_device_id; older versions don't accept via_device_id at all.
+        Pass these to the DeviceInfo constructor: HA 2026.12 made DeviceInfo
+        a dataclass and deprecated setting its fields by key."""
         if "via_device_id" in DeviceInfo.__annotations__:
             printer_device = self.get_ha_printer_device()
-            if printer_device is not None:
-                device_info["via_device_id"] = printer_device.id
-        else:
-            device_info["via_device"] = (DOMAIN, self.config_entry.data["serial"])
+            if printer_device is None:
+                return {}
+            return {"via_device_id": printer_device.id}
+        return {"via_device": (DOMAIN, self.config_entry.data["serial"])}
 
     def get_printer_device(self):
         printer_serial = self.config_entry.data["serial"]
@@ -1234,10 +1237,13 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             model=model,
             manufacturer=BRAND,
             hw_version=self.get_model().ams.data[index].hw_version,
-            sw_version=self.get_model().ams.data[index].sw_version
+            sw_version=self.get_model().ams.data[index].sw_version,
+            **self._via_device(),
         )
-        self._set_via_device(device_info)
         return device_info
+
+    def _virtual_tray_identifiers(self, suffix: str) -> set:
+        return {(DOMAIN, f"{self.config_entry.data['serial']}_ExternalSpool{suffix}")}
 
     def get_virtual_tray_device(self, suffix: str):
         printer_serial = self.config_entry.data["serial"]
@@ -1245,14 +1251,14 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         device_name=f"{device_type}_{printer_serial}_ExternalSpool{suffix}"
 
         device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{printer_serial}_ExternalSpool{suffix}")},
+            identifiers=self._virtual_tray_identifiers(suffix),
             name=device_name,
             model="External Spool",
             manufacturer=BRAND,
             hw_version="",
-            sw_version=""
+            sw_version="",
+            **self._via_device(),
         )
-        self._set_via_device(device_info)
         return device_info
 
     def get_hotend_rack_device(self):
@@ -1266,9 +1272,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             model="Hotend Rack",
             manufacturer=BRAND,
             hw_version="",
-            sw_version=""
+            sw_version="",
+            **self._via_device(),
         )
-        self._set_via_device(device_info)
         return device_info
 
     def get_air_purifier_device(self):
@@ -1282,8 +1288,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             manufacturer=BRAND,
             hw_version=purifier.hw_version,
             sw_version=purifier.sw_version,
+            **self._via_device(),
         )
-        self._set_via_device(device_info)
         return device_info
 
     def get_option_enabled(self, option: Options):
