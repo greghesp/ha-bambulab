@@ -2231,7 +2231,10 @@ class PrintJob:
 
         if remote_files:
             # Without the names there is no telling whether the job's file is missing or named differently.
-            shown = [file.path for file in sort_newest_first(remote_files)[:MODEL_CANDIDATES_LOGGED]]
+            shown = [
+                file.path
+                for file in sort_newest_first(remote_files)[:MODEL_CANDIDATES_LOGGED]
+            ]
             more = len(remote_files) - len(shown)
             LOGGER.debug(
                 f"No model candidate matched task name '{self._subtask_name}' "

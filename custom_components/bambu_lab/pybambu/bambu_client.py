@@ -372,7 +372,9 @@ CLEARTEXT_PROBE_TIMEOUT = 3.0
 CLEARTEXT_PROBE_MAX_BYTES = 256
 
 
-def read_cleartext_reply(host: str, port: int, timeout: float = CLEARTEXT_PROBE_TIMEOUT) -> str | None:
+def read_cleartext_reply(
+    host: str, port: int, timeout: float = CLEARTEXT_PROBE_TIMEOUT
+) -> str | None:
     """Read the first line a server sends on a plain connection, or None if it sends nothing readable."""
     deadline = time.monotonic() + timeout
     try:
@@ -380,7 +382,9 @@ def read_cleartext_reply(host: str, port: int, timeout: float = CLEARTEXT_PROBE_
             sock.settimeout(max(0.05, deadline - time.monotonic()))
             raw = sock.recv(CLEARTEXT_PROBE_MAX_BYTES)
     except OSError as e:
-        LOGGER.debug(f"Cleartext probe of {host}:{port} failed: {type(e).__name__}: {e}")
+        LOGGER.debug(
+            f"Cleartext probe of {host}:{port} failed: {type(e).__name__}: {e}"
+        )
         return None
     # A TLS record starts with a content type byte below 0x20; only printable text is a reply.
     text = raw.decode("ascii", errors="replace").splitlines()[0].strip() if raw else ""
@@ -905,7 +909,6 @@ class BambuClient:
             self._cancel_offline_timer()
             self.client = None
 
-
     def ftp_connection(self) -> ImplicitFTP_TLS:
         ftp = ImplicitFTP_TLS(context=self.local_tls_context)
         try:
@@ -927,7 +930,9 @@ class BambuClient:
         """
         reply = read_cleartext_reply(self._device.info.ip_address, FTPS_PORT)
         if reply is None:
-            LOGGER.debug("Printer answered port 990 with something other than TLS, and nothing readable on a retry.")
+            LOGGER.debug(
+                "Printer answered port 990 with something other than TLS, and nothing readable on a retry."
+            )
             return
         if reply == self._ftps_cleartext_reply_warned:
             LOGGER.debug(f"Printer answered port 990 in cleartext again: {reply}")
