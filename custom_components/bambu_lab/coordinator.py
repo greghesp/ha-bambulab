@@ -145,6 +145,18 @@ def report_file_cache_storage(
     )
 
 
+def migrate_other_legacy_file_caches(
+    hass: HomeAssistant, root: Path, skip: set[str]
+) -> None:
+    """Move caches of printers that are not set up out of www/ into root.
+
+    Blocking: run in the executor.
+    """
+    from .file_cache import legacy_cache_root, migrate_other_legacy_caches
+
+    migrate_other_legacy_caches(legacy_cache_root(hass.config.config_dir), root, skip)
+
+
 class BambuDataUpdateCoordinator(DataUpdateCoordinator):
     hass: HomeAssistant
     _updatedDevice: bool
