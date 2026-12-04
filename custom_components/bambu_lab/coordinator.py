@@ -90,6 +90,17 @@ def migrate_legacy_file_cache(hass: HomeAssistant, serial: str) -> None:
     migrate_legacy_cache(legacy_cache_dir(hass.config.config_dir, serial), file_cache_dir(hass, serial))
 
 
+def migrate_other_legacy_file_caches(hass: HomeAssistant, skip: set[str]) -> None:
+    """Move caches of printers that are not set up out of www/. Blocking: run in the executor."""
+    from .file_cache import legacy_cache_root, migrate_other_legacy_caches
+
+    migrate_other_legacy_caches(
+        legacy_cache_root(hass.config.config_dir),
+        cache_root(hass.config.media_dirs.get("local"), hass.config.config_dir),
+        skip,
+    )
+
+
 class BambuDataUpdateCoordinator(DataUpdateCoordinator):
     hass: HomeAssistant
     _updatedDevice: bool

@@ -89,3 +89,54 @@ def test_migrate_is_a_no_op_without_legacy_cache(tmp_path):
     file_cache.migrate_legacy_cache(tmp_path / "www" / "media" / "ha-bambulab" / SERIAL, new)
 
     assert not new.exists()
+
+
+def test_migrate_other_moves_caches_of_printers_not_set_up(tmp_path):
+    # A printer removed or disabled before the upgrade never moves its own cache (#2432).
+    root = file_cache.legacy_cache_root(str(tmp_path / "config"))
+    new_root = tmp_path / "media" / "ha-bambulab"
+    _write(root / "REMOVED" / "prints" / "a.gcode.3mf", b"a")
+    _write(root / "stray.jpg", b"s")
+
+    file_cache.migrate_other_legacy_caches(root, new_root, skip=set())
+
+    assert (new_root / "REMOVED" / "prints" / "a.gcode.3mf").read_bytes() == b"a"
+    assert (new_root / "stray.jpg").read_bytes() == b"s"
+    assert not root.exists()
+    assert root.parent.exists()  # www/media is left for the user
+
+
+def test_migrate_other_skips_printers_being_set_up(tmp_path):
+    root = file_cache.legacy_cache_root(str(tmp_path / "config"))
+    new_root = tmp_path / "media" / "ha-bambulab"
+    _write(root / SERIAL / "prints" / "mine.3mf", b"mine")
+    _write(root / "OTHER" / "prints" / "b.3mf", b"b")
+
+    file_cache.migrate_other_legacy_caches(root, new_root, skip={SERIAL})
+
+    assert (root / SERIAL / "prints" / "mine.3mf").exists()
+    assert not (new_root / SERIAL).exists()
+    assert (new_root / "OTHER" / "prints" / "b.3mf").read_bytes() == b"b"
+    assert not (root / "OTHER").exists()
+
+
+def test_migrate_other_drops_stray_file_already_at_destination(tmp_path):
+    root = file_cache.legacy_cache_root(str(tmp_path / "config"))
+    new_root = tmp_path / "media" / "ha-bambulab"
+    _write(root / "stray.jpg", b"old")
+    _write(new_root / "stray.jpg", b"new")
+
+    file_cache.migrate_other_legacy_caches(root, new_root, skip=set())
+
+    assert (new_root / "stray.jpg").read_bytes() == b"new"
+    assert not root.exists()
+
+
+def test_migrate_other_is_a_no_op_without_legacy_folder(tmp_path):
+    new_root = tmp_path / "media" / "ha-bambulab"
+
+    file_cache.migrate_other_legacy_caches(
+        tmp_path / "www" / "media" / "ha-bambulab", new_root, skip=set()
+    )
+
+    assert not new_root.exists()

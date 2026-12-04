@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import shutil
+from collections.abc import Collection
 from pathlib import Path
 
 LOGGER = logging.getLogger(__name__)
@@ -32,9 +33,14 @@ def cache_root(media_dir: str | None, config_dir: str) -> Path:
     return base / CACHE_DIR_NAME
 
 
+def legacy_cache_root(config_dir: str) -> Path:
+    """The old, publicly served folder that held every printer's cache."""
+    return Path(config_dir) / LEGACY_RELATIVE_ROOT
+
+
 def legacy_cache_dir(config_dir: str, serial: str) -> Path:
     """The old, publicly served cache location for a printer."""
-    return Path(config_dir) / LEGACY_RELATIVE_ROOT / serial
+    return legacy_cache_root(config_dir) / serial
 
 
 def migrate_legacy_cache(legacy_dir: Path, new_dir: Path) -> None:
@@ -70,5 +76,52 @@ def migrate_legacy_cache(legacy_dir: Path, new_dir: Path) -> None:
     # www/ and www/media are left alone as the user may use them for other things.
     try:
         legacy_dir.parent.rmdir()
+    except OSError:
+        pass
+
+
+def migrate_other_legacy_caches(
+    legacy_root: Path, new_root: Path, skip: Collection[str]
+) -> None:
+    """Move what is left in the old www/ folder, except the caches named in skip.
+
+    Each printer moves its own cache when it is set up, so caches of printers that
+    were removed, disabled or ignored before the upgrade would otherwise stay
+    publicly readable forever (#2432). skip holds the serials of the printers that
+    are being set up, so this never races with their own migration.
+    """
+    if not legacy_root.is_dir():
+        return
+
+    for child in sorted(legacy_root.iterdir()):
+        if child.name in skip:
+            continue
+        if child.is_dir():
+            migrate_legacy_cache(child, new_root / child.name)
+            continue
+        dest = new_root / child.name
+        try:
+            if dest.exists():
+                child.unlink()
+            else:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(child), str(dest))
+        except OSError as err:
+            LOGGER.warning("Could not move cached file '%s': %s", child, err)
+
+    if not legacy_root.is_dir():
+        return
+    remaining = sorted(p.name for p in legacy_root.iterdir() if p.name not in skip)
+    if remaining:
+        LOGGER.error(
+            "Could not remove everything from the old Bambu Lab file cache '%s' (%s). It is "
+            "served publicly at /local/ and should be deleted manually.",
+            legacy_root,
+            ", ".join(remaining),
+        )
+        return
+
+    try:
+        legacy_root.rmdir()
     except OSError:
         pass
