@@ -2539,3 +2539,103 @@ class TestModelNameMatching(unittest.TestCase):
 
         self.assertIn("Tom & Jerry 3c3.gcode.3mf", candidates)
         self.assertEqual([file.path for file in selected], ["/cache/Tom & Jerry 3c3.gcode.3mf"])
+
+
+from datetime import UTC  # noqa: E402
+
+from pybambu.models import model_has_plate, model_title  # noqa: E402
+
+
+class TestModelTitleMatching(unittest.TestCase):
+    """A print started from the printer's file list reports the 3mf Title as its task name."""
+
+    def setUp(self):
+        self.client = MagicMock()
+        self.print_job = PrintJob(self.client)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.source = MagicMock()
+        self.source.name = Ftps990MediaSource.name
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def make_3mf(self, name, title, plates=(1,)):
+        path = os.path.join(self.tmp.name, name)
+        with ZipFile(path, "w") as archive:
+            archive.writestr(
+                "3D/3dmodel.model",
+                '<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter">\n'
+                f' <metadata name="Title">{title}</metadata>\n</model>\n',
+            )
+            for plate in plates:
+                archive.writestr(f"Metadata/plate_{plate}.gcode", "; gcode")
+        return path
+
+    def remote(self, path, modified_hour):
+        return RemoteMediaFile(
+            name=path.rsplit("/", 1)[-1],
+            path=path,
+            size=1000,
+            media_type="model",
+            source=Ftps990MediaSource.name,
+            storage="external",
+            modified=datetime(2026, 11, 30, modified_hour, 0, tzinfo=UTC),
+        )
+
+    def test_model_title_reads_and_decodes_the_title(self):
+        path = self.make_3mf("a.3mf", "Tom &amp; Jerry")
+        self.assertEqual(model_title(path), "Tom & Jerry")
+        self.assertTrue(model_has_plate(path, "1"))
+        self.assertFalse(model_has_plate(path, "2"))
+        self.assertTrue(model_has_plate(path, ""))
+
+    def test_finds_the_model_by_title_when_no_file_name_matches(self):
+        other = self.remote("/Other.gcode.3mf", 14)
+        wanted = self.remote("/BaumNapf_-_Normal_-_11cm.gcode.3mf", 12)
+        local = {
+            other.path: self.make_3mf("other.3mf", "Something else"),
+            wanted.path: self.make_3mf("baum.3mf", "Eck Baumnapf"),
+        }
+        self.print_job._subtask_name = "Eck Baumnapf"
+        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
+        self.print_job._collect_remote_files = MagicMock(return_value=[other, wanted])
+        self.print_job._download_model_file_from_remote = MagicMock(
+            side_effect=lambda source, remote_file, progress_callback=None: local[
+                remote_file.path
+            ]
+        )
+
+        result = self.print_job._attempt_remote_model_download([self.source])
+
+        self.assertEqual(local[wanted.path], result)
+
+    def test_prefers_the_file_that_holds_the_printing_plate(self):
+        newer = self.remote("/Drawer_A.gcode.3mf", 14)
+        older = self.remote("/Drawer_B.gcode.3mf", 12)
+        local = {
+            newer.path: self.make_3mf("a.3mf", "Storage unit", plates=(1,)),
+            older.path: self.make_3mf("b.3mf", "Storage unit", plates=(1, 3)),
+        }
+        self.print_job._subtask_name = "Storage unit"
+        self.print_job.gcode_file = "/data/Metadata/plate_3.gcode"
+        self.print_job._download_model_file_from_remote = MagicMock(
+            side_effect=lambda source, remote_file, progress_callback=None: local[
+                remote_file.path
+            ]
+        )
+
+        self.assertEqual(
+            local[older.path],
+            self.print_job._find_model_by_title([self.source], [newer, older]),
+        )
+
+    def test_returns_none_when_no_title_matches(self):
+        remote_file = self.remote("/Other.gcode.3mf", 14)
+        path = self.make_3mf("other.3mf", "Something else")
+        self.print_job._subtask_name = "Eck Baumnapf"
+        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
+        self.print_job._download_model_file_from_remote = MagicMock(return_value=path)
+
+        self.assertIsNone(
+            self.print_job._find_model_by_title([self.source], [remote_file])
+        )
