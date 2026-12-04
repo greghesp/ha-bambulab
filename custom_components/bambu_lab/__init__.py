@@ -469,6 +469,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     coordinator.ams_heaters = async_setup_ams_heaters(hass, entry, coordinator)
 
+    from .panda_devices import async_setup_panda_devices
+
+    coordinator.panda_devices = async_setup_panda_devices(hass, entry, coordinator)
+
     # Register file cache API endpoints
     hass.http.register_view(PrintHistoryAPIView(hass))
     hass.http.register_view(VideoAPIView(hass))
