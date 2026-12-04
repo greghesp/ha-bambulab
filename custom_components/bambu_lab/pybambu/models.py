@@ -6129,9 +6129,11 @@ class FilamentInfo:
 class SlicerSettings:
     custom_filaments: dict = field(default_factory=dict)
 
-    def __init__(self, client):
+    def __init__(self, client, startup_delay: float = 0):
         self._client = client
         self.custom_filaments = {}
+        self._startup_delay = max(0, startup_delay)
+        self._startup_delay_pending = True
 
     @property
     def filaments(self):
@@ -6168,7 +6170,6 @@ class SlicerSettings:
     # within seconds of a restart and the cloud answers some with 429. Spread the
     # initial requests out and retry transient failures with backoff and jitter (#2304).
     MAX_ATTEMPTS = 4
-    INITIAL_JITTER_S = (0, 10)
     RETRY_DELAY_S = (15, 45)
 
     def update(self):
@@ -6182,7 +6183,10 @@ class SlicerSettings:
 
         printer = f"{self._client._device.info.device_type} / {self._client._serial}"
         LOGGER.debug(f"Loading slicer settings for {printer}")
-        time.sleep(random.uniform(*self.INITIAL_JITTER_S))
+        if self._startup_delay_pending:
+            self._startup_delay_pending = False
+            if self._startup_delay:
+                time.sleep(self._startup_delay)
 
         for attempt in range(1, self.MAX_ATTEMPTS + 1):
             try:

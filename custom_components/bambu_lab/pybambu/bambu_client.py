@@ -477,7 +477,10 @@ class BambuClient:
             auth_token = config.get('auth_token', '')
         )
         self._loaded_slicer_settings = False
-        self.slicer_settings = SlicerSettings(self)
+        self.slicer_settings = SlicerSettings(
+            self,
+            startup_delay=config.get("slicer_settings_startup_delay", 0),
+        )
         language = config.get('user_language', 'pt')
         if 'zh' in language:
             language = 'zh-CN'
