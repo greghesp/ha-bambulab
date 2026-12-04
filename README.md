@@ -371,8 +371,11 @@ automation:
 ```
 
 Example: send the timelapse with Telegram. Telegram reads the file from disk,
-so the cache folder (default `/config/www/media/ha-bambulab`) must be listed in
-`homeassistant: allowlist_external_dirs`.
+so the cache folder must be listed in `homeassistant: allowlist_external_dirs`.
+It is `ha-bambulab` inside Home Assistant's media folder (`/media/ha-bambulab`
+on Home Assistant OS). In a Docker install where the media folder is not a
+mounted volume, it is `/config/media/ha-bambulab` instead, and a repair issue
+explains how to mount the media folder.
 
 ```yaml
 automation:

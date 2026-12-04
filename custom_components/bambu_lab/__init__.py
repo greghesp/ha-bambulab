@@ -1,14 +1,15 @@
 """The Bambu Lab component."""
 
 import asyncio
+import mimetypes
 import os
 import uuid
-import mimetypes
 from datetime import datetime
-from typing import Any, Dict, List, Optional
 from pathlib import Path
 
+from aiohttp import web
 from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import (
@@ -17,17 +18,17 @@ from homeassistant.core import (
     SupportsResponse,
 )
 from homeassistant.helpers import entity_platform
-from homeassistant.components.http import HomeAssistantView
-from aiohttp import web
 
+from .ams_heater_controller import async_setup_ams_heaters
+from .config_flow import CONFIG_VERSION
 from .const import (
+    DEFAULT_FILAMENT_INVENTORY_INTERVAL,
     DOMAIN,
     ENTRY_TYPE,
     ENTRY_TYPE_FILAMENT_INVENTORY,
     ENTRY_TYPE_MAKERWORLD,
-    DEFAULT_FILAMENT_INVENTORY_INTERVAL,
-    LOGGER,
     FILAMENT_INVENTORY_DATA,
+    LOGGER,
     MAKERWORLD_DATA,
     OPTION_FILAMENT_INVENTORY_INTERVAL,
     PLATFORMS,
@@ -35,15 +36,18 @@ from .const import (
     SERVICE_CALL_FUTURES,
     SERVICE_CALL_ID,
 )
-from .ams_heater_controller import async_setup_ams_heaters
-from .coordinator import BambuDataUpdateCoordinator, migrate_legacy_file_cache
+from .coordinator import (
+    FILE_CACHE_ROOT_DATA,
+    BambuDataUpdateCoordinator,
+    prepare_file_cache,
+    report_file_cache_storage,
+)
+from .diagnostics import TO_REDACT
 from .filamentinventory import BambuFilamentCoordinator, async_get_filament_inventory
+from .frontend import BambuLabCardRegistration
 from .makerworld import create_makerworld_coordinator
 from .pybambu.bambu_cloud import BambuCloud
 from .pybambu.utils import normalize_service_target
-from .diagnostics import TO_REDACT
-from .frontend import BambuLabCardRegistration
-from .config_flow import CONFIG_VERSION
 
 
 class PrintHistoryAPIView(HomeAssistantView):
@@ -432,10 +436,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await _async_update_card_registration(hass)
 
     try:
-        await hass.async_add_executor_job(migrate_legacy_file_cache, hass, entry.data["serial"])
+        root, media_is_persistent = await hass.async_add_executor_job(
+            prepare_file_cache, hass, entry.data["serial"]
+        )
+        hass.data[FILE_CACHE_ROOT_DATA] = root
+        report_file_cache_storage(hass, root, media_is_persistent)
     except Exception as err:
-        LOGGER.error(f"Failed to move the file cache out of www/: {err}")
-        
+        LOGGER.error(f"Failed to prepare the file cache: {err}")
+
     coordinator = BambuDataUpdateCoordinator(hass, entry=entry)
     await coordinator.async_config_entry_first_refresh()
 
