@@ -4841,6 +4841,32 @@ class AMSList:
         return self._active_slot()[1]
 
     @property
+    def active_global_tray_index(self) -> int | str:
+        """Printer-wide index of the tray feeding the active nozzle.
+
+        Changes on every tray switch, even when both trays hold identical
+        filament. Standard AMS -> ams_index * 4 + tray (0-15) and AMS HT ->
+        its unit id (128-135), as in the legacy tray_now. Any other unit,
+        such as the AMS 3H (unit 32) or AMS 3P (unit 36), uses the extruder
+        snow encoding (unit << 8) | tray, since unit * 4 + tray would put
+        the AMS 3H's trays on the AMS HT range. External spools ->
+        "external" / "external_2", and "none" when nothing is loaded.
+        """
+        ams_index = self.active_ams_index
+        tray_index = self.active_tray_index
+        if tray_index == 255:
+            return "none"
+        if ams_index == 255:
+            return "external"
+        if ams_index == 254:
+            return "external_2"
+        if AMS_HT_UNIT_BASE <= ams_index < AMS_HT_UNIT_END:
+            return ams_index
+        if ams_index < AMS_UNIT_COUNT and tray_index < AMS_TRAYS_PER_UNIT:
+            return ams_index * AMS_TRAYS_PER_UNIT + tray_index
+        return (ams_index << 8) | tray_index
+
+    @property
     def active_tray(self):
         if self.active_ams_index == 255:
             if self.active_tray_index == 255:
