@@ -115,6 +115,8 @@ from .media_sources import (
 # is unknown. The delay doubles after each request up to the maximum.
 VERSION_INFO_RETRY_MIN = 5
 VERSION_INFO_RETRY_MAX = 300
+# How many remote file names to log when no model candidate matches the running job.
+MODEL_CANDIDATES_LOGGED = 40
 
 
 class Device:
@@ -1469,6 +1471,8 @@ class PrintJob:
         self._next_task_name_request_at = None
         # Set once every media source has failed to list files, so the warning isn't repeated each print.
         self._media_unreachable_warned = False
+        # Set once the hint to sign in to Bambu Cloud has been logged, so it isn't repeated each print.
+        self._cloud_task_hint_logged = False
         self._task_data = None
         self._cloud_task_retries = 0
         # None until the cloud has been asked about the print that is running.
@@ -2335,6 +2339,18 @@ class PrintJob:
                 return []
             return self._remote_file_aliases(remote_files, sorted_files[0])
 
+        if remote_files:
+            # Without the names there is no telling whether the job's file is missing or named differently.
+            shown = [
+                file.path
+                for file in sort_newest_first(remote_files)[:MODEL_CANDIDATES_LOGGED]
+            ]
+            more = len(remote_files) - len(shown)
+            LOGGER.debug(
+                f"No model candidate matched task name '{self._subtask_name}' "
+                f"(tried {filenames_to_try}). Newest files on the printer: {shown}"
+                + (f" and {more} more" if more > 0 else "")
+            )
         return []
 
     def _model_cache_paths(self, remote_file: RemoteMediaFile) -> tuple[Path, Path]:
@@ -3338,6 +3354,21 @@ class PrintJob:
             LOGGER.error(f"Error parsing slice_info.config metadata: {e}")
             return False
 
+    def _log_cloud_task_hint(self) -> None:
+        """Say how to get the print figures when the printer won't hand over the job's file.
+
+        H2D firmware keeps jobs sent from Bambu Studio on internal storage, which it won't list for
+        the integration (#2417). The cloud task carries the same weight, cover and AMS usage.
+        """
+        if self._cloud_task_hint_logged or self._client.bambu_cloud.auth_token != "":
+            return
+        self._cloud_task_hint_logged = True
+        LOGGER.warning(
+            "Couldn't read this print's file from the printer, so print weight, cover image and filament "
+            "usage stay empty. Sign in to Bambu Cloud in the integration's options to get them from the "
+            "cloud print task instead."
+        )
+
     def _attempt_direct_metadata_download(self) -> bool:
         """Attempt to download slice_info.config and plate image directly via FTPS (e.g. for P1/P2/A1 printers in LAN mode)."""
         ftp = None
@@ -3484,6 +3515,7 @@ class PrintJob:
                 self.prune_print_history_files()
                 return True
             LOGGER.debug("Direct metadata download also failed.")
+            self._log_cloud_task_hint()
             if not cover_loaded:
                 self._next_model_retry_at = time.monotonic() + 300
                 self._loaded_model_data = False
