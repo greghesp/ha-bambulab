@@ -1242,7 +1242,12 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
             default_host = user_input['host']
         default_serial = self._config_entry.data['serial']
         default_local_mqtt = self._config_entry.options.get('local_mqtt', False)
-        default_access_code = self._config_entry.options.get('access_code', access_code)
+        # Prefer the cloud's code: the stored one is what's wrong after the printer's code changes.
+        default_access_code = (
+            (access_code or self._config_entry.options.get("access_code", ""))
+            if user_input is None
+            else user_input["access_code"]
+        )
         default_print_cache_count = (
             self._config_entry.options.get("print_cache_count", "100")
             if user_input is None
