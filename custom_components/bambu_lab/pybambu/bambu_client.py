@@ -454,6 +454,7 @@ class BambuClient:
     _test_mode: bool = False
     _mock: bool = False
     _last_error_code: int = 0
+    _connack_code: int | None = None
     client = None
 
     def __init__(self, config):
@@ -495,6 +496,8 @@ class BambuClient:
         self._port = 8883
         self._refreshed = False
         self._last_error_code = 0
+        # The return code of the last CONNACK, or None before the first one.
+        self._connack_code: int | None = None
         self._offline_timer: threading.Timer | None = None
         self._offline_lock = threading.Lock()
 
@@ -653,6 +656,12 @@ class BambuClient:
                    result_code: int,
                    properties: mqtt.Properties | None = None, ):
         """Handle connection"""
+        self._connack_code = result_code
+        if result_code != 0:
+            # The printer turned the connection away. paho closes it and calls on_disconnect next,
+            # which needs this code: paho reports every refusal there as code 5.
+            LOGGER.debug(f"On Connect: Printer refused the connection: {result_code}")
+            return
         LOGGER.debug(f"On Connect: Connected to printer: {result_code}")
         self._on_connect()
 
@@ -701,6 +710,16 @@ class BambuClient:
                       userdata: None,
                       result_code: int):
         """Called when MQTT Disconnects"""
+        if result_code == 5 and self._connack_code not in (None, 4, 5):
+            # paho reports every refused connection as code 5, whatever reason the printer gave.
+            # Only CONNACK 4 (bad user name or password) and 5 (not authorised) mean the access
+            # code was rejected. Anything else, such as 3 (server unavailable), says nothing about
+            # the code and may clear up on the next attempt, so let paho keep retrying.
+            LOGGER.debug(
+                f"On Disconnect: Printer refused the connection with code {self._connack_code}. Retrying."
+            )
+            self._on_disconnect()
+            return
         if (result_code == 0):
             LOGGER.debug(f"On Disconnect: Printer disconnected cleanly")
         else:
