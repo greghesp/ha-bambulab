@@ -95,7 +95,13 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
     _updatedDevice: bool
     latest_usage_hours: float
 
-    def __init__(self, hass, *, entry: ConfigEntry) -> None:
+    def __init__(
+        self,
+        hass,
+        *,
+        entry: ConfigEntry,
+        slicer_settings_startup_delay: float = 0,
+    ) -> None:
         self._hass = hass
         self._entry = entry
         LOGGER.debug(f"ConfigEntry.Id: {entry.entry_id}")
@@ -105,6 +111,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         config.update(entry.options.items())
         config['user_language'] = hass.config.language
         config['file_cache_path'] = self.get_file_cache_directory(config['serial'])
+        config["slicer_settings_startup_delay"] = slicer_settings_startup_delay
         self.client = BambuClient(config)
         remove_legacy_makerworld_device(hass, entry)
         remove_legacy_filament_inventory_entity(hass, entry)
