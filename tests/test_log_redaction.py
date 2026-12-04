@@ -1,7 +1,7 @@
 import logging
 
+from custom_components.bambu_lab import log_redaction
 from custom_components.bambu_lab.log_redaction import (
-    LOG_OBFUSCATION_FILTER,
     LogObfuscationFilter,
     mask_serial,
     register_auth_token,
@@ -64,7 +64,9 @@ def test_redacts_arbitrary_sensitive_value_case_insensitively():
     assert record.getMessage() == "Account: [EMAIL]"
 
 
-def test_auth_token_is_replaced_with_fixed_label():
+def test_auth_token_is_replaced_with_fixed_label(monkeypatch):
+    redactor = LogObfuscationFilter()
+    monkeypatch.setattr(log_redaction, "LOG_OBFUSCATION_FILTER", redactor)
     auth_token = "TEST_AUTH_TOKEN_123"
     register_auth_token(auth_token)
     record = logging.LogRecord(
@@ -77,6 +79,27 @@ def test_auth_token_is_replaced_with_fixed_label():
         None,
     )
 
-    LOG_OBFUSCATION_FILTER.filter(record)
+    redactor.filter(record)
 
     assert record.getMessage() == "Cloud token: AUTH_TOKEN"
+
+
+def test_replacements_are_applied_once_to_original_text():
+    redactor = LogObfuscationFilter()
+    redactor.add_replacement("token", "AUTH_TOKEN")
+    redactor.add_replacement("TEST_AUTH_TOKEN_123", "AUTH_TOKEN")
+    record = logging.LogRecord(
+        "custom_components.bambu_lab",
+        logging.INFO,
+        __file__,
+        1,
+        "Cloud token: %s",
+        ("test_auth_token_123",),
+        None,
+    )
+    record.device = "test_auth_token_123"
+
+    redactor.filter(record)
+
+    assert record.getMessage() == "Cloud AUTH_TOKEN: AUTH_TOKEN"
+    assert record.device == "AUTH_TOKEN"

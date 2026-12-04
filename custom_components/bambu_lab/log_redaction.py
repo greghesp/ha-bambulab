@@ -15,32 +15,34 @@ class LogObfuscationFilter(logging.Filter):
 
     def __init__(self) -> None:
         super().__init__()
-        self._replacements: dict[str, tuple[re.Pattern[str], str]] = {}
+        self._replacements: dict[str, str] = {}
+        self._pattern: re.Pattern[str] | None = None
+        self._ordered_replacements: tuple[str, ...] = ()
         self._lock = RLock()
 
     def add_replacement(self, value: str | None, replacement: str) -> None:
         if not isinstance(value, str) or not value:
             return
         with self._lock:
-            self._replacements[value] = (
-                re.compile(re.escape(value), re.IGNORECASE),
-                replacement,
+            self._replacements[value] = replacement
+            replacements = sorted(
+                self._replacements.items(), key=lambda item: len(item[0]), reverse=True
             )
+            self._pattern = re.compile(
+                "|".join(f"({re.escape(value)})" for value, _ in replacements),
+                re.IGNORECASE,
+            )
+            self._ordered_replacements = tuple(value for _, value in replacements)
 
     def filter(self, record: logging.LogRecord) -> bool:
         with self._lock:
-            replacements = sorted(
-                self._replacements.items(),
-                key=lambda item: len(item[0]),
-                reverse=True,
-            )
+            pattern = self._pattern
+            replacements = self._ordered_replacements
 
         def redact(value: str) -> str:
-            for _, (pattern, replacement) in replacements:
-                value = pattern.sub(
-                    lambda _, replacement=replacement: replacement, value
-                )
-            return value
+            if pattern is None:
+                return value
+            return pattern.sub(lambda match: replacements[match.lastindex - 1], value)
 
         record.msg = redact(record.getMessage())
         record.args = ()
@@ -51,7 +53,7 @@ class LogObfuscationFilter(logging.Filter):
         if record.stack_info:
             record.stack_info = redact(record.stack_info)
         for key, value in record.__dict__.items():
-            if isinstance(value, str):
+            if key not in ("msg", "exc_text", "stack_info") and isinstance(value, str):
                 record.__dict__[key] = redact(value)
         return True
 
