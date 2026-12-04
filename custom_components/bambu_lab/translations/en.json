@@ -336,6 +336,12 @@
       "resume": {
         "name": "Resume"
       },
+      "retry_load_filament": {
+        "name": "Retry loading filament"
+      },
+      "done_load_filament": {
+        "name": "Filament loaded"
+      },
       "stop": {
         "name": "Stop"
       },
