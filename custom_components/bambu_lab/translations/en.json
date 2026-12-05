@@ -1054,6 +1054,9 @@
           "empty": {
             "name": "Empty"
           },
+          "in_extruder": {
+            "name": "In extruder"
+          },
           "k_value": {
             "name": "K value"
           },
@@ -1118,6 +1121,9 @@
           },
           "empty": {
             "name": "Empty"
+          },
+          "in_extruder": {
+            "name": "In extruder"
           },
           "k_value": {
             "name": "K value"
