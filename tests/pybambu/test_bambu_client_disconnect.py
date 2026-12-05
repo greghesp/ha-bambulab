@@ -1,5 +1,6 @@
 import asyncio
 import socket
+import ssl
 import tempfile
 import threading
 import time
@@ -271,9 +272,8 @@ class TestChamberConnectTimeout(unittest.TestCase):
         self.assertIsNotNone(timeouts[0])
 
 
-class TestMqttDnsFailureBackoff(unittest.TestCase):
-    """A printer added by hostname whose DNS entry disappears while it is off must not
-    retry every second and fill the log with errors."""
+class _MqttThreadRetryTestCase(unittest.TestCase):
+    """Runs MqttThread.run against scripted connect results and records each retry delay."""
 
     def setUp(self):
         self.client = MagicMock()
@@ -301,6 +301,11 @@ class TestMqttDnsFailureBackoff(unittest.TestCase):
         with patch.object(self.thread._stop_event, "wait", side_effect=wait):
             self.thread.run()
 
+
+class TestMqttDnsFailureBackoff(_MqttThreadRetryTestCase):
+    """A printer added by hostname whose DNS entry disappears while it is off must not
+    retry every second and fill the log with errors."""
+
     def test_retry_delay_grows_and_is_capped(self):
         dns_error = socket.gaierror(-2, "Name or service not known")
         with self.assertLogs(LOGGER, level="DEBUG") as logs:
@@ -317,6 +322,43 @@ class TestMqttDnsFailureBackoff(unittest.TestCase):
         with self.assertLogs(LOGGER, level="DEBUG") as logs:
             # The successful connect is followed by a ConnectionError, which waits 5 seconds.
             self._run([dns_error, dns_error, dns_error, None] + [dns_error] * 16)
+
+        self.assertEqual(self.delays[:6], [5, 10, 20, 5, 5, 10])
+        warnings = [line for line in logs.output if line.startswith("WARNING")]
+        self.assertEqual(len(warnings), 2)
+
+
+class TestMqttCertificateFailureBackoff(_MqttThreadRetryTestCase):
+    """A printer whose TLS certificate fails verification fails every attempt the same way, so it
+    must not be retried every second with two errors logged each time."""
+
+    @staticmethod
+    def _cert_error():
+        return ssl.SSLCertVerificationError(
+            1,
+            "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: "
+            "unable to get local issuer certificate (_ssl.c:1032)",
+        )
+
+    def test_retry_delay_grows_and_is_capped(self):
+        with self.assertLogs(LOGGER, level="DEBUG") as logs:
+            self._run([self._cert_error() for _ in range(20)])
+
+        self.assertEqual(self.delays[:6], [5, 10, 20, 40, 60, 60])
+        self.assertEqual(max(self.delays), 60)
+        warnings = [line for line in logs.output if line.startswith("WARNING")]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("certificate", warnings[0])
+        self.assertFalse([line for line in logs.output if line.startswith("ERROR")])
+
+    def test_retry_delay_resets_after_a_successful_connect(self):
+        with self.assertLogs(LOGGER, level="DEBUG") as logs:
+            # The successful connect is followed by a ConnectionError, which waits 5 seconds.
+            self._run(
+                [self._cert_error() for _ in range(3)]
+                + [None]
+                + [self._cert_error() for _ in range(16)]
+            )
 
         self.assertEqual(self.delays[:6], [5, 10, 20, 5, 5, 10])
         warnings = [line for line in logs.output if line.startswith("WARNING")]
