@@ -943,6 +943,68 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = PRINTER_SENSORS +
     _track_switch_sensor(input_index) for input_index in range(2)
 )
 
+
+def _extruder_tray_attributes(model, extruder_id: int) -> dict:
+    tray = model.ams.extruder_loaded_tray(extruder_id)
+    if tray is None:
+        return {}
+    ams_index, tray_index = model.ams.extruder_ams_slot(extruder_id)
+    k_value = {"k_value": tray.k} if model.supports_feature(Features.K_VALUE) else {}
+    return {
+        "ams_index": ams_index,
+        "bed_temp": tray.bed_temp,
+        "color": f"#{tray.color}",
+        "color_name": tray.color_name,
+        "cols": [f"#{c}" for c in tray.cols],
+        "ctype": tray.ctype,
+        "dry_temp": tray.dry_temp,
+        "dry_time": tray.dry_time,
+        "filament_id": tray.idx,
+        **k_value,
+        "tray_weight": tray.tray_weight,
+        "name": tray.name,
+        "nozzle_temp_min": tray.nozzle_temp_min,
+        "nozzle_temp_max": tray.nozzle_temp_max,
+        "remain": tray.remain,
+        "remain_enabled": tray.remain_enabled,
+        "tag_uid": tray.tag_uid,
+        "tray_index": tray_index,
+        "tray_uuid": tray.tray_uuid,
+        "type": _get_display_filament_type(tray.idx, tray.type),
+    }
+
+
+def _extruder_tray_name(model, extruder_id: int) -> str:
+    tray = model.ams.extruder_loaded_tray(extruder_id)
+    return "none" if tray is None else tray.name
+
+
+def _extruder_tray_sensor(
+    extruder_id: int, side: str
+) -> BambuLabSensorEntityDescription:
+    """The tray loaded into one extruder of a dual-nozzle printer, printing or not."""
+    return BambuLabSensorEntityDescription(
+        key=f"{side}_extruder_tray",
+        translation_key=f"{side}_extruder_tray",
+        icon="mdi:printer-3d-nozzle",
+        value_fn=lambda self: _extruder_tray_name(
+            self.coordinator.get_model(), extruder_id
+        ),
+        extra_attributes=lambda self: _extruder_tray_attributes(
+            self.coordinator.get_model(), extruder_id
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.DUAL_NOZZLES
+        ),
+    )
+
+
+# Extruder 0 is the right one and 1 the left one.
+PRINTER_SENSORS = PRINTER_SENSORS + (
+    _extruder_tray_sensor(1, "left"),
+    _extruder_tray_sensor(0, "right"),
+)
+
 VIRTUAL_TRAY_BINARY_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
     BambuLabBinarySensorEntityDescription(
         key="active_ams",

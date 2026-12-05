@@ -924,6 +924,18 @@
           "none": "None"
         }
       },
+      "left_extruder_tray": {
+        "name": "Left extruder tray",
+        "state": {
+          "none": "None"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Right extruder tray",
+        "state": {
+          "none": "None"
+        }
+      },
       "filament_change_status": {
         "name": "Filament change status",
         "state": {

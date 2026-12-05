@@ -908,6 +908,18 @@
           "none": "Нет"
         }
       },
+      "left_extruder_tray": {
+        "name": "Лоток левого экструдера",
+        "state": {
+          "none": "Нет"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Лоток правого экструдера",
+        "state": {
+          "none": "Нет"
+        }
+      },
       "nozzle_diameter": {
         "name": "Диаметр сопла"
       },

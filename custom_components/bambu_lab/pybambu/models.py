@@ -4847,10 +4847,36 @@ class AMSList:
                 return rack_ams_index, 255 - ams_index
         return ams_index, tray_index
 
+    def extruder_ams_slot(self, extruder_id: int) -> tuple[int, int]:
+        """The (ams index, tray index) the given extruder points at (0 = right or only, 1 = left)."""
+        return self._resolve_virtual_slot(
+            self._nozzle_ams_index[extruder_id], self._nozzle_tray_index[extruder_id]
+        )
+
+    def extruder_tray(self, extruder_id: int):
+        """The AMS tray or external spool the given extruder points at, None when it has none."""
+        ams_index, tray_index = self.extruder_ams_slot(extruder_id)
+        if ams_index in (255, 254):
+            if tray_index == 255:
+                return None
+            return self._client._device.external_spool[255 - ams_index]
+        ams = self.data.get(ams_index)
+        if ams is None or not 0 <= tray_index < len(ams.tray):
+            return None
+        return ams.tray[tray_index]
+
+    def extruder_loaded_tray(self, extruder_id: int):
+        """The tray whose filament is in the given extruder, None when it holds none.
+
+        Bambu Studio draws the feed line of each extruder the same way: from the
+        slot the extruder points at, only while its filament sensor detects filament.
+        """
+        if not self.extruder_has_filament(extruder_id):
+            return None
+        return self.extruder_tray(extruder_id)
+
     def _active_slot(self) -> tuple[int, int]:
-        active_nozzle = self._client._device.extruder.active_nozzle_index
-        return self._resolve_virtual_slot(self._nozzle_ams_index[active_nozzle],
-                                          self._nozzle_tray_index[active_nozzle])
+        return self.extruder_ams_slot(self._client._device.extruder.active_nozzle_index)
 
     def extruder_has_filament(self, extruder_id: int) -> bool:
         """True when the filament sensor of the given extruder detects filament."""
@@ -4900,20 +4926,7 @@ class AMSList:
 
     @property
     def active_tray(self):
-        if self.active_ams_index == 255:
-            if self.active_tray_index == 255:
-                return None
-            else:
-                return self._client._device.external_spool[0]
-        elif self.active_ams_index == 254:
-            if self.active_tray_index == 255:
-                return None
-            else:
-                return self._client._device.external_spool[1]
-        ams = self.data.get(self.active_ams_index)
-        if ams is None or not 0 <= self.active_tray_index < len(ams.tray):
-            return None
-        return ams.tray[self.active_tray_index]
+        return self.extruder_tray(self._client._device.extruder.active_nozzle_index)
 
     def info_update(self, data) -> bool:
         old_data = f"{self.__dict__}"
