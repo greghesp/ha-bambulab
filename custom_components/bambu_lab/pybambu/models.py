@@ -1686,11 +1686,17 @@ class PrintJob:
         self._skipped_objects = data.get("s_obj", self._skipped_objects)
         self._gcode_start_time = str(data.get("gcode_start_time", self._gcode_start_time))
 
-        # Initialize task data at startup.
+        # Initialize task data at startup. IDLE means the printer has no job (it was just
+        # switched on, or the last job was cleared), so there is no model to load; with no
+        # task name the lookup would only guess the newest 3mf on the printer (issue #2445).
         if previous_gcode_state == "unknown" and self.gcode_state != "unknown":
             self._restore_active_print_record()
-            self._update_task_data()
+            if self.gcode_state != "IDLE":
+                self._update_task_data()
             self._download_timelapse()
+        elif self.gcode_state == "IDLE" and previous_gcode_state != "IDLE":
+            # The printer dropped the last job. Stop showing its cover and model data.
+            self._clear_model_data()
 
         # Generate the end_time from the remaining_time mqtt payload value if present.
         if data.get("mc_remaining_time") is not None:
