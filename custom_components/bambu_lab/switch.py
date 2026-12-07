@@ -63,6 +63,10 @@ async def async_setup_entry(
     # A camera is always present so the switch to turn it on and off should be always present.
     async_add_entities([BambuLabCameraSwitch(coordinator, entry)])
 
+    # Only printers with a host can download models in the first place.
+    if coordinator.client.ftp_enabled:
+        async_add_entities([BambuLabModelDownloadSwitch(coordinator, entry)])
+
     if coordinator.get_model().supports_feature(Features.CAMERA_IMAGE):
         async_add_entities([BambuLabCameraImageSwitch(coordinator, entry)])
 
@@ -157,6 +161,33 @@ class BambuLabCameraImageSwitch(BambuLabSwitch):
         """Disable the camera."""
         self._attr_is_on = False
         await self.coordinator.set_option_enabled(Options.IMAGECAMERA, self._attr_is_on)
+
+
+class BambuLabModelDownloadSwitch(BambuLabSwitch):
+    """Turns downloading the print's 3mf from the printer on and off."""
+
+    entity_description = FTP_SWITCH_DESCRIPTION
+
+    def __init__(
+        self, coordinator: BambuDataUpdateCoordinator, config_entry: ConfigEntry
+    ) -> None:
+        super().__init__(coordinator, config_entry)
+        self._attr_is_on = self.coordinator.get_option_enabled(Options.MODEL_DOWNLOAD)
+
+    @property
+    def icon(self) -> str:
+        """Return the icon for the switch."""
+        return "mdi:folder-network" if self.is_on else "mdi:folder-off"
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Download each print's model from the printer."""
+        self._attr_is_on = True
+        await self.coordinator.set_option_enabled(Options.MODEL_DOWNLOAD, True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Stop downloading print models from the printer."""
+        self._attr_is_on = False
+        await self.coordinator.set_option_enabled(Options.MODEL_DOWNLOAD, False)
 
 
 class BambuLabPromptSoundSwitch(BambuLabSwitch):

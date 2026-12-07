@@ -71,6 +71,7 @@ BAMBU_LAB_CARDS = [
 class Options(IntEnum):
     CAMERA = 1,
     IMAGECAMERA = 2,
+    MODEL_DOWNLOAD = 7
     FIRMWAREUPDATE = 6
 
 OPTION_NAME = {
@@ -78,6 +79,7 @@ OPTION_NAME = {
     Options.IMAGECAMERA:    "camera_as_image_sensor",
     Options.FIRMWAREUPDATE: "enable_firmware_update",
 }
+OPTION_NAME[Options.MODEL_DOWNLOAD] = "enable_model_download"
 
 # Filament inventory ("Filament Manager") options.
 OPTION_FILAMENT_INVENTORY_INTERVAL = "filament_inventory_interval"

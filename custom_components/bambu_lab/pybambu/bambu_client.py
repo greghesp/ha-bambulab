@@ -470,6 +470,9 @@ class BambuClient:
         self._serial = config.get('serial', '')
         self._enable_camera = config.get('enable_camera', True) and (self.host != "")
         self._enable_ftp = (self.host != "")
+        # Whether the print's 3mf (and the G-code in it) is downloaded from the
+        # printer into the file cache. Off leaves only cloud task data.
+        self._enable_model_download = config.get("enable_model_download", True)
         if self._serial.startswith('MOCK-'):
             self._enable_ftp = False
             self._enable_camera = False
@@ -555,6 +558,13 @@ class BambuClient:
     @property
     def ftp_enabled(self):
         return self._enable_ftp
+
+    @property
+    def model_download_enabled(self):
+        return self._enable_ftp and self._enable_model_download
+
+    def set_model_download_enabled(self, enable):
+        self._enable_model_download = enable
 
     @property
     def local_tls_context(self):

@@ -1730,7 +1730,7 @@ class PrintJob:
                 time.monotonic() + self.TASK_NAME_REQUEST_DELAY
             )
 
-            if not self._client.ftp_enabled:
+            if not self._client.model_download_enabled:
                 # We can update task data from the cloud immediately. But ftp has to wait.
                 self._update_task_data()
 
@@ -3066,7 +3066,7 @@ class PrintJob:
             return
         
         self._download_task_data_from_cloud()
-        if self._client.ftp_enabled:
+        if self._client.model_download_enabled:
             self._download_task_data_from_printer()
 
     def _download_task_data_from_printer(self):
