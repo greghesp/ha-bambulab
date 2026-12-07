@@ -88,11 +88,10 @@ CHAMBER_STALL_TIMEOUT = 30
 # Consecutive failed connects before slowing down the retries and no longer logging each one.
 CHAMBER_FAST_CONNECT_ATTEMPTS = 12
 CHAMBER_SLOW_RETRY_INTERVAL = 60
-# Seconds between MQTT connects while retrying right away can't help: the printer's hostname doesn't
-# resolve (e.g. the router forgets it while the printer is off), or its TLS certificate fails
-# verification. Doubles after each failure up to the maximum.
-MQTT_SLOW_RETRY_MIN_DELAY = 5
-MQTT_SLOW_RETRY_MAX_DELAY = 60
+# Seconds between MQTT connects while the printer's hostname doesn't resolve, e.g. because the router
+# forgets it while the printer is off. Doubles after each failure up to the maximum.
+MQTT_DNS_RETRY_MIN_DELAY = 5
+MQTT_DNS_RETRY_MAX_DELAY = 60
 
 
 def _stop_thread(thread: threading.Thread, name: str) -> None:
@@ -284,7 +283,7 @@ class MqttThread(threading.Thread):
 
         exceptionSeen = ""
         connectionSuccessful = False
-        slowRetryDelay = MQTT_SLOW_RETRY_MIN_DELAY
+        dnsRetryDelay = MQTT_DNS_RETRY_MIN_DELAY
         while not self._stop_event.is_set():
             try:
                 host = self._client.host if self._client._local_mqtt else self._client.bambu_cloud.cloud_mqtt_host
@@ -299,7 +298,7 @@ class MqttThread(threading.Thread):
                 self._client.client.connect(host, self._client._port, keepalive=30)
                 connectionSuccessful = True
                 exceptionSeen = ""
-                slowRetryDelay = MQTT_SLOW_RETRY_MIN_DELAY
+                dnsRetryDelay = MQTT_DNS_RETRY_MIN_DELAY
 
                 LOGGER.debug("Starting listen loop")
                 self._client.client.loop_forever(retry_first_connection=False)
@@ -325,27 +324,21 @@ class MqttThread(threading.Thread):
                     )
                 else:
                     LOGGER.debug(
-                        f"Still unable to resolve printer host '{host}': {e}. Retrying in {slowRetryDelay} seconds."
+                        f"Still unable to resolve printer host '{host}': {e}. Retrying in {dnsRetryDelay} seconds."
                     )
                 exceptionSeen = "gaierror"
-                if self._stop_event.wait(slowRetryDelay):
+                if self._stop_event.wait(dnsRetryDelay):
                     break
-                slowRetryDelay = min(slowRetryDelay * 2, MQTT_SLOW_RETRY_MAX_DELAY)
+                dnsRetryDelay = min(dnsRetryDelay * 2, MQTT_DNS_RETRY_MAX_DELAY)
             except ssl.SSLCertVerificationError as e:
                 # The printer's certificate doesn't verify, e.g. because a CA this version doesn't ship yet
-                # signed it. Every attempt fails the same way: warn once, then back off quietly.
-                if exceptionSeen != "SSLCertVerificationError":
-                    LOGGER.warning(
-                        f"Unable to verify the TLS certificate of printer '{host}': {e}. Retrying with increasing delay."
-                    )
-                else:
-                    LOGGER.debug(
-                        f"Still unable to verify the TLS certificate of printer '{host}': {e}. Retrying in {slowRetryDelay} seconds."
-                    )
-                exceptionSeen = "SSLCertVerificationError"
-                if self._stop_event.wait(slowRetryDelay):
-                    break
-                slowRetryDelay = min(slowRetryDelay * 2, MQTT_SLOW_RETRY_MAX_DELAY)
+                # signed it. Retrying can't fix that, only an update of the integration can, so log it once
+                # and stop instead of failing the same way every second.
+                LOGGER.error(
+                    f"Unable to verify the TLS certificate of printer '{host}': {e}. "
+                    "Not retrying: this version of the integration doesn't trust the certificate."
+                )
+                break
             except OSError as e:
                 if e.errno == 113:
                     if exceptionSeen != "OSError113":

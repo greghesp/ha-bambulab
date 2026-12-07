@@ -328,9 +328,10 @@ class TestMqttDnsFailureBackoff(_MqttThreadRetryTestCase):
         self.assertEqual(len(warnings), 2)
 
 
-class TestMqttCertificateFailureBackoff(_MqttThreadRetryTestCase):
-    """A printer whose TLS certificate fails verification fails every attempt the same way, so it
-    must not be retried every second with two errors logged each time."""
+class TestMqttCertificateFailure(_MqttThreadRetryTestCase):
+    """A printer whose TLS certificate fails verification fails every attempt the same way until the
+    integration is updated, so the listener must log it once and stop instead of retrying every
+    second with two errors logged each time."""
 
     @staticmethod
     def _cert_error():
@@ -340,26 +341,31 @@ class TestMqttCertificateFailureBackoff(_MqttThreadRetryTestCase):
             "unable to get local issuer certificate (_ssl.c:1032)",
         )
 
-    def test_retry_delay_grows_and_is_capped(self):
+    def _errors(self, logs):
+        return [line for line in logs.output if line.startswith("ERROR")]
+
+    def test_logs_one_error_and_stops(self):
         with self.assertLogs(LOGGER, level="DEBUG") as logs:
             self._run([self._cert_error() for _ in range(20)])
 
-        self.assertEqual(self.delays[:6], [5, 10, 20, 40, 60, 60])
-        self.assertEqual(max(self.delays), 60)
-        warnings = [line for line in logs.output if line.startswith("WARNING")]
-        self.assertEqual(len(warnings), 1)
-        self.assertIn("certificate", warnings[0])
-        self.assertFalse([line for line in logs.output if line.startswith("ERROR")])
+        self.assertEqual(self.client.client.connect.call_count, 1)
+        self.assertEqual(self.delays, [])
+        errors = self._errors(logs)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("certificate", errors[0])
+        self.assertIn("Not retrying", errors[0])
 
-    def test_retry_delay_resets_after_a_successful_connect(self):
+    def test_stops_once_a_printer_that_was_off_fails_verification(self):
         with self.assertLogs(LOGGER, level="DEBUG") as logs:
-            # The successful connect is followed by a ConnectionError, which waits 5 seconds.
             self._run(
-                [self._cert_error() for _ in range(3)]
-                + [None]
-                + [self._cert_error() for _ in range(16)]
+                [
+                    TimeoutError("timed out"),
+                    TimeoutError("timed out"),
+                    self._cert_error(),
+                ]
+                + [self._cert_error() for _ in range(17)]
             )
 
-        self.assertEqual(self.delays[:6], [5, 10, 20, 5, 5, 10])
-        warnings = [line for line in logs.output if line.startswith("WARNING")]
-        self.assertEqual(len(warnings), 2)
+        self.assertEqual(self.client.client.connect.call_count, 3)
+        self.assertEqual(self.delays, [5, 5])
+        self.assertEqual(len(self._errors(logs)), 1)
