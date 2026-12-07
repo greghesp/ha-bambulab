@@ -4799,6 +4799,8 @@ class AMSList:
     _nozzle_tray_index: dict
     _nozzle_ams_index: dict
     _nozzle_target_ams_index: dict
+    _nozzle_has_filament: dict
+    _extruder_info_reported: bool = False
     _ams_status: int = 0
     _first_initialization_done: bool = False
 
@@ -4807,6 +4809,9 @@ class AMSList:
         self._nozzle_tray_index = { 0: 0, 1: 0, 15: 0}
         self._nozzle_ams_index = { 0: 0, 1: 0, 15: 0}
         self._nozzle_target_ams_index = { 0: 255, 1: 255, 15: 255}
+        # Filament sensor state of each extruder (0 = right or only, 1 = left).
+        self._nozzle_has_filament = {0: False, 1: False}
+        self._extruder_info_reported = False
         self.data = {}
         # Latest vir_slot payload per rack AMS virtual slot id.
         self._virtual_slots: dict[int, dict] = {}
@@ -4842,10 +4847,56 @@ class AMSList:
                 return rack_ams_index, 255 - ams_index
         return ams_index, tray_index
 
+    def extruder_ams_slot(self, extruder_id: int) -> tuple[int, int]:
+        """The (ams index, tray index) the given extruder points at (0 = right or only, 1 = left)."""
+        return self._resolve_virtual_slot(
+            self._nozzle_ams_index[extruder_id], self._nozzle_tray_index[extruder_id]
+        )
+
+    def extruder_tray(self, extruder_id: int):
+        """The AMS tray or external spool the given extruder points at, None when it has none."""
+        ams_index, tray_index = self.extruder_ams_slot(extruder_id)
+        if ams_index in (255, 254):
+            if tray_index == 255:
+                return None
+            return self._client._device.external_spool[255 - ams_index]
+        ams = self.data.get(ams_index)
+        if ams is None or not 0 <= tray_index < len(ams.tray):
+            return None
+        return ams.tray[tray_index]
+
+    def extruder_loaded_tray(self, extruder_id: int):
+        """The tray whose filament is in the given extruder, None when it holds none.
+
+        Bambu Studio draws the feed line of each extruder the same way: from the
+        slot the extruder points at, only while its filament sensor detects filament.
+        """
+        if not self.extruder_has_filament(extruder_id):
+            return None
+        return self.extruder_tray(extruder_id)
+
     def _active_slot(self) -> tuple[int, int]:
-        active_nozzle = self._client._device.extruder.active_nozzle_index
-        return self._resolve_virtual_slot(self._nozzle_ams_index[active_nozzle],
-                                          self._nozzle_tray_index[active_nozzle])
+        return self.extruder_ams_slot(self._client._device.extruder.active_nozzle_index)
+
+    def extruder_has_filament(self, extruder_id: int) -> bool:
+        """True when the filament sensor of the given extruder detects filament."""
+        return self._nozzle_has_filament.get(extruder_id, False)
+
+    def is_slot_loaded(self, ams_index: int, tray_index: int) -> bool:
+        """True when any extruder, not only the active one, is loaded from the given slot.
+
+        Same rule as Bambu Studio: the extruder must point at the slot and its
+        filament sensor must detect filament.
+        """
+        return any(
+            self._nozzle_has_filament[extruder_id]
+            and self._resolve_virtual_slot(
+                self._nozzle_ams_index[extruder_id],
+                self._nozzle_tray_index[extruder_id],
+            )
+            == (ams_index, tray_index)
+            for extruder_id in (0, 1)
+        )
 
     @property
     def target_ams_index(self):
@@ -4875,20 +4926,7 @@ class AMSList:
 
     @property
     def active_tray(self):
-        if self.active_ams_index == 255:
-            if self.active_tray_index == 255:
-                return None
-            else:
-                return self._client._device.external_spool[0]
-        elif self.active_ams_index == 254:
-            if self.active_tray_index == 255:
-                return None
-            else:
-                return self._client._device.external_spool[1]
-        ams = self.data.get(self.active_ams_index)
-        if ams is None or not 0 <= self.active_tray_index < len(ams.tray):
-            return None
-        return ams.tray[self.active_tray_index]
+        return self.extruder_tray(self._client._device.extruder.active_nozzle_index)
 
     def info_update(self, data) -> bool:
         old_data = f"{self.__dict__}"
@@ -5046,6 +5084,12 @@ class AMSList:
                         self._nozzle_tray_index[entry["id"]] = tray_index
                     if "star" in entry:
                         self._nozzle_target_ams_index[entry["id"]], _ = extruder_slot(entry["star"])
+                    if "info" in entry:
+                        # Bit 1 is the filament sensor of this extruder.
+                        self._nozzle_has_filament[entry["id"]] = bool(
+                            entry["info"] & 0x2
+                        )
+                        self._extruder_info_reported = True
         else:
             tray_tar = ams_data.get('tray_tar')
             if tray_tar is not None:
@@ -5077,6 +5121,11 @@ class AMSList:
                     # Otherwise we need to shift the index down by 2 to get the correct AMS index
                     self._nozzle_ams_index[0] = tray_now >> 2
                     self._nozzle_tray_index[0] = tray_now & 0x3
+
+        # Printers that don't report per-extruder info have a single extruder
+        # whose filament sensor is hw_switch_state.
+        if not self._extruder_info_reported and data.get("hw_switch_state") is not None:
+            self._nozzle_has_filament[0] = data["hw_switch_state"] != 0
 
         # Newer AMS payloads and incremental updates may omit legacy fields.
         # Keep existing values when a field is absent/invalid; zone measurements
@@ -5491,6 +5540,19 @@ class ExternalSpool(AMSTray):
     @empty.setter
     def empty(self, value: bool) -> None:
         self._physically_empty = bool(value)
+
+    @property
+    def in_extruder(self) -> bool:
+        """True when an extruder holds filament fed straight from this spool.
+
+        The holder has no sensor of its own and `empty` only says whether a filament
+        is assigned to it, so this is the only sign that a spool is really there.
+        """
+        device = self._client._device
+        if device.supports_feature(Features.AMS):
+            return device.ams.is_slot_loaded(255 - self._index, 0)
+        # Without an AMS the external spool is the only source of its extruder.
+        return device.ams.extruder_has_filament(self._index)
 
     @property
     def active(self) -> bool:
