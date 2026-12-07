@@ -330,6 +330,15 @@ class MqttThread(threading.Thread):
                 if self._stop_event.wait(dnsRetryDelay):
                     break
                 dnsRetryDelay = min(dnsRetryDelay * 2, MQTT_DNS_RETRY_MAX_DELAY)
+            except ssl.SSLCertVerificationError as e:
+                # The printer's certificate doesn't verify, e.g. because a CA this version doesn't ship yet
+                # signed it. Retrying can't fix that, only an update of the integration can, so log it once
+                # and stop instead of failing the same way every second.
+                LOGGER.error(
+                    f"Unable to verify the TLS certificate of printer '{host}': {e}. "
+                    "Not retrying: this version of the integration doesn't trust the certificate."
+                )
+                break
             except OSError as e:
                 if e.errno == 113:
                     if exceptionSeen != "OSError113":

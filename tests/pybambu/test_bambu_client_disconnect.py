@@ -1,5 +1,6 @@
 import asyncio
 import socket
+import ssl
 import tempfile
 import threading
 import time
@@ -271,9 +272,8 @@ class TestChamberConnectTimeout(unittest.TestCase):
         self.assertIsNotNone(timeouts[0])
 
 
-class TestMqttDnsFailureBackoff(unittest.TestCase):
-    """A printer added by hostname whose DNS entry disappears while it is off must not
-    retry every second and fill the log with errors."""
+class _MqttThreadRetryTestCase(unittest.TestCase):
+    """Runs MqttThread.run against scripted connect results and records each retry delay."""
 
     def setUp(self):
         self.client = MagicMock()
@@ -301,6 +301,11 @@ class TestMqttDnsFailureBackoff(unittest.TestCase):
         with patch.object(self.thread._stop_event, "wait", side_effect=wait):
             self.thread.run()
 
+
+class TestMqttDnsFailureBackoff(_MqttThreadRetryTestCase):
+    """A printer added by hostname whose DNS entry disappears while it is off must not
+    retry every second and fill the log with errors."""
+
     def test_retry_delay_grows_and_is_capped(self):
         dns_error = socket.gaierror(-2, "Name or service not known")
         with self.assertLogs(LOGGER, level="DEBUG") as logs:
@@ -321,3 +326,46 @@ class TestMqttDnsFailureBackoff(unittest.TestCase):
         self.assertEqual(self.delays[:6], [5, 10, 20, 5, 5, 10])
         warnings = [line for line in logs.output if line.startswith("WARNING")]
         self.assertEqual(len(warnings), 2)
+
+
+class TestMqttCertificateFailure(_MqttThreadRetryTestCase):
+    """A printer whose TLS certificate fails verification fails every attempt the same way until the
+    integration is updated, so the listener must log it once and stop instead of retrying every
+    second with two errors logged each time."""
+
+    @staticmethod
+    def _cert_error():
+        return ssl.SSLCertVerificationError(
+            1,
+            "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: "
+            "unable to get local issuer certificate (_ssl.c:1032)",
+        )
+
+    def _errors(self, logs):
+        return [line for line in logs.output if line.startswith("ERROR")]
+
+    def test_logs_one_error_and_stops(self):
+        with self.assertLogs(LOGGER, level="DEBUG") as logs:
+            self._run([self._cert_error() for _ in range(20)])
+
+        self.assertEqual(self.client.client.connect.call_count, 1)
+        self.assertEqual(self.delays, [])
+        errors = self._errors(logs)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("certificate", errors[0])
+        self.assertIn("Not retrying", errors[0])
+
+    def test_stops_once_a_printer_that_was_off_fails_verification(self):
+        with self.assertLogs(LOGGER, level="DEBUG") as logs:
+            self._run(
+                [
+                    TimeoutError("timed out"),
+                    TimeoutError("timed out"),
+                    self._cert_error(),
+                ]
+                + [self._cert_error() for _ in range(17)]
+            )
+
+        self.assertEqual(self.client.client.connect.call_count, 3)
+        self.assertEqual(self.delays, [5, 5])
+        self.assertEqual(len(self._errors(logs)), 1)
