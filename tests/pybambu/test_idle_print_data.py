@@ -1,14 +1,15 @@
-"""The previous job's cover image and model data are not shown while the printer is IDLE (issue #2445).
+"""What an idle printer shows as its print (issue #2445).
 
-IDLE means the printer has no job: it was just switched on, or the last job was cleared. A finished
-or failed print reports FINISH or FAILED instead, and keeps its cover so finish notifications can use it.
+An idle printer that still reports its last job's name keeps showing that job, like Bambu Studio.
+An idle printer that reports no name has no job to show, so the integration must not guess the
+newest 3mf on the printer, which can be a print from long ago.
 """
 
 import tempfile
 import unittest
 from unittest.mock import MagicMock
 
-from pybambu.models import PrintJob
+from pybambu.models import CoverImage, PrintJob
 
 
 class IdlePrintDataTest(unittest.TestCase):
@@ -22,63 +23,55 @@ class IdlePrintDataTest(unittest.TestCase):
         self.client._device.supports_feature.return_value = False
         self.job = PrintJob(self.client)
         self.job._download_timelapse = MagicMock()
-
-    def _finished_job(self):
-        """A job whose finished print's model data has been loaded."""
-        self.job._update_task_data = MagicMock()
-        self.job.print_update({"gcode_state": "FINISH", "subtask_name": "Benchy"})
-        self.job._loaded_model_data = True
-        self.job.print_weight = 12.5
-        self.client._device.cover_image.set_image.reset_mock()
-
-    def test_startup_in_idle_does_not_guess_a_model(self):
         self.job._update_task_data = MagicMock()
 
+    def test_startup_in_idle_without_a_task_name_does_not_guess_a_model(self):
         self.job.print_update({"gcode_state": "IDLE", "subtask_name": ""})
 
         self.job._update_task_data.assert_not_called()
 
-    def test_startup_after_a_finished_print_still_loads_its_model(self):
-        self.job._update_task_data = MagicMock()
+    def test_startup_in_idle_with_the_last_task_name_loads_that_print(self):
+        self.job.print_update({"gcode_state": "IDLE", "subtask_name": "Benchy"})
 
+        self.job._update_task_data.assert_called_once_with()
+
+    def test_startup_after_a_finished_print_loads_its_model(self):
         self.job.print_update({"gcode_state": "FINISH", "subtask_name": "Benchy"})
 
         self.job._update_task_data.assert_called_once_with()
 
-    def test_finished_print_to_idle_clears_cover_and_model_data(self):
-        self._finished_job()
-
-        self.job.print_update({"gcode_state": "IDLE"})
-
-        self.client._device.cover_image.set_image.assert_called_once_with(None)
-        self.assertFalse(self.job._loaded_model_data)
-        self.assertEqual(self.job.print_weight, 0)
-        self.job._update_task_data.assert_called_once_with()  # only the startup load
-
-    def test_failed_print_to_idle_clears_cover(self):
-        self.job._update_task_data = MagicMock()
-        self.job.print_update({"gcode_state": "FAILED", "subtask_name": "Benchy"})
+    def test_finished_print_going_idle_keeps_its_cover(self):
+        self.job.print_update({"gcode_state": "FINISH", "subtask_name": "Benchy"})
+        self.job._loaded_model_data = True
         self.client._device.cover_image.set_image.reset_mock()
 
         self.job.print_update({"gcode_state": "IDLE"})
 
-        self.client._device.cover_image.set_image.assert_called_once_with(None)
-
-    def test_finished_print_keeps_its_cover(self):
-        self._finished_job()
-
-        self.job.print_update({"gcode_state": "FINISH", "mc_percent": 100})
-
         self.client._device.cover_image.set_image.assert_not_called()
         self.assertTrue(self.job._loaded_model_data)
 
-    def test_repeated_idle_updates_clear_only_once(self):
-        self._finished_job()
 
-        self.job.print_update({"gcode_state": "IDLE"})
-        self.job.print_update({"gcode_state": "IDLE"})
+class CoverImageAvailabilityTest(unittest.TestCase):
+    """The cover entity is available only while there is an image (image.py checks the time)."""
 
-        self.client._device.cover_image.set_image.assert_called_once_with(None)
+    def setUp(self):
+        self.cover = CoverImage(MagicMock())
+
+    def test_no_image_before_one_is_loaded(self):
+        self.assertIsNone(self.cover.get_last_update_time())
+
+    def test_loaded_image_has_an_update_time(self):
+        self.cover.set_image(b"cover")
+
+        self.assertIsNotNone(self.cover.get_last_update_time())
+
+    def test_clearing_the_image_clears_the_update_time(self):
+        self.cover.set_image(b"cover")
+
+        self.cover.set_image(None)
+
+        self.assertIsNone(self.cover.get_last_update_time())
+        self.assertIsNone(self.cover.get_image())
 
 
 if __name__ == "__main__":

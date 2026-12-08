@@ -1686,17 +1686,15 @@ class PrintJob:
         self._skipped_objects = data.get("s_obj", self._skipped_objects)
         self._gcode_start_time = str(data.get("gcode_start_time", self._gcode_start_time))
 
-        # Initialize task data at startup. IDLE means the printer has no job (it was just
-        # switched on, or the last job was cleared), so there is no model to load; with no
-        # task name the lookup would only guess the newest 3mf on the printer (issue #2445).
+        # Initialize task data at startup. An idle printer that still reports its last job's
+        # name shows that job, like Bambu Studio. An idle printer that reports no name has no
+        # job to show: the lookup would only guess the newest 3mf on the printer, which can be
+        # a print from long ago (issue #2445).
         if previous_gcode_state == "unknown" and self.gcode_state != "unknown":
             self._restore_active_print_record()
-            if self.gcode_state != "IDLE":
+            if self.gcode_state != "IDLE" or self._subtask_name != "":
                 self._update_task_data()
             self._download_timelapse()
-        elif self.gcode_state == "IDLE" and previous_gcode_state != "IDLE":
-            # The printer dropped the last job. Stop showing its cover and model data.
-            self._clear_model_data()
 
         # Generate the end_time from the remaining_time mqtt payload value if present.
         if data.get("mc_remaining_time") is not None:
@@ -5945,7 +5943,9 @@ class CoverImage:
 
     def set_image(self, bytes):
         self._bytes = bytes
-        self._image_last_updated = datetime.now()
+        # With no image the entity goes unavailable, so cards hide the cover instead of
+        # showing a broken image until the page is reloaded.
+        self._image_last_updated = datetime.now() if bytes else None
         self._client.callback("event_printer_cover_image_update")
     
     def get_image(self) -> bytearray:
