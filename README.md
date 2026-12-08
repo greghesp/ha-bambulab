@@ -138,9 +138,10 @@ state, Wi-Fi signal, SD card status, enclosure door, firmware update
 available, MQTT connection mode and a **Force Refresh** button.
 
 ### MakerWorld
-Set up with Bambu credentials and your account's MakerWorld profile appears
-as its own device: points, boosts, downloads, prints, likes, collects,
-followers and level, refreshed every 15 minutes.
+Add a **MakerWorld Account Statistics** entry (it reuses a printer entry's
+Bambu credentials) and your account's MakerWorld profile appears as its own
+device: points, boosts, downloads, prints, likes, collects,
+followers and level, refreshed every 4 hours.
 
 ---
 
