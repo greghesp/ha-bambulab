@@ -174,7 +174,8 @@
       "cannot_connect_cloud_unknown": "Erro desconhecido ao conectar-se à nuvem do Bambu Lab.",
       "cannot_connect_local_unknown": "Falha ao conectar. Verifique as configurações fornecidas.",
       "tfa_csrf_fallback": "O endpoint de autenticação de dois fatores do Bambu Lab está atualmente rejeitando solicitações. Um código de verificação foi enviado para seu e-mail ou telefone. Insira-o abaixo.",
-      "incorrect_password": "Bambu Lab rejeitou a senha. Esta deve ser a senha da sua conta Bambu Lab, que é separada da sua senha do Google, Apple ou Facebook. Se você não tiver uma, deixe a senha em branco para fazer login com um código de verificação."
+      "incorrect_password": "Bambu Lab rejeitou a senha. Esta deve ser a senha da sua conta Bambu Lab, que é separada da sua senha do Google, Apple ou Facebook. Se você não tiver uma, deixe a senha em branco para fazer login com um código de verificação.",
+      "saved_login_failed": "Bambu Cloud não aceitou o login salvo para esta impressora. Escolha a nuvem Bambu Lab para fazer login novamente ou Modo Lan para manter a impressora apenas em uma conexão local."
     },
     "step": {
       "init": {
@@ -762,6 +763,9 @@
           },
           "color_name": {
             "name": "Nome da cor"
+          },
+          "in_extruder": {
+            "name": "Na extrusora"
           }
         }
       },
@@ -830,6 +834,9 @@
           },
           "color_name": {
             "name": "Nome da cor"
+          },
+          "in_extruder": {
+            "name": "Na extrusora"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "Inventário de filamentos restante"
+      },
+      "left_extruder_tray": {
+        "name": "Bandeja extrusora esquerda",
+        "state": {
+          "none": "Nenhum"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Bandeja extrusora direita",
+        "state": {
+          "none": "Nenhum"
+        }
       }
     },
     "camera": {

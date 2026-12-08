@@ -174,7 +174,8 @@
       "cannot_connect_cloud_unknown": "Bambu Lab 클라우드 연결에 알 수 없는 오류가 발생했습니다.",
       "cannot_connect_local_unknown": "연결하지 못했습니다. 제공된 설정을 확인하세요.",
       "tfa_csrf_fallback": "Bambu Lab의 2단계 인증 엔드포인트는 현재 요청을 거부하고 있습니다. 대신 이메일이나 휴대폰으로 인증코드가 전송되었습니다. 아래에 입력해주세요.",
-      "incorrect_password": "Bambu Lab은 비밀번호를 거부했습니다. 이는 Google, Apple 또는 Facebook 비밀번호와 별개인 Bambu Lab 계정 비밀번호여야 합니다. 비밀번호가 없는 경우 인증 코드로 로그인하려면 비밀번호를 비워두세요."
+      "incorrect_password": "Bambu Lab은 비밀번호를 거부했습니다. 이는 Google, Apple 또는 Facebook 비밀번호와 별개인 Bambu Lab 계정 비밀번호여야 합니다. 비밀번호가 없는 경우 인증 코드로 로그인하려면 비밀번호를 비워두세요.",
+      "saved_login_failed": "Bambu Cloud가 이 프린터에 대해 저장된 로그인을 수락하지 않았습니다. 다시 로그인하려면 Bambu Lab 클라우드를 선택하고, 프린터를 로컬 연결로만 유지하려면 Lan 모드를 선택하세요."
     },
     "step": {
       "init": {
@@ -762,6 +763,9 @@
           },
           "color_name": {
             "name": "색상명"
+          },
+          "in_extruder": {
+            "name": "압출기에서"
           }
         }
       },
@@ -830,6 +834,9 @@
           },
           "color_name": {
             "name": "색상명"
+          },
+          "in_extruder": {
+            "name": "압출기에서"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "남은 필라멘트 재고"
+      },
+      "left_extruder_tray": {
+        "name": "왼쪽 압출기 트레이",
+        "state": {
+          "none": "없음"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "오른쪽 압출기 트레이",
+        "state": {
+          "none": "없음"
+        }
       }
     },
     "camera": {

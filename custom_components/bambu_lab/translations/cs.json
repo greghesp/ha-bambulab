@@ -174,7 +174,8 @@
       "code_incorrect": "Ověřovací kód byl nesprávný. Zadejte jej prosím znovu.",
       "tfaCode": "Je vyžadován 2FA kód. Zadejte jej nyní.",
       "tfa_csrf_fallback": "Koncový bod dvoufaktorové autentizace společnosti Bambu Lab aktuálně odmítá požadavky. Místo toho byl na váš e-mail nebo telefon odeslán ověřovací kód – zadejte jej níže.",
-      "incorrect_password": "Bambu Lab heslo odmítla. Musí to být heslo vašeho účtu Bambu Lab, které je oddělené od vašeho hesla Google, Apple nebo Facebook. Pokud jej nemáte, ponechte heslo prázdné, abyste se mohli přihlásit pomocí ověřovacího kódu."
+      "incorrect_password": "Bambu Lab heslo odmítla. Musí to být heslo vašeho účtu Bambu Lab, které je oddělené od vašeho hesla Google, Apple nebo Facebook. Pokud jej nemáte, ponechte heslo prázdné, abyste se mohli přihlásit pomocí ověřovacího kódu.",
+      "saved_login_failed": "Bambu Cloud nepřijal uložené přihlášení pro tuto tiskárnu. Chcete-li se znovu přihlásit, vyberte cloud Bambu Lab nebo režim LAN, chcete-li tiskárnu ponechat pouze na místním připojení."
     },
     "step": {
       "init": {
@@ -839,6 +840,9 @@
           },
           "color_name": {
             "name": "Název barvy"
+          },
+          "in_extruder": {
+            "name": "V extruderu"
           }
         }
       },
@@ -907,6 +911,9 @@
           },
           "color_name": {
             "name": "Název barvy"
+          },
+          "in_extruder": {
+            "name": "V extruderu"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "Zbývající zásoby vláken"
+      },
+      "left_extruder_tray": {
+        "name": "Levý zásobník extrudéru",
+        "state": {
+          "none": "Žádný"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Pravý zásobník extrudéru",
+        "state": {
+          "none": "Žádný"
+        }
       }
     },
     "camera": {

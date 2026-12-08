@@ -50,6 +50,8 @@ class LogObfuscationFilter(logging.Filter):
             record.exc_text = redact(
                 logging.Formatter().formatException(record.exc_info)
             )
+        elif record.exc_text:
+            record.exc_text = redact(record.exc_text)
         if record.stack_info:
             record.stack_info = redact(record.stack_info)
         for key, value in record.__dict__.items():

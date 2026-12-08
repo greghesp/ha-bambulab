@@ -98,8 +98,12 @@ def test_replacements_are_applied_once_to_original_text():
         None,
     )
     record.device = "test_auth_token_123"
+    record.exc_text = "Exception: test_auth_token_123"
+    record.stack_info = "Stack: test_auth_token_123"
 
     redactor.filter(record)
 
     assert record.getMessage() == "Cloud AUTH_TOKEN: AUTH_TOKEN"
     assert record.device == "AUTH_TOKEN"
+    assert record.exc_text == "Exception: AUTH_TOKEN"
+    assert record.stack_info == "Stack: AUTH_TOKEN"
