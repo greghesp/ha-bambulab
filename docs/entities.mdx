@@ -373,10 +373,13 @@ when the print status becomes `running` and off again when it is `finish` or
 ## MakerWorld
 
 A MakerWorld profile belongs to the same Bambu Lab account the cloud connection
-already signs into, so these are created automatically when the integration is
-set up with Bambu credentials and the account has a MakerWorld profile. They
-live on their own `MakerWorld (<name>)` device rather than on a printer, and are
-polled every 15 minutes.
+already signs into, so they reuse a printer entry's Bambu credentials. They are
+created when you add a **MakerWorld Account Statistics** entry (see
+[Setup](/setup#makerworld-account-statistics)) and the account has a MakerWorld
+profile. They live on their own `MakerWorld (<name>)` device rather than on a
+printer, and are polled every 4 hours, backing off to at most once a day while
+MakerWorld is not answering. To refresh sooner, call the
+`homeassistant.update_entity` action on any of them.
 
 | Sensor           | Notes                                                                 |
 | ---------------- | --------------------------------------------------------------------- |
