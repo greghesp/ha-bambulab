@@ -292,7 +292,8 @@ class TestMakerWorldCash(unittest.TestCase):
 
     def test_a_zero_balance_is_still_a_balance(self):
         profile = MakerWorldProfile.from_json(
-            PROFILE_RESPONSE, cash=dict(CASH_RESPONSE, canRedeemAmount=0, exclusivePoint=0)
+            PROFILE_RESPONSE,
+            cash=dict(CASH_RESPONSE, canRedeemAmount=0, exclusivePoint=0),
         )
         self.assertEqual(profile.cash_redeemable, 0)
         self.assertEqual(profile.cash_currency, "USD")
@@ -348,7 +349,7 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
         mock_get.assert_called_once_with(BambuUrl.BOOST_RIGHT)
 
         response.json.return_value = CASH_RESPONSE
-        with patch.object(BambuCloud, '_get', return_value=response) as mock_get:
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
             self.assertEqual(self.cloud.get_makerworld_cash(), CASH_RESPONSE)
         mock_get.assert_called_once_with(BambuUrl.CASH_REDEEM)
 

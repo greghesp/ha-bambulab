@@ -25,7 +25,7 @@ def as_float(value) -> float | None:
         return None
     try:
         return float(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -69,51 +69,58 @@ class MakerWorldProfile:
     cash_review_days: int | None = None
 
     @classmethod
-    def from_json(cls, data: dict, points: dict | None = None, boosts: dict | None = None,
-                  cash: dict | None = None) -> MakerWorldProfile:
+    def from_json(
+        cls,
+        data: dict,
+        points: dict | None = None,
+        boosts: dict | None = None,
+        cash: dict | None = None,
+    ) -> MakerWorldProfile:
         """Build the account picture.
 
         Only the profile is required. The points and boost calls need an
         authenticated token, so they are allowed to be missing - those sensors
         then report unavailable while the profile ones keep working."""
-        counts = data.get('MWCount') or {}
+        counts = data.get("MWCount") or {}
         personal = data.get('personal') or {}
         user_level = personal.get('userLevel') or {}
         points = points or {}
         boosts = boosts or {}
         cash = cash or {}
         return cls(
-            uid=as_int(data.get('uid')),
-            name=data.get('name') or "",
-            handle=data.get('handle') or "",
-            level=as_int(user_level.get('level')),
-            followers=as_int(data.get('fanCount')),
-            following=as_int(data.get('followCount')),
-            likes=as_int(data.get('likeCount')),
-            collections=as_int(data.get('collectionCount')),
-            designs=as_int(counts.get('designCount')),
-            design_downloads=as_int(counts.get('myDesignDownloadCount')),
-            instance_downloads=as_int(counts.get('myInstanceDownloadCount')),
-            design_prints=as_int(counts.get('myDesignPrintCount')),
-            instance_prints=as_int(counts.get('myInstancePrintCount')),
-            points_earned=as_int(points.get('totalRegularIncome')),
-            points_spent=as_int(points.get('totalRegularExpense')),
-            points_earned_exclusive=as_int(points.get('totalExclusiveIncome')),
-            points_spent_exclusive=as_int(points.get('totalExclusiveExpense')),
-            boosts_received=as_int(data.get('boostGained')),
-            points_reported=as_int(data.get('pointRegular')),
-            points_reported_exclusive=as_int(data.get('pointExclusive')),
+            uid=as_int(data.get("uid")),
+            name=data.get("name") or "",
+            handle=data.get("handle") or "",
+            level=as_int(user_level.get("level")),
+            followers=as_int(data.get("fanCount")),
+            following=as_int(data.get("followCount")),
+            likes=as_int(data.get("likeCount")),
+            collections=as_int(data.get("collectionCount")),
+            designs=as_int(counts.get("designCount")),
+            design_downloads=as_int(counts.get("myDesignDownloadCount")),
+            instance_downloads=as_int(counts.get("myInstanceDownloadCount")),
+            design_prints=as_int(counts.get("myDesignPrintCount")),
+            instance_prints=as_int(counts.get("myInstancePrintCount")),
+            points_earned=as_int(points.get("totalRegularIncome")),
+            points_spent=as_int(points.get("totalRegularExpense")),
+            points_earned_exclusive=as_int(points.get("totalExclusiveIncome")),
+            points_spent_exclusive=as_int(points.get("totalExclusiveExpense")),
+            boosts_received=as_int(data.get("boostGained")),
+            points_reported=as_int(data.get("pointRegular")),
+            points_reported_exclusive=as_int(data.get("pointExclusive")),
             # 'boost' on the profile and 'availableTotal' on the boost endpoint
             # are the same figure; take whichever answered.
-            boost_tokens=as_int(boosts.get('availableTotal')) if boosts.get('availableTotal') is not None else as_int(data.get('boost')),
-            boosts_used=as_int(boosts.get('usedTotal')),
-            boosts_expired=as_int(boosts.get('expiredTotal')),
-            cash_redeemable=as_float(cash.get('canRedeemAmount')),
-            cash_currency=cash.get('currency') or "",
-            cash_rate_per_point=as_float(cash.get('oneExclusivePointAmount')),
-            cash_minimum=as_float(cash.get('redeemMinAmount')),
-            cash_maximum=as_float(cash.get('redeemMaxAmount')),
-            cash_review_days=as_int(cash.get('reviewDays')),
+            boost_tokens=as_int(boosts.get("availableTotal"))
+            if boosts.get("availableTotal") is not None
+            else as_int(data.get("boost")),
+            boosts_used=as_int(boosts.get("usedTotal")),
+            boosts_expired=as_int(boosts.get("expiredTotal")),
+            cash_redeemable=as_float(cash.get("canRedeemAmount")),
+            cash_currency=cash.get("currency") or "",
+            cash_rate_per_point=as_float(cash.get("oneExclusivePointAmount")),
+            cash_minimum=as_float(cash.get("redeemMinAmount")),
+            cash_maximum=as_float(cash.get("redeemMaxAmount")),
+            cash_review_days=as_int(cash.get("reviewDays")),
         )
 
     @staticmethod
