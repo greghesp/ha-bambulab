@@ -5702,8 +5702,11 @@ class StageAction:
         self._id = int((data.get("stage") or {}).get("_id", self._id))
         # Old way it's presented
         self._id = int(data.get("stg_cur", self._id))
-        if (self._print_type == "idle") and (self._id == 0):
+        is_running = self._gcode_state == "RUNNING"
+        if (self._print_type == "idle") and (self._id == 0) and not is_running:
             # On boot the printer reports stg_cur == 0 incorrectly instead of 255. Attempt to correct for this.
+            # A running print can also report print_type idle (seen on a P1S after a reconnect), where 0 is
+            # the real printing stage, so leave it alone then.
             self._id = 255
         if self._gcode_state == "FAILED":
             # After a cancelled print the printer keeps reporting the stage it was in. Nothing is running.

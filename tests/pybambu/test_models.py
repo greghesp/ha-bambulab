@@ -1432,6 +1432,43 @@ class TestStageAction(unittest.TestCase):
         stage_action.print_update({"print_type": "cloud", "gcode_state": "PREPARE", "stg_cur": 2})
         self.assertEqual(stage_action.description, "heatbed_preheating")
 
+    def test_stage_zero_at_boot_is_idle(self):
+        # On boot the printer reports stg_cur 0 with print_type idle.
+        stage_action = StageAction()
+        stage_action.print_update(
+            {"print_type": "idle", "gcode_state": "IDLE", "stg_cur": 0}
+        )
+        self.assertEqual(stage_action.description, "idle")
+
+        stage_action = StageAction()
+        stage_action.print_update({"print_type": "idle", "stg_cur": 0})
+        self.assertEqual(stage_action.description, "idle")
+
+    def test_running_print_with_idle_print_type_is_printing(self):
+        # A P1S can switch print_type to idle mid-print (after a reconnect)
+        # while gcode_state stays RUNNING and stg_cur 0 (printing).
+        stage_action = StageAction()
+        stage_action.print_update(
+            {"print_type": "local", "gcode_state": "RUNNING", "stg_cur": 0}
+        )
+        self.assertEqual(stage_action.description, "printing")
+
+        stage_action.print_update(
+            {"print_type": "idle", "gcode_state": "RUNNING", "stg_cur": 0}
+        )
+        self.assertEqual(stage_action.description, "printing")
+
+        # Partial updates without gcode_state keep it printing.
+        stage_action.print_update({"stg_cur": 0})
+        self.assertEqual(stage_action.description, "printing")
+
+        # Once the print finishes the boot correction applies again.
+        stage_action.print_update(
+            {"print_type": "idle", "gcode_state": "IDLE", "stg_cur": 0}
+        )
+        self.assertEqual(stage_action.description, "idle")
+
+
 class TestAMSList(unittest.TestCase):
     def setUp(self):
         self.client = MagicMock()
