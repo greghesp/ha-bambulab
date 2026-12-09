@@ -110,7 +110,8 @@ class MakerWorldDataUpdateCoordinator(DataUpdateCoordinator[MakerWorldProfile]):
             f"MakerWorld profile updated: level={profile.level} "
             f"downloads={profile.total_downloads} prints={profile.total_prints} "
             f"points={profile.points} boost_tokens={profile.boost_tokens} "
-            f"boosts_received={profile.boosts_received}"
+            f"boosts_received={profile.boosts_received} "
+            f"cash={profile.cash_redeemable} {profile.cash_currency}"
         )
         # A good response ends any back off.
         self.update_interval = SCAN_INTERVAL
