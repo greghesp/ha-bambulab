@@ -19,6 +19,25 @@ def as_int(value) -> int | None:
         return None
 
 
+def as_bool(value) -> bool | None:
+    """Coerce an API value to bool, treating anything unexpected as missing."""
+    return value if isinstance(value, bool) else None
+
+
+def badge_titles(value) -> tuple[str, ...] | None:
+    """The badge titles from a profile response, or None if it carried none.
+
+    MakerWorld translates these into the account's own language, so they are
+    whatever that account sees rather than a stable identifier."""
+    if not isinstance(value, list):
+        return None
+    return tuple(
+        str(badge['title'])
+        for badge in value
+        if isinstance(badge, dict) and badge.get('title')
+    )
+
+
 @dataclass
 class MakerWorldProfile:
     """The subset of the MakerWorld profile response we surface as sensors."""
@@ -48,6 +67,17 @@ class MakerWorldProfile:
     # below is only used when this is missing (public profile fallback).
     points_reported: int | None = None
     points_reported_exclusive: int | None = None
+    # Creator standing. Only the account's own profile carries these; the
+    # public one does not, so they stay None on the fallback path.
+    badges: tuple[str, ...] | None = None
+    featured_designs: int | None = None
+    contest_wins: int | None = None
+    # Commercial licence and creator membership. MakerWorld reports the licence
+    # as a plain status number whose non-zero meanings are undocumented, so it
+    # is passed through as it arrives rather than mapped to invented names.
+    creator_membership_levels: int | None = None
+    commercial_license_status: int | None = None
+    can_subscribe_commercial_license: bool | None = None
 
     @classmethod
     def from_json(cls, data: dict, points: dict | None = None, boosts: dict | None = None) -> MakerWorldProfile:
@@ -87,7 +117,21 @@ class MakerWorldProfile:
             boost_tokens=as_int(boosts.get('availableTotal')) if boosts.get('availableTotal') is not None else as_int(data.get('boost')),
             boosts_used=as_int(boosts.get('usedTotal')),
             boosts_expired=as_int(boosts.get('expiredTotal')),
+            badges=badge_titles(data.get('badges')),
+            featured_designs=as_int(data.get('featuredDesignCnt')),
+            contest_wins=as_int(data.get('winContestTimes')),
+            creator_membership_levels=as_int(data.get('availableCreatorMembershipLevelCnt')),
+            commercial_license_status=as_int(data.get('membershipCommercialLicenseStatus')),
+            can_subscribe_commercial_license=as_bool(data.get('canSubscribeCommercialLicense')),
         )
+
+    @property
+    def badge_count(self) -> int | None:
+        """How many badges the profile reported, or None if it reported none.
+
+        An account with no badges answers with an empty list, which is a real
+        zero; a profile that does not carry the field at all is unknown."""
+        return None if self.badges is None else len(self.badges)
 
     @staticmethod
     def _sum(*values) -> int | None:

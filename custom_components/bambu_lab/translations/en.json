@@ -531,6 +531,21 @@
       "makerworld_level": {
         "name": "Level"
       },
+      "makerworld_badges": {
+        "name": "Badges"
+      },
+      "makerworld_featured_designs": {
+        "name": "Featured models"
+      },
+      "makerworld_contest_wins": {
+        "name": "Contest wins"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Creator membership levels"
+      },
+      "makerworld_commercial_license": {
+        "name": "Commercial license status"
+      },
       "filament_inventory": {
         "name": "Filament inventory",
         "state_attributes": {

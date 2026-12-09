@@ -1649,6 +1649,52 @@ MAKERWORLD_SENSORS: tuple[BambuLabMakerWorldSensorEntityDescription, ...] = (
             "profile_url": self.profile.profile_url,
         },
     ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_badges",
+        translation_key="makerworld_badges",
+        icon="mdi:medal-outline",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda self: self.profile.badge_count,
+        extra_attributes=lambda self: {
+            "badges": list(self.profile.badges or ()),
+        },
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_featured_designs",
+        translation_key="makerworld_featured_designs",
+        icon="mdi:star-outline",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.featured_designs,
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_contest_wins",
+        translation_key="makerworld_contest_wins",
+        icon="mdi:trophy-award",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.contest_wins,
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_creator_membership_levels",
+        translation_key="makerworld_creator_membership_levels",
+        icon="mdi:account-star-outline",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.creator_membership_levels,
+    ),
+    # A status number, not a measurement: no state class, and the attribute
+    # carries the matching 'can subscribe' flag the profile reports next to it.
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_commercial_license",
+        translation_key="makerworld_commercial_license",
+        icon="mdi:certificate-outline",
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.commercial_license_status,
+        extra_attributes=lambda self: {
+            "can_subscribe": self.profile.can_subscribe_commercial_license,
+        },
+    ),
 )
 
 _MQTT_SUPPORT_TYPES = {

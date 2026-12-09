@@ -394,11 +394,13 @@ MakerWorld is not answering. To refresh sooner, call the
 | Collects         |                                                                       |
 | Followers        |                                                                       |
 | Level            | Attributes contain the profile name and URL                            |
+| Badges           | How many badges you hold; the attributes list their names              |
 
 The following are disabled by default - enable them in Home Assistant if you
 want them: Points spent, Exclusive points, Boosts used, Boosts expired, Print
 profile downloads, Print profile prints, Downloads incl. print profiles, Prints
-incl. print profiles, Following.
+incl. print profiles, Following, Featured models, Contest wins, Creator
+membership levels, Commercial license status.
 
 <Info>
 MakerWorld counts a print profile - which may sit on someone else's model -
@@ -406,6 +408,19 @@ separately from the model itself, and your profile page shows only the model
 half. The default Downloads and Prints sensors match the page; the "incl. print
 profiles" sensors add the other half, a figure MakerWorld does not display
 anywhere.
+</Info>
+
+<Info>
+Badge names come back in the language your MakerWorld account is set to, so
+the attribute reads differently depending on that setting.
+</Info>
+
+<Info>
+**Commercial license status** is the number MakerWorld's own API reports, and
+only `0` - no commercial license - has been seen on a live account. Other
+values are not documented anywhere, so the sensor passes the number through
+unchanged rather than inventing names for states nobody has confirmed. Its
+`can_subscribe` attribute says whether the account is eligible to subscribe.
 </Info>
 
 <Info>
