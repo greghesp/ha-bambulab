@@ -19,6 +19,16 @@ def as_int(value) -> int | None:
         return None
 
 
+def as_float(value) -> float | None:
+    """Coerce an API value to float, treating anything unexpected as missing."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 @dataclass
 class MakerWorldProfile:
     """The subset of the MakerWorld profile response we surface as sensors."""
@@ -48,9 +58,19 @@ class MakerWorldProfile:
     # below is only used when this is missing (public profile fallback).
     points_reported: int | None = None
     points_reported_exclusive: int | None = None
+    # The payout side. Creator incentive earnings arrive as exclusive points
+    # and are redeemed for money, so this is what that programme is worth to
+    # the account right now. The currency is whatever the account redeems in.
+    cash_redeemable: float | None = None
+    cash_currency: str = ""
+    cash_rate_per_point: float | None = None
+    cash_minimum: float | None = None
+    cash_maximum: float | None = None
+    cash_review_days: int | None = None
 
     @classmethod
-    def from_json(cls, data: dict, points: dict | None = None, boosts: dict | None = None) -> MakerWorldProfile:
+    def from_json(cls, data: dict, points: dict | None = None, boosts: dict | None = None,
+                  cash: dict | None = None) -> MakerWorldProfile:
         """Build the account picture.
 
         Only the profile is required. The points and boost calls need an
@@ -61,6 +81,7 @@ class MakerWorldProfile:
         user_level = personal.get('userLevel') or {}
         points = points or {}
         boosts = boosts or {}
+        cash = cash or {}
         return cls(
             uid=as_int(data.get('uid')),
             name=data.get('name') or "",
@@ -87,6 +108,12 @@ class MakerWorldProfile:
             boost_tokens=as_int(boosts.get('availableTotal')) if boosts.get('availableTotal') is not None else as_int(data.get('boost')),
             boosts_used=as_int(boosts.get('usedTotal')),
             boosts_expired=as_int(boosts.get('expiredTotal')),
+            cash_redeemable=as_float(cash.get('canRedeemAmount')),
+            cash_currency=cash.get('currency') or "",
+            cash_rate_per_point=as_float(cash.get('oneExclusivePointAmount')),
+            cash_minimum=as_float(cash.get('redeemMinAmount')),
+            cash_maximum=as_float(cash.get('redeemMaxAmount')),
+            cash_review_days=as_int(cash.get('reviewDays')),
         )
 
     @staticmethod

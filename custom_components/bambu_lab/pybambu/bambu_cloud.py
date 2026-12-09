@@ -762,6 +762,11 @@ class BambuCloud:
         LOGGER.debug("Getting MakerWorld points from Bambu Cloud")
         return self._get_makerworld_private(BambuUrl.POINT_BILL, "MakerWorld points")
 
+    def get_makerworld_cash(self) -> dict:
+        """Retrieve what the account can currently redeem for money."""
+        LOGGER.debug("Getting MakerWorld cash redemption progress from Bambu Cloud")
+        return self._get_makerworld_private(BambuUrl.CASH_REDEEM, "MakerWorld cash redemption")
+
     def _get_makerworld_private(self, urlenum: BambuUrl, what: str) -> dict | None:
         """Best effort GET of an account private MakerWorld endpoint.
 

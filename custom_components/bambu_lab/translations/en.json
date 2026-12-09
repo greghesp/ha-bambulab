@@ -532,6 +532,9 @@
       "makerworld_level": {
         "name": "Level"
       },
+      "makerworld_cash_redeemable": {
+        "name": "Redeemable cash"
+      },
       "filament_inventory": {
         "name": "Filament inventory",
         "state_attributes": {

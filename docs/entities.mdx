@@ -398,7 +398,7 @@ MakerWorld is not answering. To refresh sooner, call the
 The following are disabled by default - enable them in Home Assistant if you
 want them: Points spent, Exclusive points, Boosts used, Boosts expired, Print
 profile downloads, Print profile prints, Downloads incl. print profiles, Prints
-incl. print profiles, Following.
+incl. print profiles, Following, Redeemable cash.
 
 <Info>
 MakerWorld counts a print profile - which may sit on someone else's model -
@@ -406,6 +406,16 @@ separately from the model itself, and your profile page shows only the model
 half. The default Downloads and Prints sensors match the page; the "incl. print
 profiles" sensors add the other half, a figure MakerWorld does not display
 anywhere.
+</Info>
+
+<Info>
+**Redeemable cash** is what MakerWorld's "Redeem cash" page offers the account
+right now, in whatever currency that account redeems in. Creator incentive
+earnings arrive as exclusive points and are cashed out there, so this is what
+that programme is currently worth to you - it stays at zero on an account that
+earns no exclusive points, which is why it is off by default. Its attributes
+carry the conversion rate per exclusive point, the payout limits and how many
+days a payout is reviewed for.
 </Info>
 
 <Info>

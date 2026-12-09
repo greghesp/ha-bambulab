@@ -432,6 +432,7 @@ class BambuUrl(IntEnum):
     POINT_BILL = 14,
     BOOST_RIGHT = 15,
     FILAMENTS = 16,
+    CASH_REDEEM = 17,
 
 BAMBU_URL = {
     BambuUrl.LOGIN: 'https://api.bambulab.com/v1/user-service/user/login',
@@ -453,6 +454,10 @@ BAMBU_URL = {
     # so ask for the smallest possible page of transactions.
     BambuUrl.POINT_BILL: 'https://api.bambulab.com/v1/point-service/point-bill/my?offset=0&limit=1&filter=all',
     BambuUrl.BOOST_RIGHT: 'https://api.bambulab.com/v1/point-service/boost/boostingright',
+    # What the account can currently redeem for money. Creator incentive
+    # earnings arrive as exclusive points and are cashed out here, so this is
+    # the payout side of that programme.
+    BambuUrl.CASH_REDEEM: 'https://api.bambulab.com/v1/point-service/cash-redeem/progress',
     BambuUrl.FILAMENTS: 'https://api.bambulab.com/v1/design-user-service/my/filament/v2',
 }
 
