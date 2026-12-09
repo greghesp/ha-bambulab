@@ -8,7 +8,8 @@
 [![Discord](https://img.shields.io/discord/1337028866643857429?style=for-the-badge&logo=discord&logoColor=white&label=Discord&color=7289da)](https://discord.gg/rsUHAW3DKz)
 [![License: MIT](https://img.shields.io/github/license/greghesp/ha-bambulab?style=for-the-badge)](LICENSE)
 
-![GitHub Release Date](https://img.shields.io/github/release-date/greghesp/ha-bambulab?style=for-the-badge&label=Latest%20Release) [![GitHub Release](https://img.shields.io/github/v/release/greghesp/ha-bambulab?style=for-the-badge)](https://github.com/greghesp/ha-bambulab/releases)
+[![Minimum HA Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgreghesp%2Fha-bambulab%2Frefs%2Fheads%2Fmain%2Fhacs.json&query=homeassistant&style=for-the-badge&label=Minimum%20HA%20Version)](hacs.json)<br>
+![GitHub Release Date](https://img.shields.io/github/release-date/greghesp/ha-bambulab?style=for-the-badge&label=Latest%20Release) [![GitHub Release](https://img.shields.io/github/v/release/greghesp/ha-bambulab?style=for-the-badge)](https://github.com/greghesp/ha-bambulab/releases)<br>
 ![GitHub Release Date](https://img.shields.io/github/release-date-pre/greghesp/ha-bambulab?style=for-the-badge&label=Latest%20Beta%20Release) [![GitHub Release](https://img.shields.io/github/v/release/greghesp/ha-bambulab?include_prereleases&style=for-the-badge)](https://github.com/greghesp/ha-bambulab/releases)
 
 > A Home Assistant integration for **Bambu Lab** 3D printers.
@@ -137,9 +138,10 @@ state, Wi-Fi signal, SD card status, enclosure door, firmware update
 available, MQTT connection mode and a **Force Refresh** button.
 
 ### MakerWorld
-Set up with Bambu credentials and your account's MakerWorld profile appears
-as its own device: points, boosts, downloads, prints, likes, collects,
-followers and level, refreshed every 15 minutes.
+Add a **MakerWorld Account Statistics** entry (it reuses a printer entry's
+Bambu credentials) and your account's MakerWorld profile appears as its own
+device: points, boosts, downloads, prints, likes, collects,
+followers and level, refreshed every 4 hours.
 
 ---
 
@@ -244,12 +246,35 @@ generates one (it uses other community cards, not these).
 
 ## Installation
 
-### HACS (recommended)
+<!-- ha-marketplace:exclude-start -->
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=greghesp&repository=ha-bambulab&category=integration)
+
+The button opens ha-bambulab in your Home Assistant. On Home Assistant
+2026.10 or older it opens HACS instead, if you have it installed.
+
+### Marketplace (Home Assistant 2026.11 and newer)
+
+ha-bambulab is in the Marketplace catalog. Click the button, or:
+
+1. Go to **Settings → Marketplace**. The first time, accept the
+   community-content warning (**I understand the risks and agree** →
+   **Continue**).
+2. On the **Browse** tab, search for **Bambu Lab** and open it.
+3. Select **Install**, check the version, and select **Install** again.
+4. Continue with [Configuration](#configuration). If Home Assistant asks for
+   a restart, restart first.
+
+Already installed ha-bambulab through HACS? You don't need to do anything.
+Home Assistant moved it to the Marketplace when you updated to 2026.11, and
+it keeps receiving updates.
+
+<details>
+<summary>HACS (Home Assistant 2026.10 and older)</summary>
 
 ha-bambulab is in the default HACS store. Click the button, or search for
-**Bambu Lab** in HACS, install, then restart Home Assistant.
+**Bambu Lab** in HACS, select **Download**, then restart Home Assistant.
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=greghesp&repository=ha-bambulab&category=Integration)
+</details>
 
 ### Manual
 
@@ -257,7 +282,22 @@ ha-bambulab is in the default HACS store. Click the button, or search for
 2. Extract it into `config/custom_components/bambu_lab/`.
 3. Restart Home Assistant.
 
+A manual install doesn't get update notifications.
+
 Requires Home Assistant 2025.1.1 or later.
+<!-- ha-marketplace:exclude-end -->
+
+### Updating
+
+New versions appear under **Settings → Updates**. After updating, restart
+Home Assistant (the Marketplace raises a repair with a restart button).
+
+### Removing
+
+In the Marketplace, open **Bambu Lab**, then ⋮ → **Uninstall**. While the
+integration is still set up, select **Delete and uninstall** to remove its
+entries, devices and entities as well. On HACS (2026.10 and older), open
+**Bambu Lab** in HACS, then ⋮ → **Remove**.
 
 ---
 
@@ -370,8 +410,11 @@ automation:
 ```
 
 Example: send the timelapse with Telegram. Telegram reads the file from disk,
-so the cache folder (default `/config/www/media/ha-bambulab`) must be listed in
-`homeassistant: allowlist_external_dirs`.
+so the cache folder must be listed in `homeassistant: allowlist_external_dirs`.
+It is `ha-bambulab` inside Home Assistant's media folder (`/media/ha-bambulab`
+on Home Assistant OS). In a Docker install where the media folder is not a
+mounted volume, it is `/config/media/ha-bambulab` instead, and a repair issue
+explains how to mount the media folder.
 
 ```yaml
 automation:

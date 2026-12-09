@@ -19,7 +19,7 @@ def test_external_spool_command():
         "print": {
             "sequence_id": "0",
             "command": "extrusion_cali_sel",
-            "tray_id": 254,
+            "tray_id": 255,
             "ams_id": 255,
             "slot_id": 0,
             "cali_idx": -1,
@@ -27,6 +27,23 @@ def test_external_spool_command():
             "nozzle_diameter": "0.4",
         }
     }
+
+
+@pytest.mark.parametrize(
+    "ams_index",
+    [
+        255,  # main external spool, the only one on single nozzle printers
+        254,  # deputy external spool on dual nozzle printers
+    ],
+)
+def test_external_spools_use_their_own_id(ams_index):
+    # Bambu Studio's get_tray_id_by_ams_id_and_slot_id: a virtual slot's tray id is its
+    # ams id, and slot_id is 0. ams_filament_setting's hardcoded tray_id 254 does not apply.
+    command = _select(ams_index, 254)["print"]
+
+    assert command["ams_id"] == ams_index
+    assert command["tray_id"] == ams_index
+    assert command["slot_id"] == 0
 
 
 @pytest.mark.parametrize(

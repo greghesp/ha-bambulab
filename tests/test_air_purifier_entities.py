@@ -11,8 +11,9 @@ pytest.importorskip("homeassistant")
 from homeassistant.components.fan import FanEntityFeature
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity import DeviceInfo
 
-from custom_components.bambu_lab.const import DOMAIN
+from custom_components.bambu_lab.const import BRAND, DOMAIN
 from custom_components.bambu_lab.coordinator import BambuDataUpdateCoordinator
 from custom_components.bambu_lab.definitions import AIR_PURIFIER_SENSORS
 from custom_components.bambu_lab.fan import BambuLabAirPurifierFan
@@ -43,12 +44,17 @@ def coordinator():
 
 def test_purifier_device_uses_actual_serial_and_parent(coordinator):
     coordinator.config_entry.data = {"serial": "PRINTER", "device_type": "H3C"}
+    coordinator._via_device.return_value = {"via_device_id": "printer-device-id"}
     device = BambuDataUpdateCoordinator.get_air_purifier_device(coordinator)
-    assert device["identifiers"] == {(DOMAIN, "TEST-E1")}
-    assert device["model"] == "E1 Air Purifier"
-    assert device["hw_version"] == "APS04"
-    assert device["sw_version"] == "00.00.25.92"
-    coordinator._set_via_device.assert_called_once_with(device)
+    assert device == DeviceInfo(
+        identifiers={(DOMAIN, "TEST-E1")},
+        name="H3C_PRINTER_AirPurifier",
+        model="E1 Air Purifier",
+        manufacturer=BRAND,
+        hw_version="APS04",
+        sw_version="00.00.25.92",
+        via_device_id="printer-device-id",
+    )
 
 
 def test_sensors_belong_to_purifier_and_follow_availability(coordinator):
