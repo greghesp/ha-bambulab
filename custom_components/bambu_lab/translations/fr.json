@@ -1327,9 +1327,6 @@
       "prompt_sound": {
         "name": "Son de notification"
       },
-      "ftp": {
-        "name": "Chargement des modèles"
-      },
       "ams_heater_drying": {
         "name": "Mode de séchage par chauffage"
       },

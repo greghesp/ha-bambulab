@@ -134,7 +134,6 @@ If neither is available, for example when a multi-filament print was started whi
 | Prompt Sound        | A1/A2L/H2/H3C/P2S/P3C/X2D. Unsigned MQTT only†                 |
 | Camera              | Switch. Turns the integration's camera option on or off    |
 | Image Sensor Camera | Switch. P1/A1/A2L only: show the chamber image as an image entity instead of a camera |
-| Model Data Loading  | Switch. On by default. Off stops downloading each print's 3MF (and the G-code in it) from the printer into Home Assistant. The cover image and print weight then come only from Bambu Cloud, for cloud prints; the pick image, skip objects and print history get nothing new. Not created for printers added without an IP address |
 | Firmware Update     | Update entity. Only when firmware update support is enabled in the integration's options; it replaces the Firmware Update Available sensor |
 
 <Info>\* Hybrid connection mode is when you are connected to the local printer mqtt for a non-Lan Mode printer. The **Hybrid MQTT control blocked** diagnostic sensor shows when this applies.</Info>

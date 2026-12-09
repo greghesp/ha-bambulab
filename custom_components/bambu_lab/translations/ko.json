@@ -1327,9 +1327,6 @@
       "prompt_sound": {
         "name": "프롬프트 소리 허용"
       },
-      "ftp": {
-        "name": "프린터에서 모델 데이터 로드"
-      },
       "ams_heater_drying": {
         "name": "히터 건조 모드"
       },

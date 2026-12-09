@@ -1327,9 +1327,6 @@
       "prompt_sound": {
         "name": "Aufforderungston zulassen"
       },
-      "ftp": {
-        "name": "Modelldaten vom Drucker laden"
-      },
       "ams_heater_drying": {
         "name": "Heizungstrocknungsmodus"
       },

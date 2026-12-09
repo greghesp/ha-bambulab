@@ -1327,9 +1327,6 @@
       "prompt_sound": {
         "name": "Povoliť zvuk výzvy"
       },
-      "ftp": {
-        "name": "Načítať údaje o modeli z tlačiarne"
-      },
       "ams_heater_drying": {
         "name": "Režim sušenia ohrievača"
       },

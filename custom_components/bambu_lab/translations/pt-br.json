@@ -1327,9 +1327,6 @@
       "prompt_sound": {
         "name": "Permitir som de aviso"
       },
-      "ftp": {
-        "name": "Carregar dados do modelo de impressora"
-      },
       "ams_heater_drying": {
         "name": "Modo de secagem do aquecedor"
       },

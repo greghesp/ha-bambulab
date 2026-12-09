@@ -1324,9 +1324,6 @@
       "imagecamera": {
         "name": "Görüntü sensörü kamerası"
       },
-      "ftp": {
-        "name": "Model verileri yükleniyor"
-      },
       "prompt_sound": {
         "name": "Bildirim sesi"
       },

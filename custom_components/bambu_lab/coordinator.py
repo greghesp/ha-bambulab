@@ -1304,7 +1304,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
 
         default = False
         match option:
-            case Options.CAMERA | Options.MODEL_DOWNLOAD:
+            case Options.CAMERA:
                 default = True
 
         return options.get(OPTION_NAME[option], default)
@@ -1332,8 +1332,6 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             if option == Options.CAMERA:
                 # Camera option changed, need to poke bambu client to update its camera state:
                 self.client.set_camera_enabled(enable)
-            elif option == Options.MODEL_DOWNLOAD:
-                self.client.set_model_download_enabled(enable)
 
     def get_option_value(self, option: Options) -> int:
         options = dict(self.config_entry.options)

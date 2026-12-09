@@ -1324,9 +1324,6 @@
       "imagecamera": {
         "name": "Câmara do sensor de imagem"
       },
-      "ftp": {
-        "name": "Carregamento de dados do modelo"
-      },
       "prompt_sound": {
         "name": "Som de aviso"
       },

@@ -1327,9 +1327,6 @@
       "prompt_sound": {
         "name": "Permitir sonido rápido"
       },
-      "ftp": {
-        "name": "Cargar datos del modelo de la impresora"
-      },
       "ams_heater_drying": {
         "name": "Modo de secado del calentador"
       },

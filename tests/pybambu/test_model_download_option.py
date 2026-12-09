@@ -1,9 +1,9 @@
-"""Issue #2443: an option to stop downloading each print's model from the printer.
+"""Issue #2443: a print cache count of 0 stops downloading each print's model.
 
 Users who only want status entities (on eMMC-based hosts like the Home
 Assistant Green) asked for a way to stop the integration writing the 3mf and
-the G-code extracted from it to disk on every print. Turning the option off
-skips the printer download; cloud task data is still used.
+the G-code extracted from it to disk on every print. Setting "Number of models
+to cache" to 0 skips the printer download; cloud task data is still used.
 """
 
 import tempfile
@@ -29,22 +29,25 @@ class ModelDownloadFlagTest(unittest.TestCase):
     def test_on_by_default(self):
         self.assertTrue(_client().model_download_enabled)
 
-    def test_option_turns_it_off(self):
-        self.assertFalse(_client(enable_model_download=False).model_download_enabled)
+    def test_on_for_any_nonzero_cache_count(self):
+        for count in (-1, 1, 100):
+            with self.subTest(count=count):
+                self.assertTrue(_client(print_cache_count=count).model_download_enabled)
+
+    def test_cache_count_zero_turns_it_off(self):
+        client = _client(print_cache_count=0)
+        self.assertFalse(client.model_download_enabled)
+        self.assertEqual(0, client._print_cache_count)
+        # Browsing the printer's files on request is unaffected.
+        self.assertTrue(client.ftp_enabled)
+
+    def test_cache_count_zero_from_the_options_string(self):
+        self.assertFalse(_client(print_cache_count="0").model_download_enabled)
 
     def test_never_on_without_a_host(self):
         client = _client(host="")
         self.assertFalse(client.ftp_enabled)
         self.assertFalse(client.model_download_enabled)
-
-    def test_can_be_toggled_at_runtime(self):
-        client = _client()
-        client.set_model_download_enabled(False)
-        self.assertFalse(client.model_download_enabled)
-        # Browsing the printer's files on request is unaffected.
-        self.assertTrue(client.ftp_enabled)
-        client.set_model_download_enabled(True)
-        self.assertTrue(client.model_download_enabled)
 
 
 class PrintStartDownloadTest(unittest.TestCase):
