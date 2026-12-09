@@ -79,15 +79,70 @@ from .pybambu.commands import (
 # How long unloading the integration waits for a reinitialization pass to stop, in seconds.
 REINITIALIZE_STOP_TIMEOUT = 30
 
+# hass.data key for the file cache root chosen at setup, shared by all printers.
+FILE_CACHE_ROOT_DATA = f"{DOMAIN}_file_cache_root"
+FILE_CACHE_NOT_PERSISTENT_ISSUE = "file_cache_not_persistent"
+
 
 def file_cache_dir(hass: HomeAssistant, serial: str) -> Path:
-    """The file cache directory for a printer, inside the local media dir."""
-    return cache_root(hass.config.media_dirs.get("local"), hass.config.config_dir) / serial
+    """The file cache directory for a printer, as chosen by prepare_file_cache at setup."""
+    root = hass.data.get(FILE_CACHE_ROOT_DATA)
+    if root is None:
+        root = cache_root(hass.config.media_dirs.get("local"), hass.config.config_dir)
+    return root / serial
 
 
-def migrate_legacy_file_cache(hass: HomeAssistant, serial: str) -> None:
-    """Move a printer's cache out of the public www/ folder. Blocking: run in the executor."""
-    migrate_legacy_cache(legacy_cache_dir(hass.config.config_dir, serial), file_cache_dir(hass, serial))
+def prepare_file_cache(hass: HomeAssistant, serial: str) -> tuple[Path, bool]:
+    """Pick the cache root and move a printer's cache there. Blocking: run in the executor.
+
+    The cache goes in the local media dir unless that is not on persistent storage (a
+    container whose media folder is not a mounted volume), in which case it stays under
+    <config>/media. Returns the cache root and whether the media dir is persistent.
+    """
+    from .file_cache import (
+        fallback_cache_root,
+        media_dir_is_persistent,
+        move_cache_dir,
+        resolve_cache_root,
+    )
+
+    media_dir = hass.config.media_dirs.get("local")
+    config_dir = hass.config.config_dir
+    persistent = media_dir_is_persistent(media_dir, config_dir)
+    root = resolve_cache_root(media_dir, config_dir, persistent)
+    migrate_legacy_cache(legacy_cache_dir(config_dir, serial), root / serial)
+    if persistent:
+        # The media dir has been mounted since the cache was put in the fallback.
+        move_cache_dir(fallback_cache_root(config_dir) / serial, root / serial)
+    else:
+        # Earlier 3.0 betas put it in the non-persistent media dir; keep it before it is lost.
+        move_cache_dir(cache_root(media_dir, config_dir) / serial, root / serial)
+    return root, persistent
+
+
+def report_file_cache_storage(
+    hass: HomeAssistant, root: Path, media_is_persistent: bool
+) -> None:
+    """Raise a repair issue while the media dir is not persistent, and clear it once it is."""
+    if media_is_persistent:
+        issue_registry.async_delete_issue(hass, DOMAIN, FILE_CACHE_NOT_PERSISTENT_ISSUE)
+        return
+    media_dir = hass.config.media_dirs.get("local") or str(
+        Path(hass.config.config_dir) / "media"
+    )
+    LOGGER.warning(
+        f"The media folder '{media_dir}' is not on persistent storage and would be lost when "
+        f"the container is updated, so the Bambu Lab file cache is kept in '{root}' instead."
+    )
+    issue_registry.async_create_issue(
+        hass,
+        DOMAIN,
+        FILE_CACHE_NOT_PERSISTENT_ISSUE,
+        is_fixable=False,
+        severity=issue_registry.IssueSeverity.WARNING,
+        translation_key=FILE_CACHE_NOT_PERSISTENT_ISSUE,
+        translation_placeholders={"media_dir": media_dir, "cache_dir": str(root)},
+    )
 
 
 class BambuDataUpdateCoordinator(DataUpdateCoordinator):
