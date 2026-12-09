@@ -80,7 +80,8 @@ def lint_findings(ruff, changed):
 
     findings = []
     for d in json.loads(result.stdout or "[]"):
-        path = os.path.relpath(d["filename"], REPO_ROOT)
+        # `changed` uses git's forward-slash paths; on Windows relpath returns backslashes.
+        path = os.path.relpath(d["filename"], REPO_ROOT).replace(os.sep, "/")
         start, end = d["location"]["row"], d["end_location"]["row"]
         if touches(changed.get(path, ()), start, end):
             findings.append((path, start, end, f"ruff {d['code']}", d["message"]))

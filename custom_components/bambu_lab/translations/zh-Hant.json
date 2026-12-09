@@ -174,7 +174,8 @@
       "code_incorrect": "驗證碼不正確，請重新輸入。",
       "tfaCode": "需要兩步驟驗證碼，請立即輸入。",
       "tfa_csrf_fallback": "Bambu Lab 的兩步驟驗證端點目前拒絕請求，已改為將驗證碼寄送至您的電子郵件或手機，請在下方輸入。",
-      "incorrect_password": "Bambu Lab 拒絕了密碼。這必須是您的 Bambu Lab 帳戶密碼，該密碼與您的 Google、Apple 或 Facebook 密碼分開。如果沒有，請將密碼留空以使用驗證碼登入。"
+      "incorrect_password": "Bambu Lab 拒絕了密碼。這必須是您的 Bambu Lab 帳戶密碼，該密碼與您的 Google、Apple 或 Facebook 密碼分開。如果沒有，請將密碼留空以使用驗證碼登入。",
+      "saved_login_failed": "Bambu Cloud 不接受為此印表機所儲存的登入資訊。選擇 Bambu Lab 雲端重新登錄，或選擇 LAN 模式以僅將印表機保持在本機連線。"
     },
     "step": {
       "init": {
@@ -1027,6 +1028,9 @@
           },
           "color_name": {
             "name": "顏色名稱"
+          },
+          "in_extruder": {
+            "name": "在擠出機中"
           }
         }
       },
@@ -1095,6 +1099,9 @@
           },
           "color_name": {
             "name": "顏色名稱"
+          },
+          "in_extruder": {
+            "name": "在擠出機中"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "剩餘耗材庫存"
+      },
+      "left_extruder_tray": {
+        "name": "左側擠出機托盤",
+        "state": {
+          "none": "沒有任何"
+        }
+      },
+      "right_extruder_tray": {
+        "state": {
+          "none": "沒有任何"
+        },
+        "name": "右擠出機托盤"
       }
     },
     "camera": {
@@ -1378,6 +1397,10 @@
     "hybrid_mode_blocking": {
       "title": "混合連線封鎖了控制功能",
       "description": "{device} 已連線至雲端，但整合同時使用本機 MQTT 連線。這會封鎖溫度設定與從歷史記錄重新列印。請將連線切換為純雲端模式以啟用完整控制。"
+    },
+    "file_cache_not_persistent": {
+      "title": "媒體資料夾不在持久性儲存上",
+      "description": "Home Assistant 的媒體資料夾「{media_dir}」不在已安裝的磁碟區上，因此在重新建立容器（例如更新 Home Assistant）時，其中的任何內容都會遺失。因此，Bambu Lab 列印檔案和縮時拍攝快取保存在「{cache_dir}」中，它不會顯示在媒體瀏覽器中，而是包含在設定備份中。\n\n若要將快取保留在媒體資料夾中，請將「{media_dir}」對應到主機上的資料夾（對於 Docker，請新增一個磁碟區，例如「-v /path/on/host:{media_dir}」）並重新啟動 Home Assistant。快取會自動移動到那裡，並且此訊息將被清除。"
     }
   }
 }

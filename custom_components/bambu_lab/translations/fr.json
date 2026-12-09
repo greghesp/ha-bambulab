@@ -174,7 +174,8 @@
       "cannot_connect_cloud_unknown": "Erreur inconnue lors de la connexion au cloud Bambu Lab.",
       "cannot_connect_local_unknown": "Échec de la connexion. Vérifiez les paramètres fournis.",
       "tfa_csrf_fallback": "Le point de terminaison d'authentification à deux facteurs de Bambu Lab rejette actuellement les demandes. Un code de vérification a été envoyé à votre adresse e-mail ou par téléphone - veuillez le saisir ci-dessous.",
-      "incorrect_password": "Bambu Lab a rejeté le mot de passe. Il doit s'agir du mot de passe de votre compte Bambu Lab, qui est distinct de votre mot de passe Google, Apple ou Facebook. Si vous n'en avez pas, laissez le mot de passe vide pour vous connecter avec un code de vérification."
+      "incorrect_password": "Bambu Lab a rejeté le mot de passe. Il doit s'agir du mot de passe de votre compte Bambu Lab, qui est distinct de votre mot de passe Google, Apple ou Facebook. Si vous n'en avez pas, laissez le mot de passe vide pour vous connecter avec un code de vérification.",
+      "saved_login_failed": "Bambu Cloud n'a pas accepté la connexion enregistrée pour cette imprimante. Choisissez le cloud Bambu Lab pour vous reconnecter ou le mode Lan pour garder l'imprimante sur une connexion locale uniquement."
     },
     "step": {
       "init": {
@@ -790,6 +791,9 @@
           },
           "color_name": {
             "name": "Nom de la couleur"
+          },
+          "in_extruder": {
+            "name": "Dans l'extrudeuse"
           }
         }
       },
@@ -858,6 +862,9 @@
           },
           "color_name": {
             "name": "Nom de la couleur"
+          },
+          "in_extruder": {
+            "name": "Dans l'extrudeuse"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "Inventaire de filaments restant"
+      },
+      "left_extruder_tray": {
+        "name": "Plateau d'extrudeuse gauche",
+        "state": {
+          "none": "Aucun"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Plateau d'extrudeuse droit",
+        "state": {
+          "none": "Aucun"
+        }
       }
     },
     "camera": {
@@ -1378,6 +1397,10 @@
     "access_code_rejected": {
       "title": "Code d'accès rejeté",
       "description": "L'imprimante a rejeté le code d'accès configuré pour {device}. Cela signifie généralement que le code a été régénéré, par exemple par une réinitialisation d'usine. Lisez le nouveau code d'accès sur l'écran des paramètres réseau de l'imprimante et reconfigurez l'intégration avec celui-ci."
+    },
+    "file_cache_not_persistent": {
+      "title": "Dossier multimédia non stocké de manière persistante",
+      "description": "Le dossier multimédia de Home Assistant `{media_dir}` ne se trouve pas sur un volume monté, donc tout ce qu'il contient est perdu lorsque le conteneur est recréé, par exemple pour mettre à jour Home Assistant. Le fichier d'impression et le cache timelapse de Bambu Lab sont donc conservés dans `{cache_dir}`, où ils ne sont pas affichés dans le navigateur multimédia et sont inclus dans les sauvegardes de configuration.\n\nPour conserver le cache dans le dossier multimédia, mappez `{media_dir}` à un dossier sur l'hôte (pour Docker, ajoutez un volume tel que `-v /path/on/host:{media_dir}`) et redémarrez Home Assistant. Le cache y est déplacé automatiquement et ce message s'efface."
     }
   }
 }

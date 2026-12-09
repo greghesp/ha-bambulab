@@ -16,13 +16,16 @@ from .definitions import BambuLabSensorEntityDescription
 from .pybambu.const import Features
 
 CHAMBER_IMAGE_SENSOR = BambuLabSensorEntityDescription(
-        key="p1p_camera",
-        translation_key="p1p_camera",
-        value_fn=lambda self: self.coordinator.get_model().get_camera_image(),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.CAMERA_IMAGE) and
-                                      coordinator.get_option_enabled(Options.CAMERA) and
-                                      coordinator.get_option_enabled(Options.IMAGECAMERA)
-    )
+    key="p1p_camera",
+    translation_key="p1p_camera",
+    value_fn=lambda self: self.coordinator.get_model().get_camera_image(),
+    # The camera switch only makes the entity unavailable, so it is not checked here
+    # (issue #2077).
+    exists_fn=lambda coordinator: (
+        coordinator.get_model().supports_feature(Features.CAMERA_IMAGE)
+        and coordinator.get_option_enabled(Options.IMAGECAMERA)
+    ),
+)
 
 COVER_IMAGE_SENSOR = BambuLabSensorEntityDescription(
         key="cover_image",
@@ -154,8 +157,13 @@ class ChamberImage(DispatchedImageEntity, ImageEntity, BambuLabEntity):
 
     @property
     def available(self) -> bool:
-        """Go unavailable while the printer is offline rather than serving the last stale frame."""
-        return self.coordinator.last_update_success and self.coordinator.get_model().info.online
+        """Go unavailable while the camera is switched off or the printer is offline
+        rather than serving the last stale frame."""
+        return (
+            self.coordinator.last_update_success
+            and self.coordinator.get_option_enabled(Options.CAMERA)
+            and self.coordinator.get_model().info.online
+        )
 
 
 class PickImage(DispatchedImageEntity, ImageEntity, BambuLabEntity):
