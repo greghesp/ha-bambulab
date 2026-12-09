@@ -174,7 +174,8 @@
       "cannot_connect_cloud_unknown": "Nieznany błąd podczas łączenia z chmurą Bambu Lab.",
       "cannot_connect_local_unknown": "Nie udało się połączyć. Sprawdź podane ustawienia.",
       "tfa_csrf_fallback": "Punkt końcowy uwierzytelniania dwuskładnikowego Bambu Lab aktualnie odrzuca żądania. Zamiast tego na Twój adres e-mail lub telefon został wysłany kod weryfikacyjny – wpisz go poniżej.",
-      "incorrect_password": "Bambu Lab odrzucił hasło. Musi to być hasło do konta Bambu Lab, które jest odrębne od hasła do Google, Apple lub Facebooka. Jeśli go nie masz, pozostaw hasło puste, aby zalogować się przy użyciu kodu weryfikacyjnego."
+      "incorrect_password": "Bambu Lab odrzucił hasło. Musi to być hasło do konta Bambu Lab, które jest odrębne od hasła do Google, Apple lub Facebooka. Jeśli go nie masz, pozostaw hasło puste, aby zalogować się przy użyciu kodu weryfikacyjnego.",
+      "saved_login_failed": "Bambu Cloud nie zaakceptował zapisanego loginu dla tej drukarki. Wybierz chmurę Bambu Lab, aby zalogować się ponownie, lub tryb LAN, aby drukarka pozostawała tylko w połączeniu lokalnym."
     },
     "step": {
       "init": {
@@ -774,6 +775,9 @@
           },
           "color_name": {
             "name": "Nazwa koloru"
+          },
+          "in_extruder": {
+            "name": "W wytłaczarce"
           }
         }
       },
@@ -842,6 +846,9 @@
           },
           "color_name": {
             "name": "Nazwa koloru"
+          },
+          "in_extruder": {
+            "name": "W wytłaczarce"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "Pozostały zapasy żarnika"
+      },
+      "left_extruder_tray": {
+        "name": "Lewa taca ekstrudera",
+        "state": {
+          "none": "Nic"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Prawa taca ekstrudera",
+        "state": {
+          "none": "Nic"
+        }
       }
     },
     "camera": {
@@ -1378,6 +1397,10 @@
     "access_code_rejected": {
       "title": "Kod dostępu odrzucony",
       "description": "Drukarka odrzuciła skonfigurowany kod dostępu dla {device}. Zwykle oznacza to, że kod został zregenerowany, na przykład poprzez przywrócenie ustawień fabrycznych. Przeczytaj nowy kod dostępu z ekranu ustawień sieciowych drukarki i ponownie skonfiguruj z nim integrację."
+    },
+    "file_cache_not_persistent": {
+      "title": "Folder multimediów nie znajduje się w pamięci trwałej",
+      "description": "Folder multimediów Home Assistant `{media_dir}` nie znajduje się na zamontowanym woluminie, więc wszystko, co się w nim znajduje, zostanie utracone po ponownym utworzeniu kontenera, na przykład w celu aktualizacji Home Assistant. Dlatego plik wydruku Bambu Lab i pamięć podręczna timelapse są przechowywane w `{cache_dir}`, gdzie nie są wyświetlane w przeglądarce multimediów i są uwzględniane w kopiach zapasowych konfiguracji.\n\nAby zachować pamięć podręczną w folderze multimediów, zmapuj `{media_dir}` do folderu na hoście (w przypadku Dockera dodaj wolumin taki jak `-v /path/on/host:{media_dir}`) i uruchom ponownie Home Assistant. Pamięć podręczna zostanie tam przeniesiona automatycznie, a komunikat zostanie usunięty."
     }
   }
 }

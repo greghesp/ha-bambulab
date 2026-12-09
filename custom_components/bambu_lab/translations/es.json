@@ -174,7 +174,8 @@
       "cannot_connect_cloud_unknown": "Error desconocido al conectarse a la nube de Bambu Lab.",
       "cannot_connect_local_unknown": "No se pudo conectar. Verifique la configuración proporcionada.",
       "tfa_csrf_fallback": "El punto final de autenticación de dos factores de Bambu Lab actualmente rechaza solicitudes. En su lugar, se envió un código de verificación a su correo electrónico o teléfono; ingréselo a continuación.",
-      "incorrect_password": "Bambu Lab rechazó la contraseña. Esta debe ser la contraseña de su cuenta de Bambu Lab, que es independiente de su contraseña de Google, Apple o Facebook. Si no tiene una, deje la contraseña en blanco para iniciar sesión con un código de verificación."
+      "incorrect_password": "Bambu Lab rechazó la contraseña. Esta debe ser la contraseña de su cuenta de Bambu Lab, que es independiente de su contraseña de Google, Apple o Facebook. Si no tiene una, deje la contraseña en blanco para iniciar sesión con un código de verificación.",
+      "saved_login_failed": "Bambu Cloud no aceptó el inicio de sesión guardado para esta impresora. Elija la nube de Bambu Lab para iniciar sesión nuevamente o el modo Lan para mantener la impresora solo en una conexión local."
     },
     "step": {
       "init": {
@@ -762,6 +763,9 @@
           },
           "color_name": {
             "name": "Nombre del color"
+          },
+          "in_extruder": {
+            "name": "en extrusora"
           }
         }
       },
@@ -830,6 +834,9 @@
           },
           "color_name": {
             "name": "Nombre del color"
+          },
+          "in_extruder": {
+            "name": "en extrusora"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "Inventario de filamentos restante"
+      },
+      "left_extruder_tray": {
+        "name": "Bandeja extrusora izquierda",
+        "state": {
+          "none": "Ninguno"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Bandeja extrusora derecha",
+        "state": {
+          "none": "Ninguno"
+        }
       }
     },
     "camera": {
@@ -1378,6 +1397,10 @@
     "hybrid_mode_blocking": {
       "title": "Control de bloques de conexión híbrida",
       "description": "{device} está conectado a la nube pero con conexión mqtt local mediante la integración. Esto bloquea el ajuste de temperaturas y la reimpresión del historial. Cambie la conexión a la nube pura para permitir el control total."
+    },
+    "file_cache_not_persistent": {
+      "title": "La carpeta multimedia no está en almacenamiento persistente",
+      "description": "La carpeta multimedia de Home Assistant `{media_dir}` no está en un volumen montado, por lo que todo lo que contiene se pierde cuando se vuelve a crear el contenedor, por ejemplo, para actualizar Home Assistant. Por lo tanto, el archivo de impresión de Bambu Lab y el caché de lapso de tiempo se guardan en `{cache_dir}`, donde no se muestran en el navegador de medios y se incluyen en las copias de seguridad de configuración.\n\nPara mantener el caché en la carpeta multimedia, asigne `{media_dir}` a una carpeta en el host (para Docker, agregue un volumen como `-v /path/on/host:{media_dir}`) y reinicie Home Assistant. El caché se mueve allí automáticamente y este mensaje se borra."
     }
   }
 }

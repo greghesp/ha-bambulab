@@ -5,6 +5,7 @@ skip when it is absent and make no MQTT connection: the published command is
 captured from a mocked client.
 """
 import asyncio
+import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -13,6 +14,7 @@ import pytest
 pytest.importorskip("homeassistant")
 
 from homeassistant.core import Event
+
 from custom_components.bambu_lab import coordinator as coordinator_module
 from custom_components.bambu_lab.const import (
     DOMAIN,
@@ -21,17 +23,28 @@ from custom_components.bambu_lab.const import (
     SERVICE_CALL_ID,
 )
 from custom_components.bambu_lab.coordinator import BambuDataUpdateCoordinator
+from custom_components.bambu_lab.pybambu.const import Features
 
 ENTITY_ID = "sensor.x1c_externalspool_external_spool"
 
 
-def _publish_set_filament(data: dict) -> list:
-    """Fire a set_filament service event at a coordinator and return what it published."""
+def _publish_set_filament(
+    data: dict, *, device_type: str = "X1C", spool_suffix: str = ""
+) -> list:
+    """Fire a set_filament service event at a coordinator and return what it published.
+
+    spool_suffix picks the external spool device: "" for ExternalSpool, "2" for ExternalSpool2.
+    """
+    dual_nozzles = device_type in ("H2D", "X2D")
     printer_device = SimpleNamespace(id="printer-device")
-    spool_device = SimpleNamespace(id="spool-device", via_device_id=printer_device.id)
+    spool_device = SimpleNamespace(
+        id="spool-device",
+        via_device_id=printer_device.id,
+        identifiers={(DOMAIN, f"SERIAL_ExternalSpool{spool_suffix}")},
+    )
     entity_entry = SimpleNamespace(
         device_id=spool_device.id,
-        unique_id="X1C_SERIAL_ExternalSpool_external_spool",
+        unique_id=f"{device_type}_SERIAL_ExternalSpool{spool_suffix}_external_spool",
     )
     entity_reg = MagicMock()
     entity_reg.async_get.return_value = entity_entry
@@ -40,8 +53,14 @@ def _publish_set_filament(data: dict) -> list:
 
     coordinator = object.__new__(BambuDataUpdateCoordinator)
     coordinator._hass = MagicMock()
+    coordinator.config_entry = SimpleNamespace(
+        data={"serial": "SERIAL", "device_type": device_type}
+    )
     coordinator.client = MagicMock()
     coordinator.client.get_device().print_fun.mqtt_signature_required = False
+    coordinator.client.get_device().supports_feature.side_effect = lambda feature: (
+        dual_nozzles if feature == Features.DUAL_NOZZLES else False
+    )
     coordinator.get_ha_printer_device = lambda: printer_device
 
     async def fire():
@@ -84,3 +103,35 @@ def test_set_filament_without_color_publishes_empty_color():
 
     assert len(published) == 1
     assert published[0]["print"]["tray_color"] == ""
+
+
+@pytest.mark.parametrize(
+    ("device_type", "spool_suffix", "expected_ams_id"),
+    [
+        ("X1C", "", 255),  # the only external spool
+        ("X2D", "2", 255),  # ExternalSpool2 is the main spool on dual nozzle printers
+        ("X2D", "", 254),  # ExternalSpool is the deputy spool on dual nozzle printers
+        ("H2D", "2", 255),
+        ("H2D", "", 254),
+    ],
+)
+def test_set_filament_addresses_the_selected_external_spool(
+    caplog, device_type, spool_suffix, expected_ams_id
+):
+    caplog.set_level(logging.WARNING)
+    published = _publish_set_filament(
+        {"tray_type": "PLA", "tray_info_idx": "GFA00"},
+        device_type=device_type,
+        spool_suffix=spool_suffix,
+    )
+
+    assert len(published) == 1
+    command = published[0]["print"]
+    assert command["ams_id"] == expected_ams_id
+    # Bambu Studio sends tray_id 254 and slot_id 0 for every external spool.
+    assert command["tray_id"] == 254
+    assert command["slot_id"] == 0
+    # HA 2026.12 deprecated reading DeviceInfo by key; it stops working in 2027.12.
+    assert not [
+        r for r in caplog.records if "device infos are dataclasses" in r.getMessage()
+    ]

@@ -174,7 +174,8 @@
       "code_expired": "Doğrulama kodunun süresi doldu. Yeni kod istendi. E-postanızı veya telefonunuzu kontrol edin.",
       "code_incorrect": "Doğrulama kodu hatalı. Lütfen yeniden girin.",
       "tfaCode": "İki faktörlü kimlik doğrulama (2FA) kodu gerekiyor. Lütfen kodu girin.",
-      "tfa_csrf_fallback": "Bambu Lab'ın iki faktörlü kimlik doğrulama uç noktası şu anda istekleri reddediyor. Bunun yerine e-postanıza veya telefonunuza bir doğrulama kodu gönderildi. Lütfen kodu aşağıya girin."
+      "tfa_csrf_fallback": "Bambu Lab'ın iki faktörlü kimlik doğrulama uç noktası şu anda istekleri reddediyor. Bunun yerine e-postanıza veya telefonunuza bir doğrulama kodu gönderildi. Lütfen kodu aşağıya girin.",
+      "saved_login_failed": "Bambu Cloud, bu yazıcı için kayıtlı oturum açma bilgilerini kabul etmedi. Tekrar oturum açmak için Bambu Lab bulutunu veya yazıcıyı yalnızca yerel bağlantıda tutmak için Lan Modunu seçin."
     },
     "step": {
       "ams_heater": {
@@ -1082,6 +1083,9 @@
           },
           "tray_weight": {
             "name": "Azami filament ağırlığı"
+          },
+          "in_extruder": {
+            "name": "Ekstruderde"
           }
         }
       },
@@ -1150,6 +1154,9 @@
           },
           "tray_weight": {
             "name": "Azami filament ağırlığı"
+          },
+          "in_extruder": {
+            "name": "Ekstruderde"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "hotend_rack_printtool_used_time": {
         "name": "Baskı takımı {tool_number} baskı süresi"
+      },
+      "left_extruder_tray": {
+        "name": "Sol ekstruder tepsisi",
+        "state": {
+          "none": "Hiçbiri"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Sağ ekstruder tepsisi",
+        "state": {
+          "none": "Hiçbiri"
+        }
       }
     },
     "camera": {
@@ -1378,6 +1397,10 @@
     "hybrid_mode_blocking": {
       "title": "Hibrit bağlantı kontrolü engelliyor",
       "description": "{device} buluta bağlı, ancak entegrasyon yerel MQTT bağlantısı kullanıyor. Bu durum sıcaklık ayarlamayı ve geçmişten yeniden baskı başlatmayı engeller. Tam kontrolü etkinleştirmek için bağlantıyı yalnızca bulut bağlantısı kullanacak şekilde değiştirin."
+    },
+    "file_cache_not_persistent": {
+      "title": "Medya Klasörü Kalıcı Depolama Alanında Değil",
+      "description": "Home Assistant'ın medya klasörü `{media_dir}` takılı bir birimde değil, dolayısıyla konteyner yeniden oluşturulduğunda (örneğin Home Assistant'ı güncellemek için) içindeki her şey kaybolur. Bambu Lab yazdırma dosyası ve hızlandırılmış önbellek bu nedenle bunun yerine `{cache_dir}` içinde tutulur, burada medya tarayıcısında gösterilmez ve yapılandırma yedeklemelerine dahil edilir.\n\nÖnbelleği medya klasöründe tutmak için `{media_dir}` dosyasını ana makinedeki bir klasörle eşleyin (Docker için `-v /path/on/host:{media_dir}` gibi bir birim ekleyin) ve Home Assistant'ı yeniden başlatın. Önbellek otomatik olarak oraya taşınır ve bu mesaj temizlenir."
     }
   }
 }

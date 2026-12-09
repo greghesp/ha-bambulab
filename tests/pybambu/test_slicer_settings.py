@@ -73,6 +73,14 @@ SETTINGS = {
 
 @patch("pybambu.models.time.sleep")
 class TestSlicerSettingsUpdate(unittest.TestCase):
+    def test_startup_delay_is_applied_once(self, sleep):
+        client = _client([SETTINGS, SETTINGS])
+        settings = SlicerSettings(client, startup_delay=10)
+
+        settings.update()
+        settings.update()
+
+        sleep.assert_called_once_with(10)
 
     def test_success_loads_filaments_and_reports_auth_ok(self, sleep):
         client = _client([SETTINGS])
@@ -138,7 +146,7 @@ class TestCustomFilamentsSurviveRefresh(unittest.TestCase):
         seen = []
         sleep.side_effect = lambda _: seen.append("P1" in self.settings.filaments)
         self._refresh([None, SETTINGS])
-        self.assertEqual(seen, [True, True])
+        self.assertEqual(seen, [True])
 
     def test_kept_when_response_has_no_filament_section(self, sleep):
         self._refresh([{"message": "success"}])

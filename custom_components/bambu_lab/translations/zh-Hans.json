@@ -174,7 +174,8 @@
       "cannot_connect_cloud_address_unreachable": "Bambu Lab 云地址无法访问。",
       "cannot_connect_cloud_unknown": "连接到 Bambu Lab 云时出现未知错误。",
       "cannot_connect_local_unknown": "连接失败。检查提供的设置。",
-      "incorrect_password": "Bambu Lab 拒绝了密码。这必须是您的 Bambu Lab 帐户密码，该密码与您的 Google、Apple 或 Facebook 密码分开。如果没有，请将密码留空以使用验证码登录。"
+      "incorrect_password": "Bambu Lab 拒绝了密码。这必须是您的 Bambu Lab 帐户密码，该密码与您的 Google、Apple 或 Facebook 密码分开。如果没有，请将密码留空以使用验证码登录。",
+      "saved_login_failed": "Bambu Cloud 不接受为此打印机保存的登录信息。选择 Bambu Lab 云重新登录，或选择 LAN 模式以仅将打印机保持在本地连接。"
     },
     "step": {
       "init": {
@@ -762,6 +763,9 @@
           },
           "color_name": {
             "name": "颜色名称"
+          },
+          "in_extruder": {
+            "name": "在挤出机中"
           }
         }
       },
@@ -830,6 +834,9 @@
           },
           "color_name": {
             "name": "颜色名称"
+          },
+          "in_extruder": {
+            "name": "在挤出机中"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "剩余耗材库存"
+      },
+      "left_extruder_tray": {
+        "name": "左挤出机托盘",
+        "state": {
+          "none": "没有任何"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "右挤出机托盘",
+        "state": {
+          "none": "没有任何"
+        }
       }
     },
     "camera": {
@@ -1378,6 +1397,10 @@
     "access_code_rejected": {
       "title": "访问码被拒绝",
       "description": "打印机拒绝了为 {device} 配置的访问码。这通常表示访问码已被重新生成（例如恢复出厂设置后）。请在打印机的网络设置界面查看新的访问码，并用它重新配置集成。"
+    },
+    "file_cache_not_persistent": {
+      "title": "媒体文件夹不在持久存储上",
+      "description": "Home Assistant 的媒体文件夹“{media_dir}”不在已安装的卷上，因此在重新创建容器（例如更新 Home Assistant）时，其中的任何内容都会丢失。因此，Bambu Lab 打印文件和延时拍摄缓存保存在“{cache_dir}”中，它不会显示在媒体浏览器中，而是包含在配置备份中。\n\n要将缓存保留在媒体文件夹中，请将“{media_dir}”映射到主机上的文件夹（对于 Docker，添加一个卷，例如“-v /path/on/host:{media_dir}”）并重新启动 Home Assistant。缓存会自动移动到那里，并且此消息将被清除。"
     }
   }
 }
