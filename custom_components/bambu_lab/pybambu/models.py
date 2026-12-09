@@ -1474,6 +1474,8 @@ class PrintJob:
         self._media_unreachable_warned = False
         # Set once the hint to sign in to Bambu Cloud has been logged, so it isn't repeated each print.
         self._cloud_task_hint_logged = False
+        # The same for the hint that a local print has no cloud task to fall back on.
+        self._no_cloud_task_hint_logged = False
         self._task_data = None
         self._cloud_task_retries = 0
         # None until the cloud has been asked about the print that is running.
@@ -3312,7 +3314,20 @@ class PrintJob:
 
         H2D firmware keeps jobs sent from Bambu Studio on internal storage, which it won't list for
         the integration (#2417). The cloud task carries the same weight, cover and AMS usage.
+        A local print, such as a job uploaded with "Send" and started on the touchscreen, has no
+        cloud task, so signing in doesn't help there.
         """
+        if self._print_type == "local":
+            if self._no_cloud_task_hint_logged:
+                return
+            self._no_cloud_task_hint_logged = True
+            LOGGER.warning(
+                "Couldn't read this print's file from the printer, and a print started on the printer "
+                "or sent over LAN has no Bambu Cloud print task, so print weight, cover image and filament "
+                "usage stay empty. To get them, print from a USB stick or SD card, or start the job with "
+                "Print in Bambu Studio while the integration is signed in to Bambu Cloud."
+            )
+            return
         if self._cloud_task_hint_logged or self._client.bambu_cloud.auth_token != "":
             return
         self._cloud_task_hint_logged = True
