@@ -36,8 +36,13 @@ class MakerWorldProfile:
     instance_downloads: int | None = None
     design_prints: int | None = None
     instance_prints: int | None = None
+    # Lifetime totals, exclusive points included - this is what the sensors
+    # report, matching the figure MakerWorld shows for the account.
     points_earned: int | None = None
     points_spent: int | None = None
+    # The regular-only halves, kept for the balance fallback further down.
+    points_earned_regular: int | None = None
+    points_spent_regular: int | None = None
     points_earned_exclusive: int | None = None
     points_spent_exclusive: int | None = None
     boost_tokens: int | None = None
@@ -75,8 +80,10 @@ class MakerWorldProfile:
             instance_downloads=as_int(counts.get('myInstanceDownloadCount')),
             design_prints=as_int(counts.get('myDesignPrintCount')),
             instance_prints=as_int(counts.get('myInstancePrintCount')),
-            points_earned=as_int(points.get('totalRegularIncome')),
-            points_spent=as_int(points.get('totalRegularExpense')),
+            points_earned=as_int(points.get('totalIncome')),
+            points_spent=as_int(points.get('totalExpense')),
+            points_earned_regular=as_int(points.get('totalRegularIncome')),
+            points_spent_regular=as_int(points.get('totalRegularExpense')),
             points_earned_exclusive=as_int(points.get('totalExclusiveIncome')),
             points_spent_exclusive=as_int(points.get('totalExclusiveExpense')),
             boosts_received=as_int(data.get('boostGained')),
@@ -134,7 +141,7 @@ class MakerWorldProfile:
     def points_regular(self) -> int | None:
         if self.points_reported is not None:
             return self.points_reported
-        return self._balance(self.points_earned, self.points_spent)
+        return self._balance(self.points_earned_regular, self.points_spent_regular)
 
     @property
     def points_exclusive(self) -> int | None:
