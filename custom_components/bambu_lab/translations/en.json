@@ -1,6 +1,7 @@
 {
   "device_automation": {
     "trigger_type": {
+      "event_active_tray_changed": "Active tray changed",
       "event_print_canceled": "Print canceled",
       "event_print_failed": "Print failed",
       "event_print_finished": "Print finished",

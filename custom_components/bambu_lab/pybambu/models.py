@@ -148,6 +148,9 @@ class Device:
         self.cover_image = CoverImage(client = client)
         self.pick_image = PickImage(client = client)
         self.print_fun = PrintFun(client = client)
+        # (previous slot, new slot) of the last active tray change, each an (ams index, tray index) pair.
+        self.last_active_tray_change = None
+        self._last_active_slot = None
         self._missing_version_info: frozenset[str] = frozenset()
         self._version_info_retry_delay = VERSION_INFO_RETRY_MIN
         self._next_version_info_request_at = 0.0
@@ -202,6 +205,28 @@ class Device:
         # to recompute and rewrite their state.
         if send_event:
             self._client.callback("event_printer_data_update")
+
+        self._check_active_tray_change(had_full_printer_data)
+
+    def _check_active_tray_change(self, had_full_printer_data: bool) -> None:
+        """Fire event_active_tray_changed when the slot feeding the active nozzle changes.
+
+        Called after the data update so the Active tray sensor already shows the new tray. The
+        first full status only tells us the tray already in use, so it isn't a change.
+        """
+        if self.extruder.active_nozzle_index not in (0, 1):
+            # 15 while switching nozzles (#1815): no nozzle is active, so there is no slot yet.
+            return
+        active_slot = self.ams.active_slot
+        previous_slot = self._last_active_slot
+        self._last_active_slot = active_slot
+        if (
+            had_full_printer_data
+            and previous_slot is not None
+            and active_slot != previous_slot
+        ):
+            self.last_active_tray_change = (previous_slot, active_slot)
+            self._client.callback("event_active_tray_changed")
 
     def _request_missing_version_info(self) -> None:
         """Ask for version info again while the firmware version or the serial of an AMS is unknown.
@@ -4875,6 +4900,11 @@ class AMSList:
     @property
     def active_tray_index(self):
         return self._active_slot()[1]
+
+    @property
+    def active_slot(self) -> tuple[int, int]:
+        """(ams index, tray index) of the slot feeding the active nozzle, as in the Active tray attributes."""
+        return self._active_slot()
 
     @property
     def active_tray(self):
