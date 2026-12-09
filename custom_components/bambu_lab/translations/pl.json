@@ -1343,9 +1343,6 @@
       "imagecamera": {
         "name": "Użyj kamery obrazu"
       },
-      "ftp": {
-        "name": "Załaduj dane modelu z drukarki"
-      },
       "prompt_sound": {
         "name": "Włącz dźwięk powiadomień"
       },

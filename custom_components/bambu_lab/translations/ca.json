@@ -1346,9 +1346,6 @@
       "prompt_sound": {
         "name": "Permet el so ràpid"
       },
-      "ftp": {
-        "name": "Carregueu les dades del model de la impressora"
-      },
       "ams_heater_drying": {
         "name": "Mode d'assecat per escalfador"
       },

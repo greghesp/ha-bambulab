@@ -485,10 +485,8 @@ class BambuClient:
             self._mock = True
         self._usage_hours = config.get('usage_hours', 0)
         self._username = config.get('username', '')
+        # 0 means no print models are downloaded from the printer at all; only cloud task data is used.
         self._print_cache_count = max(-1, int(config.get('print_cache_count', 1)))
-        if self._print_cache_count == 0:
-            # We always cache at least one model as we use that to avoid redownloading from ftp on startup.
-            self._print_cache_count = 1
         # Total size limit for the print cache in MB. 0 means no size limit (count limit only).
         self._print_cache_max_mb = max(0, int(config.get('print_cache_max_mb', 0)))
         self._timelapse_cache_count = max(-1, int(config.get('timelapse_cache_count', 0)))
@@ -564,6 +562,11 @@ class BambuClient:
     @property
     def ftp_enabled(self):
         return self._enable_ftp
+
+    @property
+    def model_download_enabled(self):
+        """Whether each print's 3mf (and the G-code in it) is downloaded from the printer."""
+        return self._enable_ftp and self._print_cache_count != 0
 
     @property
     def local_tls_context(self):

@@ -1343,9 +1343,6 @@
       "imagecamera": {
         "name": "Použít kameru obrazového senzoru"
       },
-      "ftp": {
-        "name": "Načíst data modelu z tiskárny"
-      },
       "prompt_sound": {
         "name": "Povolit zvukové upozornění"
       },

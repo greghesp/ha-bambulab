@@ -1343,9 +1343,6 @@
       "imagecamera": {
         "name": "Camera als afbeeldingssensor ontsluiten"
       },
-      "ftp": {
-        "name": "Model-data vanuit printer inladen"
-      },
       "prompt_sound": {
         "name": "Toestaan van bevestigingsgeluiden"
       },

@@ -1343,9 +1343,6 @@
       "imagecamera": {
         "name": "影像感測器相機"
       },
-      "ftp": {
-        "name": "模型資料載入"
-      },
       "prompt_sound": {
         "name": "提示音"
       },

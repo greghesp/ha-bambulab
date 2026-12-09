@@ -1346,9 +1346,6 @@
       "prompt_sound": {
         "name": "Consenti suono rapido"
       },
-      "ftp": {
-        "name": "Carica i dati del modello dalla stampante"
-      },
       "ams_heater_drying": {
         "name": "Modalità di asciugatura del riscaldatore"
       },

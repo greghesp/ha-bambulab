@@ -1346,9 +1346,6 @@
       "prompt_sound": {
         "name": "允许提示音"
       },
-      "ftp": {
-        "name": "打印机加载模型数据"
-      },
       "ams_heater_drying": {
         "name": "加热器干燥方式"
       },

@@ -1346,9 +1346,6 @@
       "prompt_sound": {
         "name": "Tillad promptlyd"
       },
-      "ftp": {
-        "name": "Indlæsningsmodeldata fra printer"
-      },
       "ams_heater_drying": {
         "name": "Varmetørringstilstand"
       },
