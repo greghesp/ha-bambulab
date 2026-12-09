@@ -168,17 +168,6 @@ class TestAms3hVirtualSlot(unittest.TestCase):
         self.assertTrue(ams.data[AMS_3H_INDEX].active)
         self.assertFalse(self.device.external_spool[0].active)
 
-    def test_feeding_from_virtual_slot_global_index_is_the_ams_3h_slot(self):
-        extruder = copy.deepcopy(self.push_status["device"]["extruder"])
-        extruder["info"][0]["snow"] = TPU_VIR_SLOT_ID << 8
-        device_info = dict(self.push_status["device"], extruder=extruder)
-
-        self.push(vir_slot=vir_slots(TPU_VIR_SLOT), device=device_info)
-
-        self.assertEqual(
-            self.device.ams.active_global_tray_index, (AMS_3H_INDEX << 8) | TPU_SLOT
-        )
-
     def test_unknown_virtual_slot_without_ams_3h_does_not_crash(self):
         device = Device(self.client)
         self.client._device = device

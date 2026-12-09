@@ -113,7 +113,6 @@ A short tour. The complete list, with per-model notes, is in the
 | AMS 3P Zone Temperature / Humidity | Per zone the P3C's AMS 3P reports. Its optional drying module is not supported yet |
 | AMS Drying | Drying state, time left, temperature and filament (AMS 2 Pro / AMS HT) |
 | Active Tray | The slot feeding the nozzle right now |
-| Active Tray Index | Printer-wide number of the slot feeding the nozzle (AMS 0-15, AMS HT 128-135, AMS 3H 8192-8200, AMS 3P 9216-9222, `external`, `none`). Changes on every tray switch, even between identical filaments |
 | External Spool | Filament on the external spool holder, same attributes as a tray |
 | Hotend Rack | Mounted/docked hotends, wear and usage time (H2C Vortek) |
 | External AMS heater | Runs a SUNLU AMS Heater or EIBOS Series X from the smart plug it's powered by, switching on and off at the AMS humidity you set, with a temperature cutoff and maximum runtime ([details](https://docs.page/greghesp/ha-bambulab/entities#external-ams-heater-or-dryer-sunlu-ams-heater-eibos-series-x)) |
@@ -364,15 +363,16 @@ More detail in the [overview](https://docs.page/greghesp/ha-bambulab).
 The printer device offers **device triggers**, so common automations are
 point-and-click: *Print started*, *Print finished*, *Print canceled*,
 *Print failed*, *Printer error detected* (HMS), *Print error detected*, the
-matching *error cleared* triggers, *Print layer changed*, *SD card missing* and
-*Timelapse downloaded*.
+matching *error cleared* triggers, *Print layer changed*, *Active tray changed*,
+*SD card missing* and *Timelapse downloaded*.
 
 <img src="docs/images/AddDeviceTriggerAutomation5.png" alt="Bambu Lab device triggers in the automation editor" width="420">
 
 Behind them is one event, `bambu_lab_event`. Its data carries the
 `device_id`, the printer `name` and the trigger `type`, plus `code`, `error`
-and `url` (wiki link) for errors, and `layer` and `total_layers` for layer
-changes. `event_timelapse_downloaded` fires once the
+and `url` (wiki link) for errors, `layer` and `total_layers` for layer
+changes, and `ams_index`, `tray_index`, `previous_ams_index`,
+`previous_tray_index` and `filament` for tray changes. `event_timelapse_downloaded` fires once the
 timelapse of a finished print is in the local cache (FTP access and a timelapse
 cache count above 0 are required) and carries the video's local `path` and,
 when it is under `www`, its `/local/` `url`.

@@ -911,23 +911,6 @@ PRINTER_SENSORS += tuple(
 )
 
 
-PRINTER_SENSORS += (
-    BambuLabSensorEntityDescription(
-        key="active_tray_index",
-        translation_key="active_tray_index",
-        icon="mdi:tray-full",
-        value_fn=lambda self: self.coordinator.get_model().ams.active_global_tray_index,
-        extra_attributes=lambda self: {
-            "ams_index": self.coordinator.get_model().ams.active_ams_index,
-            "tray_index": self.coordinator.get_model().ams.active_tray_index,
-        },
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
-            Features.AMS
-        ),
-    ),
-)
-
-
 def _track_switch_attributes(model, input_index: int) -> dict:
     location = model.track_switch.input_tray(input_index)
     if location is None:

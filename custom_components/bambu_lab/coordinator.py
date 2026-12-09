@@ -300,6 +300,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             self._update_data()
             self._publish_timelapse_downloaded()
 
+        elif event == "event_active_tray_changed":
+            self._publish_active_tray_changed()
+
         elif event == "event_print_layer_changed":
             # Refresh the sensors first so automations see the new layer on them too.
             self._update_data()
@@ -1220,6 +1223,23 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         }
         LOGGER.debug(f"BUS EVENT: event_timelapse_downloaded: {event_data}")
         self._hass.bus.async_fire(f"{DOMAIN}_event", event_data)
+
+    def _publish_active_tray_changed(self):
+        model = self.get_model()
+        if model.last_active_tray_change is None:
+            return
+        (previous_ams_index, previous_tray_index), (ams_index, tray_index) = (
+            model.last_active_tray_change
+        )
+        active_tray = model.ams.active_tray
+        self.PublishDeviceTriggerEvent(
+            "event_active_tray_changed",
+            ams_index=ams_index,
+            tray_index=tray_index,
+            previous_ams_index=previous_ams_index,
+            previous_tray_index=previous_tray_index,
+            filament=None if active_tray is None else active_tray.name,
+        )
 
     def PublishDeviceTriggerEvent(self, event: str, **extra_data):
         hadevice = self.get_ha_printer_device()
