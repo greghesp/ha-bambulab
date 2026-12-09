@@ -40,7 +40,7 @@ from .coordinator import (
     FILE_CACHE_ROOT_DATA,
     BambuDataUpdateCoordinator,
     prepare_file_cache,
-    report_file_cache_storage
+    report_file_cache_storage,
 )
 from .diagnostics import TO_REDACT
 from .filamentinventory import BambuFilamentCoordinator, async_get_filament_inventory
