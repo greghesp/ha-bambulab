@@ -176,7 +176,8 @@
       "tfaCode": "2FA code is required. Please enter it now.",
       "tfa_csrf_fallback": "Bambu Lab's two factor authentication endpoint is currently rejecting requests. A verification code has been sent to your email or phone instead - please enter it below.",
       "orca_invalid_redirect": "That doesn't look like the sign-in redirect. Copy the whole address from the browser's address bar after signing in - it starts with http://localhost:41172/callback?code=",
-      "orca_auth_rejected": "Orca Cloud rejected the sign-in. Sign-in links only work once and expire quickly - close this dialog and start the sign-in again."
+      "orca_auth_rejected": "Orca Cloud rejected the sign-in. Sign-in links only work once and expire quickly - close this dialog and start the sign-in again.",
+      "saved_login_failed": "Bambu Cloud did not accept the saved login for this printer. Choose Bambu Lab cloud to log in again, or Lan Mode to keep the printer on a local connection only."
     },
     "step": {
       "orca_cloud": {
@@ -939,6 +940,18 @@
           "none": "None"
         }
       },
+      "left_extruder_tray": {
+        "name": "Left extruder tray",
+        "state": {
+          "none": "None"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Right extruder tray",
+        "state": {
+          "none": "None"
+        }
+      },
       "filament_change_status": {
         "name": "Filament change status",
         "state": {
@@ -1069,6 +1082,9 @@
           "empty": {
             "name": "Empty"
           },
+          "in_extruder": {
+            "name": "In extruder"
+          },
           "k_value": {
             "name": "K value"
           },
@@ -1133,6 +1149,9 @@
           },
           "empty": {
             "name": "Empty"
+          },
+          "in_extruder": {
+            "name": "In extruder"
           },
           "k_value": {
             "name": "K value"
@@ -1384,6 +1403,10 @@
     "orca_cloud_authentication_failed": {
       "title": "Orca Cloud sign-in expired",
       "description": "Home Assistant could not sign in to Orca Cloud for {device}, so custom OrcaSlicer filament names are not loaded. Open the integration's options, choose Orca Cloud filament profiles and sign in again."
+    },
+    "file_cache_not_persistent": {
+      "title": "Media Folder Not On Persistent Storage",
+      "description": "Home Assistant's media folder `{media_dir}` is not on a mounted volume, so anything in it is lost when the container is recreated, for example to update Home Assistant. The Bambu Lab print file and timelapse cache is therefore kept in `{cache_dir}` instead, where it is not shown in the media browser and is included in configuration backups.\n\nTo keep the cache in the media folder, map `{media_dir}` to a folder on the host (for Docker, add a volume such as `-v /path/on/host:{media_dir}`) and restart Home Assistant. The cache is moved there automatically and this message clears."
     },
     "authentication_failed": {
       "title": "Authentication Failed",

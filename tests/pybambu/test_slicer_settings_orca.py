@@ -136,8 +136,28 @@ class TestSlicerSettingsOrcaCloud(unittest.TestCase):
             client.bambu_cloud.get_slicer_settings.call_count,
             SlicerSettings.MAX_ATTEMPTS,
         )
-        self.assertEqual(seen_while_waiting, [{"PORCA"}] * SlicerSettings.MAX_ATTEMPTS)
+        # Waits only between attempts; the startup delay is 0 here.
+        self.assertEqual(
+            seen_while_waiting, [{"PORCA"}] * (SlicerSettings.MAX_ATTEMPTS - 1)
+        )
         self.assertEqual(set(settings.filaments), {"PORCA"})
+
+    def test_orca_filaments_do_not_wait_for_bambu_startup_delay(self):
+        client = _client(
+            bambu_token="tok",
+            bambu_settings=BAMBU_SETTINGS,
+            orca_filaments={"PORCA": ORCA_FILAMENT},
+        )
+        settings = SlicerSettings(client, startup_delay=30)
+        seen_while_waiting = []
+        self.sleep.side_effect = lambda _: seen_while_waiting.append(
+            set(settings.filaments)
+        )
+
+        settings.update()
+
+        self.sleep.assert_called_once_with(30)
+        self.assertEqual(seen_while_waiting, [{"PORCA"}])
 
     def test_unexpected_orca_response_does_not_block_bambu(self):
         # A sign-in response that is JSON but not an object, through the real client.

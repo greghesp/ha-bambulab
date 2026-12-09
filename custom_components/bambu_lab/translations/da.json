@@ -174,7 +174,8 @@
       "cannot_connect_cloud_unknown": "Ukendt fejl ved forbindelse til Bambu Lab-skyen.",
       "cannot_connect_local_unknown": "Kunne ikke oprette forbindelse. Tjek de angivne indstillinger.",
       "tfa_csrf_fallback": "Bambu Labs tofaktorautentificeringsslutpunkt afviser i øjeblikket anmodninger. En bekræftelseskode er blevet sendt til din e-mail eller telefon i stedet - indtast den nedenfor.",
-      "incorrect_password": "Bambu Lab afviste adgangskoden. Dette skal være adgangskoden til din Bambu Lab-konto, som er adskilt fra din Google-, Apple- eller Facebook-adgangskode. Hvis du ikke har en, skal du lade adgangskoden stå tom for at logge på med en bekræftelseskode."
+      "incorrect_password": "Bambu Lab afviste adgangskoden. Dette skal være adgangskoden til din Bambu Lab-konto, som er adskilt fra din Google-, Apple- eller Facebook-adgangskode. Hvis du ikke har en, skal du lade adgangskoden stå tom for at logge på med en bekræftelseskode.",
+      "saved_login_failed": "Bambu Cloud accepterede ikke det gemte login til denne printer. Vælg Bambu Lab cloud for at logge på igen, eller Lan Mode for kun at holde printeren på en lokal forbindelse."
     },
     "step": {
       "init": {
@@ -762,6 +763,9 @@
           },
           "color_name": {
             "name": "Farvenavn"
+          },
+          "in_extruder": {
+            "name": "I ekstruder"
           }
         }
       },
@@ -830,6 +834,9 @@
           },
           "color_name": {
             "name": "Farvenavn"
+          },
+          "in_extruder": {
+            "name": "I ekstruder"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "Filamentbeholdning tilbage"
+      },
+      "left_extruder_tray": {
+        "name": "Venstre ekstruderbakke",
+        "state": {
+          "none": "Ingen"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Højre ekstruderbakke",
+        "state": {
+          "none": "Ingen"
+        }
       }
     },
     "camera": {
@@ -1378,6 +1397,10 @@
     "access_code_rejected": {
       "title": "Adgangskode afvist",
       "description": "Printeren afviste den konfigurerede adgangskode til {device}. Dette betyder normalt, at koden blev gendannet, for eksempel ved en fabriksnulstilling. Læs den nye adgangskode fra printerens netværksindstillinger, og genkonfigurer integrationen med den."
+    },
+    "file_cache_not_persistent": {
+      "title": "Mediemappen er ikke på vedvarende lagring",
+      "description": "Home Assistants mediemappe `{media_dir}` er ikke på en monteret diskenhed, så alt i den går tabt, når containeren genskabes, for eksempel for at opdatere Home Assistant. Bambu Lab-printfilen og timelapse-cachen opbevares derfor i `{cache_dir}` i stedet, hvor den ikke vises i mediebrowseren og er inkluderet i konfigurationssikkerhedskopier.\n\nFor at beholde cachen i mediemappen skal du tilknytte `{media_dir}` til en mappe på værten (til Docker, tilføje en diskenhed såsom `-v /path/on/host:{media_dir}`) og genstarte Home Assistant. Cachen flyttes automatisk dertil, og denne meddelelse slettes."
     }
   }
 }

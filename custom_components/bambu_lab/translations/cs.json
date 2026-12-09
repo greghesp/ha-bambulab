@@ -174,7 +174,8 @@
       "code_incorrect": "Ověřovací kód byl nesprávný. Zadejte jej prosím znovu.",
       "tfaCode": "Je vyžadován 2FA kód. Zadejte jej nyní.",
       "tfa_csrf_fallback": "Koncový bod dvoufaktorové autentizace společnosti Bambu Lab aktuálně odmítá požadavky. Místo toho byl na váš e-mail nebo telefon odeslán ověřovací kód – zadejte jej níže.",
-      "incorrect_password": "Bambu Lab heslo odmítla. Musí to být heslo vašeho účtu Bambu Lab, které je oddělené od vašeho hesla Google, Apple nebo Facebook. Pokud jej nemáte, ponechte heslo prázdné, abyste se mohli přihlásit pomocí ověřovacího kódu."
+      "incorrect_password": "Bambu Lab heslo odmítla. Musí to být heslo vašeho účtu Bambu Lab, které je oddělené od vašeho hesla Google, Apple nebo Facebook. Pokud jej nemáte, ponechte heslo prázdné, abyste se mohli přihlásit pomocí ověřovacího kódu.",
+      "saved_login_failed": "Bambu Cloud nepřijal uložené přihlášení pro tuto tiskárnu. Chcete-li se znovu přihlásit, vyberte cloud Bambu Lab nebo režim LAN, chcete-li tiskárnu ponechat pouze na místním připojení."
     },
     "step": {
       "init": {
@@ -839,6 +840,9 @@
           },
           "color_name": {
             "name": "Název barvy"
+          },
+          "in_extruder": {
+            "name": "V extruderu"
           }
         }
       },
@@ -907,6 +911,9 @@
           },
           "color_name": {
             "name": "Název barvy"
+          },
+          "in_extruder": {
+            "name": "V extruderu"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "Zbývající zásoby vláken"
+      },
+      "left_extruder_tray": {
+        "name": "Levý zásobník extrudéru",
+        "state": {
+          "none": "Žádný"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Pravý zásobník extrudéru",
+        "state": {
+          "none": "Žádný"
+        }
       }
     },
     "camera": {
@@ -1378,6 +1397,10 @@
     "access_code_rejected": {
       "title": "Přístupový kód zamítnut",
       "description": "Tiskárna odmítla nakonfigurovaný přístupový kód pro {device}. To obvykle znamená, že kód byl znovu vygenerován, například obnovením továrního nastavení. Přečtěte si nový přístupový kód z obrazovky nastavení sítě tiskárny a překonfigurujte s ním integraci."
+    },
+    "file_cache_not_persistent": {
+      "title": "Složka médií není na trvalém úložišti",
+      "description": "Složka médií `{media_dir}` aplikace Home Assistant není na připojeném svazku, takže při opětovném vytvoření kontejneru je vše v ní ztraceno, například při aktualizaci aplikace Home Assistant. Tiskový soubor Bambu Lab a mezipaměť timelapse jsou proto místo toho uchovávány v `{cache_dir}`, kde se nezobrazují v prohlížeči médií a jsou zahrnuty v zálohách konfigurace.\n\nChcete-li zachovat mezipaměť ve složce médií, namapujte `{media_dir}` na složku na hostiteli (pro Docker přidejte svazek, jako je `-v /cesta/na/hostitel:{media_dir}`) a restartujte Home Assistant. Mezipaměť se tam přesune automaticky a tato zpráva zmizí."
     }
   }
 }

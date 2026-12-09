@@ -174,7 +174,8 @@
       "cannot_connect_cloud_unknown": "Bambu Lab 클라우드 연결에 알 수 없는 오류가 발생했습니다.",
       "cannot_connect_local_unknown": "연결하지 못했습니다. 제공된 설정을 확인하세요.",
       "tfa_csrf_fallback": "Bambu Lab의 2단계 인증 엔드포인트는 현재 요청을 거부하고 있습니다. 대신 이메일이나 휴대폰으로 인증코드가 전송되었습니다. 아래에 입력해주세요.",
-      "incorrect_password": "Bambu Lab은 비밀번호를 거부했습니다. 이는 Google, Apple 또는 Facebook 비밀번호와 별개인 Bambu Lab 계정 비밀번호여야 합니다. 비밀번호가 없는 경우 인증 코드로 로그인하려면 비밀번호를 비워두세요."
+      "incorrect_password": "Bambu Lab은 비밀번호를 거부했습니다. 이는 Google, Apple 또는 Facebook 비밀번호와 별개인 Bambu Lab 계정 비밀번호여야 합니다. 비밀번호가 없는 경우 인증 코드로 로그인하려면 비밀번호를 비워두세요.",
+      "saved_login_failed": "Bambu Cloud가 이 프린터에 대해 저장된 로그인을 수락하지 않았습니다. 다시 로그인하려면 Bambu Lab 클라우드를 선택하고, 프린터를 로컬 연결로만 유지하려면 Lan 모드를 선택하세요."
     },
     "step": {
       "init": {
@@ -762,6 +763,9 @@
           },
           "color_name": {
             "name": "색상명"
+          },
+          "in_extruder": {
+            "name": "압출기에서"
           }
         }
       },
@@ -830,6 +834,9 @@
           },
           "color_name": {
             "name": "색상명"
+          },
+          "in_extruder": {
+            "name": "압출기에서"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "남은 필라멘트 재고"
+      },
+      "left_extruder_tray": {
+        "name": "왼쪽 압출기 트레이",
+        "state": {
+          "none": "없음"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "오른쪽 압출기 트레이",
+        "state": {
+          "none": "없음"
+        }
       }
     },
     "camera": {
@@ -1378,6 +1397,10 @@
     "access_code_rejected": {
       "title": "액세스 코드가 거부됨",
       "description": "프린터가 {device}에 대해 구성된 액세스 코드를 거부했습니다. 이는 일반적으로 공장 초기화 등을 통해 코드가 재생성되었음을 의미합니다. 프린터의 네트워크 설정 화면에서 새 액세스 코드를 읽고 그것과의 통합을 재구성하십시오."
+    },
+    "file_cache_not_persistent": {
+      "title": "영구 저장소에 없는 미디어 폴더",
+      "description": "홈어시스턴트의 미디어 폴더 `{media_dir}`은 마운트된 볼륨에 없으므로 예를 들어 홈어시스턴트를 업데이트하기 위해 컨테이너가 다시 생성되면 그 안에 있는 모든 내용이 손실됩니다. 따라서 Bambu Lab 인쇄 파일과 타임랩스 캐시는 대신 '{cache_dir}'에 보관되며, 여기서는 미디어 브라우저에 표시되지 않고 구성 백업에 포함됩니다.\n\n미디어 폴더에 캐시를 유지하려면 `{media_dir}`을 호스트의 폴더에 매핑하고(Docker의 경우 `-v /path/on/host:{media_dir}`과 같은 볼륨을 추가) 홈어시스턴트를 다시 시작하세요. 캐시가 자동으로 해당 위치로 이동되고 이 메시지가 사라집니다."
     }
   }
 }

@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import logging
-import voluptuous as vol
-
-from typing import Any
 from collections import OrderedDict
+from typing import Any
 
+import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.components import ssdp
 from homeassistant.core import HomeAssistant, callback
@@ -26,26 +25,27 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_AMS_HEATERS,
+    DEFAULT_FILAMENT_INVENTORY_INTERVAL,
+    DEFAULT_PRINT_CACHE_MAX_MB,
     DOMAIN,
     ENTRY_TYPE,
     ENTRY_TYPE_FILAMENT_INVENTORY,
     ENTRY_TYPE_MAKERWORLD,
     LOGGER,
-    DEFAULT_FILAMENT_INVENTORY_INTERVAL,
-    DEFAULT_PRINT_CACHE_MAX_MB,
     OPTION_FILAMENT_INVENTORY_INTERVAL,
 )
+from .log_redaction import install_logging_filter, register_auth_token, register_serial
 from .pybambu import BambuClient, BambuCloud
 from .pybambu.bambu_cloud import (
     CloudflareError,
-    CurlUnavailableError,
-    CodeRequiredError,
     CodeExpiredError,
     CodeIncorrectError,
+    CodeRequiredError,
     CsrfError,
     CsrfObtainError,
+    CurlUnavailableError,
     IncorrectPasswordError,
-    TfaCodeRequiredError
+    TfaCodeRequiredError,
 )
 
 CONFIG_VERSION = 2
@@ -92,6 +92,16 @@ def _find_cloud_device(device_list: list[dict], serial: str) -> dict | None:
     return next((device for device in device_list if device['dev_id'] == serial), None)
 
 
+def _saved_cloud_device(entry: config_entries.ConfigEntry) -> dict:
+    """Stand in for a configured printer missing from the cloud device list."""
+    serial = entry.data["serial"]
+    return {
+        "dev_id": serial,
+        "name": entry.options.get("name") or serial,
+        "dev_access_code": entry.options.get("access_code", ""),
+    }
+
+
 async def _get_working_account_credentials(
     hass: HomeAssistant, username: str
 ) -> dict[str, dict[str, str]]:
@@ -107,6 +117,7 @@ async def _get_working_account_credentials(
         email = options.get("email", "")
         entry_username = options.get("username", "")
         auth_token = options.get("auth_token", "")
+        register_auth_token(auth_token)
         if (
             not region or not email or not entry_username or not auth_token
             or entry_username != username or entry.entry_id in credentials
@@ -150,6 +161,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         return BambuOptionsFlowHandler(config_entry)
 
     def __init__(self) -> None:
+        install_logging_filter()
         # Set logging level to DEBUG during the configuration flow
         LOGGER.warning("Setting logging level to DEBUG")
         self.__logging_level = LOGGER.getEffectiveLevel()
@@ -187,6 +199,9 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is None:
             # Iterate over all existing entries and try any existing credentials to see if they work
             config_entries = self.hass.config_entries.async_entries(DOMAIN)
+            for config_entry in config_entries:
+                register_auth_token(config_entry.data.get("auth_token"))
+                register_auth_token(config_entry.options.get("auth_token"))
             LOGGER.debug(f"Found {len(config_entries)} existing config entries for the integration.")
             existing_makerworld_accounts = {
                 config_entry.data.get("username")
@@ -391,6 +406,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                         await self.hass.async_add_executor_job(
                             self._bambu_cloud.login_with_verification_code,
                             user_input['verifyCode'])
+                        register_auth_token(self._bambu_cloud.auth_token)
                         return await self.async_step_Bambu_Choose_Device(None)
                     else:
                         errors['base'] = "code_needed"
@@ -400,6 +416,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                         await self.hass.async_add_executor_job(
                             self._bambu_cloud.login_with_2fa_code,
                             user_input['tfaCode'])
+                        register_auth_token(self._bambu_cloud.auth_token)
                         return await self.async_step_Bambu_Choose_Device(None)
                     else:
                         errors['base'] = "code_needed"
@@ -412,6 +429,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                         user_input['region'],
                         user_input['email'],
                         user_input.get('password', ''))
+                    register_auth_token(self._bambu_cloud.auth_token)
                     return await self.async_step_Bambu_Choose_Device(None)
 
             # Handle possible failure cases
@@ -494,6 +512,9 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             self._bambu_cloud.get_device_list)
         if device_list is None:
             return self.async_abort(reason='device_list_failed')
+
+        for device in device_list:
+            register_serial(device.get("dev_id"))
 
         printer_list = []
         for device in device_list:
@@ -720,6 +741,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             # Serial must be upper case to work
             user_input['serial'] = user_input['serial'].upper()
+            register_serial(user_input["serial"])
 
             LOGGER.debug(f"Config Flow async_step_Lan: Testing local mqtt to '{user_input.get('host','')}'")
             config = {
@@ -858,6 +880,10 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
     _orca_refresh_token: str = ""
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
+        register_serial(config_entry.data.get("serial"))
+        register_auth_token(config_entry.data.get("auth_token"))
+        register_auth_token(config_entry.options.get("auth_token"))
+        install_logging_filter()
         # Set logging level to DEBUG during the configuration flow
         LOGGER.warning("Setting logging level to DEBUG")
         self.__logging_level = LOGGER.getEffectiveLevel()
@@ -894,6 +920,9 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                 return await self.async_step_Bambu_Lan(None)
 
         if user_input is None:
+            # Only offer a saved account whose login still works. Choosing one Bambu Cloud
+            # now rejects can only fail at the next step.
+            self.email = ""
             # Iterate over all existing entries and try any existing credentials to see if they work
             config_entries = self.hass.config_entries.async_entries(DOMAIN)
             LOGGER.debug(f"Found {len(config_entries)} existing config entries for the integration.")
@@ -904,6 +933,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                     email = config_entry.options['email']
                     username = config_entry.options['username']
                     auth_token = config_entry.options['auth_token']
+                    register_auth_token(auth_token)
                     if await self.hass.async_add_executor_job(self._bambu_cloud.test_authentication,
                                                               region,
                                                               email,
@@ -912,13 +942,19 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                         LOGGER.debug("Found working credentials.")
                         self.region = region
                         self.email = email
-                        self.bambu_cloud = BambuCloud(
-                            region,
-                            email,
-                            username,
-                            auth_token
+                        self._bambu_cloud = BambuCloud(
+                            region, email, username, auth_token
                         )
                         break
+
+            if (
+                self.email == ""
+                and self._config_entry.options.get("auth_token", "") != ""
+            ):
+                LOGGER.warning(
+                    "Bambu Cloud did not accept the saved login. Asking to log in again."
+                )
+                errors["base"] = "saved_login_failed"
 
         # Build form
         default_option = ''
@@ -974,6 +1010,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                         await self.hass.async_add_executor_job(
                             self._bambu_cloud.login_with_verification_code,
                             user_input['verifyCode'])
+                        register_auth_token(self._bambu_cloud.auth_token)
                         return await self.async_step_Bambu_Lan(None)
                     else:
                         errors['base'] = "code_needed"
@@ -983,6 +1020,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                         await self.hass.async_add_executor_job(
                             self._bambu_cloud.login_with_2fa_code,
                             user_input['tfaCode'])
+                        register_auth_token(self._bambu_cloud.auth_token)
                         return await self.async_step_Bambu_Lan(None)
                     else:
                         errors['base'] = "code_needed"
@@ -995,6 +1033,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                         user_input['region'],
                         user_input['email'],
                         user_input.get('password', ''))
+                    register_auth_token(self._bambu_cloud.auth_token)
                     return await self.async_step_Bambu_Lan(None)
 
             # Handle possible failure cases
@@ -1075,10 +1114,18 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
             return self.async_abort(reason='device_list_failed')
 
         # Get the device we are working with.
-        device = _find_cloud_device(device_list, self._config_entry.data['serial'])
-        if device is None:
-            LOGGER.error(f"Unable to find device for serial: {self._config_entry.data['serial']}")
-            return self.async_abort(reason='device_not_found')
+        serial = self._config_entry.data["serial"]
+        device = _find_cloud_device(device_list, serial)
+        missing_from_device_list = device is None
+        if missing_from_device_list:
+            # Bambu Cloud can leave a printer out of the account's device list, sometimes
+            # returning no printers at all, while the account still reaches it over cloud
+            # MQTT. Let the cloud MQTT test below decide, using what is already saved.
+            LOGGER.warning(
+                f"Printer {serial} is not in the Bambu Cloud device list "
+                f"({len(device_list)} printers returned). Checking cloud MQTT access instead."
+            )
+            device = _saved_cloud_device(self._config_entry)
 
         default_host = ""
         LOGGER.debug("Options Flow async_step_Bambu_Lan: Testing cloud mqtt to get printer IP address")
@@ -1106,6 +1153,10 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
             errors['base'] = "cannot_connect_cloud_address_unreachable"
         else:
             errors['base'] = "cannot_connect_cloud_unknown"
+
+        if missing_from_device_list and result != 0:
+            LOGGER.error(f"Unable to find device for serial: {serial}")
+            return self.async_abort(reason="device_not_found")
 
         if user_input is not None:
             if result == 0:
@@ -1297,7 +1348,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
 
             if result == 0:
                 printer_name = f"{bambu.get_device().info.device_type}-{config['serial']}"
-                printer_name = self._config_entry.options.get('name', printer_name)
+                printer_name = self._config_entry.options.get("name") or printer_name
                 LOGGER.debug(f"Options Flow: Writing entry for '{printer_name}'")
                 data = dict(self._config_entry.data)
                 options = dict(self._config_entry.options)
