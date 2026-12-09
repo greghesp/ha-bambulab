@@ -122,7 +122,7 @@ def get_google_translation(to, content):
                     print(response.text)
                     return None
         if attempt == 2:
-            if response is not None:
+            if response is not None and response.status_code != 429:
                 print(response.text)
             return None
         time.sleep(2**attempt)

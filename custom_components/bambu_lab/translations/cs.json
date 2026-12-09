@@ -1397,6 +1397,10 @@
     "access_code_rejected": {
       "title": "Přístupový kód zamítnut",
       "description": "Tiskárna odmítla nakonfigurovaný přístupový kód pro {device}. To obvykle znamená, že kód byl znovu vygenerován, například obnovením továrního nastavení. Přečtěte si nový přístupový kód z obrazovky nastavení sítě tiskárny a překonfigurujte s ním integraci."
+    },
+    "file_cache_not_persistent": {
+      "title": "Složka médií není na trvalém úložišti",
+      "description": "Složka médií `{media_dir}` aplikace Home Assistant není na připojeném svazku, takže při opětovném vytvoření kontejneru je vše v ní ztraceno, například při aktualizaci aplikace Home Assistant. Tiskový soubor Bambu Lab a mezipaměť timelapse jsou proto místo toho uchovávány v `{cache_dir}`, kde se nezobrazují v prohlížeči médií a jsou zahrnuty v zálohách konfigurace.\n\nChcete-li zachovat mezipaměť ve složce médií, namapujte `{media_dir}` na složku na hostiteli (pro Docker přidejte svazek, jako je `-v /cesta/na/hostitel:{media_dir}`) a restartujte Home Assistant. Mezipaměť se tam přesune automaticky a tato zpráva zmizí."
     }
   }
 }

@@ -1397,6 +1397,10 @@
     "access_code_rejected": {
       "title": "Adgangskode afvist",
       "description": "Printeren afviste den konfigurerede adgangskode til {device}. Dette betyder normalt, at koden blev gendannet, for eksempel ved en fabriksnulstilling. Læs den nye adgangskode fra printerens netværksindstillinger, og genkonfigurer integrationen med den."
+    },
+    "file_cache_not_persistent": {
+      "title": "Mediemappen er ikke på vedvarende lagring",
+      "description": "Home Assistants mediemappe `{media_dir}` er ikke på en monteret diskenhed, så alt i den går tabt, når containeren genskabes, for eksempel for at opdatere Home Assistant. Bambu Lab-printfilen og timelapse-cachen opbevares derfor i `{cache_dir}` i stedet, hvor den ikke vises i mediebrowseren og er inkluderet i konfigurationssikkerhedskopier.\n\nFor at beholde cachen i mediemappen skal du tilknytte `{media_dir}` til en mappe på værten (til Docker, tilføje en diskenhed såsom `-v /path/on/host:{media_dir}`) og genstarte Home Assistant. Cachen flyttes automatisk dertil, og denne meddelelse slettes."
     }
   }
 }

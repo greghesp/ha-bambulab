@@ -1397,6 +1397,10 @@
     "hybrid_mode_blocking": {
       "title": "Hibrit bağlantı kontrolü engelliyor",
       "description": "{device} buluta bağlı, ancak entegrasyon yerel MQTT bağlantısı kullanıyor. Bu durum sıcaklık ayarlamayı ve geçmişten yeniden baskı başlatmayı engeller. Tam kontrolü etkinleştirmek için bağlantıyı yalnızca bulut bağlantısı kullanacak şekilde değiştirin."
+    },
+    "file_cache_not_persistent": {
+      "title": "Medya Klasörü Kalıcı Depolama Alanında Değil",
+      "description": "Home Assistant'ın medya klasörü `{media_dir}` takılı bir birimde değil, dolayısıyla konteyner yeniden oluşturulduğunda (örneğin Home Assistant'ı güncellemek için) içindeki her şey kaybolur. Bambu Lab yazdırma dosyası ve hızlandırılmış önbellek bu nedenle bunun yerine `{cache_dir}` içinde tutulur, burada medya tarayıcısında gösterilmez ve yapılandırma yedeklemelerine dahil edilir.\n\nÖnbelleği medya klasöründe tutmak için `{media_dir}` dosyasını ana makinedeki bir klasörle eşleyin (Docker için `-v /path/on/host:{media_dir}` gibi bir birim ekleyin) ve Home Assistant'ı yeniden başlatın. Önbellek otomatik olarak oraya taşınır ve bu mesaj temizlenir."
     }
   }
 }

@@ -1397,6 +1397,10 @@
     "access_code_rejected": {
       "title": "Zugangscode abgelehnt",
       "description": "Der Drucker hat den konfigurierten Zugriffscode für {device} abgelehnt. Dies bedeutet normalerweise, dass der Code neu generiert wurde, beispielsweise durch einen Werksreset. Lesen Sie den neuen Zugangscode auf dem Bildschirm mit den Netzwerkeinstellungen des Druckers ab und konfigurieren Sie die Integration damit neu."
+    },
+    "file_cache_not_persistent": {
+      "title": "Medienordner nicht im dauerhaften Speicher",
+      "description": "Der Medienordner „{media_dir}“ von Home Assistant befindet sich nicht auf einem bereitgestellten Volume, sodass alles darin verloren geht, wenn der Container neu erstellt wird, beispielsweise um Home Assistant zu aktualisieren. Die Bambu Lab-Druckdatei und der Zeitraffer-Cache werden daher stattdessen in „{cache_dir}“ gespeichert, wo sie nicht im Medienbrowser angezeigt werden und in Konfigurationssicherungen enthalten sind.\n\nUm den Cache im Medienordner zu behalten, ordnen Sie „{media_dir}“ einem Ordner auf dem Host zu (fügen Sie für Docker ein Volume wie „-v /path/on/host:{media_dir}“ hinzu) und starten Sie Home Assistant neu. Der Cache wird automatisch dorthin verschoben und diese Meldung wird gelöscht."
     }
   }
 }

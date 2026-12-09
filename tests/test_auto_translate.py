@@ -44,7 +44,7 @@ def load_auto_translate_module():
     return namespace
 
 
-def test_get_google_translation_handles_throttle_response():
+def test_get_google_translation_handles_throttle_response(capsys):
     module = load_auto_translate_module()
     calls = []
 
@@ -61,6 +61,9 @@ def test_get_google_translation_handles_throttle_response():
 
     assert module["get_google_translation"]("it", "Drying filament") is None
     assert len(calls) == 3
+    output = capsys.readouterr().out
+    assert "HTTP 429" in output
+    assert "<html>Sorry...</html>" not in output
 
 
 def test_get_google_translation_retries_server_error_and_encodes_parameters():

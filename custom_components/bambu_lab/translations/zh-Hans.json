@@ -1397,6 +1397,10 @@
     "access_code_rejected": {
       "title": "访问码被拒绝",
       "description": "打印机拒绝了为 {device} 配置的访问码。这通常表示访问码已被重新生成（例如恢复出厂设置后）。请在打印机的网络设置界面查看新的访问码，并用它重新配置集成。"
+    },
+    "file_cache_not_persistent": {
+      "title": "媒体文件夹不在持久存储上",
+      "description": "Home Assistant 的媒体文件夹“{media_dir}”不在已安装的卷上，因此在重新创建容器（例如更新 Home Assistant）时，其中的任何内容都会丢失。因此，Bambu Lab 打印文件和延时拍摄缓存保存在“{cache_dir}”中，它不会显示在媒体浏览器中，而是包含在配置备份中。\n\n要将缓存保留在媒体文件夹中，请将“{media_dir}”映射到主机上的文件夹（对于 Docker，添加一个卷，例如“-v /path/on/host:{media_dir}”）并重新启动 Home Assistant。缓存会自动移动到那里，并且此消息将被清除。"
     }
   }
 }

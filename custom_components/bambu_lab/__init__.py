@@ -41,7 +41,6 @@ from .coordinator import (
     BambuDataUpdateCoordinator,
     prepare_file_cache,
     report_file_cache_storage,
-    migrate_legacy_file_cache,
 )
 from .diagnostics import TO_REDACT
 from .filamentinventory import BambuFilamentCoordinator, async_get_filament_inventory
