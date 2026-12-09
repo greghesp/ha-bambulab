@@ -30,10 +30,12 @@ ENTITY_ID = "sensor.x1c_externalspool_external_spool"
 
 def _publish_set_filament(
     data: dict, *, device_type: str = "X1C", spool_suffix: str = ""
-) -> list:
-    """Fire a set_filament service event at a coordinator and return what it published.
+) -> tuple[list, MagicMock]:
+    """Fire a set_filament service event at a coordinator.
 
-    spool_suffix picks the external spool device: "" for ExternalSpool, "2" for ExternalSpool2.
+    Returns what it published and the client mock, whose AMS list records the
+    default K value selection. spool_suffix picks the external spool device:
+    "" for ExternalSpool, "2" for ExternalSpool2.
     """
     dual_nozzles = device_type in ("H2D", "X2D")
     printer_device = SimpleNamespace(id="printer-device")
@@ -76,7 +78,8 @@ def _publish_set_filament(
          patch.object(coordinator_module.device_registry, "async_get", return_value=device_reg):
         asyncio.run(fire())
 
-    return [call.args[0] for call in coordinator.client.publish.call_args_list]
+    published = [call.args[0] for call in coordinator.client.publish.call_args_list]
+    return published, coordinator.client
 
 
 @pytest.mark.parametrize(
@@ -92,17 +95,30 @@ def _publish_set_filament(
     ],
 )
 def test_set_filament_publishes_normalized_color(tray_color, expected):
-    published = _publish_set_filament({"tray_color": tray_color, "tray_type": "PLA", "tray_info_idx": "GFA00"})
+    published, _ = _publish_set_filament(
+        {"tray_color": tray_color, "tray_type": "PLA", "tray_info_idx": "GFA00"}
+    )
 
     assert len(published) == 1
     assert published[0]["print"]["tray_color"] == expected
 
 
 def test_set_filament_without_color_publishes_empty_color():
-    published = _publish_set_filament({"tray_type": "PLA", "tray_info_idx": "GFA00"})
+    published, _ = _publish_set_filament({"tray_type": "PLA", "tray_info_idx": "GFA00"})
 
     assert len(published) == 1
     assert published[0]["print"]["tray_color"] == ""
+
+
+def test_set_filament_selects_default_k_value_for_new_filament():
+    published, client = _publish_set_filament(
+        {"tray_color": "FF0000", "tray_type": "PLA", "tray_info_idx": "GFA00"}
+    )
+
+    assert published[0]["print"]["command"] == "ams_filament_setting"
+    client.get_device().ams.select_default_k_value.assert_called_once_with(
+        255, 254, "GFA00"
+    )
 
 
 @pytest.mark.parametrize(
@@ -119,7 +135,7 @@ def test_set_filament_addresses_the_selected_external_spool(
     caplog, device_type, spool_suffix, expected_ams_id
 ):
     caplog.set_level(logging.WARNING)
-    published = _publish_set_filament(
+    published, client = _publish_set_filament(
         {"tray_type": "PLA", "tray_info_idx": "GFA00"},
         device_type=device_type,
         spool_suffix=spool_suffix,
@@ -131,6 +147,10 @@ def test_set_filament_addresses_the_selected_external_spool(
     # Bambu Studio sends tray_id 254 and slot_id 0 for every external spool.
     assert command["tray_id"] == 254
     assert command["slot_id"] == 0
+    # The K value selection goes to the same spool.
+    client.get_device().ams.select_default_k_value.assert_called_once_with(
+        expected_ams_id, 254, "GFA00"
+    )
     # HA 2026.12 deprecated reading DeviceInfo by key; it stops working in 2027.12.
     assert not [
         r for r in caplog.records if "device infos are dataclasses" in r.getMessage()

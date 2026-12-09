@@ -118,6 +118,13 @@ VERSION_INFO_RETRY_MAX = 300
 # How many remote file names to log when no model candidate matches the running job.
 MODEL_CANDIDATES_LOGGED = 40
 
+# AMS HT units report ids from 128 up.
+AMS_HT_FIRST_ID = 128
+# Virtual slot ids of the external spools: 255 main, 254 deputy on dual nozzle printers.
+EXTERNAL_SPOOL_AMS_IDS = (255, 254)
+# Nozzle diameter to report when the printer has not sent one yet, in mm.
+DEFAULT_NOZZLE_DIAMETER = 0.4
+
 
 class Device:
     def __init__(self, client):
@@ -5241,6 +5248,39 @@ class AMSList:
 
         data_changed = (old_data != f"{self.__dict__}")
         return data_changed
+
+    def select_default_k_value(
+        self, ams_index: int, tray_index: int, filament_id: str
+    ) -> bool:
+        """Select the filament's default pressure advance (K) value for a slot.
+
+        Bambu Studio sends this after every filament change. Without it the printer keeps
+        the K value of the filament that was in the slot before (#2055). Pass ams_index 255
+        for the main external spool, 254 for the deputy one on dual nozzle printers.
+        """
+        from .commands import EXTRUSION_CALI_SEL_TEMPLATE
+
+        if ams_index in EXTERNAL_SPOOL_AMS_IDS:
+            # Studio uses the virtual slot id as both ams and tray id here, unlike
+            # ams_filament_setting's hardcoded tray_id 254.
+            ams_id, slot_id, tray_id = ams_index, 0, ams_index
+        elif ams_index >= AMS_HT_FIRST_ID:
+            # AMS HT has one slot and Studio uses the AMS id as its tray id.
+            ams_id, slot_id, tray_id = ams_index, tray_index, ams_index
+        else:
+            ams_id, slot_id, tray_id = ams_index, tray_index, ams_index * 4 + tray_index
+
+        diameter = (
+            self._client._device.info.active_nozzle_diameter or DEFAULT_NOZZLE_DIAMETER
+        )
+
+        command = copy.deepcopy(EXTRUSION_CALI_SEL_TEMPLATE)
+        command["print"]["ams_id"] = ams_id
+        command["print"]["slot_id"] = slot_id
+        command["print"]["tray_id"] = tray_id
+        command["print"]["filament_id"] = filament_id
+        command["print"]["nozzle_diameter"] = f"{diameter:.1f}"
+        return self._client.publish(command)
 
     def _store_virtual_slots(self, vir_slots) -> None:
         """Remember the latest payload of each rack AMS virtual slot; deltas merge into it."""
