@@ -63,9 +63,9 @@ FLOWS = pytest.mark.parametrize("build", [_add_flow, _options_flow])
 
 @pytest.fixture
 def submit(monkeypatch):
-    def _submit(build, device_list):
+    def _submit(build, device_list, cloud_mqtt_result=0):
         monkeypatch.setattr(config_flow, "BambuCloud", MagicMock())
-        client = MagicMock(try_connection=AsyncMock(return_value=0))
+        client = MagicMock(try_connection=AsyncMock(return_value=cloud_mqtt_result))
         client.get_device.return_value.info.ip_address = "192.0.2.1"
         monkeypatch.setattr(config_flow, "BambuClient", lambda config: client)
 
@@ -85,13 +85,82 @@ def submit(monkeypatch):
     return _submit
 
 
-@FLOWS
-@pytest.mark.parametrize("device_list", [[OTHER], []], ids=["other_printer", "empty"])
-def test_printer_missing_from_the_account_aborts(submit, build, device_list):
-    flow, result = submit(build, device_list)
+MISSING = pytest.mark.parametrize(
+    "device_list", [[OTHER], []], ids=["other_printer", "empty"]
+)
+
+
+@MISSING
+def test_adding_a_printer_missing_from_the_account_aborts(submit, device_list):
+    flow, result = submit(_add_flow, device_list)
 
     assert result.get("reason") == "device_not_found"
     flow.async_create_entry.assert_not_called()
+
+
+@MISSING
+@pytest.mark.parametrize("cloud_mqtt_result", [-1, 5], ids=["timeout", "denied"])
+def test_reconfiguring_a_printer_the_account_cannot_reach_aborts(
+    submit, device_list, cloud_mqtt_result
+):
+    flow, result = submit(_options_flow, device_list, cloud_mqtt_result)
+
+    assert result.get("reason") == "device_not_found"
+    flow.hass.config_entries.async_update_entry.assert_not_called()
+
+
+@MISSING
+def test_reconfiguring_a_printer_missing_from_the_list_uses_cloud_mqtt(
+    submit, device_list
+):
+    # Bambu Cloud can return an empty device list for an account that still
+    # reaches the printer over cloud MQTT (issue 2096).
+    def build():
+        flow = _options_flow()
+        flow._config_entry.options["name"] = "Saved name"
+        return flow
+
+    flow, result = submit(build, device_list)
+
+    assert result == {"type": "create_entry"}
+    update = flow.hass.config_entries.async_update_entry.call_args.kwargs
+    assert update["title"] == "WANTED"
+    assert update["options"]["name"] == "Saved name"
+    assert update["options"]["auth_token"] == "token"
+
+
+@MISSING
+def test_reconfiguring_a_printer_missing_from_the_list_shows_the_form(
+    monkeypatch, device_list
+):
+    client = MagicMock(try_connection=AsyncMock(return_value=0))
+    client.get_device.return_value.info.ip_address = "192.0.2.1"
+    monkeypatch.setattr(config_flow, "BambuClient", lambda config: client)
+
+    async def run_in_executor(func, *args):
+        return func(*args)
+
+    flow = _options_flow()
+    flow._config_entry.options["access_code"] = "87654321"
+    flow.hass = MagicMock()
+    flow.hass.async_add_executor_job = run_in_executor
+    flow._bambu_cloud = MagicMock(username="u_1", auth_token="token")
+    flow._bambu_cloud.get_device_list.return_value = device_list
+    flow.async_show_form = lambda **kwargs: kwargs
+
+    form = asyncio.run(flow.async_step_Bambu_Lan(None))
+
+    assert form["step_id"] == "Bambu_Lan"
+    defaults = {
+        str(key): key.default()
+        for key in form["data_schema"].schema
+        if str(key) in ("host", "serial", "access_code")
+    }
+    assert defaults == {
+        "host": "192.0.2.1",
+        "serial": "WANTED",
+        "access_code": "87654321",
+    }
     flow.hass.config_entries.async_update_entry.assert_not_called()
 
 

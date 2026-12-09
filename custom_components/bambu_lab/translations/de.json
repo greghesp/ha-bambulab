@@ -174,7 +174,8 @@
       "cannot_connect_cloud_unknown": "Unbekannter Fehler beim Herstellen der Verbindung zur Bambu Lab-Cloud.",
       "cannot_connect_local_unknown": "Verbindung konnte nicht hergestellt werden. Überprüfen Sie die bereitgestellten Einstellungen.",
       "tfa_csrf_fallback": "Der Zwei-Faktor-Authentifizierungsendpunkt von Bambu Lab lehnt derzeit Anfragen ab. Stattdessen wurde ein Bestätigungscode an Ihre E-Mail-Adresse oder Ihr Telefon gesendet. Geben Sie ihn bitte unten ein.",
-      "incorrect_password": "Bambu Lab hat das Passwort abgelehnt. Dies muss das Passwort Ihres Bambu Lab-Kontos sein, das von Ihrem Google-, Apple- oder Facebook-Passwort getrennt ist. Wenn Sie noch keins haben, lassen Sie das Passwort leer, um sich mit einem Bestätigungscode anzumelden."
+      "incorrect_password": "Bambu Lab hat das Passwort abgelehnt. Dies muss das Passwort Ihres Bambu Lab-Kontos sein, das von Ihrem Google-, Apple- oder Facebook-Passwort getrennt ist. Wenn Sie noch keins haben, lassen Sie das Passwort leer, um sich mit einem Bestätigungscode anzumelden.",
+      "saved_login_failed": "Bambu Cloud hat den gespeicherten Login für diesen Drucker nicht akzeptiert. Wählen Sie die Bambu Lab-Cloud, um sich erneut anzumelden, oder den Lan-Modus, um den Drucker nur über eine lokale Verbindung zu betreiben."
     },
     "step": {
       "init": {
@@ -831,6 +832,9 @@
           },
           "color_name": {
             "name": "Farbname"
+          },
+          "in_extruder": {
+            "name": "Im Extruder"
           }
         }
       },
@@ -899,6 +903,9 @@
           },
           "color_name": {
             "name": "Farbname"
+          },
+          "in_extruder": {
+            "name": "Im Extruder"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "Verbleibender Filamentbestand"
+      },
+      "left_extruder_tray": {
+        "name": "Linkes Extruderfach",
+        "state": {
+          "none": "Keiner"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Rechtes Extruderfach",
+        "state": {
+          "none": "Keiner"
+        }
       }
     },
     "camera": {

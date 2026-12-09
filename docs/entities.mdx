@@ -53,9 +53,9 @@ Each fan has a fan entity you can switch and set the speed of, and a fan speed s
 | Print Weight      | With Bambu credentials or when loaded from printer |
 | Print Length      | With Bambu credentials or when loaded from printer |
 | Print Bed Type    | Bed choice in the print job                        |
-| Start Time        | Simulated - more accurate with Bambu credentials   |
+| Start Time        | Timestamp. Simulated - more accurate with Bambu credentials. \*\* See Note |
 | Remaining Time    |                                                    |
-| End Time          |                                                    |
+| End Time          | Timestamp. \*\* See Note                           |
 | Current Stage     | `planned_stages`, `step`, `total_steps` attributes: the start-up stages the printer plans to run and the 1-based position of the current one |
 | Print Status      |                                                    |
 | Task Name         | `ams_mapping` attribute: AMS unit id and tray per slicer filament |
@@ -66,6 +66,25 @@ Each fan has a fan entity you can switch and set the speed of, and a fan speed s
 
 <Info>
 \* This is a running estimate that will be imprecise. Starting hours can be read of the printer screen and provided during initial printer setup or updated later via the configuration flow. And the integration must be running when a print completes to update the value. For non-X1 printers, if the integration is restarted mid-print and Bambu cloud connection isn't setup, the usage hours will not be added as print start time won't be known, unless the integration was running when that print started (see below). It's expected that you'll need to adjust this value occasionally to fix drift from the value the printer itself calculates.
+</Info>
+
+<Info>
+\*\* **Start Time and End Time show "in 2 hours" instead of a clock time.** Since v2.2.22 these are timestamp sensors, and Home Assistant shows timestamps as relative time by default, on the device page and in an entities card. The more-info dialog still shows the date and time. To show the clock time in an entities card, set `format` on the row:
+
+```yaml
+type: entities
+entities:
+  - entity: sensor.my_printer_end_time
+    format: time        # or datetime, date, relative, total
+```
+
+The Print Status Card can show the end time with `show_end_time: true` (from v3.0.0). For a text sensor like before v2.2.22, use a template sensor:
+
+```jinja
+{% if has_value('sensor.my_printer_end_time') %}
+  {{ as_timestamp(states('sensor.my_printer_end_time')) | timestamp_custom('%Y-%m-%d %H:%M') }}
+{% endif %}
+```
 </Info>
 
 <Info>
@@ -126,6 +145,7 @@ If neither is available, for example when a multi-filament print was started whi
 | Sensor            | Notes          |
 | ----------------- | -------------- |
 | Active tray       | If AMS present or dual nozzle. `tray_index` attribute: the index of the active tray |
+| Left extruder tray, Right extruder tray | Dual-nozzle printers only: the tray or external spool whose filament is loaded into that extruder, whether or not it is printing, as Bambu Studio draws it. `None` when the extruder holds no filament. Same attributes as Active tray |
 | Active            | Binary sensor: on while this AMS is feeding the printer |
 | Drying            | AMS 2 Pro/AMS HT/AMS 3H |
 | Connected nozzle  | Dual-nozzle printers only: Left or Right. Through a Filament Track Switch, the nozzle its loaded filament is routed to, otherwise Track switch |
@@ -155,6 +175,7 @@ drying binary sensors describe the whole AMS. It exposes up to nine trays.
 | Color               |            |
 | Color name          | Bambu Lab's English name for the color, e.g. `Jade White`. Only for Bambu Lab filament profiles, and only when the color is one Bambu Lab lists for that filament. |
 | Empty               | `true` when no spool is in the slot, or the tray is loading / scanning (RFID motion). See note below. |
+| In extruder         | `true` while filament from this tray is loaded into an extruder. On dual-nozzle printers that includes the extruder that isn't printing. |
 | Unknown             | `true` when a spool is loaded but `tray_type` is not set — sensor state shows `?`, matching the printer UI. |
 | State               | Raw MQTT tray `state` integer (bitmask). Diagnostic; used internally. |
 | K Value             | P1/A1/A2L only |
@@ -201,6 +222,7 @@ The heater is also switched off whenever the printer is offline, the AMS humidit
 | Active          | `true` while this slot is feeding the printer |
 | Color           |            |
 | Empty           | `true` when no filament is set on the holder. A loaded spool that isn't feeding stays `false`; see Active. |
+| In extruder     | `true` while filament fed straight from this spool is in an extruder. The holder has no sensor of its own, so this is the only sign that a spool is really there. On dual-nozzle printers that includes the extruder that isn't printing, unlike Active |
 | Unknown         |            |
 | State           |            |
 | K Value         | P1/A1/A2L only |
@@ -351,10 +373,13 @@ when the print status becomes `running` and off again when it is `finish` or
 ## MakerWorld
 
 A MakerWorld profile belongs to the same Bambu Lab account the cloud connection
-already signs into, so these are created automatically when the integration is
-set up with Bambu credentials and the account has a MakerWorld profile. They
-live on their own `MakerWorld (<name>)` device rather than on a printer, and are
-polled every 15 minutes.
+already signs into, so they reuse a printer entry's Bambu credentials. They are
+created when you add a **MakerWorld Account Statistics** entry (see
+[Setup](/setup#makerworld-account-statistics)) and the account has a MakerWorld
+profile. They live on their own `MakerWorld (<name>)` device rather than on a
+printer, and are polled every 4 hours, backing off to at most once a day while
+MakerWorld is not answering. To refresh sooner, call the
+`homeassistant.update_entity` action on any of them.
 
 | Sensor           | Notes                                                                 |
 | ---------------- | --------------------------------------------------------------------- |

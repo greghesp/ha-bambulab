@@ -41,10 +41,12 @@ from .coordinator import (
     BambuDataUpdateCoordinator,
     prepare_file_cache,
     report_file_cache_storage,
+    migrate_legacy_file_cache,
 )
 from .diagnostics import TO_REDACT
 from .filamentinventory import BambuFilamentCoordinator, async_get_filament_inventory
 from .frontend import BambuLabCardRegistration
+from .log_redaction import install_logging_filter, register_auth_token, register_serial
 from .makerworld import create_makerworld_coordinator
 from .pybambu.bambu_cloud import BambuCloud
 from .pybambu.utils import normalize_service_target
@@ -390,8 +392,31 @@ async def async_call_service(hass: HomeAssistant, service: str, data: dict, time
         domain_data.get(SERVICE_CALL_FUTURES, {}).pop(call_id, None)
 
 
+SLICER_SETTINGS_STARTUP_STAGGER_SECONDS = 5
+
+
+def _slicer_settings_startup_delay(hass: HomeAssistant, entry: ConfigEntry) -> int:
+    """Return this enabled printer's deterministic slicer-settings startup offset."""
+    printer_entries = []
+    for config_entry in hass.config_entries.async_entries(DOMAIN):
+        serial = config_entry.data.get("serial")
+        if config_entry.disabled_by is None and isinstance(serial, str) and serial:
+            printer_entries.append((serial.casefold(), config_entry.entry_id))
+
+    printer_entries.sort()
+    for index, (_, entry_id) in enumerate(printer_entries):
+        if entry_id == entry.entry_id:
+            return index * SLICER_SETTINGS_STARTUP_STAGGER_SECONDS
+    return 0
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the Bambu Lab integration."""
+    for config_entry in hass.config_entries.async_entries(DOMAIN):
+        register_serial(config_entry.data.get("serial"))
+        register_auth_token(config_entry.data.get("auth_token"))
+        register_auth_token(config_entry.options.get("auth_token"))
+    install_logging_filter()
     LOGGER.debug("async_setup_entry Start")
 
     if entry.data.get(ENTRY_TYPE) == ENTRY_TYPE_MAKERWORLD:
@@ -444,7 +469,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception as err:
         LOGGER.error(f"Failed to prepare the file cache: {err}")
 
-    coordinator = BambuDataUpdateCoordinator(hass, entry=entry)
+    coordinator = BambuDataUpdateCoordinator(
+        hass,
+        entry=entry,
+        slicer_settings_startup_delay=_slicer_settings_startup_delay(hass, entry),
+    )
     await coordinator.async_config_entry_first_refresh()
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator

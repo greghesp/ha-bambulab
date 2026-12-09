@@ -174,7 +174,8 @@
       "code_expired": "Doğrulama kodunun süresi doldu. Yeni kod istendi. E-postanızı veya telefonunuzu kontrol edin.",
       "code_incorrect": "Doğrulama kodu hatalı. Lütfen yeniden girin.",
       "tfaCode": "İki faktörlü kimlik doğrulama (2FA) kodu gerekiyor. Lütfen kodu girin.",
-      "tfa_csrf_fallback": "Bambu Lab'ın iki faktörlü kimlik doğrulama uç noktası şu anda istekleri reddediyor. Bunun yerine e-postanıza veya telefonunuza bir doğrulama kodu gönderildi. Lütfen kodu aşağıya girin."
+      "tfa_csrf_fallback": "Bambu Lab'ın iki faktörlü kimlik doğrulama uç noktası şu anda istekleri reddediyor. Bunun yerine e-postanıza veya telefonunuza bir doğrulama kodu gönderildi. Lütfen kodu aşağıya girin.",
+      "saved_login_failed": "Bambu Cloud, bu yazıcı için kayıtlı oturum açma bilgilerini kabul etmedi. Tekrar oturum açmak için Bambu Lab bulutunu veya yazıcıyı yalnızca yerel bağlantıda tutmak için Lan Modunu seçin."
     },
     "step": {
       "ams_heater": {
@@ -1082,6 +1083,9 @@
           },
           "tray_weight": {
             "name": "Azami filament ağırlığı"
+          },
+          "in_extruder": {
+            "name": "Ekstruderde"
           }
         }
       },
@@ -1150,6 +1154,9 @@
           },
           "tray_weight": {
             "name": "Azami filament ağırlığı"
+          },
+          "in_extruder": {
+            "name": "Ekstruderde"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "hotend_rack_printtool_used_time": {
         "name": "Baskı takımı {tool_number} baskı süresi"
+      },
+      "left_extruder_tray": {
+        "name": "Sol ekstruder tepsisi",
+        "state": {
+          "none": "Hiçbiri"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Sağ ekstruder tepsisi",
+        "state": {
+          "none": "Hiçbiri"
+        }
       }
     },
     "camera": {

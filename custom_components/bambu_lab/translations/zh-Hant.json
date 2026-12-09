@@ -174,7 +174,8 @@
       "code_incorrect": "驗證碼不正確，請重新輸入。",
       "tfaCode": "需要兩步驟驗證碼，請立即輸入。",
       "tfa_csrf_fallback": "Bambu Lab 的兩步驟驗證端點目前拒絕請求，已改為將驗證碼寄送至您的電子郵件或手機，請在下方輸入。",
-      "incorrect_password": "Bambu Lab 拒絕了密碼。這必須是您的 Bambu Lab 帳戶密碼，該密碼與您的 Google、Apple 或 Facebook 密碼分開。如果沒有，請將密碼留空以使用驗證碼登入。"
+      "incorrect_password": "Bambu Lab 拒絕了密碼。這必須是您的 Bambu Lab 帳戶密碼，該密碼與您的 Google、Apple 或 Facebook 密碼分開。如果沒有，請將密碼留空以使用驗證碼登入。",
+      "saved_login_failed": "Bambu Cloud 不接受為此印表機所儲存的登入資訊。選擇 Bambu Lab 雲端重新登錄，或選擇 LAN 模式以僅將印表機保持在本機連線。"
     },
     "step": {
       "init": {
@@ -1027,6 +1028,9 @@
           },
           "color_name": {
             "name": "顏色名稱"
+          },
+          "in_extruder": {
+            "name": "在擠出機中"
           }
         }
       },
@@ -1095,6 +1099,9 @@
           },
           "color_name": {
             "name": "顏色名稱"
+          },
+          "in_extruder": {
+            "name": "在擠出機中"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "剩餘耗材庫存"
+      },
+      "left_extruder_tray": {
+        "name": "左側擠出機托盤",
+        "state": {
+          "none": "沒有任何"
+        }
+      },
+      "right_extruder_tray": {
+        "state": {
+          "none": "沒有任何"
+        },
+        "name": "右擠出機托盤"
       }
     },
     "camera": {
