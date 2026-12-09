@@ -20,12 +20,16 @@ def as_int(value) -> int | None:
 
 
 def as_float(value) -> float | None:
-    """Coerce an API value to float, treating anything unexpected as missing."""
-    if isinstance(value, bool) or value is None:
+    """Coerce an API value to float, treating anything unexpected as missing.
+
+    The type guard does the work `except TypeError` would. A tuple of exception
+    types is avoided on purpose: ruff's configured target version rewrites it
+    to syntax that the Python versions this runs on cannot parse."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         return None
     try:
         return float(value)
-    except (TypeError, ValueError):
+    except ValueError:
         return None
 
 
