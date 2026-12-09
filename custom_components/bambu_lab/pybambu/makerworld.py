@@ -44,7 +44,7 @@ def as_float(value) -> float | None:
         return None
     try:
         return float(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -99,14 +99,19 @@ class MakerWorldProfile:
     cash_review_days: int | None = None
 
     @classmethod
-    def from_json(cls, data: dict, points: dict | None = None, boosts: dict | None = None,
-                  cash: dict | None = None) -> MakerWorldProfile:
+    def from_json(
+        cls,
+        data: dict,
+        points: dict | None = None,
+        boosts: dict | None = None,
+        cash: dict | None = None,
+    ) -> MakerWorldProfile:
         """Build the account picture.
 
         Only the profile is required. The points and boost calls need an
         authenticated token, so they are allowed to be missing - those sensors
         then report unavailable while the profile ones keep working."""
-        counts = data.get('MWCount') or {}
+        counts = data.get("MWCount") or {}
         personal = data.get('personal') or {}
         user_level = personal.get('userLevel') or {}
         points = points or {}
@@ -152,12 +157,12 @@ class MakerWorldProfile:
             can_subscribe_commercial_license=as_bool(
                 data.get("canSubscribeCommercialLicense")
             ),
-            cash_redeemable=as_float(cash.get('canRedeemAmount')),
-            cash_currency=cash.get('currency') or "",
-            cash_rate_per_point=as_float(cash.get('oneExclusivePointAmount')),
-            cash_minimum=as_float(cash.get('redeemMinAmount')),
-            cash_maximum=as_float(cash.get('redeemMaxAmount')),
-            cash_review_days=as_int(cash.get('reviewDays')),
+            cash_redeemable=as_float(cash.get("canRedeemAmount")),
+            cash_currency=cash.get("currency") or "",
+            cash_rate_per_point=as_float(cash.get("oneExclusivePointAmount")),
+            cash_minimum=as_float(cash.get("redeemMinAmount")),
+            cash_maximum=as_float(cash.get("redeemMaxAmount")),
+            cash_review_days=as_int(cash.get("reviewDays")),
         )
 
     @property
