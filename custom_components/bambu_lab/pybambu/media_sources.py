@@ -10,14 +10,12 @@ import socket
 import ssl
 import struct
 import time
-
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from .const import LOGGER
-
 
 ProgressCallback = Callable[[int], None]
 TCP6000_PROBE_TTL_SECONDS = 300
@@ -137,23 +135,34 @@ class RemoteMediaSource:
         pass
 
 
+# An FTP listing shows the time instead of the year for files from about the last six months.
+# The printer's clock can run ahead of ours (time zone, drift), so a date up to this far in the
+# future is taken as it is; a date further ahead is from the year before.
+FTP_LISTING_MAX_CLOCK_AHEAD = timedelta(days=31)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
 def _parse_ftp_timestamp(timestamp_str: str, has_year: bool) -> datetime:
+    """Parse the date column of an FTP LIST line. Raises ValueError if it isn't a date."""
     if has_year:
         timestamp = datetime.strptime(timestamp_str, "%b %d %Y")
         return timestamp.replace(tzinfo=timezone.utc)
 
-    timestamp = datetime.strptime(timestamp_str, "%b %d %H:%M")
-    timestamp = timestamp.replace(tzinfo=timezone.utc)
-    utc_time_now = datetime.now().astimezone(timezone.utc)
-    timestamp = timestamp.replace(year=utc_time_now.year)
-
-    delta = timestamp - utc_time_now
-    six_months = timedelta(days=190)
-    if delta > six_months:
-        timestamp = timestamp.replace(year=utc_time_now.year - 1)
-    elif delta < -six_months:
-        timestamp = timestamp.replace(year=utc_time_now.year + 1)
-    return timestamp
+    # Without a year the file is recent: take the latest year that doesn't put it too far in the
+    # future. Parsing with the year included also accepts Feb 29, which fails on its own.
+    utc_time_now = _utc_now()
+    for year in (utc_time_now.year + 1, utc_time_now.year, utc_time_now.year - 1):
+        try:
+            timestamp = datetime.strptime(f"{year} {timestamp_str}", "%Y %b %d %H:%M")
+        except ValueError:
+            continue  # Feb 29 in a year without one
+        timestamp = timestamp.replace(tzinfo=UTC)
+        if timestamp <= utc_time_now + FTP_LISTING_MAX_CLOCK_AHEAD:
+            return timestamp
+    raise ValueError(f"no recent year fits FTP date '{timestamp_str}'")
 
 
 def _join_ftp_path(path: str, filename: str) -> str:
@@ -179,6 +188,12 @@ def _parse_ftp_list_line(
         extension = os.path.splitext(filename)[1].lower()
         if extension not in extensions:
             return None
+        try:
+            modified = _parse_ftp_timestamp(timestamp_str, has_year)
+        except ValueError:
+            # One odd line must not end the listing: retrlines stops at the first exception.
+            LOGGER.debug(f"UNPARSEABLE FTP LIST DATE: '{timestamp_str}'")
+            return None
         return RemoteMediaFile(
             name=filename,
             path=_join_ftp_path(path, filename),
@@ -186,7 +201,7 @@ def _parse_ftp_list_line(
             media_type=media_type,
             source=Ftps990MediaSource.name,
             storage="external",
-            modified=_parse_ftp_timestamp(timestamp_str, has_year),
+            modified=modified,
         )
 
     LOGGER.debug(f"UNEXPECTED FTP LIST LINE FORMAT: '{line}'")

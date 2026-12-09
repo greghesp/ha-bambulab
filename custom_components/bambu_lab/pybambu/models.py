@@ -1686,10 +1686,14 @@ class PrintJob:
         self._skipped_objects = data.get("s_obj", self._skipped_objects)
         self._gcode_start_time = str(data.get("gcode_start_time", self._gcode_start_time))
 
-        # Initialize task data at startup.
+        # Initialize task data at startup. An idle printer that still reports its last job's
+        # name shows that job, like Bambu Studio. An idle printer that reports no name has no
+        # job to show: the lookup would only guess the newest 3mf on the printer, which can be
+        # a print from long ago (issue #2445).
         if previous_gcode_state == "unknown" and self.gcode_state != "unknown":
             self._restore_active_print_record()
-            self._update_task_data()
+            if self.gcode_state != "IDLE" or self._subtask_name != "":
+                self._update_task_data()
             self._download_timelapse()
 
         # Generate the end_time from the remaining_time mqtt payload value if present.
@@ -2657,65 +2661,18 @@ class PrintJob:
     
     def _find_latest_file(self, ftp, search_paths, extensions: list):
         # Look for the newest file with extension in directory.
+        from .media_sources import _parse_ftp_list_line
+
         file_list = []
         def parse_line(path: str, line: str):
             # Example line content:
             # -rw-r--r--    1 1000     1000      1632221 Jun 17  2025 video_2025-06-17_12-12-18.mp4
             # -rw-r--r--    1 1000     1000      1640240 Jun 18 00:27 video_2025-06-17_14-48-33.mp4
             # (retrieved on 12/16/2025)
-
-            # Match the line format: '-rw-rw-rw- 1 user group 1234 Jan 01 12:34 filename'
-            pattern_with_time_no_year      = r'^\S+\s+\d+\s+\S+\s+\S+\s+\d+\s+(\S+\s+\d+\s+\d+:\d+)\s+(.+)$'
-            # Match the line format: '-rw-rw-rw- 1 user group 1234 Jan 01 2024 filename'
-            pattern_without_time_just_year = r'^\S+\s+\d+\s+\S+\s+\S+\s+\d+\s+(\S+\s+\d+\s+\d+)\s+(.+)$'
-            match = re.match(pattern_with_time_no_year, line)
-            #LOGGER.debug(line)
-            if match:
-                timestamp_str, filename = match.groups()
-                _, extension = os.path.splitext(filename)
-                if extension in extensions:
-                    # Since these dates don't have the year we have to work it out. For the most part that is going to be
-                    # the current year, but we need to handle the case where the file is from December and now it's January
-                    # or the file is from January but it's currently December because we've just passed through the New Year.
-                    # The transition from without year to with year is ~6 months in the past.
-                    timestamp = datetime.strptime(timestamp_str, '%b %d %H:%M')
-                    timestamp = timestamp.replace(tzinfo=timezone.utc)
-                    utc_time_now = datetime.now().astimezone(timezone.utc)
-
-                    # Initially assume current year, then adjust if the parsed time would be more than ~6 months away from now
-                    timestamp = timestamp.replace(year=utc_time_now.year)
-                    delta = timestamp - utc_time_now
-                    six_months = timedelta(days=190) # Slightly more than 6 months to be safe
-
-                    # If the timestamp is more than six months in the future, it's really from the previous year. This will be a
-                    # common case for files from the previous year until we reach mid-year current time.
-                    if delta > six_months:
-                        timestamp = timestamp.replace(year=utc_time_now.year - 1)
-
-                    # If the timestamp is more than six months in the past, it's from next year. Should be rare but could happen
-                    # as the timezone the printer uses is not consistent. Sometimes it's UTC+8 (China), sometimes UTC, sometimes
-                    # local + day light savings. So we could end up with a slightly future time (ignoring year) that becomes way
-                    # in the past when we assign the current year right before new years.
-                    elif delta < -six_months:
-                        timestamp = timestamp.replace(year=utc_time_now.year + 1)
-
-                    return timestamp, f"{path}/{filename}" if path != '/' else f"/{filename}"
-                else:
-                    return None
-
-            match = re.match(pattern_without_time_just_year, line)
-            if match:
-                timestamp_str, filename = match.groups()
-                _, extension = os.path.splitext(filename)
-                if extension in extensions:
-                    timestamp = datetime.strptime(timestamp_str, '%b %d %Y')
-                    timestamp = timestamp.replace(tzinfo=timezone.utc)
-                    return timestamp, f"{path}/{filename}" if path != '/' else f"/{filename}"
-                else:
-                    return None
-            
-            LOGGER.debug(f"UNEXPECTED LIST LINE FORMAT: '{line}'")
-            return None
+            remote_file = _parse_ftp_list_line("model", path, line, extensions)
+            if remote_file is None:
+                return None
+            return remote_file.modified, remote_file.path
 
         # Attempt to find the model in one of many known directories
         for path in search_paths:
@@ -2727,16 +2684,11 @@ class PrintJob:
                 LOGGER.error(f"FTP list Exception. Type: {type(e)} Args: {e}")
                 pass
 
-
-        files = sorted(file_list, key=lambda file: file[0], reverse=True)
-        for file in files:
-            for extension in extensions:
-                if file[1].endswith(extension):
-                    if extension in extensions:
-                        LOGGER.debug(f"Found latest file {file[1]} with timestamp {file[0]}")
-                        return file[1]
-
-        return None
+        if not file_list:
+            return None
+        timestamp, latest_path = max(file_list, key=lambda file: file[0])
+        LOGGER.debug(f"Found latest file {latest_path} with timestamp {timestamp}")
+        return latest_path
 
     async def async_prune_print_history_files(self):
         loop = asyncio.get_event_loop()
@@ -6001,9 +5953,11 @@ class CoverImage:
 
     def set_image(self, bytes):
         self._bytes = bytes
-        self._image_last_updated = datetime.now()
+        # With no image the entity goes unavailable, so cards hide the cover instead of
+        # showing a broken image until the page is reloaded.
+        self._image_last_updated = datetime.now() if bytes else None
         self._client.callback("event_printer_cover_image_update")
-    
+
     def get_image(self) -> bytearray:
         return self._bytes
 
