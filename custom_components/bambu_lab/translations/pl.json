@@ -1397,6 +1397,10 @@
     "access_code_rejected": {
       "title": "Kod dostępu odrzucony",
       "description": "Drukarka odrzuciła skonfigurowany kod dostępu dla {device}. Zwykle oznacza to, że kod został zregenerowany, na przykład poprzez przywrócenie ustawień fabrycznych. Przeczytaj nowy kod dostępu z ekranu ustawień sieciowych drukarki i ponownie skonfiguruj z nim integrację."
+    },
+    "file_cache_not_persistent": {
+      "title": "Folder multimediów nie znajduje się w pamięci trwałej",
+      "description": "Folder multimediów Home Assistant `{media_dir}` nie znajduje się na zamontowanym woluminie, więc wszystko, co się w nim znajduje, zostanie utracone po ponownym utworzeniu kontenera, na przykład w celu aktualizacji Home Assistant. Dlatego plik wydruku Bambu Lab i pamięć podręczna timelapse są przechowywane w `{cache_dir}`, gdzie nie są wyświetlane w przeglądarce multimediów i są uwzględniane w kopiach zapasowych konfiguracji.\n\nAby zachować pamięć podręczną w folderze multimediów, zmapuj `{media_dir}` do folderu na hoście (w przypadku Dockera dodaj wolumin taki jak `-v /path/on/host:{media_dir}`) i uruchom ponownie Home Assistant. Pamięć podręczna zostanie tam przeniesiona automatycznie, a komunikat zostanie usunięty."
     }
   }
 }

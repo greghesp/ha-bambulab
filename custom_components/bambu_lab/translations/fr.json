@@ -1397,6 +1397,10 @@
     "access_code_rejected": {
       "title": "Code d'accès rejeté",
       "description": "L'imprimante a rejeté le code d'accès configuré pour {device}. Cela signifie généralement que le code a été régénéré, par exemple par une réinitialisation d'usine. Lisez le nouveau code d'accès sur l'écran des paramètres réseau de l'imprimante et reconfigurez l'intégration avec celui-ci."
+    },
+    "file_cache_not_persistent": {
+      "title": "Dossier multimédia non stocké de manière persistante",
+      "description": "Le dossier multimédia de Home Assistant `{media_dir}` ne se trouve pas sur un volume monté, donc tout ce qu'il contient est perdu lorsque le conteneur est recréé, par exemple pour mettre à jour Home Assistant. Le fichier d'impression et le cache timelapse de Bambu Lab sont donc conservés dans `{cache_dir}`, où ils ne sont pas affichés dans le navigateur multimédia et sont inclus dans les sauvegardes de configuration.\n\nPour conserver le cache dans le dossier multimédia, mappez `{media_dir}` à un dossier sur l'hôte (pour Docker, ajoutez un volume tel que `-v /path/on/host:{media_dir}`) et redémarrez Home Assistant. Le cache y est déplacé automatiquement et ce message s'efface."
     }
   }
 }

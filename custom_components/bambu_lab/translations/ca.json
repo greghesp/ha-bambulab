@@ -1397,6 +1397,10 @@
     "access_code_rejected": {
       "title": "Codi d'accés rebutjat",
       "description": "La impressora ha rebutjat el codi d'accés configurat per a {device}. Això normalment significa que el codi s'ha regenerat, per exemple mitjançant un restabliment de fàbrica. Llegiu el nou codi d'accés des de la pantalla de configuració de xarxa de la impressora i torneu a configurar la integració amb ell."
+    },
+    "file_cache_not_persistent": {
+      "title": "La carpeta multimèdia no està en emmagatzematge persistent",
+      "description": "La carpeta multimèdia de Home Assistant `{media_dir}` no es troba en un volum muntat, de manera que qualsevol cosa que hi hagi es perd quan es recrea el contenidor, per exemple, per actualitzar Home Assistant. Per tant, el fitxer d'impressió de Bambu Lab i la memòria cau de timelapse es mantenen a `{cache_dir}`, on no es mostra al navegador multimèdia i s'inclou a les còpies de seguretat de configuració.\n\nPer mantenir la memòria cau a la carpeta multimèdia, assigneu `{media_dir}` a una carpeta de l'amfitrió (per a Docker, afegiu un volum com ara `-v /path/on/host:{media_dir}`) i reinicieu Home Assistant. La memòria cau es mou allà automàticament i aquest missatge s'esborra."
     }
   }
 }
