@@ -174,7 +174,8 @@
       "cannot_connect_cloud_unknown": "Error desconegut en connectar-se al núvol de Bambu Lab.",
       "cannot_connect_local_unknown": "No s'ha pogut connectar. Comproveu la configuració proporcionada.",
       "tfa_csrf_fallback": "Actualment, el punt final d'autenticació de dos factors de Bambu Lab està rebutjant sol·licituds. S'ha enviat un codi de verificació al vostre correu electrònic o telèfon; introduïu-lo a continuació.",
-      "incorrect_password": "Bambu Lab va rebutjar la contrasenya. Aquesta ha de ser la contrasenya del compte de Bambu Lab, que és independent de la contrasenya de Google, Apple o Facebook. Si no en teniu cap, deixeu la contrasenya en blanc per iniciar sessió amb un codi de verificació."
+      "incorrect_password": "Bambu Lab va rebutjar la contrasenya. Aquesta ha de ser la contrasenya del compte de Bambu Lab, que és independent de la contrasenya de Google, Apple o Facebook. Si no en teniu cap, deixeu la contrasenya en blanc per iniciar sessió amb un codi de verificació.",
+      "saved_login_failed": "Bambu Cloud no va acceptar l'inici de sessió desat per a aquesta impressora. Trieu el núvol Bambu Lab per iniciar la sessió de nou o el mode Lan per mantenir la impressora només en una connexió local."
     },
     "step": {
       "init": {
@@ -762,6 +763,9 @@
           },
           "color_name": {
             "name": "Nom del color"
+          },
+          "in_extruder": {
+            "name": "En extrusora"
           }
         }
       },
@@ -830,6 +834,9 @@
           },
           "color_name": {
             "name": "Nom del color"
+          },
+          "in_extruder": {
+            "name": "En extrusora"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "Inventari de filaments restants"
+      },
+      "left_extruder_tray": {
+        "name": "Safata d'extrusora esquerra",
+        "state": {
+          "none": "Cap"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Safata d'extrusora dreta",
+        "state": {
+          "none": "Cap"
+        }
       }
     },
     "camera": {
@@ -1378,6 +1397,10 @@
     "access_code_rejected": {
       "title": "Codi d'accés rebutjat",
       "description": "La impressora ha rebutjat el codi d'accés configurat per a {device}. Això normalment significa que el codi s'ha regenerat, per exemple mitjançant un restabliment de fàbrica. Llegiu el nou codi d'accés des de la pantalla de configuració de xarxa de la impressora i torneu a configurar la integració amb ell."
+    },
+    "file_cache_not_persistent": {
+      "title": "La carpeta multimèdia no està en emmagatzematge persistent",
+      "description": "La carpeta multimèdia de Home Assistant `{media_dir}` no es troba en un volum muntat, de manera que qualsevol cosa que hi hagi es perd quan es recrea el contenidor, per exemple, per actualitzar Home Assistant. Per tant, el fitxer d'impressió de Bambu Lab i la memòria cau de timelapse es mantenen a `{cache_dir}`, on no es mostra al navegador multimèdia i s'inclou a les còpies de seguretat de configuració.\n\nPer mantenir la memòria cau a la carpeta multimèdia, assigneu `{media_dir}` a una carpeta de l'amfitrió (per a Docker, afegiu un volum com ara `-v /path/on/host:{media_dir}`) i reinicieu Home Assistant. La memòria cau es mou allà automàticament i aquest missatge s'esborra."
     }
   }
 }

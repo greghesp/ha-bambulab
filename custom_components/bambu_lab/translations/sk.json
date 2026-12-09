@@ -174,7 +174,8 @@
       "cannot_connect_cloud_unknown": "Neznáma chyba pri pripájaní k cloudu Bambu Lab.",
       "cannot_connect_local_unknown": "Nepodarilo sa pripojiť. Skontrolujte poskytnuté nastavenia.",
       "tfa_csrf_fallback": "Koncový bod dvojfaktorovej autentifikácie Bambu Lab momentálne odmieta žiadosti. Namiesto toho bol na váš e-mail alebo telefón odoslaný overovací kód – zadajte ho nižšie.",
-      "incorrect_password": "Bambu Lab odmietlo heslo. Toto musí byť heslo vášho účtu Bambu Lab, ktoré je oddelené od vášho hesla Google, Apple alebo Facebook. Ak ho nemáte, nechajte heslo prázdne, aby ste sa mohli prihlásiť pomocou overovacieho kódu."
+      "incorrect_password": "Bambu Lab odmietlo heslo. Toto musí byť heslo vášho účtu Bambu Lab, ktoré je oddelené od vášho hesla Google, Apple alebo Facebook. Ak ho nemáte, nechajte heslo prázdne, aby ste sa mohli prihlásiť pomocou overovacieho kódu.",
+      "saved_login_failed": "Bambu Cloud neprijal uložené prihlasovacie údaje pre túto tlačiareň. Ak sa chcete znova prihlásiť, vyberte cloud Bambu Lab alebo režim LAN, ak chcete tlačiareň ponechať iba na lokálnom pripojení."
     },
     "step": {
       "init": {
@@ -762,6 +763,9 @@
           },
           "color_name": {
             "name": "Názov farby"
+          },
+          "in_extruder": {
+            "name": "V extrudéri"
           }
         }
       },
@@ -830,6 +834,9 @@
           },
           "color_name": {
             "name": "Názov farby"
+          },
+          "in_extruder": {
+            "name": "V extrudéri"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "Zostávajúci inventár vlákna"
+      },
+      "left_extruder_tray": {
+        "name": "Ľavý zásobník extrudéra",
+        "state": {
+          "none": "žiadne"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Pravý zásobník extrudéra",
+        "state": {
+          "none": "žiadne"
+        }
       }
     },
     "camera": {
@@ -1378,6 +1397,10 @@
     "access_code_rejected": {
       "title": "Prístupový kód zamietnutý",
       "description": "Tlačiareň odmietla nakonfigurovaný prístupový kód pre {device}. Zvyčajne to znamená, že kód bol vygenerovaný, napríklad obnovením továrenského nastavenia. Prečítajte si nový prístupový kód na obrazovke sieťových nastavení tlačiarne a prekonfigurujte s ním integráciu."
+    },
+    "file_cache_not_persistent": {
+      "title": "Priečinok médií nie je na trvalom úložisku",
+      "description": "Priečinok médií `{media_dir}` v aplikácii Home Assistant nie je na pripojenom zväzku, takže pri opätovnom vytvorení kontajnera sa všetko v ňom stratí, napríklad pri aktualizácii aplikácie Home Assistant. Tlačový súbor Bambu Lab a časozberná vyrovnávacia pamäť sú preto namiesto toho uchovávané v `{cache_dir}`, kde sa nezobrazujú v prehliadači médií a sú zahrnuté v zálohách konfigurácie.\n\nAk chcete ponechať vyrovnávaciu pamäť v priečinku médií, namapujte `{media_dir}` do priečinka na hostiteľovi (pre Docker pridajte zväzok, ako je `-v /path/on/host:{media_dir}`) a reštartujte Home Assistant. Cache sa tam presunie automaticky a táto správa sa vymaže."
     }
   }
 }

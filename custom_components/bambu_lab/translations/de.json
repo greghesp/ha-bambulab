@@ -174,7 +174,8 @@
       "cannot_connect_cloud_unknown": "Unbekannter Fehler beim Herstellen der Verbindung zur Bambu Lab-Cloud.",
       "cannot_connect_local_unknown": "Verbindung konnte nicht hergestellt werden. Überprüfen Sie die bereitgestellten Einstellungen.",
       "tfa_csrf_fallback": "Der Zwei-Faktor-Authentifizierungsendpunkt von Bambu Lab lehnt derzeit Anfragen ab. Stattdessen wurde ein Bestätigungscode an Ihre E-Mail-Adresse oder Ihr Telefon gesendet. Geben Sie ihn bitte unten ein.",
-      "incorrect_password": "Bambu Lab hat das Passwort abgelehnt. Dies muss das Passwort Ihres Bambu Lab-Kontos sein, das von Ihrem Google-, Apple- oder Facebook-Passwort getrennt ist. Wenn Sie noch keins haben, lassen Sie das Passwort leer, um sich mit einem Bestätigungscode anzumelden."
+      "incorrect_password": "Bambu Lab hat das Passwort abgelehnt. Dies muss das Passwort Ihres Bambu Lab-Kontos sein, das von Ihrem Google-, Apple- oder Facebook-Passwort getrennt ist. Wenn Sie noch keins haben, lassen Sie das Passwort leer, um sich mit einem Bestätigungscode anzumelden.",
+      "saved_login_failed": "Bambu Cloud hat den gespeicherten Login für diesen Drucker nicht akzeptiert. Wählen Sie die Bambu Lab-Cloud, um sich erneut anzumelden, oder den Lan-Modus, um den Drucker nur über eine lokale Verbindung zu betreiben."
     },
     "step": {
       "init": {
@@ -831,6 +832,9 @@
           },
           "color_name": {
             "name": "Farbname"
+          },
+          "in_extruder": {
+            "name": "Im Extruder"
           }
         }
       },
@@ -899,6 +903,9 @@
           },
           "color_name": {
             "name": "Farbname"
+          },
+          "in_extruder": {
+            "name": "Im Extruder"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "Verbleibender Filamentbestand"
+      },
+      "left_extruder_tray": {
+        "name": "Linkes Extruderfach",
+        "state": {
+          "none": "Keiner"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Rechtes Extruderfach",
+        "state": {
+          "none": "Keiner"
+        }
       }
     },
     "camera": {
@@ -1378,6 +1397,10 @@
     "access_code_rejected": {
       "title": "Zugangscode abgelehnt",
       "description": "Der Drucker hat den konfigurierten Zugriffscode für {device} abgelehnt. Dies bedeutet normalerweise, dass der Code neu generiert wurde, beispielsweise durch einen Werksreset. Lesen Sie den neuen Zugangscode auf dem Bildschirm mit den Netzwerkeinstellungen des Druckers ab und konfigurieren Sie die Integration damit neu."
+    },
+    "file_cache_not_persistent": {
+      "title": "Medienordner nicht im dauerhaften Speicher",
+      "description": "Der Medienordner „{media_dir}“ von Home Assistant befindet sich nicht auf einem bereitgestellten Volume, sodass alles darin verloren geht, wenn der Container neu erstellt wird, beispielsweise um Home Assistant zu aktualisieren. Die Bambu Lab-Druckdatei und der Zeitraffer-Cache werden daher stattdessen in „{cache_dir}“ gespeichert, wo sie nicht im Medienbrowser angezeigt werden und in Konfigurationssicherungen enthalten sind.\n\nUm den Cache im Medienordner zu behalten, ordnen Sie „{media_dir}“ einem Ordner auf dem Host zu (fügen Sie für Docker ein Volume wie „-v /path/on/host:{media_dir}“ hinzu) und starten Sie Home Assistant neu. Der Cache wird automatisch dorthin verschoben und diese Meldung wird gelöscht."
     }
   }
 }

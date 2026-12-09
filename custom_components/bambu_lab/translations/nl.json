@@ -174,7 +174,8 @@
       "cannot_connect_cloud_unknown": "Onbekende fout bij het verbinden met de Bambu Lab-cloud.",
       "cannot_connect_local_unknown": "Kan geen verbinding maken. Controleer de opgegeven instellingen.",
       "tfa_csrf_fallback": "Het tweefactorauthenticatie-eindpunt van Bambu Lab wijst momenteel verzoeken af. Er is in plaats daarvan een verificatiecode naar uw e-mailadres of telefoon verzonden. Voer deze hieronder in.",
-      "incorrect_password": "Bambu Lab heeft het wachtwoord afgewezen. Dit moet het wachtwoord van uw Bambu Lab-account zijn, dat gescheiden is van uw Google-, Apple- of Facebook-wachtwoord. Als u er geen heeft, laat u het wachtwoord leeg om in te loggen met een verificatiecode."
+      "incorrect_password": "Bambu Lab heeft het wachtwoord afgewezen. Dit moet het wachtwoord van uw Bambu Lab-account zijn, dat gescheiden is van uw Google-, Apple- of Facebook-wachtwoord. Als u er geen heeft, laat u het wachtwoord leeg om in te loggen met een verificatiecode.",
+      "saved_login_failed": "Bambu Cloud heeft de opgeslagen login voor deze printer niet geaccepteerd. Kies Bambu Lab cloud om opnieuw in te loggen, of Lan Mode om de printer alleen op een lokale verbinding te houden."
     },
     "step": {
       "init": {
@@ -768,6 +769,9 @@
           },
           "color_name": {
             "name": "Kleur naam"
+          },
+          "in_extruder": {
+            "name": "In extruder"
           }
         }
       },
@@ -836,6 +840,9 @@
           },
           "color_name": {
             "name": "Kleur naam"
+          },
+          "in_extruder": {
+            "name": "In extruder"
           }
         }
       },
@@ -1310,6 +1317,18 @@
       },
       "filament_inventory_total_remaining": {
         "name": "Resterende filamentvoorraad"
+      },
+      "left_extruder_tray": {
+        "name": "Linker extruderlade",
+        "state": {
+          "none": "Geen"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "Rechter extruderlade",
+        "state": {
+          "none": "Geen"
+        }
       }
     },
     "camera": {
@@ -1378,6 +1397,10 @@
     "access_code_rejected": {
       "title": "Toegangscode afgewezen",
       "description": "De printer heeft de geconfigureerde toegangscode voor {device} afgewezen. Dit betekent meestal dat de code opnieuw is gegenereerd, bijvoorbeeld door een fabrieksreset. Lees de nieuwe toegangscode op het netwerkinstellingenscherm van de printer en configureer de integratie ermee opnieuw."
+    },
+    "file_cache_not_persistent": {
+      "title": "Mediamap staat niet op permanente opslag",
+      "description": "De mediamap `{media_dir}` van Home Assistant staat niet op een gekoppeld volume, dus alles daarin gaat verloren wanneer de container opnieuw wordt gemaakt, bijvoorbeeld om Home Assistant bij te werken. Het afdrukbestand en de timelapse-cache van Bambu Lab worden daarom in plaats daarvan bewaard in `{cache_dir}`, waar het niet wordt weergegeven in de mediabrowser en wordt opgenomen in configuratieback-ups.\n\nOm de cache in de mediamap te behouden, wijst u `{media_dir}` toe aan een map op de host (voor Docker voegt u een volume toe zoals `-v /path/on/host:{media_dir}`) en start u Home Assistant opnieuw. De cache wordt daar automatisch naartoe verplaatst en dit bericht verdwijnt."
     }
   }
 }
