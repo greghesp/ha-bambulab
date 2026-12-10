@@ -458,10 +458,20 @@ class BambuCloud:
     def request_new_code(self):
         self._get_new_code()
 
-    def get_device_list(self) -> dict:
+    def get_device_list(self, raise_auth_error: bool = False) -> dict:
+        """Return the account's printers, or None if the cloud can't be asked.
+
+        With raise_auth_error, a token the cloud rejects (401/403 that isn't a
+        Cloudflare block) raises CloudAuthError instead, so the caller can tell
+        an expired login apart from a network or server failure."""
         LOGGER.debug("Getting device list from Bambu Cloud")
         try:
             response = self._get(BambuUrl.BIND)
+        except PermissionError as e:
+            status = e.args[0] if e.args else None
+            if raise_auth_error and status in AUTH_REJECTED_STATUS_CODES:
+                raise CloudAuthError(status) from e
+            return None
         except:
             return None
         return response.json()['devices']
