@@ -1320,6 +1320,15 @@ def model_name_pattern(name: str) -> re.Pattern:
     return re.compile("".join(parts), re.IGNORECASE)
 
 
+def is_same_reported_name(title: str, reported_name: str) -> bool:
+    """Whether a printer's reported name is this title. P1 and A1 printers report "/" as "_"."""
+
+    def normalize(name: str) -> str:
+        return "".join("_" if c in FILENAME_ILLEGAL_CHARS else c for c in name).strip()
+
+    return normalize(title) == normalize(reported_name)
+
+
 def strip_model_extension(filename: str) -> str:
     lowered = filename.lower()
     for extension in ('.gcode.3mf', '.3mf'):
@@ -1637,7 +1646,32 @@ class PrintJob:
     @property
     def subtask_name(self) -> str:
         return None if self._subtask_name == "" else self._subtask_name
-    
+
+    @property
+    def task_name(self) -> str | None:
+        """The name of the print to show to the user.
+
+        For a MakerWorld print the printer reports the print profile's title as the subtask name. The
+        job's cloud task has the model's name too. Use subtask_name to find the print's files.
+        """
+        # Read once, a new print clears it on another thread.
+        task = self._task_data
+        if (
+            self._subtask_name != ""
+            and task is not None
+            and self._is_own_cloud_task(task)
+        ):
+            model_title = task.get("designTitle")
+            profile_title = task.get("instanceTitle")
+            # A name the user gave the print is not the profile title and is kept.
+            if (
+                model_title
+                and profile_title
+                and is_same_reported_name(profile_title, self._subtask_name)
+            ):
+                return model_title
+        return self.subtask_name
+
     @property
     def print_type(self) -> str:
         return "unknown" if self._print_type == "" else self._print_type
@@ -3057,7 +3091,9 @@ class PrintJob:
         if self._ftpThread is None:
             # Only start a new thread if there
             LOGGER.debug("Starting remote media thread.")
-            self._ftpThread = threading.Thread(target=self._async_download_task_data_from_printer)
+            self._ftpThread = threading.Thread(
+                target=self._async_download_task_data_from_printer
+            )
             self._ftpThread.start()
         else:
             LOGGER.debug("Remote media thread already running.")
@@ -3066,6 +3102,7 @@ class PrintJob:
     def _clear_model_data(self):
         LOGGER.debug("Clearing model data")
         self._loaded_model_data = False
+        self._task_data = None
         self._model_metadata_loaded = False
         self._cloud_task_retries = 0
         self._next_cloud_task_retry_at = None
