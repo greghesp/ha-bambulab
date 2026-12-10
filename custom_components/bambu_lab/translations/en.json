@@ -493,6 +493,12 @@
       "makerworld_points_exclusive": {
         "name": "Exclusive points"
       },
+      "makerworld_wallet_balance": {
+        "name": "Wallet balance"
+      },
+      "makerworld_commission_income": {
+        "name": "Commission income"
+      },
       "makerworld_boost_tokens": {
         "name": "Boost tokens"
       },

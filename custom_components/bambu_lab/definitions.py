@@ -1484,6 +1484,10 @@ class BambuLabMakerWorldSensorEntityDescription(
     """Sensor entity description for the account level MakerWorld stats."""
 
     extra_attributes: Callable[..., dict] = lambda _: {}
+    # Money sensors take their unit from the account rather than the
+    # description, since the wallet settles in whichever currency it was set up
+    # with. Only those set this.
+    unit_fn: Callable[..., str | None] | None = None
 
 
 # Points and boost tokens come from the two authenticated endpoints and report
@@ -1637,6 +1641,42 @@ MAKERWORLD_SENSORS: tuple[BambuLabMakerWorldSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_registry_enabled_default=False,
         value_fn=lambda self: self.profile.boosts_expired,
+    ),
+    # The creator wallet. Both are off by default: an account outside the
+    # creator programmes reads zero on them forever.
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_wallet_balance",
+        translation_key="makerworld_wallet_balance",
+        icon="mdi:wallet",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.wallet_balance,
+        unit_fn=lambda self: self.profile.wallet_currency,
+        extra_attributes=lambda self: {
+            "total_income": self.profile.wallet_total_income,
+            "pending_income": self.profile.wallet_pending,
+            "transferred": self.profile.wallet_transferred,
+            "withdrawing": self.profile.wallet_withdrawing,
+            "payout_threshold": self.profile.wallet_threshold,
+        },
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_commission_income",
+        translation_key="makerworld_commission_income",
+        icon="mdi:hand-coin",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.income_commission,
+        # The breakdown endpoint reports no currency of its own; the wallet it
+        # pays into is the one that does.
+        unit_fn=lambda self: self.profile.wallet_currency,
+        extra_attributes=lambda self: {
+            "exclusive_points_income": self.profile.income_exclusive_points,
+            "model_sales_income": self.profile.income_model_sales,
+            "total_income": self.profile.income_total,
+        },
     ),
     BambuLabMakerWorldSensorEntityDescription(
         key="makerworld_level",
