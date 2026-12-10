@@ -56,3 +56,27 @@ def test_lint_finding_on_an_unchanged_line_is_ignored(monkeypatch):
     changed = {"custom_components/bambu_lab/sensor.py": {3}}
 
     assert lint_changed_lines.lint_findings(["ruff"], changed) == []
+
+
+def test_ruff_target_python_reads_pyproject():
+    target = lint_changed_lines.ruff_target_python()
+
+    assert isinstance(target, tuple) and len(target) == 2
+    assert target >= (3, 13)
+
+
+def test_fix_is_blocked_on_python_older_than_ruff_target():
+    reason = lint_changed_lines.fix_blocked_reason((3, 13, 5, "final", 0), (3, 14))
+
+    assert reason is not None
+    assert "Python 3.14 or newer" in reason
+    assert "uv venv --python 3.14" in reason
+
+
+def test_fix_is_allowed_on_ruff_target_python_or_newer():
+    assert (
+        lint_changed_lines.fix_blocked_reason((3, 14, 2, "final", 0), (3, 14)) is None
+    )
+    assert (
+        lint_changed_lines.fix_blocked_reason((3, 15, 0, "final", 0), (3, 14)) is None
+    )
