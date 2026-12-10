@@ -771,44 +771,6 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         extra_attributes=lambda self: self.coordinator.get_model().print_job.get_print_weights,
     ),
     BambuLabSensorEntityDescription(
-        key="active_tray",
-        translation_key="active_tray",
-        icon="mdi:printer-3d-nozzle",
-        value_fn=lambda self: "none" if self.coordinator.get_model().ams.active_tray is None else self.coordinator.get_model().ams.active_tray.name,
-        extra_attributes=lambda self:
-        {} if self.coordinator.get_model().ams.active_tray is None else
-        {
-            "ams_index": self.coordinator.get_model().ams.active_ams_index,
-            "bed_temp": self.coordinator.get_model().ams.active_tray.bed_temp,
-            "color": f"#{self.coordinator.get_model().ams.active_tray.color}",
-            "color_name": self.coordinator.get_model().ams.active_tray.color_name,
-            "cols": [f"#{c}" for c in self.coordinator.get_model().ams.active_tray.cols],
-            "ctype": self.coordinator.get_model().ams.active_tray.ctype,
-            "dry_temp": self.coordinator.get_model().ams.active_tray.dry_temp,
-            "dry_time": self.coordinator.get_model().ams.active_tray.dry_time,
-            "filament_id": self.coordinator.get_model().ams.active_tray.idx,
-            **({"k_value": self.coordinator.get_model().ams.active_tray.k} if self.coordinator.get_model().supports_feature(Features.K_VALUE) else {}),
-            "tray_weight": self.coordinator.get_model().ams.active_tray.tray_weight,
-            "name": self.coordinator.get_model().ams.active_tray.name,
-            "nozzle_temp_min": self.coordinator.get_model().ams.active_tray.nozzle_temp_min,
-            "nozzle_temp_max": self.coordinator.get_model().ams.active_tray.nozzle_temp_max,
-            "remain": self.coordinator.get_model().ams.active_tray.remain,
-            "remain_enabled": self.coordinator.get_model().ams.active_tray.remain_enabled,
-            "tag_uid": self.coordinator.get_model().ams.active_tray.tag_uid,
-            "tray_index": self.coordinator.get_model().ams.active_tray_index,
-            "tray_uuid": self.coordinator.get_model().ams.active_tray.tray_uuid,
-            "type": _get_display_filament_type(
-                self.coordinator.get_model().ams.active_tray.idx,
-                self.coordinator.get_model().ams.active_tray.type,
-            ),
-        },
-        # Dual-nozzle printers without an AMS still switch between their two external spools.
-        exists_fn=lambda coordinator: (
-            coordinator.get_model().supports_feature(Features.AMS)
-            or coordinator.get_model().supports_feature(Features.DUAL_NOZZLES)
-        )
-    ),
-    BambuLabSensorEntityDescription(
         key="filament_change_status",
         translation_key="filament_change_status",
         icon="mdi:swap-horizontal",
@@ -944,11 +906,8 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = PRINTER_SENSORS +
 )
 
 
-def _extruder_tray_attributes(model, extruder_id: int) -> dict:
-    tray = model.ams.extruder_loaded_tray(extruder_id)
-    if tray is None:
-        return {}
-    ams_index, tray_index = model.ams.extruder_ams_slot(extruder_id)
+def _tray_sensor_attributes(model, tray, ams_index: int, tray_index: int) -> dict:
+    """Attributes of the Active tray and extruder tray sensors."""
     k_value = {"k_value": tray.k} if model.supports_feature(Features.K_VALUE) else {}
     return {
         "ams_index": ams_index,
@@ -967,11 +926,29 @@ def _extruder_tray_attributes(model, extruder_id: int) -> dict:
         "nozzle_temp_max": tray.nozzle_temp_max,
         "remain": tray.remain,
         "remain_enabled": tray.remain_enabled,
+        "remaining_weight_g": tray.remaining_weight_g,
         "tag_uid": tray.tag_uid,
         "tray_index": tray_index,
         "tray_uuid": tray.tray_uuid,
         "type": _get_display_filament_type(tray.idx, tray.type),
     }
+
+
+def _active_tray_attributes(model) -> dict:
+    tray = model.ams.active_tray
+    if tray is None:
+        return {}
+    return _tray_sensor_attributes(
+        model, tray, model.ams.active_ams_index, model.ams.active_tray_index
+    )
+
+
+def _extruder_tray_attributes(model, extruder_id: int) -> dict:
+    tray = model.ams.extruder_loaded_tray(extruder_id)
+    if tray is None:
+        return {}
+    ams_index, tray_index = model.ams.extruder_ams_slot(extruder_id)
+    return _tray_sensor_attributes(model, tray, ams_index, tray_index)
 
 
 def _extruder_tray_name(model, extruder_id: int) -> str:
@@ -1003,6 +980,27 @@ def _extruder_tray_sensor(
 PRINTER_SENSORS = PRINTER_SENSORS + (
     _extruder_tray_sensor(1, "left"),
     _extruder_tray_sensor(0, "right"),
+)
+
+PRINTER_SENSORS += (
+    BambuLabSensorEntityDescription(
+        key="active_tray",
+        translation_key="active_tray",
+        icon="mdi:printer-3d-nozzle",
+        value_fn=lambda self: (
+            "none"
+            if self.coordinator.get_model().ams.active_tray is None
+            else self.coordinator.get_model().ams.active_tray.name
+        ),
+        extra_attributes=lambda self: _active_tray_attributes(
+            self.coordinator.get_model()
+        ),
+        # Dual-nozzle printers without an AMS still switch between their two external spools.
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().supports_feature(Features.AMS)
+            or coordinator.get_model().supports_feature(Features.DUAL_NOZZLES)
+        ),
+    ),
 )
 
 VIRTUAL_TRAY_BINARY_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
