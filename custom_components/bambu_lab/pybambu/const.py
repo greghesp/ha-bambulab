@@ -439,6 +439,8 @@ class BambuUrl(IntEnum):
     BOOST_RIGHT = 15,
     FILAMENTS = 16,
     CASH_REDEEM = (17,)
+    WALLET_SUMMARY = (18,)
+    WALLET_INCOME = (19,)
 
 
 BAMBU_URL = {
@@ -466,6 +468,8 @@ BAMBU_URL = {
     # the payout side of that programme.
     BambuUrl.CASH_REDEEM: "https://api.bambulab.com/v1/point-service/cash-redeem/progress",
     BambuUrl.FILAMENTS: "https://api.bambulab.com/v1/design-user-service/my/filament/v2",
+    BambuUrl.WALLET_SUMMARY: "https://api.bambulab.com/v1/wallet-service/summary",
+    BambuUrl.WALLET_INCOME: "https://api.bambulab.com/v1/wallet-service/income/details?offset=0&limit=1",
 }
 
 # AMS tray `state` — see docs/merge-request-ams-tray-state.md
