@@ -1642,8 +1642,10 @@ MAKERWORLD_SENSORS: tuple[BambuLabMakerWorldSensorEntityDescription, ...] = (
         entity_registry_enabled_default=False,
         value_fn=lambda self: self.profile.boosts_expired,
     ),
-    # The creator wallet. Both are off by default: an account outside the
-    # creator programmes reads zero on them forever.
+    # The creator wallet, which is money rather than points. Every one of these
+    # is off by default: an account outside MakerWorld's creator programmes
+    # reads zero on all of them forever. They are separate entities rather than
+    # attributes because each is a distinct figure someone may want to graph.
     BambuLabMakerWorldSensorEntityDescription(
         key="makerworld_wallet_balance",
         translation_key="makerworld_wallet_balance",
@@ -1653,14 +1655,54 @@ MAKERWORLD_SENSORS: tuple[BambuLabMakerWorldSensorEntityDescription, ...] = (
         entity_registry_enabled_default=False,
         value_fn=lambda self: self.profile.wallet_balance,
         unit_fn=lambda self: self.profile.wallet_currency,
+        # Not an account figure but the programme's payout floor, so it stays an
+        # attribute of the balance it gates rather than becoming an entity.
         extra_attributes=lambda self: {
-            "total_income": self.profile.wallet_total_income,
-            "pending_income": self.profile.wallet_pending,
-            "transferred": self.profile.wallet_transferred,
-            "withdrawing": self.profile.wallet_withdrawing,
             "payout_threshold": self.profile.wallet_threshold,
         },
     ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_wallet_income",
+        translation_key="makerworld_wallet_income",
+        icon="mdi:cash-multiple",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.wallet_total_income,
+        unit_fn=lambda self: self.profile.wallet_currency,
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_wallet_pending",
+        translation_key="makerworld_wallet_pending",
+        icon="mdi:cash-clock",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.wallet_pending,
+        unit_fn=lambda self: self.profile.wallet_currency,
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_wallet_transferred",
+        translation_key="makerworld_wallet_transferred",
+        icon="mdi:bank-transfer-out",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.wallet_transferred,
+        unit_fn=lambda self: self.profile.wallet_currency,
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_wallet_withdrawing",
+        translation_key="makerworld_wallet_withdrawing",
+        icon="mdi:cash-sync",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.wallet_withdrawing,
+        unit_fn=lambda self: self.profile.wallet_currency,
+    ),
+    # The three streams that feed the wallet, kept apart because they are
+    # earned in completely different ways.
     BambuLabMakerWorldSensorEntityDescription(
         key="makerworld_commission_income",
         translation_key="makerworld_commission_income",
@@ -1672,10 +1714,30 @@ MAKERWORLD_SENSORS: tuple[BambuLabMakerWorldSensorEntityDescription, ...] = (
         # The breakdown endpoint reports no currency of its own; the wallet it
         # pays into is the one that does.
         unit_fn=lambda self: self.profile.wallet_currency,
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_exclusive_point_income",
+        translation_key="makerworld_exclusive_point_income",
+        icon="mdi:star-circle",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.income_exclusive_points,
+        unit_fn=lambda self: self.profile.wallet_currency,
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_model_sales_income",
+        translation_key="makerworld_model_sales_income",
+        icon="mdi:cart-outline",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.income_model_sales,
+        unit_fn=lambda self: self.profile.wallet_currency,
+        # The endpoint's own total, carried here so a mismatch with the three
+        # streams is visible rather than silent.
         extra_attributes=lambda self: {
-            "exclusive_points_income": self.profile.income_exclusive_points,
-            "model_sales_income": self.profile.income_model_sales,
-            "total_income": self.profile.income_total,
+            "all_sources_total": self.profile.income_total,
         },
     ),
     BambuLabMakerWorldSensorEntityDescription(

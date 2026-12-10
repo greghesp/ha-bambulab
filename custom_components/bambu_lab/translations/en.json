@@ -496,8 +496,26 @@
       "makerworld_wallet_balance": {
         "name": "Wallet balance"
       },
+      "makerworld_wallet_income": {
+        "name": "Wallet total income"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Wallet pending income"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Wallet transferred"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Wallet withdrawing"
+      },
       "makerworld_commission_income": {
         "name": "Commission income"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Exclusive point income"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Model sales income"
       },
       "makerworld_boost_tokens": {
         "name": "Boost tokens"
