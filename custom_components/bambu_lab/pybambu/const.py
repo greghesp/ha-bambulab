@@ -432,28 +432,33 @@ class BambuUrl(IntEnum):
     POINT_BILL = 14,
     BOOST_RIGHT = 15,
     FILAMENTS = 16,
+    WALLET_SUMMARY = (17,)
+    WALLET_INCOME = (18,)
+
 
 BAMBU_URL = {
-    BambuUrl.LOGIN: 'https://api.bambulab.com/v1/user-service/user/login',
-    BambuUrl.TFA_LOGIN: 'https://bambulab.com/api/sign-in/tfa',
-    BambuUrl.EMAIL_CODE: 'https://api.bambulab.com/v1/user-service/user/sendemail/code',
-    BambuUrl.SMS_CODE: 'https://bambulab.cn/api/v1/user-service/user/sendsmscode',
-    BambuUrl.BIND: 'https://api.bambulab.com/v1/iot-service/api/user/bind',
-    BambuUrl.SLICER_SETTINGS: 'https://api.bambulab.com/v1/iot-service/api/slicer/setting?version=1.10.0.89&public=false',
-    BambuUrl.TASKS: 'https://api.bambulab.com/v1/user-service/my/tasks',
-    BambuUrl.PROJECTS: 'https://api.bambulab.com/v1/iot-service/api/user/project',
-    BambuUrl.PREFERENCE: 'https://api.bambulab.com/v1/design-user-service/my/preference',
-    BambuUrl.CSRF: 'https://bambulab.com/api/csrf',
+    BambuUrl.LOGIN: "https://api.bambulab.com/v1/user-service/user/login",
+    BambuUrl.TFA_LOGIN: "https://bambulab.com/api/sign-in/tfa",
+    BambuUrl.EMAIL_CODE: "https://api.bambulab.com/v1/user-service/user/sendemail/code",
+    BambuUrl.SMS_CODE: "https://bambulab.cn/api/v1/user-service/user/sendsmscode",
+    BambuUrl.BIND: "https://api.bambulab.com/v1/iot-service/api/user/bind",
+    BambuUrl.SLICER_SETTINGS: "https://api.bambulab.com/v1/iot-service/api/slicer/setting?version=1.10.0.89&public=false",
+    BambuUrl.TASKS: "https://api.bambulab.com/v1/user-service/my/tasks",
+    BambuUrl.PROJECTS: "https://api.bambulab.com/v1/iot-service/api/user/project",
+    BambuUrl.PREFERENCE: "https://api.bambulab.com/v1/design-user-service/my/preference",
+    BambuUrl.CSRF: "https://bambulab.com/api/csrf",
     # The account's own MakerWorld profile - everything in one authenticated
     # response, including the points balance and boosts received.
-    BambuUrl.MY_PROFILE: 'https://api.bambulab.com/v1/design-user-service/my/profile',
+    BambuUrl.MY_PROFILE: "https://api.bambulab.com/v1/design-user-service/my/profile",
     # Public creator profile, used as a fallback. Takes a trailing /<uid>.
-    BambuUrl.USER_PROFILE: 'https://api.bambulab.com/v1/user-service/user/profile',
+    BambuUrl.USER_PROFILE: "https://api.bambulab.com/v1/user-service/user/profile",
     # MakerWorld points ledger. The totals in the response header are what we want,
     # so ask for the smallest possible page of transactions.
-    BambuUrl.POINT_BILL: 'https://api.bambulab.com/v1/point-service/point-bill/my?offset=0&limit=1&filter=all',
-    BambuUrl.BOOST_RIGHT: 'https://api.bambulab.com/v1/point-service/boost/boostingright',
-    BambuUrl.FILAMENTS: 'https://api.bambulab.com/v1/design-user-service/my/filament/v2',
+    BambuUrl.POINT_BILL: "https://api.bambulab.com/v1/point-service/point-bill/my?offset=0&limit=1&filter=all",
+    BambuUrl.BOOST_RIGHT: "https://api.bambulab.com/v1/point-service/boost/boostingright",
+    BambuUrl.FILAMENTS: "https://api.bambulab.com/v1/design-user-service/my/filament/v2",
+    BambuUrl.WALLET_SUMMARY: "https://api.bambulab.com/v1/wallet-service/summary",
+    BambuUrl.WALLET_INCOME: "https://api.bambulab.com/v1/wallet-service/income/details?offset=0&limit=1",
 }
 
 # AMS tray `state` — see docs/merge-request-ams-tray-state.md

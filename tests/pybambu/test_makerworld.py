@@ -3,8 +3,7 @@ from unittest.mock import MagicMock, patch
 
 from pybambu.bambu_cloud import BambuCloud
 from pybambu.const import BambuUrl
-from pybambu.makerworld import MakerWorldProfile, as_int
-
+from pybambu.makerworld import MakerWorldProfile, as_float, as_int
 
 # A real response from
 # GET https://api.bambulab.com/v1/user-service/user/profile/<uid>,
@@ -70,6 +69,39 @@ BOOSTS_RESPONSE = {
     "expiredTotal": 1,
     "total": 0,
     "hits": [],
+}
+
+
+# A real response from GET /v1/wallet-service/summary, amounts replaced.
+# 'myAcountInfo' is present on the real response and holds the account holder's
+# legal name; it is kept here precisely so the tests can prove it is ignored.
+WALLET_RESPONSE = {
+    "currency": "USD",
+    "totalIncome": 250.5,
+    "pendingIncome": 40,
+    "remainingToTransfer": 110.25,
+    "transferred": 100,
+    "withdrawing": 0,
+    "withdrawalThreshold": 10,
+    "myAcountInfo": {
+        "id": 1,
+        "accountType": 0,
+        "companyName": "",
+        "firstName": "Example",
+        "lastName": "Creator",
+        "username": "",
+    },
+    "withdrawalStatus": 0,
+    "fundBags": [],
+}
+
+# A real response from GET /v1/wallet-service/income/details, amounts replaced.
+INCOME_RESPONSE = {
+    "total": 250.5,
+    "exclusivePointsRedemption": 66,
+    "makersSupplyIncentive": 150.5,
+    "modelSale": 34,
+    "hits": None,
 }
 
 
@@ -237,6 +269,68 @@ class TestMakerWorldOwnProfile(unittest.TestCase):
         self.assertIsNone(profile.boosts_received)
 
 
+class TestMakerWorldWallet(unittest.TestCase):
+    """The wallet is money, and one of its fields is personal data."""
+
+    def setUp(self):
+        self.profile = MakerWorldProfile.from_json(
+            PROFILE_RESPONSE, None, None, WALLET_RESPONSE, INCOME_RESPONSE
+        )
+
+    def test_balance_and_currency(self):
+        self.assertEqual(self.profile.wallet_balance, 110.25)
+        self.assertEqual(self.profile.wallet_currency, "USD")
+
+    def test_the_other_balances(self):
+        self.assertEqual(self.profile.wallet_total_income, 250.5)
+        self.assertEqual(self.profile.wallet_pending, 40)
+        self.assertEqual(self.profile.wallet_transferred, 100)
+        self.assertEqual(self.profile.wallet_withdrawing, 0)
+        self.assertEqual(self.profile.wallet_threshold, 10)
+
+    def test_income_is_split_by_source(self):
+        # The point of the split: commission income is not the same thing as
+        # cashed in exclusive points, and both feed the one wallet.
+        self.assertEqual(self.profile.income_commission, 150.5)
+        self.assertEqual(self.profile.income_exclusive_points, 66)
+        self.assertEqual(self.profile.income_model_sales, 34)
+        self.assertEqual(self.profile.income_total, 250.5)
+
+    def test_the_account_holders_name_is_not_carried_over(self):
+        # A legal name has no business in an entity state, an attribute, or a
+        # diagnostics download. Nothing on the profile may hold it.
+        values = [str(value) for value in vars(self.profile).values()]
+        self.assertNotIn("Example", values)
+        self.assertNotIn("Creator", values)
+
+    def test_a_missing_wallet_leaves_the_rest_working(self):
+        # The wallet needs an authenticated token; a refusal must not void the
+        # public profile figures.
+        profile = MakerWorldProfile.from_json(PROFILE_RESPONSE)
+        self.assertIsNone(profile.wallet_balance)
+        self.assertIsNone(profile.income_commission)
+        self.assertEqual(profile.wallet_currency, "")
+        self.assertEqual(profile.followers, PROFILE_RESPONSE["fanCount"])
+
+    def test_junk_amounts_read_as_missing(self):
+        for junk in (
+            {"remainingToTransfer": "lots"},
+            {"remainingToTransfer": None},
+            {"remainingToTransfer": True},
+            {"remainingToTransfer": {}},
+        ):
+            with self.subTest(junk=junk):
+                profile = MakerWorldProfile.from_json(
+                    PROFILE_RESPONSE, None, None, junk
+                )
+                self.assertIsNone(profile.wallet_balance)
+
+    def test_as_float_accepts_what_an_api_plausibly_sends(self):
+        self.assertEqual(as_float(7), 7.0)
+        self.assertEqual(as_float("7.5"), 7.5)
+        self.assertIsNone(as_float(False))
+
+
 class TestMakerWorldCloudCalls(unittest.TestCase):
 
     def setUp(self):
@@ -282,9 +376,19 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
         mock_get.assert_called_once_with(BambuUrl.POINT_BILL)
 
         response.json.return_value = BOOSTS_RESPONSE
-        with patch.object(BambuCloud, '_get', return_value=response) as mock_get:
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
             self.assertEqual(self.cloud.get_makerworld_boosts(), BOOSTS_RESPONSE)
         mock_get.assert_called_once_with(BambuUrl.BOOST_RIGHT)
+
+        response.json.return_value = WALLET_RESPONSE
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
+            self.assertEqual(self.cloud.get_makerworld_wallet(), WALLET_RESPONSE)
+        mock_get.assert_called_once_with(BambuUrl.WALLET_SUMMARY)
+
+        response.json.return_value = INCOME_RESPONSE
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
+            self.assertEqual(self.cloud.get_makerworld_income(), INCOME_RESPONSE)
+        mock_get.assert_called_once_with(BambuUrl.WALLET_INCOME)
 
     def test_points_and_boosts_swallow_failures(self):
         # These two need an authenticated token; a rejection must not take the
@@ -292,6 +396,8 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
         with patch.object(BambuCloud, '_get', side_effect=PermissionError(401, "nope")):
             self.assertIsNone(self.cloud.get_makerworld_points())
             self.assertIsNone(self.cloud.get_makerworld_boosts())
+            self.assertIsNone(self.cloud.get_makerworld_wallet())
+            self.assertIsNone(self.cloud.get_makerworld_income())
 
     def test_rejected_points_and_boosts_are_not_polled_again(self):
         # Bambu reported these endpoints for abnormal traffic (#2270): once the
