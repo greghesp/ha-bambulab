@@ -439,7 +439,8 @@ The following are disabled by default - enable them in Home Assistant if you
 want them: Points spent, Exclusive points, Boosts used, Boosts expired, Print
 profile downloads, Print profile prints, Downloads incl. print profiles, Prints
 incl. print profiles, Following, Featured models, Contest wins, Creator
-membership levels, Commercial license status, Redeemable cash.
+membership levels, Commercial license status, Redeemable cash, Wallet balance,
+Commission income.
 
 <Info>
 MakerWorld counts a print profile - which may sit on someone else's model -
@@ -470,6 +471,17 @@ that programme is currently worth to you - it stays at zero on an account that
 earns no exclusive points, which is why it is off by default. Its attributes
 carry the conversion rate per exclusive point, the payout limits and how many
 days a payout is reviewed for.
+</Info>
+
+<Info>
+**Wallet balance** and **Commission income** come from the Creator Center's
+wallet, which is money rather than points, and they read zero unless your
+account takes part in one of MakerWorld's creator programmes. Wallet balance is
+what is currently available to transfer out; its attributes carry the lifetime
+total, what is still pending, what has already been transferred, and the payout
+threshold. Commission income is the Makers' Supply commission alone - the wallet
+is also fed by exclusive point redemptions and model sales, which its attributes
+report separately. Both follow whichever currency the wallet settles in.
 </Info>
 
 <Info>
