@@ -68,6 +68,8 @@ class MakerWorldProfile:
     wallet_transferred: float | None = None
     wallet_withdrawing: float | None = None
     wallet_threshold: float | None = None
+    wallet_limit_monthly: float | None = None
+    wallet_limit_monthly_rest: float | None = None
     income_commission: float | None = None
     income_exclusive_points: float | None = None
     income_model_sales: float | None = None
@@ -134,6 +136,10 @@ class MakerWorldProfile:
             wallet_transferred=as_float(wallet.get("transferred")),
             wallet_withdrawing=as_float(wallet.get("withdrawing")),
             wallet_threshold=as_float(wallet.get("withdrawalThreshold")),
+            wallet_limit_monthly=as_float(wallet.get("withdrawalLimitMonthly")),
+            wallet_limit_monthly_rest=as_float(
+                wallet.get("withdrawalLimitMonthlyRest")
+            ),
             income_commission=as_float(income.get("makersSupplyIncentive")),
             income_exclusive_points=as_float(income.get("exclusivePointsRedemption")),
             income_model_sales=as_float(income.get("modelSale")),

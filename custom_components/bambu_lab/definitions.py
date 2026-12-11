@@ -1655,10 +1655,13 @@ MAKERWORLD_SENSORS: tuple[BambuLabMakerWorldSensorEntityDescription, ...] = (
         entity_registry_enabled_default=False,
         value_fn=lambda self: self.profile.wallet_balance,
         unit_fn=lambda self: self.profile.wallet_currency,
-        # Not an account figure but the programme's payout floor, so it stays an
-        # attribute of the balance it gates rather than becoming an entity.
+        # None of these is an account balance: they are the rules the payout
+        # follows - the floor, the monthly ceiling, and what is left of it - so
+        # they stay attributes of the balance they gate rather than entities.
         extra_attributes=lambda self: {
             "payout_threshold": self.profile.wallet_threshold,
+            "monthly_payout_limit": self.profile.wallet_limit_monthly,
+            "monthly_payout_limit_remaining": self.profile.wallet_limit_monthly_rest,
         },
     ),
     BambuLabMakerWorldSensorEntityDescription(

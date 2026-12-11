@@ -72,9 +72,13 @@ BOOSTS_RESPONSE = {
 }
 
 
-# A real response from GET /v1/wallet-service/summary, amounts replaced.
-# 'myAcountInfo' is present on the real response and holds the account holder's
-# legal name; it is kept here precisely so the tests can prove it is ignored.
+# Every key of a real GET /v1/wallet-service/summary response, amounts replaced.
+# 'myAcountInfo' holds the account holder's legal name. It is not present on
+# every account - one earning creator's response omits it entirely - but it is
+# kept here precisely so the tests can prove it is ignored where it does appear.
+# The monthly limits are the one place real figures are informative: an earning
+# account reports a 5000 ceiling against a threshold of 10, which is what tells
+# us the two are different rules and not the same number twice.
 WALLET_RESPONSE = {
     "currency": "USD",
     "totalIncome": 250.5,
@@ -83,6 +87,11 @@ WALLET_RESPONSE = {
     "transferred": 100,
     "withdrawing": 0,
     "withdrawalThreshold": 10,
+    "withdrawalLimitMonthly": 5000,
+    "withdrawalLimitMonthlyRest": 4000,
+    "withdrawalStatus": 0,
+    "couponSubsidy": 0,
+    "showCouponSubsidy": False,
     "myAcountInfo": {
         "id": 1,
         "accountType": 0,
@@ -91,7 +100,6 @@ WALLET_RESPONSE = {
         "lastName": "Creator",
         "username": "",
     },
-    "withdrawalStatus": 0,
     "fundBags": [],
 }
 
@@ -295,6 +303,29 @@ class TestMakerWorldWallet(unittest.TestCase):
         self.assertEqual(self.profile.income_exclusive_points, 66)
         self.assertEqual(self.profile.income_model_sales, 34)
         self.assertEqual(self.profile.income_total, 250.5)
+
+    def test_the_payout_rules_are_read(self):
+        # Three different rules, not one number repeated: a floor you must
+        # reach, a monthly ceiling, and what is left of that ceiling.
+        self.assertEqual(self.profile.wallet_threshold, 10)
+        self.assertEqual(self.profile.wallet_limit_monthly, 5000)
+        self.assertEqual(self.profile.wallet_limit_monthly_rest, 4000)
+
+    def test_a_wallet_without_the_name_block_still_parses(self):
+        # Not every account gets 'myAcountInfo': an earning creator's response
+        # omits it altogether. Its absence must read as nothing to ignore
+        # rather than as a broken response.
+        wallet = {
+            key: value
+            for key, value in WALLET_RESPONSE.items()
+            if key != "myAcountInfo"
+        }
+        profile = MakerWorldProfile.from_json(
+            PROFILE_RESPONSE, None, None, wallet, INCOME_RESPONSE
+        )
+        self.assertEqual(profile.wallet_balance, 110.25)
+        self.assertEqual(profile.wallet_currency, "USD")
+        self.assertEqual(profile.wallet_limit_monthly, 5000)
 
     def test_the_account_holders_name_is_not_carried_over(self):
         # A legal name has no business in an entity state, an attribute, or a
