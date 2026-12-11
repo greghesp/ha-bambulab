@@ -85,16 +85,10 @@ def test_wallet_sensor_reports_money_in_the_account_currency(coordinator, key):
     assert sensor.entity_description.entity_registry_enabled_default is False
 
 
-def test_currency_follows_the_account(coordinator):
+@pytest.mark.parametrize("key", WALLET_SENSORS)
+def test_currency_follows_the_account(coordinator, key):
     coordinator.data.wallet_currency = "EUR"
-    assert (
-        _sensor(coordinator, "makerworld_wallet_balance").native_unit_of_measurement
-        == "EUR"
-    )
-    assert (
-        _sensor(coordinator, "makerworld_commission_income").native_unit_of_measurement
-        == "EUR"
-    )
+    assert _sensor(coordinator, key).native_unit_of_measurement == "EUR"
 
 
 def test_balance_carries_the_payout_rules_as_attributes(coordinator):
