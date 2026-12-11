@@ -36,13 +36,13 @@ INCOME = {
 # key -> (expected state, state class)
 WALLET_SENSORS = {
     "makerworld_wallet_balance": (110.25, SensorStateClass.TOTAL),
-    "makerworld_wallet_income": (250.5, SensorStateClass.TOTAL_INCREASING),
+    "makerworld_wallet_income": (250.5, SensorStateClass.TOTAL),
     "makerworld_wallet_pending": (40, SensorStateClass.TOTAL),
-    "makerworld_wallet_transferred": (100, SensorStateClass.TOTAL_INCREASING),
+    "makerworld_wallet_transferred": (100, SensorStateClass.TOTAL),
     "makerworld_wallet_withdrawing": (5, SensorStateClass.TOTAL),
-    "makerworld_commission_income": (150.5, SensorStateClass.TOTAL_INCREASING),
-    "makerworld_exclusive_point_income": (66, SensorStateClass.TOTAL_INCREASING),
-    "makerworld_model_sales_income": (34, SensorStateClass.TOTAL_INCREASING),
+    "makerworld_commission_income": (150.5, SensorStateClass.TOTAL),
+    "makerworld_exclusive_point_income": (66, SensorStateClass.TOTAL),
+    "makerworld_model_sales_income": (34, SensorStateClass.TOTAL),
 }
 
 
@@ -121,3 +121,11 @@ def test_sensors_are_unavailable_without_a_profile():
     assert sensor.native_value is None
     assert sensor.native_unit_of_measurement is None
     assert sensor.extra_state_attributes == {}
+
+
+def test_no_monetary_sensor_uses_total_increasing():
+    # Home Assistant rejects the pair at runtime with a warning, but only once
+    # the entity is added, so constructing the entity never shows it.
+    for description in MAKERWORLD_SENSORS:
+        if description.device_class == SensorDeviceClass.MONETARY:
+            assert description.state_class in (None, SensorStateClass.TOTAL)
