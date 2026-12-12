@@ -183,6 +183,7 @@ drying binary sensors describe the whole AMS. It exposes up to nine trays.
 | Nozzle max temp     |            |
 | Nozzle min temp     |            |
 | Remaining Filament  |            |
+| Remaining weight    | `remaining_weight_g`: grams left, as the printer shows it. Only printers that report it, such as the H3C with an AMS 3H, otherwise `None`. Also on Active tray and the extruder tray sensors. |
 | Spool serial number |            |
 | Type                | Filament type (e.g. `PLA`), `Empty`, or `?` |
 
@@ -193,6 +194,20 @@ drying binary sensors describe the whole AMS. It exposes up to nine trays.
 - **`empty: false`, `unknown: true`** — spool is present but not configured (`?` on the printer). Typical after inserting an unprofiled spool or using **Clear** in filament settings while the spool stays loaded.
 - **`empty: false`, `unknown: false`** — spool present with a correct profile.
 </Info>
+
+To be told when a spool runs low, trigger on the attribute, for example:
+
+```yaml
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.my_printer_ams_1_tray_1
+    attribute: remaining_weight_g
+    below: 100
+actions:
+  - action: notify.notify
+    data:
+      message: "{{ state_attr(trigger.entity_id, 'name') }} is down to {{ trigger.to_state.attributes.remaining_weight_g }} g"
+```
 
 ### External AMS heater or dryer (SUNLU AMS Heater, EIBOS Series X)
 
