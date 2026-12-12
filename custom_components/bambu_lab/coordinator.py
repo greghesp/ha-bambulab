@@ -185,6 +185,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
 
         self._updatedDevice = False
         self._shutdown = False
+        self._disconnected = False
         # Whether the control entities have been set up from the printer's data.
         self._controls_set_up = False
         # Reinitialization passes must not overlap, see _request_reinitialize.
@@ -206,11 +207,10 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._async_shutdown)
         self._service_call_listener = self.hass.bus.async_listen(SERVICE_CALL_EVENT, self._handle_service_call_event)
 
-    @callback
-    def _async_shutdown(self, event: Event) -> None:
+    async def _async_shutdown(self, event: Event) -> None:
         """Call when Home Assistant is stopping."""
         LOGGER.debug("HOME ASSISTANT IS SHUTTING DOWN")
-        self.shutdown()
+        await self.async_disconnect()
 
     def event_handler(self, event: str):
         if self._shutdown:
@@ -338,15 +338,20 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         LOGGER.debug("Starting MQTT")
         asyncio.create_task(self.listen())
 
-    def shutdown(self) -> None:
-        """ Halt the MQTT listener thread """
+    async def async_disconnect(self) -> None:
+        """Halt the MQTT listener thread."""
+        if self._disconnected:
+            # Home Assistant stopping after the entry was already unloaded.
+            return
+        self._disconnected = True
         self._shutdown = True
-        
+
         # Remove event listeners
         self._service_call_listener()
-        
-        # Disconnect client - this will handle its own thread cleanup
-        self.client.disconnect()
+
+        # Disconnecting waits for the client's threads to stop, which can take several
+        # seconds, so keep it off the event loop.
+        await self.hass.async_add_executor_job(self.client.disconnect)
 
     async def _publish(self, msg):
         return self.client.publish(msg)

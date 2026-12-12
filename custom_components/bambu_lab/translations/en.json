@@ -18,6 +18,7 @@
   "config": {
     "abort": {
       "already_configured": "Device is already configured",
+      "already_configured_updated": "This printer is already set up. Its address and access code have been updated.",
       "no_printers": "Bambu Cloud reports no printers for this account. Check that this is the account the printer is bound to. If the printer is in LAN Only mode, add it using Lan Mode instead.",
       "device_not_found": "This printer is not in the Bambu Cloud account. Try again and log in with the account the printer is bound to.",
       "device_list_failed": "Failed to get the printer list from Bambu Cloud. Check the Home Assistant log and try again.",
