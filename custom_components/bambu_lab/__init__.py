@@ -391,7 +391,7 @@ async def async_call_service(hass: HomeAssistant, service: str, data: dict, time
         domain_data.get(SERVICE_CALL_FUTURES, {}).pop(call_id, None)
 
 
-SLICER_SETTINGS_STARTUP_STAGGER_SECONDS = 5
+SLICER_SETTINGS_STARTUP_STAGGER_SECONDS = 20
 
 
 def _slicer_settings_startup_delay(hass: HomeAssistant, entry: ConfigEntry) -> int:

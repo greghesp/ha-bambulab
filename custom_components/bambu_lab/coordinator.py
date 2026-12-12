@@ -193,6 +193,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # Guards the access denied recovery so one failure episode triggers at most one
         # cloud lookup. Reset once the printer connects successfully again.
         self._access_denied_handled = False
+        self._hms_error_codes: set[str] = set()
+        self._pending_hms_errors: list[dict[str, str]] = []
         self.data = self.get_model()
         self._eventloop = asyncio.get_running_loop()
         # Pass LOGGERFORHA logger into HA as otherwise it generates a debug output line every single time we tell it we have an update
@@ -1014,33 +1016,69 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         self._update_data()
 
     def _update_printer_error(self):
-        hadevice = self.get_ha_printer_device()
-        if hadevice is None:
-            # Device not in the registry yet (HMS error can arrive during the initial
-            # connect, before the device entry exists). Skip this cycle to avoid
-            # AttributeError on hadevice.id.
-            LOGGER.debug("_update_printer_error: device not registered yet, skipping")
-            return
         device = self.get_model()
+        errors = [
+            {
+                "code": device.hms.errors[f"{number}-Code"],
+                "error": device.hms.errors[f"{number}-Error"],
+                "url": device.hms.errors[f"{number}-Wiki"],
+            }
+            for number in range(1, device.hms.error_count + 1)
+        ]
+        current_codes = {error["code"] for error in errors}
+
         if device.hms.error_count == 0:
+            had_errors = bool(self._hms_error_codes)
+            self._hms_error_codes.clear()
+            self._pending_hms_errors.clear()
+            if not had_errors:
+                return
+            hadevice = self.get_ha_printer_device()
+            if hadevice is None:
+                LOGGER.debug(
+                    "_update_printer_error: device not registered yet, skipping"
+                )
+                return
             event_data = {
                 "device_id": hadevice.id,
-                "name": self.config_entry.options.get('name', ''),
+                "name": self.config_entry.options.get("name", ""),
                 "type": "event_printer_error_cleared",
             }
             LOGGER.debug(f"EVENT: HMS errors cleared: {event_data}")
             self._hass.bus.async_fire(f"{DOMAIN}_event", event_data)
-        else:
+            return
+
+        new_errors = [
+            error for error in errors if error["code"] not in self._hms_error_codes
+        ]
+        self._hms_error_codes = current_codes
+        self._pending_hms_errors = [
+            error
+            for error in self._pending_hms_errors
+            if error["code"] in current_codes
+        ]
+        pending_codes = {error["code"] for error in self._pending_hms_errors}
+        self._pending_hms_errors.extend(
+            error for error in new_errors if error["code"] not in pending_codes
+        )
+
+        hadevice = self.get_ha_printer_device()
+        if hadevice is None:
+            LOGGER.debug(
+                "_update_printer_error: device not registered yet, queuing new errors"
+            )
+            return
+
+        for error in self._pending_hms_errors:
             event_data = {
                 "device_id": hadevice.id,
-                "name": self.config_entry.options.get('name', ''),
+                "name": self.config_entry.options.get("name", ""),
                 "type": "event_printer_error",
+                **error,
             }
-            event_data["code"] = device.hms.errors[f"1-Code"]
-            event_data["error"] = device.hms.errors[f"1-Error"]
-            event_data["url"] = device.hms.errors[f"1-Wiki"]
             LOGGER.debug(f"EVENT: HMS errors: {event_data}")
             self._hass.bus.async_fire(f"{DOMAIN}_event", event_data)
+        self._pending_hms_errors.clear()
 
     def _update_print_error(self):
         hadevice = self.get_ha_printer_device()
@@ -1139,6 +1177,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # Check for dead entities and clean them up
         LOGGER.debug("Checking for dead entities to remove")
         self._remove_dead_entities()
+        self._update_printer_error()
 
     def _remove_dead_entities(self):
         """Remove entities no longer created by the integration."""

@@ -22,8 +22,8 @@ Available events:
 | Print failed | A print fails. This works on every model, not only the X1. A canceled print fires *Print canceled* instead. | |
 | Print layer changed | The print moves to a new layer. The printer's updates lag by a second or two, and if several layers pass between two updates it fires once. | `layer`, `total_layers` |
 | Active tray changed | The tray feeding the active nozzle changes, including a switch between two trays holding the same filament (auto-refill or a mid-print colour change) and, on dual-nozzle printers, a switch to the other nozzle. Unloading counts too: the printer then reports no tray (`ams_index` and `tray_index` 255). If it reports no tray between the old and the new one, you get one event for each step; add a condition on `tray_index` not being 255 to act on the new tray only. It doesn't fire for the tray already in use when Home Assistant connects. | `ams_index`, `tray_index`, `previous_ams_index`, `previous_tray_index` (same numbering as the *Active tray* sensor's attributes), `filament` (name of the new tray's filament, empty when there is none) |
-| HMS error | The printer reports an HMS error. If there are several, you get the most recent one. | `code`, `error`, `url` (wiki link for the error) |
-| HMS error cleared | The printer has no HMS errors any more. | |
+| HMS error | The printer reports a new HMS error. It fires once for each error that wasn't already reported, so an error that was already present doesn't fire again when another is added. | `code`, `error`, `url` (wiki link for the error) |
+| HMS error cleared | The printer has no HMS errors any more. Removing one of several errors doesn't fire it. | |
 | Print error | The printer reports a print error. This is a separate set of errors that aren't surfaced as HMS errors. No I don't know why. | `code`, `error` |
 | Print error cleared | The print error goes away. | |
 | Missing SD card | The printer reports that its SD card is missing. It fires once, and again only after a card has been seen in between. | |
@@ -33,7 +33,7 @@ For the most part these are just conveniences - you could craft an automation tr
 
 The print canceled and print error events are only a transient event from the printer rather than a persistent state so these are not available from sensors.
 
-The printer sensor that exposes HMS errors as a list would be very complex to handle correctly in the multi-error case, so the HMS error event just gives you the most recent error to allow much easier handling in a notification.
+The printer sensor that exposes HMS errors as a list would be very complex to handle correctly in the multi-error case, so the HMS error event fires once for each newly reported error, which allows much easier handling in a notification.
 
 The X1 reports its routine first layer inspection (HMS_0C00_0300_0003_000B) as an HMS error while it runs. It isn't a problem, so it is left out of the HMS errors sensor and events. Anything the inspection finds is still reported.
 

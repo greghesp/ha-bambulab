@@ -5834,7 +5834,7 @@ class HMSList:
         self._hms_list = []
         self._device_type = None
         self._user_language = None
-        
+
     def print_update(self, data) -> bool:
         # Example payload:
         # "hms": [
@@ -6356,8 +6356,8 @@ class SlicerSettings:
     # Slicer settings are account-level, so every printer on one account requests them
     # within seconds of a restart and the cloud answers some with 429. Spread the
     # initial requests out and retry transient failures with backoff and jitter (#2304).
-    MAX_ATTEMPTS = 4
-    RETRY_DELAY_S = (15, 45)
+    MAX_ATTEMPTS = 5
+    RETRY_DELAY_S = (30, 60)
 
     def update(self):
         """Load slicer settings. Runs on its own thread, so sleeping here is safe.
