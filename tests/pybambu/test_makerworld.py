@@ -82,6 +82,15 @@ MY_PROFILE_RESPONSE = dict(
     pointExclusive=0,
     boost=2,
     boostGained=210,
+    badges=[
+        {"id": 9, "title": "MakerWorld Guardian", "status": 1},
+        {"id": 2, "title": "Popular Model", "status": 1},
+    ],
+    featuredDesignCnt=3,
+    winContestTimes=1,
+    availableCreatorMembershipLevelCnt=2,
+    membershipCommercialLicenseStatus=0,
+    canSubscribeCommercialLicense=False,
 )
 
 
@@ -235,6 +244,65 @@ class TestMakerWorldOwnProfile(unittest.TestCase):
         profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, points=POINTS_RESPONSE)
         self.assertEqual(profile.points, 8400)
         self.assertIsNone(profile.boosts_received)
+
+
+class TestMakerWorldCreatorStanding(unittest.TestCase):
+    """Badges, featured models, contests and the commercial licence."""
+
+    def test_parses_the_standing_fields(self):
+        profile = MakerWorldProfile.from_json(MY_PROFILE_RESPONSE)
+        self.assertEqual(profile.badges, ("MakerWorld Guardian", "Popular Model"))
+        self.assertEqual(profile.badge_count, 2)
+        self.assertEqual(profile.featured_designs, 3)
+        self.assertEqual(profile.contest_wins, 1)
+        self.assertEqual(profile.creator_membership_levels, 2)
+        self.assertEqual(profile.commercial_license_status, 0)
+        self.assertIs(profile.can_subscribe_commercial_license, False)
+
+    def test_none_of_it_is_on_the_public_profile(self):
+        # The fallback profile carries none of these. Report them as unknown
+        # rather than as a zero that reads like a real figure.
+        profile = MakerWorldProfile.from_json(PROFILE_RESPONSE)
+        self.assertIsNone(profile.badges)
+        self.assertIsNone(profile.badge_count)
+        self.assertIsNone(profile.featured_designs)
+        self.assertIsNone(profile.contest_wins)
+        self.assertIsNone(profile.creator_membership_levels)
+        self.assertIsNone(profile.commercial_license_status)
+        self.assertIsNone(profile.can_subscribe_commercial_license)
+
+    def test_an_account_without_badges_counts_zero(self):
+        # An empty list is a real zero, unlike a missing field.
+        profile = MakerWorldProfile.from_json(dict(MY_PROFILE_RESPONSE, badges=[]))
+        self.assertEqual(profile.badges, ())
+        self.assertEqual(profile.badge_count, 0)
+
+    def test_malformed_badges_are_skipped(self):
+        profile = MakerWorldProfile.from_json(
+            dict(
+                MY_PROFILE_RESPONSE,
+                badges=[
+                    {"id": 1},
+                    "not a badge",
+                    None,
+                    {"id": 2, "title": "Pioneer Maker"},
+                ],
+            )
+        )
+        self.assertEqual(profile.badges, ("Pioneer Maker",))
+
+    def test_a_badge_object_instead_of_a_list_is_treated_as_missing(self):
+        profile = MakerWorldProfile.from_json(
+            dict(MY_PROFILE_RESPONSE, badges={"id": 1})
+        )
+        self.assertIsNone(profile.badges)
+        self.assertIsNone(profile.badge_count)
+
+    def test_a_non_boolean_subscribe_flag_is_treated_as_missing(self):
+        profile = MakerWorldProfile.from_json(
+            dict(MY_PROFILE_RESPONSE, canSubscribeCommercialLicense="yes")
+        )
+        self.assertIsNone(profile.can_subscribe_commercial_license)
 
 
 class TestMakerWorldCloudCalls(unittest.TestCase):
