@@ -169,6 +169,10 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         entry: ConfigEntry,
         slicer_settings_startup_delay: float = 0,
     ) -> None:
+        from homeassistant.helpers.storage import STORAGE_DIR
+
+        from .const import LEARNED_FILAMENTS_STORAGE_FILE
+
         self._hass = hass
         self._entry = entry
         LOGGER.debug(f"ConfigEntry.Id: {entry.entry_id}")
@@ -178,6 +182,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         config.update(entry.options.items())
         config['user_language'] = hass.config.language
         config['file_cache_path'] = self.get_file_cache_directory(config['serial'])
+        config["custom_filament_store_path"] = hass.config.path(
+            STORAGE_DIR, LEARNED_FILAMENTS_STORAGE_FILE
+        )
         config["slicer_settings_startup_delay"] = slicer_settings_startup_delay
         self.client = BambuClient(config)
         remove_legacy_makerworld_device(hass, entry)
