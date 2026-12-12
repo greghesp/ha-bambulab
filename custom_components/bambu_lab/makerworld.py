@@ -103,13 +103,15 @@ class MakerWorldDataUpdateCoordinator(DataUpdateCoordinator[MakerWorldProfile]):
         # profile ones carry on.
         points = await self.hass.async_add_executor_job(self._cloud.get_makerworld_points)
         boosts = await self.hass.async_add_executor_job(self._cloud.get_makerworld_boosts)
+        cash = await self.hass.async_add_executor_job(self._cloud.get_makerworld_cash)
 
-        profile = MakerWorldProfile.from_json(data, points, boosts)
+        profile = MakerWorldProfile.from_json(data, points, boosts, cash)
         LOGGER.debug(
             f"MakerWorld profile updated: level={profile.level} "
             f"downloads={profile.total_downloads} prints={profile.total_prints} "
             f"points={profile.points} boost_tokens={profile.boost_tokens} "
-            f"boosts_received={profile.boosts_received}"
+            f"boosts_received={profile.boosts_received} "
+            f"cash={profile.cash_redeemable} {profile.cash_currency}"
         )
         # A good response ends any back off.
         self.update_interval = SCAN_INTERVAL

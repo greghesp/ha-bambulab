@@ -1482,6 +1482,9 @@ class BambuLabMakerWorldSensorEntityDescription(
     """Sensor entity description for the account level MakerWorld stats."""
 
     extra_attributes: Callable[..., dict] = lambda _: {}
+    # The cash sensor reports whatever currency the account redeems in, so its
+    # unit is read from the response rather than fixed here.
+    unit_fn: Callable[..., str | None] | None = None
 
 
 # Points and boost tokens come from the two authenticated endpoints and report
@@ -1635,6 +1638,24 @@ MAKERWORLD_SENSORS: tuple[BambuLabMakerWorldSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_registry_enabled_default=False,
         value_fn=lambda self: self.profile.boosts_expired,
+    ),
+    # Off by default: only creators in the incentive programme ever see
+    # anything but zero here, and the unit follows the account's currency.
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_cash_redeemable",
+        translation_key="makerworld_cash_redeemable",
+        icon="mdi:cash-check",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.cash_redeemable,
+        unit_fn=lambda self: self.profile.cash_currency,
+        extra_attributes=lambda self: {
+            "rate_per_exclusive_point": self.profile.cash_rate_per_point,
+            "minimum_payout": self.profile.cash_minimum,
+            "maximum_payout": self.profile.cash_maximum,
+            "review_days": self.profile.cash_review_days,
+        },
     ),
     BambuLabMakerWorldSensorEntityDescription(
         key="makerworld_level",
