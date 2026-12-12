@@ -5916,6 +5916,7 @@ class PrintError:
 
     def __init__(self, client):
         self._error = None
+        self._code = 0
         self._client = client
         
     def print_update(self, data) -> bool:
@@ -5928,6 +5929,7 @@ class PrintError:
         if 'print_error' in data.keys():
             errors = None
             code = data.get('print_error')
+            self._code = int(code or 0)
             if code != 0:
                 code = f'0{int(code):x}'
                 code = code[slice(0,4,1)] + "_" + code[slice(4,8,1)]
@@ -5954,6 +5956,13 @@ class PrintError:
     @property
     def on(self) -> int:
         return self._error is not None
+
+    @property
+    def awaiting_filament_load_confirmation(self) -> bool:
+        """The printer is waiting for Retry / Continue after loading an external spool."""
+        from .const import FILAMENT_LOAD_CONFIRMATION_ERRORS
+
+        return self._code in FILAMENT_LOAD_CONFIRMATION_ERRORS
 
 
 @dataclass

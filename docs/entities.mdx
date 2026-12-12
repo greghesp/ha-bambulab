@@ -124,6 +124,7 @@ If neither is available, for example when a multi-filament print was started whi
 | Pause               | Unsigned MQTT only†                                        |
 | Resume              | Unsigned MQTT only†                                        |
 | Stop                | Unsigned MQTT only†                                        |
+| Retry loading filament / Filament loaded | Buttons. Answer the printer's "observe the nozzle" prompt after loading an external spool (same as the Retry and Done actions). Available only while the printer is waiting. Unsigned MQTT only† |
 | Force Refresh       | Button. Asks the printer for a full status update. Unsigned MQTT only† |
 | Bed temperature     | Not available in hybrid connection mode on P1 printers from firmware 01.07\*. Unsigned MQTT only† |
 | Chamber temperature | X1E/H2/H3C/X2D. Integration limit: 60°C on X1E, 65°C on the others. Same limits as bed temperature |
