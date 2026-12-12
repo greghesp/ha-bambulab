@@ -5834,15 +5834,6 @@ class HMSList:
         self._hms_list = []
         self._device_type = None
         self._user_language = None
-        # The MQTT thread queues new errors and the Home Assistant event loop drains them.
-        self._new_errors = []
-        self._new_errors_lock = threading.Lock()
-
-    def pop_new_errors(self) -> list[dict]:
-        """Return the errors that appeared since the last call, each with its code, text and wiki url."""
-        with self._new_errors_lock:
-            new_errors, self._new_errors = self._new_errors, []
-        return new_errors
 
     def print_update(self, data) -> bool:
         # Example payload:
@@ -5901,23 +5892,6 @@ class HMSList:
 
         if self._errors != errors:
             LOGGER.debug("Updating HMS error list.")
-            known_codes = {
-                value for key, value in self._errors.items() if key.endswith("-Code")
-            }
-            new_errors = []
-            for number in range(1, index + 1):
-                code = errors[f"{number}-Code"]
-                if code not in known_codes:
-                    known_codes.add(code)
-                    new_errors.append(
-                        {
-                            "code": code,
-                            "error": errors[f"{number}-Error"],
-                            "url": errors[f"{number}-Wiki"],
-                        }
-                    )
-            with self._new_errors_lock:
-                self._new_errors.extend(new_errors)
             self._errors = errors
             if self._errors["Count"] != 0:
                 LOGGER.debug(f"HMS ERRORS: {errors}")

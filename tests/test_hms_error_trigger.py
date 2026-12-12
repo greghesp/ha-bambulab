@@ -25,6 +25,8 @@ def coordinator():
     stub.get_ha_printer_device.return_value = SimpleNamespace(id="device-id")
     stub.config_entry.options = {"name": "Printer"}
     stub.get_model().hms = HMSList(client)
+    stub._hms_error_codes = set()
+    stub._pending_hms_errors = []
     return stub
 
 
@@ -62,6 +64,25 @@ def test_errors_added_together_fire_one_event_each(coordinator):
     ]
 
 
+def test_reordering_existing_errors_does_not_fire_them_again(coordinator):
+    _update(coordinator, [HEATBED, FILAMENT])
+    coordinator._hass.bus.async_fire.reset_mock()
+
+    _update(coordinator, [FILAMENT, HEATBED])
+
+    coordinator._hass.bus.async_fire.assert_not_called()
+
+
+def test_language_change_does_not_make_errors_new(coordinator):
+    _update(coordinator, [HEATBED])
+    coordinator._hass.bus.async_fire.reset_mock()
+    coordinator.get_model().hms._client.user_language = "fr"
+
+    _update(coordinator, [HEATBED])
+
+    coordinator._hass.bus.async_fire.assert_not_called()
+
+
 def test_removing_one_of_several_errors_fires_nothing(coordinator):
     _update(coordinator, [HEATBED, FILAMENT])
     coordinator._hass.bus.async_fire.reset_mock()
@@ -77,7 +98,22 @@ def test_clearing_every_error_fires_cleared(coordinator):
 
     _update(coordinator, [])
 
-    assert [event["type"] for event in _fired(coordinator)] == ["event_printer_error_cleared"]
+    assert [event["type"] for event in _fired(coordinator)] == [
+        "event_printer_error_cleared"
+    ]
+
+
+def test_error_that_returns_after_clearing_is_new_again(coordinator):
+    _update(coordinator, [HEATBED])
+    coordinator._hass.bus.async_fire.reset_mock()
+    _update(coordinator, [])
+    coordinator._hass.bus.async_fire.reset_mock()
+
+    _update(coordinator, [HEATBED])
+
+    assert [event["code"] for event in _fired(coordinator)] == [
+        "HMS_0300_0100_0001_0007"
+    ]
 
 
 def test_errors_wait_for_the_device_to_be_registered(coordinator):
@@ -88,4 +124,6 @@ def test_errors_wait_for_the_device_to_be_registered(coordinator):
     coordinator.get_ha_printer_device.return_value = SimpleNamespace(id="device-id")
     BambuDataUpdateCoordinator._update_printer_error(coordinator)
 
-    assert [event["code"] for event in _fired(coordinator)] == ["HMS_0300_0100_0001_0007"]
+    assert [event["code"] for event in _fired(coordinator)] == [
+        "HMS_0300_0100_0001_0007"
+    ]
