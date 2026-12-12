@@ -1,0 +1,121 @@
+{
+  "_readme": "Bambu's own word for each printer term, per language, checked by scripts/check_translation_glossary.py. 'en' lists the English forms to look for (lowercase, matched as whole words, longest first). Each locale lists the accepted forms; a translation passes if it contains any of them. Seeded from Bambu Studio's bbl/i18n/<lang>/BambuStudio_<lang>.po; 'source' is the Studio msgid. 'verbatim' terms must appear unchanged in every language. 'ignore' lists reviewed keys per locale where the glossary word doesn't apply, with the reason.",
+  "verbatim": ["AMS", "MQTT", "FTP", "RTSP", "HMS", "MakerWorld", "Bambu Studio", "OrcaSlicer"],
+  "terms": [
+    {
+      "en": ["filaments", "filament"],
+      "source": "Filament, Changing filament (换料)",
+      "zh-Hans": ["耗材", "换料"],
+      "zh-Hant": ["耗材", "線材", "換料"]
+    },
+    {
+      "en": ["nozzles", "nozzle"],
+      "source": "Nozzle",
+      "zh-Hans": ["喷嘴"],
+      "zh-Hant": ["噴嘴"]
+    },
+    {
+      "en": ["hotends", "hotend", "hot end"],
+      "source": "Hotend",
+      "zh-Hans": ["热端"],
+      "zh-Hant": ["熱端"]
+    },
+    {
+      "en": ["chamber"],
+      "source": "Chamber, Chamber temperature",
+      "zh-Hans": ["腔"],
+      "zh-Hant": ["腔"]
+    },
+    {
+      "en": ["heatbed", "heat bed", "bed"],
+      "source": "Bed, Heatbed preheating",
+      "zh-Hans": ["热床"],
+      "zh-Hant": ["熱床"]
+    },
+    {
+      "en": ["extruders", "extruder"],
+      "source": "Extruder",
+      "zh-Hans": ["挤出机"],
+      "zh-Hant": ["擠出機"]
+    },
+    {
+      "en": ["toolhead"],
+      "source": "Toolhead",
+      "zh-Hans": ["工具头"],
+      "zh-Hant": ["工具頭"]
+    },
+    {
+      "en": ["humidity"],
+      "source": "Humidity",
+      "zh-Hans": ["湿度"],
+      "zh-Hant": ["溼度", "濕度"]
+    },
+    {
+      "en": ["temperatures", "temperature"],
+      "source": "Temperature, Chamber temperature (腔温)",
+      "zh-Hans": ["温"],
+      "zh-Hant": ["溫"]
+    },
+    {
+      "en": ["fans", "fan"],
+      "source": "Fan, Part cooling fan",
+      "zh-Hans": ["风扇"],
+      "zh-Hant": ["風扇"]
+    },
+    {
+      "en": ["timelapses", "timelapse"],
+      "source": "Timelapse (zh_TW also 縮時攝影)",
+      "zh-Hans": ["延时"],
+      "zh-Hant": ["延時", "縮時"]
+    },
+    {
+      "en": ["firmware"],
+      "source": "Firmware",
+      "zh-Hans": ["固件"],
+      "zh-Hant": ["韌體"]
+    },
+    {
+      "en": ["calibration"],
+      "source": "Calibration",
+      "zh-Hans": ["校准"],
+      "zh-Hant": ["校準"]
+    },
+    {
+      "en": ["drying"],
+      "source": "Drying",
+      "zh-Hans": ["烘干"],
+      "zh-Hant": ["烘乾"]
+    },
+    {
+      "en": ["slots", "slot"],
+      "source": "AMS slot used for this filament",
+      "zh-Hans": ["槽"],
+      "zh-Hant": ["槽"]
+    },
+    {
+      "en": ["spools", "spool"],
+      "source": "External Spool, Rotate spool when drying",
+      "zh-Hans": ["料盘", "料卷"],
+      "zh-Hant": ["料盤", "料卷", "線軸"]
+    },
+    {
+      "en": ["access code"],
+      "source": "Access Code",
+      "zh-Hans": ["访问码"],
+      "zh-Hant": ["訪問碼", "存取碼"]
+    },
+    {
+      "en": ["serial number", "serial"],
+      "source": "Serial:",
+      "zh-Hans": ["序列号"],
+      "zh-Hant": ["序列號", "序號"]
+    },
+    {
+      "en": ["printers", "printer"],
+      "source": "Printer",
+      "zh-Hans": ["打印机"],
+      "zh-Hant": ["印表機"]
+    }
+  ],
+  "ignore": {}
+}

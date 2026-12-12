@@ -8,11 +8,15 @@ on:
     paths:
       - "custom_components/bambu_lab/translations/**"
       - "scripts/check_translation_parity.py"
+      - "scripts/check_translation_glossary.py"
+      - "scripts/translation_glossary.json"
       - ".github/workflows/translation-parity.yml"
   pull_request:
     paths:
       - "custom_components/bambu_lab/translations/**"
       - "scripts/check_translation_parity.py"
+      - "scripts/check_translation_glossary.py"
+      - "scripts/translation_glossary.json"
       - ".github/workflows/translation-parity.yml"
 
 permissions:
@@ -36,6 +40,11 @@ jobs:
 
       - id: check
         run: python3 scripts/check_translation_parity.py
+
+      # Flags strings that don't use Bambu's own word for a term (#2401).
+      # Its findings go to the annotations and the job summary, not the PR comment.
+      - name: Check glossary terms
+        run: python3 scripts/check_translation_glossary.py
 
       # Comments are only meaningful in a PR context (push events - e.g. a
       # merge to main - have no PR to comment on).
