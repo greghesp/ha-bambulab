@@ -169,6 +169,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         entry: ConfigEntry,
         slicer_settings_startup_delay: float = 0,
     ) -> None:
+        from .const import CONF_ORCA_REFRESH_TOKEN
+        from .pybambu.orca_cloud import get_shared_client as get_shared_orca_client
+
         self._hass = hass
         self._entry = entry
         LOGGER.debug(f"ConfigEntry.Id: {entry.entry_id}")
@@ -195,6 +198,13 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         self._access_denied_handled = False
         self.data = self.get_model()
         self._eventloop = asyncio.get_running_loop()
+        # Shared across reloads so the single-use refresh token is never spent twice.
+        # Unlinking or re-linking drops it and detaches this listener.
+        self.client.orca_cloud = get_shared_orca_client(
+            entry.entry_id, config.get(CONF_ORCA_REFRESH_TOKEN, "")
+        )
+        if self.client.orca_cloud is not None:
+            self.client.orca_cloud.set_token_listener(self._on_orca_token_refreshed)
         # Pass LOGGERFORHA logger into HA as otherwise it generates a debug output line every single time we tell it we have an update
         # which fills the logs and makes the useful logging data less accessible.
         super().__init__(
@@ -212,6 +222,29 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         LOGGER.debug("HOME ASSISTANT IS SHUTTING DOWN")
         self.shutdown()
 
+    def _on_orca_token_refreshed(self, refresh_token: str) -> None:
+        # Called from the slicer settings worker thread. Orca Cloud rotates the refresh
+        # token on every use and invalidates the old one, so it is saved even while
+        # shutting down, or the next start-up could not sign in.
+        try:
+            self._eventloop.call_soon_threadsafe(
+                self._persist_orca_token, refresh_token
+            )
+        except RuntimeError:
+            LOGGER.warning(
+                "Home Assistant stopped before the rotated Orca Cloud token could be saved; you may need to link Orca Cloud again."
+            )
+
+    def _persist_orca_token(self, refresh_token: str) -> None:
+        from .const import CONF_ORCA_REFRESH_TOKEN
+
+        options = dict(self._entry.options)
+        if options.get(CONF_ORCA_REFRESH_TOKEN, "") in ("", refresh_token):
+            # Unchanged, or Orca Cloud was unlinked while a refresh was in flight.
+            return
+        options[CONF_ORCA_REFRESH_TOKEN] = refresh_token
+        self._hass.config_entries.async_update_entry(entry=self._entry, options=options)
+
     def event_handler(self, event: str):
         if self._shutdown:
             # Handle race conditions when the integration is being deleted by re-registering and existing device.
@@ -224,9 +257,12 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         if self._shutdown:
             # Handle race conditions when the integration is being deleted by re-registering and existing device.
             return
-        
+
         if event == "event_printer_bambu_authentication_failed":
             self._report_authentication_issue()
+
+        elif event == "event_orca_cloud_authentication_failed":
+            self._report_generic_issue("orca_cloud_authentication_failed", True)
 
         elif event == "event_printer_bambu_authentication_succeeded":
             # A later successful cloud call means the token is fine again - clear any stale repair.

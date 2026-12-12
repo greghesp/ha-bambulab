@@ -6319,12 +6319,22 @@ class SlicerSettings:
     def __init__(self, client, startup_delay: float = 0):
         self._client = client
         self.custom_filaments = {}
+        # Each source is kept on its own so a failed fetch from one keeps what it last
+        # loaded (#2338) without dropping the other's presets.
+        self._bambu_filaments = {}
+        self._orca_filaments = {}
         self._startup_delay = max(0, startup_delay)
         self._startup_delay_pending = True
 
     @property
     def filaments(self):
         return self.custom_filaments
+
+    def _publish(self):
+        # Swap in a new dict whole, so readers on other threads never see it half built.
+        # A preset that exists in both uses the Orca copy: users who connected Orca
+        # Cloud have stopped syncing to Bambu.
+        self.custom_filaments = {**self._bambu_filaments, **self._orca_filaments}
 
     def _load_custom_filaments(self, slicer_settings: dict):
         filaments = slicer_settings.get("filament")
@@ -6348,10 +6358,50 @@ class SlicerSettings:
                         nozzle_temperature_range_high=filament["nozzle_temperature"][1],
                         nozzle_temperature_range_low=filament["nozzle_temperature"][0]
                     )
-            self.custom_filaments = custom_filaments
+            self._bambu_filaments = custom_filaments
+            self._publish()
             LOGGER.debug(f"Got {len(custom_filaments)} custom filaments.")
         else:
             LOGGER.debug(f"Received no filament data: {filaments}")
+
+    def _fetch_orca_filaments(self) -> dict | None:
+        """Return the Orca Cloud filaments, {} when Orca Cloud isn't linked, or None when
+        the fetch failed and the ones already loaded should be kept."""
+        from .orca_cloud import OrcaCloudAuthError, OrcaCloudError
+
+        orca_cloud = getattr(self._client, "orca_cloud", None)
+        if orca_cloud is None:
+            return {}
+        try:
+            filaments = orca_cloud.get_filament_profiles()
+        except OrcaCloudAuthError as e:
+            LOGGER.warning(
+                f"Orca Cloud sign-in is no longer valid, custom Orca filaments not refreshed: {e}"
+            )
+            self._client.callback("event_orca_cloud_authentication_failed")
+            return None
+        except OrcaCloudError as e:
+            LOGGER.warning(f"Could not load custom filaments from Orca Cloud: {e}")
+            return None
+        except Exception as e:
+            # The API is undocumented. An unexpected response must not stop Bambu Cloud loading.
+            LOGGER.error(
+                f"Unexpected error loading custom filaments from Orca Cloud: {type(e).__name__}: {e}"
+            )
+            return None
+        LOGGER.debug(f"Got {len(filaments)} custom filaments from Orca Cloud.")
+        return {
+            filament_id: FilamentInfo(
+                name=filament["name"],
+                filament_vendor=filament["filament_vendor"],
+                filament_type=filament["filament_type"],
+                filament_density=0,
+                nozzle_temperature=0,
+                nozzle_temperature_range_high=filament["nozzle_temperature_range_high"],
+                nozzle_temperature_range_low=filament["nozzle_temperature_range_low"],
+            )
+            for filament_id, filament in filaments.items()
+        }
 
     # Slicer settings are account-level, so every printer on one account requests them
     # within seconds of a restart and the cloud answers some with 429. Spread the
@@ -6362,10 +6412,19 @@ class SlicerSettings:
     def update(self):
         """Load slicer settings. Runs on its own thread, so sleeping here is safe.
 
-        This runs on every printer reconnect, so the filaments already loaded are kept
-        until a fetch succeeds (#2338)."""
+        This runs on every printer reconnect, so the filaments already loaded from each
+        source are kept until a fetch from that source succeeds (#2338)."""
+        # Orca goes first so a Bambu Cloud rejection or its retries can't skip or delay it.
+        orca_filaments = self._fetch_orca_filaments()
+        if orca_filaments is not None:
+            self._orca_filaments = orca_filaments
+            self._publish()
+        self._update_from_bambu_cloud()
+
+    def _update_from_bambu_cloud(self):
         if self._client.bambu_cloud.auth_token == "":
-            self.custom_filaments = {}
+            self._bambu_filaments = {}
+            self._publish()
             return
 
         printer = f"{self._client._device.info.device_type} / {self._client._serial}"

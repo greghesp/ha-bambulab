@@ -176,9 +176,25 @@
       "code_incorrect": "Verification code was incorrect. Please re-enter.",
       "tfaCode": "2FA code is required. Please enter it now.",
       "tfa_csrf_fallback": "Bambu Lab's two factor authentication endpoint is currently rejecting requests. A verification code has been sent to your email or phone instead - please enter it below.",
+      "orca_invalid_redirect": "That doesn't look like the sign-in redirect. Copy the whole address from the browser's address bar after signing in - it starts with http://localhost:41172/callback?code=",
+      "orca_auth_rejected": "Orca Cloud rejected the sign-in. Sign-in links only work once and expire quickly - close this dialog and start the sign-in again.",
       "saved_login_failed": "Bambu Cloud did not accept the saved login for this printer. Choose Bambu Lab cloud to log in again, or Lan Mode to keep the printer on a local connection only."
     },
     "step": {
+      "orca_cloud": {
+        "title": "Orca Cloud filament profiles",
+        "description": "OrcaSlicer syncs your custom filament presets to Orca Cloud instead of Bambu Lab cloud. Link your Orca Cloud account so the names and temperatures of your custom filaments show up for this printer, including in Lan Mode.\n\nChoose the account you sign in to OrcaSlicer with. Home Assistant only reads your presets and never changes them. Each printer is linked separately.",
+        "data": {
+          "orca_action": "Sign in with:"
+        }
+      },
+      "orca_cloud_code": {
+        "title": "Sign in to Orca Cloud",
+        "description": "1. Open this link and sign in: [Sign in to Orca Cloud]({url})\n2. Your browser then tries to open a page on http://localhost:41172 and shows an error such as \"This site can't be reached\". That is expected.\n3. Copy the whole address from the browser's address bar and paste it below.",
+        "data": {
+          "redirect_url": "Redirect address"
+        }
+      },
       "ams_heater": {
         "title": "External AMS heater or dryer",
         "description": "Add-on AMS heaters and dryers such as the SUNLU AMS Heater and EIBOS Series X (Dyas/Tetras) have no network connection, so Home Assistant controls one by switching the smart plug it is powered from.\n\nChoose that plug for each AMS that has a heater fitted, or leave it empty. Each linked AMS gets heater drying mode, heater power, humidity threshold, temperature cutoff and runtime limit entities.\n\nSet the heater or dryer itself to start heating when it is powered on, so switching the plug actually starts drying."
@@ -1367,11 +1383,25 @@
         "lan": "Lan Mode",
         "makerworld": "MakerWorld Account Statistics",
         "ams_heater": "External AMS heater or dryer (smart plug)",
-        "filament_inventory": "Filament Inventory"
+        "filament_inventory": "Filament Inventory",
+        "orca_cloud": "Orca Cloud filament profiles (OrcaSlicer)"
+      }
+    },
+    "orca_action": {
+      "options": {
+        "google": "Google",
+        "github": "GitHub",
+        "apple": "Apple",
+        "facebook": "Facebook",
+        "unlink": "Unlink Orca Cloud from this printer"
       }
     }
   },
   "issues": {
+    "orca_cloud_authentication_failed": {
+      "title": "Orca Cloud sign-in expired",
+      "description": "Home Assistant could not sign in to Orca Cloud for {device}, so custom OrcaSlicer filament names are not loaded. Open the integration's options, choose Orca Cloud filament profiles and sign in again."
+    },
     "file_cache_not_persistent": {
       "title": "Media Folder Not On Persistent Storage",
       "description": "Home Assistant's media folder `{media_dir}` is not on a mounted volume, so anything in it is lost when the container is recreated, for example to update Home Assistant. The Bambu Lab print file and timelapse cache is therefore kept in `{cache_dir}` instead, where it is not shown in the media browser and is included in configuration backups.\n\nTo keep the cache in the media folder, map `{media_dir}` to a folder on the host (for Docker, add a volume such as `-v /path/on/host:{media_dir}`) and restart Home Assistant. The cache is moved there automatically and this message clears."

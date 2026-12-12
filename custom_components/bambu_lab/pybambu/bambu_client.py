@@ -467,6 +467,8 @@ class BambuClient:
     client = None
 
     def __init__(self, config):
+        from .orca_cloud import OrcaCloud
+
         self._config = config
         self.host = config['host']
         self._callback = None
@@ -515,6 +517,9 @@ class BambuClient:
             username = config.get('username', ''),
             auth_token = config.get('auth_token', '')
         )
+        # Optional second source of custom filament presets for OrcaSlicer users. Set by
+        # the owner, which must also persist the rotating refresh token (see orca_cloud.py).
+        self.orca_cloud: OrcaCloud | None = None
         self._loaded_slicer_settings = False
         self.slicer_settings = SlicerSettings(
             self,
