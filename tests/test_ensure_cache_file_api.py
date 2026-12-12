@@ -1,7 +1,6 @@
 """Security checks for the authenticated ensure-cache-file API."""
 
 import asyncio
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -9,9 +8,11 @@ import pytest
 
 pytest.importorskip("homeassistant")
 
-from custom_components.bambu_lab import EnsureCacheFileAPIView
+from custom_components.bambu_lab import (
+    EnsureCacheFileAPIView,
+    _resolve_cached_print_upload_paths,
+)
 from custom_components.bambu_lab.const import DOMAIN
-from custom_components.bambu_lab import _resolve_cached_print_upload_paths
 
 
 def test_resolves_cache_paths_within_shared_root(tmp_path):
@@ -50,9 +51,9 @@ def test_rejects_symlink_that_resolves_outside_cache(tmp_path):
     outside_file.write_bytes(b"private")
     (printer_prints / "job.3mf").symlink_to(outside_file)
 
-    assert _resolve_cached_print_upload_paths(
-        cache_root, "SERIAL/prints/job.3mf"
-    ) is None
+    assert (
+        _resolve_cached_print_upload_paths(cache_root, "SERIAL/prints/job.3mf") is None
+    )
 
 
 def test_api_rejects_traversal_before_ftp_access(tmp_path):
