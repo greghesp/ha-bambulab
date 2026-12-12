@@ -385,6 +385,29 @@ when the print status becomes `running` and off again when it is `finish` or
 `failed`. The state is not persisted, so after a restart the camera follows the
 "Enable camera" option of the integration.
 
+### Print snapshot
+
+The **Print snapshot** image entity holds a still from the printer's camera that is
+refreshed on a timer while a print is active (`prepare`, `running` or `pause`). It
+suits dashboards that rotate or only need to show progress at a glance, without
+waiting for the live stream to start.
+
+It is off until you set **Print snapshot interval** (a configuration entity on the
+printer device) to the number of seconds between stills, for example 30. Set it
+back to 0 to turn it off.
+
+- A still is taken when a print starts, then at every interval until the print ends.
+  Captures pause while the printer is offline and resume if it comes back during
+  the print.
+- If a capture fails, the last good still stays. The entity's state is the time the
+  still was taken, so a card can show how recent it is.
+- It uses the camera entity, so the camera must work: the camera option must be on
+  and X1/P2S/P3C/X2D/H2/H3 printers need "LAN Only Liveview". On those printers each
+  still comes from Home Assistant's camera stream (or go2rtc), so with a short
+  interval the stream may stay open for much of the print.
+- The still is kept in memory only. After a restart the entity is unavailable until
+  the next still is taken.
+
 ## MakerWorld
 
 A MakerWorld profile belongs to the same Bambu Lab account the cloud connection

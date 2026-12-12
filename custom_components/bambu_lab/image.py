@@ -61,6 +61,11 @@ async def async_setup_entry(
         chamber_image = ChamberImage(hass, coordinator, CHAMBER_IMAGE_SENSOR)
         async_add_entities([chamber_image])
 
+    from .print_snapshot import PrintSnapshotImage, has_print_snapshot_camera
+
+    if has_print_snapshot_camera(coordinator):
+        async_add_entities([PrintSnapshotImage(hass, coordinator)])
+
 
 class DispatchedImageEntity:
     """Mixin that refreshes the entity from a targeted dispatcher signal.

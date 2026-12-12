@@ -404,6 +404,9 @@
       },
       "pick_image": {
         "name": "Pick image"
+      },
+      "print_snapshot": {
+        "name": "Print snapshot"
       }
     },
     "light": {
@@ -438,6 +441,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "Heater maximum runtime"
+      },
+      "print_snapshot_interval": {
+        "name": "Print snapshot interval"
       }
     },
     "select": {

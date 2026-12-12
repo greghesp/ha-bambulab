@@ -1423,6 +1423,28 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 # Camera option changed, need to poke bambu client to update its camera state:
                 self.client.set_camera_enabled(enable)
 
+    def get_print_snapshot_interval(self) -> int:
+        """Seconds between print snapshots, 0 when they are turned off."""
+        from .const import OPTION_PRINT_SNAPSHOT_INTERVAL
+
+        value = self.config_entry.options.get(OPTION_PRINT_SNAPSHOT_INTERVAL) or 0
+        try:
+            return max(0, int(value))
+        except ValueError:
+            return 0
+
+    def set_print_snapshot_interval(self, seconds: int) -> None:
+        """Store the print snapshot interval without reloading the integration."""
+        from .const import OPTION_PRINT_SNAPSHOT_INTERVAL
+
+        if seconds == self.get_print_snapshot_interval():
+            return
+        options = dict(self.config_entry.options)
+        options[OPTION_PRINT_SNAPSHOT_INTERVAL] = seconds
+        self._hass.config_entries.async_update_entry(self.config_entry, options=options)
+        # Let the snapshot image entity pick up the new interval straight away.
+        self.async_update_listeners()
+
     def get_option_value(self, option: Options) -> int:
         options = dict(self.config_entry.options)
         default = 0

@@ -131,6 +131,9 @@ A short tour. The complete list, with per-model notes, is in the
 A **chamber camera** entity on every model. On P1/A1 printers it needs the
 printer's IP; on X1 enable *LAN Mode Liveview*; on X2, P3, H2, and H3 series printers
 enable *LAN Only Liveview* ([details](https://docs.page/greghesp/ha-bambulab/setup)).
+A **Print snapshot** image entity keeps a still from that camera, refreshed while
+a print is active. Set **Print snapshot interval** (seconds) to turn it on
+([details](https://docs.page/greghesp/ha-bambulab/entities#print-snapshot)).
 
 ### Diagnostics
 HMS errors (with codes, descriptions and wiki links), print errors, online
