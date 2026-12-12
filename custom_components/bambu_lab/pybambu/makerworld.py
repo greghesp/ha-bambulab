@@ -36,8 +36,13 @@ class MakerWorldProfile:
     instance_downloads: int | None = None
     design_prints: int | None = None
     instance_prints: int | None = None
+    # Lifetime totals, exclusive points included - this is what the sensors
+    # report, matching the figure MakerWorld shows for the account.
     points_earned: int | None = None
     points_spent: int | None = None
+    # The regular-only halves, kept for the balance fallback further down.
+    points_earned_regular: int | None = None
+    points_spent_regular: int | None = None
     points_earned_exclusive: int | None = None
     points_spent_exclusive: int | None = None
     boost_tokens: int | None = None
@@ -62,31 +67,35 @@ class MakerWorldProfile:
         points = points or {}
         boosts = boosts or {}
         return cls(
-            uid=as_int(data.get('uid')),
-            name=data.get('name') or "",
-            handle=data.get('handle') or "",
-            level=as_int(user_level.get('level')),
-            followers=as_int(data.get('fanCount')),
-            following=as_int(data.get('followCount')),
-            likes=as_int(data.get('likeCount')),
-            collections=as_int(data.get('collectionCount')),
-            designs=as_int(counts.get('designCount')),
-            design_downloads=as_int(counts.get('myDesignDownloadCount')),
-            instance_downloads=as_int(counts.get('myInstanceDownloadCount')),
-            design_prints=as_int(counts.get('myDesignPrintCount')),
-            instance_prints=as_int(counts.get('myInstancePrintCount')),
-            points_earned=as_int(points.get('totalRegularIncome')),
-            points_spent=as_int(points.get('totalRegularExpense')),
-            points_earned_exclusive=as_int(points.get('totalExclusiveIncome')),
-            points_spent_exclusive=as_int(points.get('totalExclusiveExpense')),
-            boosts_received=as_int(data.get('boostGained')),
-            points_reported=as_int(data.get('pointRegular')),
-            points_reported_exclusive=as_int(data.get('pointExclusive')),
+            uid=as_int(data.get("uid")),
+            name=data.get("name") or "",
+            handle=data.get("handle") or "",
+            level=as_int(user_level.get("level")),
+            followers=as_int(data.get("fanCount")),
+            following=as_int(data.get("followCount")),
+            likes=as_int(data.get("likeCount")),
+            collections=as_int(data.get("collectionCount")),
+            designs=as_int(counts.get("designCount")),
+            design_downloads=as_int(counts.get("myDesignDownloadCount")),
+            instance_downloads=as_int(counts.get("myInstanceDownloadCount")),
+            design_prints=as_int(counts.get("myDesignPrintCount")),
+            instance_prints=as_int(counts.get("myInstancePrintCount")),
+            points_earned=as_int(points.get("totalIncome")),
+            points_spent=as_int(points.get("totalExpense")),
+            points_earned_regular=as_int(points.get("totalRegularIncome")),
+            points_spent_regular=as_int(points.get("totalRegularExpense")),
+            points_earned_exclusive=as_int(points.get("totalExclusiveIncome")),
+            points_spent_exclusive=as_int(points.get("totalExclusiveExpense")),
+            boosts_received=as_int(data.get("boostGained")),
+            points_reported=as_int(data.get("pointRegular")),
+            points_reported_exclusive=as_int(data.get("pointExclusive")),
             # 'boost' on the profile and 'availableTotal' on the boost endpoint
             # are the same figure; take whichever answered.
-            boost_tokens=as_int(boosts.get('availableTotal')) if boosts.get('availableTotal') is not None else as_int(data.get('boost')),
-            boosts_used=as_int(boosts.get('usedTotal')),
-            boosts_expired=as_int(boosts.get('expiredTotal')),
+            boost_tokens=as_int(boosts.get("availableTotal"))
+            if boosts.get("availableTotal") is not None
+            else as_int(data.get("boost")),
+            boosts_used=as_int(boosts.get("usedTotal")),
+            boosts_expired=as_int(boosts.get("expiredTotal")),
         )
 
     @staticmethod
@@ -134,7 +143,7 @@ class MakerWorldProfile:
     def points_regular(self) -> int | None:
         if self.points_reported is not None:
             return self.points_reported
-        return self._balance(self.points_earned, self.points_spent)
+        return self._balance(self.points_earned_regular, self.points_spent_regular)
 
     @property
     def points_exclusive(self) -> int | None:

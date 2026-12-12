@@ -189,6 +189,25 @@ class TestMakerWorldPoints(unittest.TestCase):
         self.assertEqual(profile.points_exclusive, 300)
         self.assertEqual(profile.points, 8400 + 300)
 
+    def test_earned_and_spent_cover_exclusive_points_too(self):
+        # Reported from the field: earned/spent showed roughly half the figure
+        # MakerWorld gives. The ledger splits the lifetime totals into a regular
+        # and an exclusive half, and reading only the regular one drops every
+        # point earned on exclusive models.
+        points = dict(
+            POINTS_RESPONSE,
+            totalIncome=15000 + 9000,
+            totalExpense=6600 + 2000,
+            totalExclusiveIncome=9000,
+            totalExclusiveExpense=2000,
+        )
+        profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, points=points)
+        self.assertEqual(profile.points_earned, 24000)
+        self.assertEqual(profile.points_spent, 8600)
+        # The per-type balances still come from their own halves.
+        self.assertEqual(profile.points_regular, 15000 - 6600)
+        self.assertEqual(profile.points_exclusive, 9000 - 2000)
+
     def test_boost_tokens(self):
         profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, boosts=BOOSTS_RESPONSE)
         self.assertEqual(profile.boost_tokens, 2)
