@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "Chyba HMS vyřešena",
       "event_printer_missing_sdcard": "Chybí SD karta",
       "event_timelapse_downloaded": "Timelapse stažen",
-      "event_print_layer_changed": "Vrstva tisku změněna"
+      "event_print_layer_changed": "Vrstva tisku změněna",
+      "event_active_tray_changed": "Aktivní zásobník změněn"
     }
   },
   "config": {

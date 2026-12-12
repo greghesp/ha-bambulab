@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "HMS 오류가 해결되었습니다.",
       "event_printer_missing_sdcard": "SD 카드 없음",
       "event_timelapse_downloaded": "타임랩스 다운로드됨",
-      "event_print_layer_changed": "인쇄 레이어가 변경됨"
+      "event_print_layer_changed": "인쇄 레이어가 변경됨",
+      "event_active_tray_changed": "활성 트레이가 변경됨"
     }
   },
   "config": {

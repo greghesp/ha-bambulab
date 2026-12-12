@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "HMS-Fehler behoben",
       "event_printer_missing_sdcard": "SD-Karte fehlt",
       "event_timelapse_downloaded": "Zeitraffer heruntergeladen",
-      "event_print_layer_changed": "Druckebene geändert"
+      "event_print_layer_changed": "Druckebene geändert",
+      "event_active_tray_changed": "Aktives Fach geändert"
     }
   },
   "config": {

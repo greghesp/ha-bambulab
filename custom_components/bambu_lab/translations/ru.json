@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "Ошибка HMS устранена",
       "event_printer_missing_sdcard": "SD-карта отсутствует",
       "event_timelapse_downloaded": "Таймлапс скачан",
-      "event_print_layer_changed": "Слой печати изменен"
+      "event_print_layer_changed": "Слой печати изменен",
+      "event_active_tray_changed": "Активный лоток изменен"
     }
   },
   "config": {

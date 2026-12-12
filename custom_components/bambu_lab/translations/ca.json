@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "Error d'HMS esborrat",
       "event_printer_missing_sdcard": "Falta la targeta SD",
       "event_timelapse_downloaded": "Timelapse descarregat",
-      "event_print_layer_changed": "S'ha canviat la capa d'impressió"
+      "event_print_layer_changed": "S'ha canviat la capa d'impressió",
+      "event_active_tray_changed": "S'ha canviat la safata activa"
     }
   },
   "config": {

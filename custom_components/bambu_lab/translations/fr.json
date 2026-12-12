@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "Erreur HMS effacée",
       "event_printer_missing_sdcard": "Carte SD manquante",
       "event_timelapse_downloaded": "Timelapse téléchargé",
-      "event_print_layer_changed": "Calque d'impression modifié"
+      "event_print_layer_changed": "Calque d'impression modifié",
+      "event_active_tray_changed": "Bac actif changé"
     }
   },
   "config": {

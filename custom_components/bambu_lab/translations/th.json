@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "เคลียร์ข้อผิดพลาด HMS",
       "event_printer_missing_sdcard": "การ์ด SD หายไป",
       "event_timelapse_downloaded": "ดาวน์โหลดไทม์แลปส์แล้ว",
-      "event_print_layer_changed": "เลเยอร์การพิมพ์เปลี่ยนไป"
+      "event_print_layer_changed": "เลเยอร์การพิมพ์เปลี่ยนไป",
+      "event_active_tray_changed": "ถาดที่ใช้งานอยู่มีการเปลี่ยนแปลง"
     }
   },
   "config": {
