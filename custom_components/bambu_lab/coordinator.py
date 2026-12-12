@@ -1642,64 +1642,76 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             LOGGER.error(f"Could not create file cache directory '{path}': {err}")
         return str(path)
 
-    async def get_cached_files(self, file_type: str) -> List[Dict[str, Any]]:
-        """Get list of cached files with metadata."""
+    async def get_cached_files(self, file_type: str) -> list[dict[str, Any]]:
+        """Get cached file metadata without scanning the filesystem on the event loop."""
+        return await self.hass.async_add_executor_job(self._get_cached_files, file_type)
+
+    def _get_cached_files(self, file_type: str) -> list[dict[str, Any]]:
+        """Synchronously scan the selected cache folder for files and thumbnails."""
         cache_dir = self.get_file_cache_directory()
         if not cache_dir:
             return []
-            
+
         cache_dir = os.path.join(cache_dir, file_type)
         if not os.path.exists(cache_dir):
             return []
-        
+
         files = []
         cache_path = Path(cache_dir)
-        cache_root = Path(self.get_file_cache_directory())  # Get the root cache directory
-        
+        cache_root = Path(
+            self.get_file_cache_directory()
+        )  # Get the root cache directory
+
         # Define file type patterns
         type_patterns = {
-            'prints': ['*.3mf'],
-            'gcode': ['*.gcode'],
-            'timelapse': ['*.mp4', '*.avi', '*.mov'],
+            "prints": ["*.3mf"],
+            "gcode": ["*.gcode"],
+            "timelapse": ["*.mp4", "*.avi", "*.mov"],
         }
-        
-        patterns = type_patterns.get(file_type, ['*'])
-        
+
+        patterns = type_patterns.get(file_type, ["*"])
+
         for pattern in patterns:
             for file_path in cache_path.rglob(pattern):
                 if file_path.is_file():
                     # Get file stats
                     stat = file_path.stat()
-                    
+
                     # Determine file type
                     file_ext = file_path.suffix.lower()
-                    if file_ext == '.3mf':
-                        detected_type = 'prints'
-                    elif file_ext == '.gcode':
-                        detected_type = 'gcode'
-                    elif file_ext in ['.mp4', '.avi', '.mov']:
-                        detected_type = 'timelapse'
+                    if file_ext == ".3mf":
+                        detected_type = "prints"
+                    elif file_ext == ".gcode":
+                        detected_type = "gcode"
+                    elif file_ext in [".mp4", ".avi", ".mov"]:
+                        detected_type = "timelapse"
                     else:
-                        detected_type = 'unknown'
-                    
+                        detected_type = "unknown"
+
                     if detected_type != file_type:
                         continue
-                    
+
                     # Look for thumbnail
                     thumbnail_path = None
-                    if detected_type in ['timelapse', 'prints', 'gcode']:
+                    if detected_type in ["timelapse", "prints", "gcode"]:
                         # Create thumbnail candidates relative to cache root
                         file_relative_path = file_path.relative_to(cache_root)
                         thumbnail_candidates = [
-                            cache_root / file_relative_path.parent / (file_path.stem + '.jpg'),
-                            cache_root / file_relative_path.parent / (file_path.stem + '.png'),
-                            cache_root / file_relative_path.parent / (file_path.stem + '.jpeg'),
+                            cache_root
+                            / file_relative_path.parent
+                            / (file_path.stem + ".jpg"),
+                            cache_root
+                            / file_relative_path.parent
+                            / (file_path.stem + ".png"),
+                            cache_root
+                            / file_relative_path.parent
+                            / (file_path.stem + ".jpeg"),
                         ]
                         for thumb_path in thumbnail_candidates:
                             if thumb_path.exists():
                                 thumbnail_path = thumb_path  # Store the real path
                                 break
-                    
+
                     # Format file size
                     size_bytes = stat.st_size
                     if size_bytes < 1024:
