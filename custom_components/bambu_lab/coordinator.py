@@ -1520,7 +1520,22 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 options.get('email', ''),
                 options.get('username', ''),
                 auth_token)
-            devices = await self._hass.async_add_executor_job(bambu_cloud.get_device_list)
+            from .pybambu.bambu_cloud import CloudAuthError
+
+            try:
+                devices = await self._hass.async_add_executor_job(
+                    bambu_cloud.get_device_list, True
+                )
+            except CloudAuthError:
+                devices = None
+                if not options.get("local_mqtt", False):
+                    # Through the cloud broker the printer logs in with this token, not
+                    # the access code, so the token is what was refused (#2469).
+                    LOGGER.warning(
+                        "Bambu Cloud rejected the saved login. Sign in again to reconnect."
+                    )
+                    self._report_authentication_issue()
+                    return
             device = next((device for device in devices or [] if device.get('dev_id') == serial), None)
             new_access_code = '' if device is None else device.get('dev_access_code', '')
             if new_access_code != '' and new_access_code != options.get('access_code', ''):
