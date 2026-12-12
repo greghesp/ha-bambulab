@@ -1022,6 +1022,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             LOGGER.debug("_update_printer_error: device not registered yet, skipping")
             return
         device = self.get_model()
+        new_errors = device.hms.pop_new_errors()
         if device.hms.error_count == 0:
             event_data = {
                 "device_id": hadevice.id,
@@ -1030,15 +1031,15 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             }
             LOGGER.debug(f"EVENT: HMS errors cleared: {event_data}")
             self._hass.bus.async_fire(f"{DOMAIN}_event", event_data)
-        else:
+            return
+
+        for error in new_errors:
             event_data = {
                 "device_id": hadevice.id,
-                "name": self.config_entry.options.get('name', ''),
+                "name": self.config_entry.options.get("name", ""),
                 "type": "event_printer_error",
+                **error,
             }
-            event_data["code"] = device.hms.errors[f"1-Code"]
-            event_data["error"] = device.hms.errors[f"1-Error"]
-            event_data["url"] = device.hms.errors[f"1-Wiki"]
             LOGGER.debug(f"EVENT: HMS errors: {event_data}")
             self._hass.bus.async_fire(f"{DOMAIN}_event", event_data)
 

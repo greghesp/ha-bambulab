@@ -5834,7 +5834,16 @@ class HMSList:
         self._hms_list = []
         self._device_type = None
         self._user_language = None
-        
+        # The MQTT thread queues new errors and the Home Assistant event loop drains them.
+        self._new_errors = []
+        self._new_errors_lock = threading.Lock()
+
+    def pop_new_errors(self) -> list[dict]:
+        """Return the errors that appeared since the last call, each with its code, text and wiki url."""
+        with self._new_errors_lock:
+            new_errors, self._new_errors = self._new_errors, []
+        return new_errors
+
     def print_update(self, data) -> bool:
         # Example payload:
         # "hms": [
@@ -5892,6 +5901,23 @@ class HMSList:
 
         if self._errors != errors:
             LOGGER.debug("Updating HMS error list.")
+            known_codes = {
+                value for key, value in self._errors.items() if key.endswith("-Code")
+            }
+            new_errors = []
+            for number in range(1, index + 1):
+                code = errors[f"{number}-Code"]
+                if code not in known_codes:
+                    known_codes.add(code)
+                    new_errors.append(
+                        {
+                            "code": code,
+                            "error": errors[f"{number}-Error"],
+                            "url": errors[f"{number}-Wiki"],
+                        }
+                    )
+            with self._new_errors_lock:
+                self._new_errors.extend(new_errors)
             self._errors = errors
             if self._errors["Count"] != 0:
                 LOGGER.debug(f"HMS ERRORS: {errors}")
@@ -6356,8 +6382,8 @@ class SlicerSettings:
     # Slicer settings are account-level, so every printer on one account requests them
     # within seconds of a restart and the cloud answers some with 429. Spread the
     # initial requests out and retry transient failures with backoff and jitter (#2304).
-    MAX_ATTEMPTS = 4
-    RETRY_DELAY_S = (15, 45)
+    MAX_ATTEMPTS = 5
+    RETRY_DELAY_S = (30, 60)
 
     def update(self):
         """Load slicer settings. Runs on its own thread, so sleeping here is safe.

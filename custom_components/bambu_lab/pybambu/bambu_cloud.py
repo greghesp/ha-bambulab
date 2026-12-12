@@ -151,13 +151,16 @@ class BambuCloud:
             raise CsrfError()
         elif response.status_code == 429 and 'cloudflare' in response.text:
             LOGGER.error("TEMPORARY 429 BLOCK BY CLOUDFLARE")
-            raise CloudflareError(response.status_code, response.text)
+            raise CloudflareError()
         elif response.status_code == 400 and not return400:
             LOGGER.error(f"Connection failed with error code: {response.status_code}")
             LOGGER.debug(f"Response: '{response.text}'")
             raise PermissionError(response.status_code, response.text)
         elif response.status_code > 400:
             LOGGER.error(f"Connection failed with error code: {response.status_code}")
+            if response.status_code == 429:
+                # The body is an HTML page and callers log the exception.
+                raise PermissionError(response.status_code, "Too many requests")
             LOGGER.debug(f"Response: '{response.text}'")
             raise PermissionError(response.status_code, response.text)
         

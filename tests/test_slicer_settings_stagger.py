@@ -5,7 +5,12 @@ import pytest
 
 pytest.importorskip("homeassistant")
 
-from custom_components.bambu_lab import _slicer_settings_startup_delay
+from custom_components.bambu_lab import (
+    SLICER_SETTINGS_STARTUP_STAGGER_SECONDS as STAGGER,
+)
+from custom_components.bambu_lab import (
+    _slicer_settings_startup_delay,
+)
 
 
 def _entry(entry_id, serial=None, disabled_by=None):
@@ -30,4 +35,4 @@ def test_slicer_settings_delay_uses_enabled_printers_sorted_by_serial():
         if entry.entry_id in {"first", "second", "third"}
     }
 
-    assert delays == {"first": 0, "second": 5, "third": 10}
+    assert delays == {"first": 0, "second": STAGGER, "third": 2 * STAGGER}
