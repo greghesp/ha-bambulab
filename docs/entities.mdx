@@ -413,7 +413,7 @@ MakerWorld is not answering. To refresh sooner, call the
 The following are disabled by default - enable them in Home Assistant if you
 want them: Points spent, Exclusive points, Boosts used, Boosts expired, Print
 profile downloads, Print profile prints, Downloads incl. print profiles, Prints
-incl. print profiles, Following.
+incl. print profiles, Following, and the eight creator wallet sensors below.
 
 <Info>
 MakerWorld counts a print profile - which may sit on someone else's model -
@@ -421,6 +421,26 @@ separately from the model itself, and your profile page shows only the model
 half. The default Downloads and Prints sensors match the page; the "incl. print
 profiles" sensors add the other half, a figure MakerWorld does not display
 anywhere.
+</Info>
+
+<Info>
+The creator wallet sensors report money rather than points, and all read zero
+unless your account takes part in one of MakerWorld's creator programmes. They
+all follow whichever currency the wallet settles in.
+
+| Sensor                | Notes                                                          |
+| --------------------- | -------------------------------------------------------------- |
+| Wallet balance        | Available to transfer out now. Attributes carry the payout rules: the threshold you must reach, the monthly ceiling, and what is left of it |
+| Wallet total income   | Everything the wallet has ever taken in                         |
+| Wallet pending income | Earned but not yet released                                     |
+| Wallet transferred    | Already paid out to you                                         |
+| Wallet withdrawing    | A payout currently in flight                                    |
+| Commission income     | Makers' Supply commission on BOM purchases through your models  |
+| Exclusive point income| Exclusive points you have cashed in for money                   |
+| Model sales income    | Paid model sales                                                |
+
+The last three are the separate streams that feed the wallet, which is why they
+are kept apart: commission is not the same thing as cashing in exclusive points.
 </Info>
 
 <Info>

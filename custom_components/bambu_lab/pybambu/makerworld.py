@@ -1,8 +1,8 @@
 """Parsing of the MakerWorld account responses.
 
-Three endpoints feed one picture of the account - see BambuCloud for each one's
-response shape: the public creator profile, the points ledger and the boost
-token counts.
+Several endpoints feed one picture of the account - see BambuCloud for each
+one's response shape: the public creator profile, the points ledger, the boost
+token counts and the creator wallet.
 """
 from __future__ import annotations
 
@@ -16,6 +16,16 @@ def as_int(value) -> int | None:
     try:
         return int(value)
     except (TypeError, ValueError):
+        return None
+
+
+def as_float(value) -> float | None:
+    """Coerce an API value to float, treating anything unexpected as missing."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        return float(value)
+    except TypeError, ValueError:
         return None
 
 
@@ -48,45 +58,92 @@ class MakerWorldProfile:
     # below is only used when this is missing (public profile fallback).
     points_reported: int | None = None
     points_reported_exclusive: int | None = None
+    # The creator wallet, which is money rather than points. Its income has
+    # three sources and the commission programme is only one of them, so they
+    # are kept apart rather than rolled into a single figure.
+    wallet_currency: str = ""
+    wallet_balance: float | None = None
+    wallet_total_income: float | None = None
+    wallet_pending: float | None = None
+    wallet_transferred: float | None = None
+    wallet_withdrawing: float | None = None
+    wallet_threshold: float | None = None
+    wallet_limit_monthly: float | None = None
+    wallet_limit_monthly_rest: float | None = None
+    income_commission: float | None = None
+    income_exclusive_points: float | None = None
+    income_model_sales: float | None = None
+    income_total: float | None = None
 
     @classmethod
-    def from_json(cls, data: dict, points: dict | None = None, boosts: dict | None = None) -> MakerWorldProfile:
+    def from_json(
+        cls,
+        data: dict,
+        points: dict | None = None,
+        boosts: dict | None = None,
+        wallet: dict | None = None,
+        income: dict | None = None,
+    ) -> MakerWorldProfile:
         """Build the account picture.
 
-        Only the profile is required. The points and boost calls need an
+        Only the profile is required. The points, boost and wallet calls need an
         authenticated token, so they are allowed to be missing - those sensors
-        then report unavailable while the profile ones keep working."""
+        then report unavailable while the profile ones keep working.
+
+        The wallet response also carries a 'myAcountInfo' block holding the
+        account holder's legal name. It is read past on purpose: a name has no
+        business in an entity state, an attribute, or the diagnostics download
+        a user later attaches to an issue."""
         counts = data.get('MWCount') or {}
         personal = data.get('personal') or {}
         user_level = personal.get('userLevel') or {}
         points = points or {}
         boosts = boosts or {}
+        wallet = wallet or {}
+        income = income or {}
         return cls(
-            uid=as_int(data.get('uid')),
-            name=data.get('name') or "",
-            handle=data.get('handle') or "",
-            level=as_int(user_level.get('level')),
-            followers=as_int(data.get('fanCount')),
-            following=as_int(data.get('followCount')),
-            likes=as_int(data.get('likeCount')),
-            collections=as_int(data.get('collectionCount')),
-            designs=as_int(counts.get('designCount')),
-            design_downloads=as_int(counts.get('myDesignDownloadCount')),
-            instance_downloads=as_int(counts.get('myInstanceDownloadCount')),
-            design_prints=as_int(counts.get('myDesignPrintCount')),
-            instance_prints=as_int(counts.get('myInstancePrintCount')),
-            points_earned=as_int(points.get('totalRegularIncome')),
-            points_spent=as_int(points.get('totalRegularExpense')),
-            points_earned_exclusive=as_int(points.get('totalExclusiveIncome')),
-            points_spent_exclusive=as_int(points.get('totalExclusiveExpense')),
-            boosts_received=as_int(data.get('boostGained')),
-            points_reported=as_int(data.get('pointRegular')),
-            points_reported_exclusive=as_int(data.get('pointExclusive')),
+            uid=as_int(data.get("uid")),
+            name=data.get("name") or "",
+            handle=data.get("handle") or "",
+            level=as_int(user_level.get("level")),
+            followers=as_int(data.get("fanCount")),
+            following=as_int(data.get("followCount")),
+            likes=as_int(data.get("likeCount")),
+            collections=as_int(data.get("collectionCount")),
+            designs=as_int(counts.get("designCount")),
+            design_downloads=as_int(counts.get("myDesignDownloadCount")),
+            instance_downloads=as_int(counts.get("myInstanceDownloadCount")),
+            design_prints=as_int(counts.get("myDesignPrintCount")),
+            instance_prints=as_int(counts.get("myInstancePrintCount")),
+            points_earned=as_int(points.get("totalRegularIncome")),
+            points_spent=as_int(points.get("totalRegularExpense")),
+            points_earned_exclusive=as_int(points.get("totalExclusiveIncome")),
+            points_spent_exclusive=as_int(points.get("totalExclusiveExpense")),
+            boosts_received=as_int(data.get("boostGained")),
+            points_reported=as_int(data.get("pointRegular")),
+            points_reported_exclusive=as_int(data.get("pointExclusive")),
             # 'boost' on the profile and 'availableTotal' on the boost endpoint
             # are the same figure; take whichever answered.
-            boost_tokens=as_int(boosts.get('availableTotal')) if boosts.get('availableTotal') is not None else as_int(data.get('boost')),
-            boosts_used=as_int(boosts.get('usedTotal')),
-            boosts_expired=as_int(boosts.get('expiredTotal')),
+            boost_tokens=as_int(boosts.get("availableTotal"))
+            if boosts.get("availableTotal") is not None
+            else as_int(data.get("boost")),
+            boosts_used=as_int(boosts.get("usedTotal")),
+            boosts_expired=as_int(boosts.get("expiredTotal")),
+            wallet_currency=wallet.get("currency") or "",
+            wallet_balance=as_float(wallet.get("remainingToTransfer")),
+            wallet_total_income=as_float(wallet.get("totalIncome")),
+            wallet_pending=as_float(wallet.get("pendingIncome")),
+            wallet_transferred=as_float(wallet.get("transferred")),
+            wallet_withdrawing=as_float(wallet.get("withdrawing")),
+            wallet_threshold=as_float(wallet.get("withdrawalThreshold")),
+            wallet_limit_monthly=as_float(wallet.get("withdrawalLimitMonthly")),
+            wallet_limit_monthly_rest=as_float(
+                wallet.get("withdrawalLimitMonthlyRest")
+            ),
+            income_commission=as_float(income.get("makersSupplyIncentive")),
+            income_exclusive_points=as_float(income.get("exclusivePointsRedemption")),
+            income_model_sales=as_float(income.get("modelSale")),
+            income_total=as_float(income.get("total")),
         )
 
     @staticmethod
