@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "Chyba HMS odstránená",
       "event_printer_missing_sdcard": "Chýba SD karta",
       "event_timelapse_downloaded": "Časozber bol stiahnutý",
-      "event_print_layer_changed": "Vrstva tlače zmenená"
+      "event_print_layer_changed": "Vrstva tlače zmenená",
+      "event_active_tray_changed": "Aktívny zásobník zmenený"
     }
   },
   "config": {

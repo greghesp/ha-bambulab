@@ -11,7 +11,8 @@
       "event_printer_error": "HMS hatası",
       "event_printer_error_cleared": "HMS hatası giderildi",
       "event_printer_missing_sdcard": "SD kart takılı değil",
-      "event_timelapse_downloaded": "Hızlandırılmış çekim indirildi"
+      "event_timelapse_downloaded": "Hızlandırılmış çekim indirildi",
+      "event_active_tray_changed": "Etkin tepsi değiştirildi"
     }
   },
   "config": {

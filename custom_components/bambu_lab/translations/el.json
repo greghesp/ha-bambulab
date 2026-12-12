@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "Το σφάλμα HMS διαγράφηκε",
       "event_printer_missing_sdcard": "Λείπει κάρτα SD",
       "event_timelapse_downloaded": "Έγινε λήψη του Timelapse",
-      "event_print_layer_changed": "Το επίπεδο εκτύπωσης άλλαξε"
+      "event_print_layer_changed": "Το επίπεδο εκτύπωσης άλλαξε",
+      "event_active_tray_changed": "Ο ενεργός δίσκος άλλαξε"
     }
   },
   "config": {

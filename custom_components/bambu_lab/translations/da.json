@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "HMS fejl ryddet",
       "event_printer_missing_sdcard": "Mangler SD-kort",
       "event_timelapse_downloaded": "Timelapse downloadet",
-      "event_print_layer_changed": "Udskriftslag ændret"
+      "event_print_layer_changed": "Udskriftslag ændret",
+      "event_active_tray_changed": "Aktiv bakke skiftet"
     }
   },
   "config": {

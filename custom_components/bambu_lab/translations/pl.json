@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "Błąd HMS usunięty",
       "event_printer_missing_sdcard": "Brakująca karta SD",
       "event_timelapse_downloaded": "Pobrano timelapse",
-      "event_print_layer_changed": "Warstwa wydruku została zmieniona"
+      "event_print_layer_changed": "Warstwa wydruku została zmieniona",
+      "event_active_tray_changed": "Zmieniono aktywną tacę"
     }
   },
   "config": {

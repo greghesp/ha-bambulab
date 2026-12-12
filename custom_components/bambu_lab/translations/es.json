@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "Error de HMS borrado",
       "event_printer_missing_sdcard": "Falta tarjeta SD",
       "event_timelapse_downloaded": "Timelapse descargado",
-      "event_print_layer_changed": "Capa de impresión cambiada"
+      "event_print_layer_changed": "Capa de impresión cambiada",
+      "event_active_tray_changed": "Bandeja activa cambiada"
     }
   },
   "config": {

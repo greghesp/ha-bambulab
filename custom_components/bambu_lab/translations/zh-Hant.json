@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "HMS 錯誤已清除",
       "event_printer_missing_sdcard": "找不到 SD 卡",
       "event_timelapse_downloaded": "遊戲中時光倒流下載",
-      "event_print_layer_changed": "列印層已更改"
+      "event_print_layer_changed": "列印層已更改",
+      "event_active_tray_changed": "活動托盤已更改"
     }
   },
   "config": {
