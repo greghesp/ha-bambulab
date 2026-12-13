@@ -25,7 +25,8 @@
       "reconfigure_not_supported": "Sólo las entradas de la cuenta MakerWorld se pueden reconfigurar de esta manera.",
       "reconfigure_successful": "Credenciales de MakerWorld actualizadas.",
       "device_not_found": "Esta impresora no está en la cuenta de Bambu Cloud. Inténtalo de nuevo e inicia sesión con la cuenta a la que está vinculada la impresora.",
-      "device_list_failed": "No se pudo obtener la lista de impresoras de Bambu Cloud. Consulta el registro de Home Assistant y vuelve a intentarlo."
+      "device_list_failed": "No se pudo obtener la lista de impresoras de Bambu Cloud. Consulta el registro de Home Assistant y vuelve a intentarlo.",
+      "already_configured_updated": "Esta impresora ya está configurada. Su dirección y clave de acceso han sido actualizadas."
     },
     "error": {
       "cannot_connect": "Error al conectar. Revisa las credenciales.",
@@ -354,6 +355,12 @@
       },
       "hotend_rack_lower": {
         "name": "Rejilla inferior"
+      },
+      "retry_load_filament": {
+        "name": "Reintentar cargar filamento"
+      },
+      "done_load_filament": {
+        "name": "filamento cargado"
       }
     },
     "fan": {
@@ -404,6 +411,9 @@
       },
       "pick_image": {
         "name": "Seleccionar imagen"
+      },
+      "print_snapshot": {
+        "name": "Imprimir instantánea"
       }
     },
     "light": {
@@ -438,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "Tiempo de funcionamiento máximo del calentador"
+      },
+      "print_snapshot_interval": {
+        "name": "Imprimir intervalo de instantánea"
       }
     },
     "select": {
@@ -1330,6 +1343,24 @@
         "state": {
           "none": "Ninguno"
         }
+      },
+      "makerworld_badges": {
+        "name": "Insignias"
+      },
+      "makerworld_featured_designs": {
+        "name": "Modelos destacados"
+      },
+      "makerworld_contest_wins": {
+        "name": "El concurso gana"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Niveles de membresía de creador"
+      },
+      "makerworld_commercial_license": {
+        "name": "Estado de la licencia comercial"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Efectivo canjeable"
       }
     },
     "camera": {
