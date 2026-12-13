@@ -25,7 +25,8 @@
       "reconfigure_not_supported": "Таким образом можно перенастроить только записи учетной записи MakerWorld.",
       "reconfigure_successful": "Учетные данные MakerWorld обновлены.",
       "device_not_found": "Этого принтера нет в учетной записи Bambu Cloud. Попробуйте еще раз и войдите в систему под учетной записью, к которой привязан принтер.",
-      "device_list_failed": "Не удалось получить список принтеров из Bambu Cloud. Проверьте журнал Home Assistant и повторите попытку."
+      "device_list_failed": "Не удалось получить список принтеров из Bambu Cloud. Проверьте журнал Home Assistant и повторите попытку.",
+      "already_configured_updated": "Этот принтер уже настроен. Его адрес и код доступа обновлены."
     },
     "error": {
       "cannot_connect": "Не удалось подключиться. Проверьте учётные данные.",
@@ -354,6 +355,12 @@
       },
       "buzzer_beeping": {
         "name": "Зуммер — звуковой сигнал"
+      },
+      "retry_load_filament": {
+        "name": "Повторите попытку загрузки нити."
+      },
+      "done_load_filament": {
+        "name": "Нить загружена"
       }
     },
     "fan": {
@@ -404,6 +411,9 @@
       },
       "pick_image": {
         "name": "Выбрать изображение"
+      },
+      "print_snapshot": {
+        "name": "Распечатать снимок"
       }
     },
     "light": {
@@ -438,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "Максимальное время работы нагревателя"
+      },
+      "print_snapshot_interval": {
+        "name": "Интервал печати снимков"
       }
     },
     "select": {
@@ -1330,6 +1343,24 @@
       },
       "filament_inventory_total_remaining": {
         "name": "Оставшийся запас нити"
+      },
+      "makerworld_badges": {
+        "name": "Значки"
+      },
+      "makerworld_featured_designs": {
+        "name": "Рекомендуемые модели"
+      },
+      "makerworld_contest_wins": {
+        "name": "Победы в конкурсе"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Уровни участия авторов"
+      },
+      "makerworld_commercial_license": {
+        "name": "Статус коммерческой лицензии"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Возвратные наличные"
       }
     },
     "camera": {

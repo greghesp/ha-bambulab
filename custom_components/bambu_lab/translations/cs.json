@@ -25,7 +25,8 @@
       "reconfigure_not_supported": "Tímto způsobem lze překonfigurovat pouze položky účtu MakerWorld.",
       "reconfigure_successful": "Přihlašovací údaje MakerWorld byly aktualizovány.",
       "device_not_found": "Tato tiskárna není v účtu Bambu Cloud. Zkuste to znovu a přihlaste se pomocí účtu, ke kterému je tiskárna vázána.",
-      "device_list_failed": "Nepodařilo se získat seznam tiskáren z Bambu Cloud. Zkontrolujte protokol Home Assistant a zkuste to znovu."
+      "device_list_failed": "Nepodařilo se získat seznam tiskáren z Bambu Cloud. Zkontrolujte protokol Home Assistant a zkuste to znovu.",
+      "already_configured_updated": "Tato tiskárna je již nastavena. Jeho adresa a přístupový kód byly aktualizovány."
     },
     "error": {
       "cannot_connect": "Nepodařilo se připojit. Zkontrolujte přihlašovací údaje.",
@@ -354,6 +355,12 @@
       },
       "hotend_rack_lower": {
         "name": "Spodní stojan"
+      },
+      "retry_load_filament": {
+        "name": "Zkuste načíst vlákno znovu"
+      },
+      "done_load_filament": {
+        "name": "Vlákno nabité"
       }
     },
     "fan": {
@@ -404,6 +411,9 @@
       },
       "pick_image": {
         "name": "Vybrat obrázek"
+      },
+      "print_snapshot": {
+        "name": "Tisk snímku"
       }
     },
     "light": {
@@ -438,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "Maximální doba chodu ohřívače"
+      },
+      "print_snapshot_interval": {
+        "name": "Interval tisku snímku"
       }
     },
     "select": {
@@ -1330,6 +1343,24 @@
         "state": {
           "none": "Žádný"
         }
+      },
+      "makerworld_badges": {
+        "name": "Odznaky"
+      },
+      "makerworld_featured_designs": {
+        "name": "Doporučené modely"
+      },
+      "makerworld_contest_wins": {
+        "name": "Soutěž vyhrává"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Úrovně členství pro tvůrce"
+      },
+      "makerworld_commercial_license": {
+        "name": "Stav komerční licence"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Splatná hotovost"
       }
     },
     "camera": {
