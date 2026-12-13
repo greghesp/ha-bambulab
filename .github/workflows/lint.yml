@@ -28,7 +28,7 @@ jobs:
         with:
           python-version: "3.14"
 
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
 
       # Keep in sync with required-version in pyproject.toml.
       - name: Install Ruff

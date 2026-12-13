@@ -3,8 +3,8 @@
 The lightweight pybambu CI suite does not install Home Assistant, so these
 tests skip when it is absent.
 
-Reconfiguring offers the saved account even when its login has expired, so the
-cloud refusing the device list is a normal outcome there.
+Reconfiguring offers a saved account only while its login works. The cloud can
+still refuse the device list after that, so that path must abort cleanly.
 """
 import asyncio
 from types import SimpleNamespace
@@ -91,3 +91,67 @@ def test_working_saved_account_reaches_the_printer_form(make_flow):
         return await flow.async_step_init({"printer_mode": "user@example.com"})
 
     assert asyncio.run(run())["step_id"] == "Bambu_Lan"
+
+
+def _offered_modes(form):
+    selector = form["data_schema"].schema["printer_mode"]
+    return [option["value"] for option in selector.config["options"]]
+
+
+def _default_mode(form):
+    marker = next(iter(form["data_schema"].schema))
+    return marker.default()
+
+
+def test_expired_saved_login_is_not_offered_and_asks_to_log_in(make_flow):
+    flow = make_flow(None)
+
+    form = asyncio.run(flow.async_step_init(None))
+
+    assert form["errors"] == {"base": "saved_login_failed"}
+    assert "user@example.com" not in _offered_modes(form)
+    assert _default_mode(form) == "bambu"
+
+
+def test_working_saved_login_is_offered_without_an_error(make_flow):
+    flow = make_flow([PRINTER])
+
+    form = asyncio.run(flow.async_step_init(None))
+
+    assert form["errors"] == {}
+    assert "user@example.com" in _offered_modes(form)
+    assert _default_mode(form) == "user@example.com"
+
+
+def test_lan_entry_without_a_saved_login_shows_no_error(make_flow):
+    flow = make_flow(None)
+    flow._config_entry.options.update(
+        {"region": "", "email": "", "username": "", "auth_token": ""}
+    )
+
+    form = asyncio.run(flow.async_step_init(None))
+
+    assert form["errors"] == {}
+    assert _default_mode(form) == "lan"
+
+
+@pytest.mark.parametrize(
+    ("saved_name", "expected"), [("", "X1C-SERIAL1"), ("Workshop", "Workshop")]
+)
+def test_lan_reconfigure_names_a_printer_saved_without_a_name(
+    make_flow, saved_name, expected
+):
+    # LAN setups made before v2.2.17 saved an empty name (issue #2429).
+    flow = make_flow([PRINTER])
+    flow._config_entry.options["name"] = saved_name
+    flow.hass.config_entries.async_reload = AsyncMock()
+    config_flow.BambuClient(None).get_device.return_value.info.device_type = "X1C"
+
+    asyncio.run(
+        flow.async_step_Lan(
+            {**USER_INPUT, "host": "192.0.2.1", "skip_local_mqtt": False}
+        )
+    )
+
+    update = flow.hass.config_entries.async_update_entry.call_args.kwargs
+    assert update["options"]["name"] == expected

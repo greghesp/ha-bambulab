@@ -1,14 +1,15 @@
 """The Bambu Lab component."""
 
 import asyncio
+import mimetypes
 import os
 import uuid
-import mimetypes
 from datetime import datetime
-from typing import Any, Dict, List, Optional
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
+from aiohttp import web
 from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import (
@@ -17,17 +18,17 @@ from homeassistant.core import (
     SupportsResponse,
 )
 from homeassistant.helpers import entity_platform
-from homeassistant.components.http import HomeAssistantView
-from aiohttp import web
 
+from .ams_heater_controller import async_setup_ams_heaters
+from .config_flow import CONFIG_VERSION
 from .const import (
+    DEFAULT_FILAMENT_INVENTORY_INTERVAL,
     DOMAIN,
     ENTRY_TYPE,
     ENTRY_TYPE_FILAMENT_INVENTORY,
     ENTRY_TYPE_MAKERWORLD,
-    DEFAULT_FILAMENT_INVENTORY_INTERVAL,
-    LOGGER,
     FILAMENT_INVENTORY_DATA,
+    LOGGER,
     MAKERWORLD_DATA,
     OPTION_FILAMENT_INVENTORY_INTERVAL,
     PLATFORMS,
@@ -35,15 +36,19 @@ from .const import (
     SERVICE_CALL_FUTURES,
     SERVICE_CALL_ID,
 )
-from .ams_heater_controller import async_setup_ams_heaters
-from .coordinator import BambuDataUpdateCoordinator, migrate_legacy_file_cache
+from .coordinator import (
+    FILE_CACHE_ROOT_DATA,
+    BambuDataUpdateCoordinator,
+    prepare_file_cache,
+    report_file_cache_storage,
+)
+from .diagnostics import TO_REDACT
 from .filamentinventory import BambuFilamentCoordinator, async_get_filament_inventory
+from .frontend import BambuLabCardRegistration
+from .log_redaction import install_logging_filter, register_auth_token, register_serial
 from .makerworld import create_makerworld_coordinator
 from .pybambu.bambu_cloud import BambuCloud
 from .pybambu.utils import normalize_service_target
-from .diagnostics import TO_REDACT
-from .frontend import BambuLabCardRegistration
-from .config_flow import CONFIG_VERSION
 
 
 class PrintHistoryAPIView(HomeAssistantView):
@@ -238,7 +243,9 @@ class FileCacheFileView(HomeAssistantView):
                     coordinator = coord
                     break
             if not coordinator:
-                return web.json_response({"error": f"Printer with serial {serial} not found"}, status=404)
+                return web.json_response(
+                    {"error": f"Printer with serial {serial} not found"}, status=404
+                )
 
             # Get the file cache directory
             cache_dir = coordinator.get_file_cache_directory()
@@ -277,6 +284,41 @@ class FileCacheFileView(HomeAssistantView):
             return web.json_response({"error": "Internal server error"}, status=500)
 
 
+def _resolve_cached_print_upload_paths(
+    cache_root: Path, cache_path: object
+) -> tuple[Path, str] | None:
+    """Resolve a dashboard cache path without allowing it outside the shared cache."""
+    if (
+        not isinstance(cache_path, str)
+        or not cache_path
+        or "\\" in cache_path
+        or PureWindowsPath(cache_path).drive
+    ):
+        return None
+
+    relative_path = PurePosixPath(cache_path)
+    if (
+        relative_path.is_absolute()
+        or ".." in relative_path.parts
+        or len(relative_path.parts) < 3
+        or relative_path.parts[1] != "prints"
+    ):
+        return None
+
+    cache_root = cache_root.resolve()
+    local_path = cache_root.joinpath(*relative_path.parts).resolve()
+    try:
+        local_path.relative_to(cache_root)
+    except ValueError:
+        return None
+
+    if not local_path.is_file() or local_path.suffix.lower() != ".3mf":
+        return None
+
+    remote_path = "/" + PurePosixPath(*relative_path.parts[2:]).as_posix()
+    return local_path, remote_path
+
+
 class EnsureCacheFileAPIView(HomeAssistantView):
     """API endpoint to ensure a cache file is present on the target printer via FTP."""
     url = "/api/bambu_lab/ensure_cache_file"
@@ -309,20 +351,18 @@ class EnsureCacheFileAPIView(HomeAssistantView):
                 return web.json_response({"error": f"Printer with serial {serial} not found"}, status=404)
 
             model = coordinator.get_model()
-            # First get the cached path from the print UX. This may be for a different printer (i.e. it already
-            # includes the serial) so we need to allow for that.
             base_cache_path = Path(coordinator.get_file_cache_directory()).parent
-            local_path = str(base_cache_path / cache_path)
-
-            # local_path is of form '<media>/ha-bambulab/<SERIAL>/prints/<file_size>-Fidgets_v14.3mf'
-            #                    or '<media>/ha-bambulab/<SERIAL>/prints/cache/<file_size>-Fidgets_v14.3mf'
-            # Depending where the print source chose to put the file onto the printer.
-            # Orca likes the root. Bambu Studio likes the cache directory.
-            remote_path_index = cache_path.find('/prints/')
-            if remote_path_index == -1:
-                return web.json_response({"error": "cache_path invalid - does not include '/prints/'"}, status=400)
-            remote_path = cache_path[remote_path_index+len('/prints'):]  # e.g., '/cache/Fidgets_v14.3mf'
-            LOGGER.debug(f"EnsureCacheFileAPIView: local_path={local_path}, remote_path={remote_path}")
+            upload_paths = _resolve_cached_print_upload_paths(
+                base_cache_path, cache_path
+            )
+            if upload_paths is None:
+                return web.json_response(
+                    {"error": "Invalid cached print path"}, status=400
+                )
+            local_path, remote_path = upload_paths
+            LOGGER.debug(
+                f"EnsureCacheFileAPIView: local_path={local_path}, remote_path={remote_path}"
+            )
 
             # Check if file exists and matches size
             present = await model.print_job.async_ftp_file_check(remote_path, expected_size)
@@ -343,7 +383,9 @@ class EnsureCacheFileAPIView(HomeAssistantView):
                 self.hass.loop.call_soon_threadsafe(self.hass.bus.async_fire, "bambu_upload_progress", progress_data)
 
             # If not present, upload
-            uploaded = await model.print_job.async_ftp_upload_file(local_path, remote_path, progress_callback=ha_progress_callback)
+            uploaded = await model.print_job.async_ftp_upload_file(
+                str(local_path), remote_path, progress_callback=ha_progress_callback
+            )
             if uploaded:
                 return web.json_response({"status": "uploaded", "detail": "File uploaded to printer."})
             else:
@@ -386,8 +428,31 @@ async def async_call_service(hass: HomeAssistant, service: str, data: dict, time
         domain_data.get(SERVICE_CALL_FUTURES, {}).pop(call_id, None)
 
 
+SLICER_SETTINGS_STARTUP_STAGGER_SECONDS = 20
+
+
+def _slicer_settings_startup_delay(hass: HomeAssistant, entry: ConfigEntry) -> int:
+    """Return this enabled printer's deterministic slicer-settings startup offset."""
+    printer_entries = []
+    for config_entry in hass.config_entries.async_entries(DOMAIN):
+        serial = config_entry.data.get("serial")
+        if config_entry.disabled_by is None and isinstance(serial, str) and serial:
+            printer_entries.append((serial.casefold(), config_entry.entry_id))
+
+    printer_entries.sort()
+    for index, (_, entry_id) in enumerate(printer_entries):
+        if entry_id == entry.entry_id:
+            return index * SLICER_SETTINGS_STARTUP_STAGGER_SECONDS
+    return 0
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the Bambu Lab integration."""
+    for config_entry in hass.config_entries.async_entries(DOMAIN):
+        register_serial(config_entry.data.get("serial"))
+        register_auth_token(config_entry.data.get("auth_token"))
+        register_auth_token(config_entry.options.get("auth_token"))
+    install_logging_filter()
     LOGGER.debug("async_setup_entry Start")
 
     if entry.data.get(ENTRY_TYPE) == ENTRY_TYPE_MAKERWORLD:
@@ -432,11 +497,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await _async_update_card_registration(hass)
 
     try:
-        await hass.async_add_executor_job(migrate_legacy_file_cache, hass, entry.data["serial"])
+        root, media_is_persistent = await hass.async_add_executor_job(
+            prepare_file_cache, hass, entry.data["serial"]
+        )
+        hass.data[FILE_CACHE_ROOT_DATA] = root
+        report_file_cache_storage(hass, root, media_is_persistent)
     except Exception as err:
-        LOGGER.error(f"Failed to move the file cache out of www/: {err}")
-        
-    coordinator = BambuDataUpdateCoordinator(hass, entry=entry)
+        LOGGER.error(f"Failed to prepare the file cache: {err}")
+    await _async_migrate_other_legacy_file_caches(hass, entry)
+
+    coordinator = BambuDataUpdateCoordinator(
+        hass,
+        entry=entry,
+        slicer_settings_startup_delay=_slicer_settings_startup_delay(hass, entry),
+    )
     await coordinator.async_config_entry_first_refresh()
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
@@ -531,7 +605,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
     # Halt the mqtt listener thread
-    coordinator.shutdown()
+    await coordinator.async_disconnect()
 
     # Delete existing config entry
     del hass.data[DOMAIN][entry.entry_id]
@@ -548,6 +622,37 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     LOGGER.debug("async_remove_entry")
     if _is_printer_entry(entry):
         await _async_unregister_unused_cards(hass, entry)
+
+async def _async_migrate_other_legacy_file_caches(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> None:
+    """Move caches of printers that aren't set up out of www/ (#2432).
+
+    Printers that are set up move their own cache, so they are skipped here. Only the
+    enabled printer with the lowest serial does this, so that with several printers it
+    runs once rather than from every printer's setup at the same time.
+    """
+    from .coordinator import migrate_other_legacy_file_caches
+
+    root = hass.data.get(FILE_CACHE_ROOT_DATA)
+    if root is None:
+        return  # Preparing the file cache failed and was already logged.
+    active = sorted(
+        serial
+        for other in hass.config_entries.async_entries(
+            DOMAIN, include_ignore=False, include_disabled=False
+        )
+        if _is_printer_entry(other) and (serial := other.data.get("serial"))
+    )
+    if not active or entry.data.get("serial") != active[0]:
+        return
+    try:
+        await hass.async_add_executor_job(
+            migrate_other_legacy_file_caches, hass, root, set(active)
+        )
+    except Exception as err:
+        LOGGER.error(f"Failed to move old file caches out of www/: {err}")
+
 
 def _is_printer_entry(entry: ConfigEntry) -> bool:
     return entry.data.get(ENTRY_TYPE) not in (ENTRY_TYPE_MAKERWORLD, ENTRY_TYPE_FILAMENT_INVENTORY)

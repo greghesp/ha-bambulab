@@ -90,3 +90,24 @@ def test_timed_out_call_is_removed_and_returns_none():
 
     assert result is None
     assert hass.data[DOMAIN][SERVICE_CALL_FUTURES] == {}
+
+
+def test_validation_error_reaches_the_caller():
+    # Issue #2109: a reason the user can act on is shown by the action, not only logged.
+    from homeassistant.exceptions import ServiceValidationError
+
+    def refuse(data):
+        raise ServiceValidationError("not supported")
+
+    async def run():
+        hass = SimpleNamespace(data={DOMAIN: {}}, bus=_Bus())
+        hass.bus.coordinator = _coordinator(hass, refuse)
+        with pytest.raises(ServiceValidationError, match="not supported"):
+            await async_call_service(
+                hass, "start_filament_drying", {"device_id": "ams"}
+            )
+        return hass
+
+    hass = asyncio.run(run())
+
+    assert hass.data[DOMAIN][SERVICE_CALL_FUTURES] == {}
