@@ -47,6 +47,42 @@ class TestGetSlicerSettings(unittest.TestCase):
             self.assertIsNone(self.cloud.get_slicer_settings())
 
 
+class TestRateLimitResponse(unittest.TestCase):
+    """A 429 body is an HTML page, and callers log the exception that carries it."""
+
+    def setUp(self):
+        self.cloud = BambuCloud("", "", "", "token")
+
+    def _response(self, text):
+        response = MagicMock()
+        response.status_code = 429
+        response.text = text
+        return response
+
+    def test_429_exception_and_logs_omit_the_body(self):
+        body = "<!DOCTYPE html><html>Too many</html>"
+        with self.assertLogs("pybambu", level="DEBUG") as logs:
+            with self.assertRaises(PermissionError) as raised:
+                self.cloud._test_response(self._response(body))
+        self.assertEqual(raised.exception.args[0], 429)
+        self.assertNotIn(body, str(raised.exception))
+        self.assertNotIn("<html>", "\n".join(logs.output))
+
+    def test_cloudflare_429_raises_cloudflare_error_without_the_body(self):
+        body = "<html>cloudflare</html>"
+        with self.assertRaises(CloudflareError) as raised:
+            self.cloud._test_response(self._response(body))
+        self.assertNotIn(body, str(raised.exception))
+
+    def test_other_error_bodies_are_still_logged(self):
+        response = self._response("<html>Server error</html>")
+        response.status_code = 500
+        with self.assertLogs("pybambu", level="DEBUG") as logs:
+            with self.assertRaises(PermissionError):
+                self.cloud._test_response(response)
+        self.assertIn("<html>Server error</html>", "\n".join(logs.output))
+
+
 def _client(get_slicer_settings):
     client = MagicMock()
     client.bambu_cloud.auth_token = "token"
@@ -73,6 +109,14 @@ SETTINGS = {
 
 @patch("pybambu.models.time.sleep")
 class TestSlicerSettingsUpdate(unittest.TestCase):
+    def test_startup_delay_is_applied_once(self, sleep):
+        client = _client([SETTINGS, SETTINGS])
+        settings = SlicerSettings(client, startup_delay=10)
+
+        settings.update()
+        settings.update()
+
+        sleep.assert_called_once_with(10)
 
     def test_success_loads_filaments_and_reports_auth_ok(self, sleep):
         client = _client([SETTINGS])
@@ -108,6 +152,57 @@ class TestSlicerSettingsUpdate(unittest.TestCase):
         SlicerSettings(client).update()
         client.bambu_cloud.get_slicer_settings.assert_not_called()
         self.assertEqual(_events(client), [])
+
+
+@patch("pybambu.models.time.sleep")
+class TestCustomFilamentsSurviveRefresh(unittest.TestCase):
+    """Every printer reconnect refetches the slicer settings. The filaments already
+    loaded must stay usable until a fetch succeeds, or a reconnect during a cloud
+    outage loses every custom filament name (#2338)."""
+
+    def setUp(self):
+        self.client = _client([SETTINGS])
+        self.settings = SlicerSettings(self.client)
+        with patch("pybambu.models.time.sleep"):
+            self.settings.update()
+
+    def _refresh(self, get_slicer_settings):
+        self.client.bambu_cloud.get_slicer_settings.side_effect = get_slicer_settings
+        self.settings.update()
+
+    def test_kept_when_refresh_fails(self, sleep):
+        self._refresh(lambda: None)
+        self.assertIn("P1", self.settings.filaments)
+
+    def test_kept_when_token_is_rejected(self, sleep):
+        self._refresh(CloudAuthError(401))
+        self.assertIn("P1", self.settings.filaments)
+
+    def test_available_while_refresh_is_retrying(self, sleep):
+        seen = []
+        sleep.side_effect = lambda _: seen.append("P1" in self.settings.filaments)
+        self._refresh([None, SETTINGS])
+        self.assertEqual(seen, [True])
+
+    def test_kept_when_response_has_no_filament_section(self, sleep):
+        self._refresh([{"message": "success"}])
+        self.assertIn("P1", self.settings.filaments)
+
+    def test_filament_removed_from_account_is_dropped(self, sleep):
+        self._refresh([{"filament": {"private": []}}])
+        self.assertEqual(self.settings.filaments, {})
+
+    def test_cleared_when_there_is_no_token(self, sleep):
+        self.client.bambu_cloud.auth_token = ""
+        self.settings.update()
+        self.assertEqual(self.settings.filaments, {})
+
+    def test_refresh_replaces_the_dict_a_reader_is_iterating(self, sleep):
+        # Home Assistant iterates filaments on its event loop while this runs on a thread.
+        held = self.settings.filaments
+        self._refresh([{"filament": {"private": [{**SETTINGS["filament"]["private"][0], "filament_id": "P2"}]}}])
+        self.assertEqual(list(held), ["P1"])
+        self.assertEqual(list(self.settings.filaments), ["P2"])
 
 
 if __name__ == "__main__":

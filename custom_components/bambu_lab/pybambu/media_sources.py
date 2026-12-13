@@ -10,14 +10,12 @@ import socket
 import ssl
 import struct
 import time
-
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from .const import LOGGER
-
 
 ProgressCallback = Callable[[int], None]
 TCP6000_PROBE_TTL_SECONDS = 300
@@ -137,23 +135,34 @@ class RemoteMediaSource:
         pass
 
 
+# An FTP listing shows the time instead of the year for files from about the last six months.
+# The printer's clock can run ahead of ours (time zone, drift), so a date up to this far in the
+# future is taken as it is; a date further ahead is from the year before.
+FTP_LISTING_MAX_CLOCK_AHEAD = timedelta(days=31)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
 def _parse_ftp_timestamp(timestamp_str: str, has_year: bool) -> datetime:
+    """Parse the date column of an FTP LIST line. Raises ValueError if it isn't a date."""
     if has_year:
         timestamp = datetime.strptime(timestamp_str, "%b %d %Y")
         return timestamp.replace(tzinfo=timezone.utc)
 
-    timestamp = datetime.strptime(timestamp_str, "%b %d %H:%M")
-    timestamp = timestamp.replace(tzinfo=timezone.utc)
-    utc_time_now = datetime.now().astimezone(timezone.utc)
-    timestamp = timestamp.replace(year=utc_time_now.year)
-
-    delta = timestamp - utc_time_now
-    six_months = timedelta(days=190)
-    if delta > six_months:
-        timestamp = timestamp.replace(year=utc_time_now.year - 1)
-    elif delta < -six_months:
-        timestamp = timestamp.replace(year=utc_time_now.year + 1)
-    return timestamp
+    # Without a year the file is recent: take the latest year that doesn't put it too far in the
+    # future. Parsing with the year included also accepts Feb 29, which fails on its own.
+    utc_time_now = _utc_now()
+    for year in (utc_time_now.year + 1, utc_time_now.year, utc_time_now.year - 1):
+        try:
+            timestamp = datetime.strptime(f"{year} {timestamp_str}", "%Y %b %d %H:%M")
+        except ValueError:
+            continue  # Feb 29 in a year without one
+        timestamp = timestamp.replace(tzinfo=UTC)
+        if timestamp <= utc_time_now + FTP_LISTING_MAX_CLOCK_AHEAD:
+            return timestamp
+    raise ValueError(f"no recent year fits FTP date '{timestamp_str}'")
 
 
 def _join_ftp_path(path: str, filename: str) -> str:
@@ -179,6 +188,12 @@ def _parse_ftp_list_line(
         extension = os.path.splitext(filename)[1].lower()
         if extension not in extensions:
             return None
+        try:
+            modified = _parse_ftp_timestamp(timestamp_str, has_year)
+        except ValueError:
+            # One odd line must not end the listing: retrlines stops at the first exception.
+            LOGGER.debug(f"UNPARSEABLE FTP LIST DATE: '{timestamp_str}'")
+            return None
         return RemoteMediaFile(
             name=filename,
             path=_join_ftp_path(path, filename),
@@ -186,7 +201,7 @@ def _parse_ftp_list_line(
             media_type=media_type,
             source=Ftps990MediaSource.name,
             storage="external",
-            modified=_parse_ftp_timestamp(timestamp_str, has_year),
+            modified=modified,
         )
 
     LOGGER.debug(f"UNEXPECTED FTP LIST LINE FORMAT: '{line}'")
@@ -470,7 +485,9 @@ class Tcp6000MediaSource(RemoteMediaSource):
         if payload:
             self._ssl.sendall(payload)
 
-    def _read_exact(self, length: int, timeout: float | None = None, deadline: float | None = None) -> bytes:
+    def _read_exact(
+        self, length: int, timeout: float | None = None, deadline: float | None = None
+    ) -> bytes:
         if self._ssl is None:
             raise RemoteMediaError("TCP 6000 session is not connected")
 
@@ -494,9 +511,19 @@ class Tcp6000MediaSource(RemoteMediaSource):
             if timeout is not None or deadline is not None:
                 self._ssl.settimeout(original_timeout)
 
-    def _read_frame(self, timeout: float | None = None, max_payload: int | None = None) -> tuple[int, int, bytes]:
-        deadline = time.monotonic() + timeout if max_payload is not None and timeout is not None else None
-        header = self._read_exact(16, timeout, deadline=deadline) if deadline is not None else self._read_exact(16, timeout)
+    def _read_frame(
+        self, timeout: float | None = None, max_payload: int | None = None
+    ) -> tuple[int, int, bytes]:
+        deadline = (
+            time.monotonic() + timeout
+            if max_payload is not None and timeout is not None
+            else None
+        )
+        header = (
+            self._read_exact(16, timeout, deadline=deadline)
+            if deadline is not None
+            else self._read_exact(16, timeout)
+        )
         payload_len = struct.unpack_from("<I", header, 0)[0]
         magic = struct.unpack_from("<I", header, 4)[0]
         sequence = struct.unpack_from("<I", header, 8)[0]
@@ -547,7 +574,9 @@ class Tcp6000MediaSource(RemoteMediaSource):
             if max_payload is None:
                 _magic, _seq, payload = self._read_frame(timeout=remaining)
             else:
-                _magic, _seq, payload = self._read_frame(timeout=remaining, max_payload=max_payload)
+                _magic, _seq, payload = self._read_frame(
+                    timeout=remaining, max_payload=max_payload
+                )
             reply, binary = _split_json_and_binary(payload)
             if not reply:
                 continue
@@ -558,19 +587,31 @@ class Tcp6000MediaSource(RemoteMediaSource):
                 LOGGER.debug(f"Skipping stale TCP 6000 frame for cmdtype {reply.get('cmdtype')}")
                 continue
             return reply, binary
-        raise RemoteMediaError(f"TCP 6000 timed out waiting for cmdtype={cmdtype} sequence={sequence}")
+        raise RemoteMediaError(
+            f"TCP 6000 timed out waiting for cmdtype={cmdtype} sequence={sequence}"
+        )
 
-    def model_metadata(self, remote_file: RemoteMediaFile, plate: int | None = None,
-                       timeout: float = 10.0) -> bytes:
+    def model_metadata(
+        self,
+        remote_file: RemoteMediaFile,
+        plate: int | None = None,
+        timeout: float = 10.0,
+    ) -> bytes:
         """Read the same zipped model members as Studio's SUB_FILE command."""
         from .model_metadata import MAX_METADATA_BYTES, METADATA_MEMBERS
+
         if not remote_file.path or "#" in remote_file.path:
             raise RemoteMediaError("Invalid model metadata path")
-        request = {"paths": [remote_file.path + "#" + name for name in METADATA_MEMBERS], "zip": True}
+        request = {
+            "paths": [remote_file.path + "#" + name for name in METADATA_MEMBERS],
+            "zip": True,
+        }
         if plate is not None:
             if type(plate) is not int or not 0 < plate <= 1000:
                 raise RemoteMediaError("Invalid selected plate")
-            request["paths"].append(remote_file.path + f"#Metadata/plate_{plate}.gcode.md5")
+            request["paths"].append(
+                remote_file.path + f"#Metadata/plate_{plate}.gcode.md5"
+            )
         if remote_file.storage:
             request["storage"] = remote_file.storage
         sequence = self._send_ctrl_request(2, request)
@@ -578,12 +619,17 @@ class Tcp6000MediaSource(RemoteMediaSource):
         result = bytearray()
         while time.monotonic() < deadline:
             response, chunk = self._read_matching_reply(
-                2, sequence, timeout=max(0.1, deadline-time.monotonic()),
-                max_payload=MAX_METADATA_BYTES + 65536)
+                2,
+                sequence,
+                timeout=max(0.1, deadline - time.monotonic()),
+                max_payload=MAX_METADATA_BYTES + 65536,
+            )
             reply = response.get("reply") or {}
             if int(response.get("result", -1)) not in (0, 1):
                 raise RemoteMediaError("Model metadata request refused")
-            if reply.get("path") != remote_file.path or int(reply.get("size", -1)) != len(chunk):
+            if reply.get("path") != remote_file.path or int(
+                reply.get("size", -1)
+            ) != len(chunk):
                 raise RemoteMediaError("Model metadata response mismatch")
             result.extend(chunk)
             if len(result) > MAX_METADATA_BYTES:
@@ -689,14 +735,22 @@ class Tcp6000MediaSource(RemoteMediaSource):
                 if require_complete and time.monotonic() >= deadline:
                     raise RemoteMediaError("Storage listing timed out")
                 sequence = self._send_ctrl_request(1, req)
-                reply, _binary = self._read_matching_reply(1, sequence, timeout=min(15.0, max(0.1, deadline-time.monotonic())) if require_complete else 15.0)
+                reply, _binary = self._read_matching_reply(
+                    1,
+                    sequence,
+                    timeout=min(15.0, max(0.1, deadline - time.monotonic()))
+                    if require_complete
+                    else 15.0,
+                )
                 result = int(reply.get("result", -1))
                 if result != RESULT_OK:
                     LOGGER.debug(f"TCP 6000 LIST_INFO failed for {media_type}/{storage}: result={result}")
                     if require_complete:
                         raise RemoteMediaError("Storage listing failed")
                     continue
-                raw_files = (reply.get("reply") or {}).get("file_lists", None if require_complete else [])
+                raw_files = (reply.get("reply") or {}).get(
+                    "file_lists", None if require_complete else []
+                )
                 if not isinstance(raw_files, list):
                     if require_complete:
                         raise RemoteMediaError("Invalid storage listing")

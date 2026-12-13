@@ -2,13 +2,14 @@
 
 # ha-bambulab
 
-[![Static Badge](https://img.shields.io/badge/HACS-Custom-41BDF5?style=for-the-badge&logo=homeassistantcommunitystore&logoColor=white)](https://github.com/hacs/integration)
+[![Static Badge](https://img.shields.io/badge/HACS-Default-41BDF5?style=for-the-badge&logo=homeassistantcommunitystore&logoColor=white)](https://github.com/hacs/integration)
 ![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/greghesp/ha-bambulab/total?style=for-the-badge)
 ![GitHub Issues or Pull Requests](https://img.shields.io/github/issues/greghesp/ha-bambulab?style=for-the-badge)
 [![Discord](https://img.shields.io/discord/1337028866643857429?style=for-the-badge&logo=discord&logoColor=white&label=Discord&color=7289da)](https://discord.gg/rsUHAW3DKz)
 [![License: MIT](https://img.shields.io/github/license/greghesp/ha-bambulab?style=for-the-badge)](LICENSE)
 
-![GitHub Release Date](https://img.shields.io/github/release-date/greghesp/ha-bambulab?style=for-the-badge&label=Latest%20Release) [![GitHub Release](https://img.shields.io/github/v/release/greghesp/ha-bambulab?style=for-the-badge)](https://github.com/greghesp/ha-bambulab/releases)
+[![Minimum HA Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgreghesp%2Fha-bambulab%2Frefs%2Fheads%2Fmain%2Fhacs.json&query=homeassistant&style=for-the-badge&label=Minimum%20HA%20Version)](hacs.json)<br>
+![GitHub Release Date](https://img.shields.io/github/release-date/greghesp/ha-bambulab?style=for-the-badge&label=Latest%20Release) [![GitHub Release](https://img.shields.io/github/v/release/greghesp/ha-bambulab?style=for-the-badge)](https://github.com/greghesp/ha-bambulab/releases)<br>
 ![GitHub Release Date](https://img.shields.io/github/release-date-pre/greghesp/ha-bambulab?style=for-the-badge&label=Latest%20Beta%20Release) [![GitHub Release](https://img.shields.io/github/v/release/greghesp/ha-bambulab?include_prereleases&style=for-the-badge)](https://github.com/greghesp/ha-bambulab/releases)
 
 > A Home Assistant integration for **Bambu Lab** 3D printers.
@@ -47,12 +48,12 @@ For questions and help, join us on [Discord](https://discord.gg/rsUHAW3DKz).
 | Series | Models |
 |---|---|
 | A | A1, A1 Mini, A2L |
-| P | P1P, P1S, P2S |
+| P | P1P, P1S, P2S, P3C |
 | X | X1, X1 Carbon, X1E, X2D |
 | H | H2C, H2D, H2D Pro, H2S, H3C |
 
-AMS units: **AMS**, **AMS Lite**, **AMS 2 Pro**, **AMS HT** and **AMS 3H**,
-plus the external spool holder. Some entities only exist on some models;
+AMS units: **AMS**, **AMS Lite**, **AMS 2 Pro**, **AMS HT**, **AMS 3H** and
+**AMS 3P**, plus the external spool holder. Some entities only exist on some models;
 the [entity reference](https://docs.page/greghesp/ha-bambulab/entities) says
 which.
 
@@ -66,11 +67,11 @@ arrive (`local_push`), with no polling delay.
 
 | Connection | What you provide | What you get |
 |---|---|---|
-| **Bambu Cloud** (recommended) | Bambu Lab account e-mail and password, optionally the printer's IP | Everything, including print weight/length and cover image from your cloud print history, and MakerWorld stats. Adding the IP connects sensor data directly to the printer, which is faster and more reliable |
+| **Bambu Cloud** (recommended) | Bambu Lab account e-mail and password (or an e-mailed code), optionally the printer's IP | Everything, including print weight/length and cover image from your cloud print history, and MakerWorld stats. Adding the IP connects sensor data directly to the printer, which is faster and more reliable |
 | **LAN Mode** | Serial number, IP address and access code | Everything that comes from the printer itself. Works without an internet connection and with printers set to LAN Only Mode |
 
 Two-factor authentication is supported. Bambu accounts created with
-Google, Apple or Facebook need a password set first ([how](#signed-up-with-google-apple-or-facebook)).
+Google, Apple or Facebook log in with a code ([how](#signed-up-with-google-apple-or-facebook)).
 
 ---
 
@@ -106,9 +107,10 @@ A short tour. The complete list, with per-model notes, is in the
 ### Filament
 | Entity | Description |
 |---|---|
-| AMS Tray 1–4 (1–9 on the AMS 3H) | Loaded filament per slot. Colour, type, remaining %, nozzle temperature range, K value and RFID serial as attributes |
+| AMS Tray 1–4 (1–9 on the AMS 3H, 1–7 on the AMS 3P) | Loaded filament per slot. Colour, type, remaining %, nozzle temperature range, K value and RFID serial as attributes |
 | AMS Humidity Index / Humidity / Temperature | Per AMS unit |
 | AMS 3H Zone Temperature / Humidity / Remaining Drying Time | Per drying zone of the H3C's AMS 3H, which has no unit-wide reading. The trays in each zone are an attribute |
+| AMS 3P Zone Temperature / Humidity | Per zone the P3C's AMS 3P reports. Its optional drying module is not supported yet |
 | AMS Drying | Drying state, time left, temperature and filament (AMS 2 Pro / AMS HT) |
 | Active Tray | The slot feeding the nozzle right now |
 | External Spool | Filament on the external spool holder, same attributes as a tray |
@@ -120,14 +122,14 @@ A short tour. The complete list, with per-model notes, is in the
 |---|---|
 | Pause / Resume / Stop | Control the active print |
 | Chamber Light (and Heatbed Light on H2D) | On/off |
-| Bed, Nozzle and Chamber target temperature | Chamber on X1E and H2 only |
+| Bed, Nozzle and Chamber target temperature | Chamber on X1E, H2, H3C and X2D only |
 | Printing speed | Silent / Standard / Sport / Ludicrous |
-| Airduct Mode | Cooling or heating (P2S, H2) |
-| Buzzer, Prompt Sound | Model-specific extras (H2D, A1) |
+| Airduct Mode | Cooling or heating (P2S, H2, H3C, X2D) |
+| Buzzer, Prompt Sound | Model-specific extras: the buzzer on the H2 series, prompt sound on A1, A2L, H2, H3C, P2S and X2D |
 
 ### Camera
 A **chamber camera** entity on every model. On P1/A1 printers it needs the
-printer's IP; on X1 enable *LAN Mode Liveview*; on H2D, H2S, H3C and X2D
+printer's IP; on X1 enable *LAN Mode Liveview*; on X2, P3, H2, and H3 series printers
 enable *LAN Only Liveview* ([details](https://docs.page/greghesp/ha-bambulab/setup)).
 
 ### Diagnostics
@@ -136,9 +138,10 @@ state, Wi-Fi signal, SD card status, enclosure door, firmware update
 available, MQTT connection mode and a **Force Refresh** button.
 
 ### MakerWorld
-Set up with Bambu credentials and your account's MakerWorld profile appears
-as its own device: points, boosts, downloads, prints, likes, collects,
-followers and level, refreshed every 15 minutes.
+Add a **MakerWorld Account Statistics** entry (it reuses a printer entry's
+Bambu credentials) and your account's MakerWorld profile appears as its own
+device: points, boosts, downloads, prints, likes, collects,
+followers and level, refreshed every 4 hours.
 
 ---
 
@@ -147,6 +150,11 @@ followers and level, refreshed every 15 minutes.
 The integration ships its own cards and registers them for you when your
 dashboards are UI-managed. **Edit dashboard → Add card → search "Bambu Lab"**.
 Every option is in the visual editor.
+
+Don't use them? Turn off **Add the Bambu Lab cards to the dashboard resources**
+in the printer's options (**Settings → Devices & services → Bambu Lab →
+Configure**). Once no printer has it on, the resource is removed and dashboards
+stop downloading the cards.
 
 ### Print Status card
 
@@ -175,6 +183,7 @@ The H3C's **AMS 3H** uses the AMS card, laid out like the unit: two back
 spools beside the dry box, whose temperature, humidity and drying time left
 show above its two spools, and the five front spools below
 ([details](https://docs.page/greghesp/ha-bambulab/frontend/cards/ams-card#ams-3h)).
+The P3C's **AMS 3P** shows its three back spools above the four front ones.
 
 With an external AMS heater set up, the AMS card's info bar also shows the
 heater: **Off**, **On**, **Auto** (drying mode waiting for the humidity to
@@ -206,16 +215,28 @@ show_info_bar: true
 - **Print Control card**: printing speed plus Pause, Resume and Stop, and
   **skip objects** on the plate mid-print.
 
-> **YAML-mode dashboards:** the cards aren't registered automatically, so add
-> the resource yourself:
->
-> ```yaml
-> lovelace:
->   mode: yaml
->   resources:
->     - url: /bambu_lab/ha-bambulab-cards.js
->       type: module
-> ```
+### Error and Skip Objects cards
+
+- **Error card** (`custom:ha-bambulab-error-card`): the current print error
+  and HMS errors for one or more printers, most severe first, each HMS error
+  linked to its Bambu Lab wiki page. It can hide itself while there are no
+  errors.
+- **Skip Objects card** (`custom:ha-bambulab-skip_objects-card`): just the
+  skip objects button, as a small card for your own layouts.
+
+Each card's options are in the [card docs](https://docs.page/greghesp/ha-bambulab/frontend).
+
+### YAML-mode dashboards
+
+The cards aren't registered automatically, so add the resource yourself:
+
+```yaml
+lovelace:
+  mode: yaml
+  resources:
+    - url: /bambu_lab/ha-bambulab-cards.js
+      type: module
+```
 
 Prefer a full pre-built dashboard? WolfWithSword's
 [dashboard configurator](https://www.wolfwithsword.com/bambulab-home-assistant-dashboard/)
@@ -225,12 +246,35 @@ generates one (it uses other community cards, not these).
 
 ## Installation
 
-### HACS (recommended)
+<!-- ha-marketplace:exclude-start -->
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=greghesp&repository=ha-bambulab&category=integration)
+
+The button opens ha-bambulab in your Home Assistant. On Home Assistant
+2026.10 or older it opens HACS instead, if you have it installed.
+
+### Marketplace (Home Assistant 2026.11 and newer)
+
+ha-bambulab is in the Marketplace catalog. Click the button, or:
+
+1. Go to **Settings → Marketplace**. The first time, accept the
+   community-content warning (**I understand the risks and agree** →
+   **Continue**).
+2. On the **Browse** tab, search for **Bambu Lab** and open it.
+3. Select **Install**, check the version, and select **Install** again.
+4. Continue with [Configuration](#configuration). If Home Assistant asks for
+   a restart, restart first.
+
+Already installed ha-bambulab through HACS? You don't need to do anything.
+Home Assistant moved it to the Marketplace when you updated to 2026.11, and
+it keeps receiving updates.
+
+<details>
+<summary>HACS (Home Assistant 2026.10 and older)</summary>
 
 ha-bambulab is in the default HACS store. Click the button, or search for
-**Bambu Lab** in HACS, install, then restart Home Assistant.
+**Bambu Lab** in HACS, select **Download**, then restart Home Assistant.
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=greghesp&repository=ha-bambulab&category=Integration)
+</details>
 
 ### Manual
 
@@ -238,7 +282,22 @@ ha-bambulab is in the default HACS store. Click the button, or search for
 2. Extract it into `config/custom_components/bambu_lab/`.
 3. Restart Home Assistant.
 
+A manual install doesn't get update notifications.
+
 Requires Home Assistant 2025.1.1 or later.
+<!-- ha-marketplace:exclude-end -->
+
+### Updating
+
+New versions appear under **Settings → Updates**. After updating, restart
+Home Assistant (the Marketplace raises a repair with a restart button).
+
+### Removing
+
+In the Marketplace, open **Bambu Lab**, then ⋮ → **Uninstall**. While the
+integration is still set up, select **Delete and uninstall** to remove its
+entries, devices and entities as well. On HACS (2026.10 and older), open
+**Bambu Lab** in HACS, then ⋮ → **Remove**.
 
 ---
 
@@ -266,14 +325,17 @@ You need, from the printer:
 | Access code | Network / LAN settings |
 
 Some entities need an extra printer setting:
-- **Camera on H2D / H2S / H3C / X2D**: enable *LAN Only Liveview* (LAN mode itself is not required).
+- **Camera on P2/P3/X1/X2/H2/H3**: enable *LAN Only Liveview* (LAN mode itself is not required).
 - **Cover image, print weight and bed type on newer firmware** (e.g. H2D, H2S, P2S): enable
   *Store Sent Files on External Storage* and insert a USB drive / SD card.
 
 ### Signed up with Google, Apple or Facebook?
-Set a password first: in the Bambu Handy app, tap the person icon →
-**Account Security → Change Password**. Then sign in to the integration
-with your e-mail and that password.
+Enter the e-mail of your Bambu account, leave the password blank, and enter
+the verification code Bambu e-mails you.
+
+Your Google, Apple or Facebook password won't work. To use a password instead,
+set one in the Bambu Handy app: tap the person icon →
+**Account Security → Change Password**.
 
 ---
 
@@ -301,13 +363,16 @@ More detail in the [overview](https://docs.page/greghesp/ha-bambulab).
 The printer device offers **device triggers**, so common automations are
 point-and-click: *Print started*, *Print finished*, *Print canceled*,
 *Print failed*, *Printer error detected* (HMS), *Print error detected*, the
-matching *error cleared* triggers, *SD card missing* and *Timelapse downloaded*.
+matching *error cleared* triggers, *Print layer changed*, *Active tray changed*,
+*SD card missing* and *Timelapse downloaded*.
 
 <img src="docs/images/AddDeviceTriggerAutomation5.png" alt="Bambu Lab device triggers in the automation editor" width="420">
 
 Behind them is one event, `bambu_lab_event`. Its data carries the
 `device_id`, the printer `name` and the trigger `type`, plus `code`, `error`
-and `url` (wiki link) for errors. `event_timelapse_downloaded` fires once the
+and `url` (wiki link) for errors, `layer` and `total_layers` for layer
+changes, and `ams_index`, `tray_index`, `previous_ams_index`,
+`previous_tray_index` and `filament` for tray changes. `event_timelapse_downloaded` fires once the
 timelapse of a finished print is in the local cache (FTP access and a timelapse
 cache count above 0 are required) and carries the video's local `path` and,
 when it is under `www`, its `/local/` `url`.
@@ -346,8 +411,11 @@ automation:
 ```
 
 Example: send the timelapse with Telegram. Telegram reads the file from disk,
-so the cache folder (default `/config/www/media/ha-bambulab`) must be listed in
-`homeassistant: allowlist_external_dirs`.
+so the cache folder must be listed in `homeassistant: allowlist_external_dirs`.
+It is `ha-bambulab` inside Home Assistant's media folder (`/media/ha-bambulab`
+on Home Assistant OS). In a Docker install where the media folder is not a
+mounted volume, it is `/config/media/ha-bambulab` instead, and a repair issue
+explains how to mount the media folder.
 
 ```yaml
 automation:
@@ -393,10 +461,10 @@ Parameters and examples: [Actions](https://docs.page/greghesp/ha-bambulab/action
 | Symptom | Fix |
 |---|---|
 | Controls do nothing, only the light works | Your firmware enforces Bambu authorization. See [above](#bambu-lab-firmware-and-authorization) |
-| Can't sign in with a Google/Apple/Facebook account | Set a Bambu account password ([how](#signed-up-with-google-apple-or-facebook)) |
-| No camera image | P1/A1: add the printer's IP. X1: enable *LAN Mode Liveview*. H2D/H2S/H3C/X2D: enable *LAN Only Liveview* |
+| Can't sign in with a Google/Apple/Facebook account | Leave the password blank to log in with a code ([how](#signed-up-with-google-apple-or-facebook)) |
+| No camera image | P1/A1: add the printer's IP. X1: enable *LAN Mode Liveview*. H2/H3/P2/X2: enable *LAN Only Liveview* |
 | Cover image, print weight or bed type empty | Newer firmware: enable *Store Sent Files on External Storage* with a USB drive / SD card inserted |
-| Cards missing from the card picker | Hard-refresh the browser (Ctrl+Shift+R). YAML dashboards: add the resource ([above](#spool-and-print-control-cards)) |
+| Cards missing from the card picker | Hard-refresh the browser (Ctrl+Shift+R). YAML dashboards: add the resource ([above](#yaml-mode-dashboards)) |
 | Values look stale | Press the **Force Refresh** button on the printer device |
 
 When reporting an issue, attach diagnostics: on the printer's device page,

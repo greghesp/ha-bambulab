@@ -10,7 +10,9 @@
       "event_printer_error": "HMS 錯誤",
       "event_printer_error_cleared": "HMS 錯誤已清除",
       "event_printer_missing_sdcard": "找不到 SD 卡",
-      "event_timelapse_downloaded": "遊戲中時光倒流下載"
+      "event_timelapse_downloaded": "遊戲中時光倒流下載",
+      "event_print_layer_changed": "列印層已更改",
+      "event_active_tray_changed": "活動托盤已更改"
     }
   },
   "config": {
@@ -21,7 +23,9 @@
       "curl_unavailable": "curl_cffi 函式庫無法使用。",
       "no_working_credentials": "此帳戶沒有可用的 Bambu Cloud 印表機憑證。",
       "reconfigure_not_supported": "只有 MakerWorld 帳戶條目可以透過這種方式重新配置。",
-      "reconfigure_successful": "MakerWorld 憑證已更新。"
+      "reconfigure_successful": "MakerWorld 憑證已更新。",
+      "device_not_found": "該印表機不在 Bambu 雲端帳戶中。重試並使用印表機綁定的帳戶登入。",
+      "device_list_failed": "無法從Bambu雲端取得印表機清單。檢查 Home Assistant 日誌並重試。"
     },
     "error": {
       "cannot_connect": "連線失敗，請檢查憑證。",
@@ -43,7 +47,8 @@
       "code_expired": "驗證碼已過期，已重新申請新的驗證碼，請檢查您的電子郵件或手機。",
       "code_incorrect": "驗證碼不正確，請重新輸入。",
       "tfaCode": "需要兩步驟驗證碼，請立即輸入。",
-      "tfa_csrf_fallback": "Bambu Lab 的兩步驟驗證端點目前拒絕請求，已改為將驗證碼寄送至您的電子郵件或手機，請在下方輸入。"
+      "tfa_csrf_fallback": "Bambu Lab 的兩步驟驗證端點目前拒絕請求，已改為將驗證碼寄送至您的電子郵件或手機，請在下方輸入。",
+      "incorrect_password": "Bambu Lab 拒絕了密碼。這必須是您的 Bambu Lab 帳戶密碼，該密碼與您的 Google、Apple 或 Facebook 密碼分開。如果沒有，請將密碼留空以使用驗證碼登入。"
     },
     "step": {
       "user": {
@@ -62,6 +67,9 @@
           "newCode": "申請新的驗證碼",
           "verifyCode": "電子郵件或手機驗證碼",
           "tfaCode": "兩步驟驗證碼"
+        },
+        "data_description": {
+          "password": "留空可使用發送到您的電子郵件或手機的驗證碼登錄，例如，如果您透過 Google、Apple 或 Facebook 登入 Bambu Lab。"
         }
       },
       "Bambu_Choose_Device": {
@@ -80,7 +88,8 @@
           "access_code": "存取碼：",
           "print_cache_count": "快取至 Home Assistant 的模型數量（-1 表示無限制）：",
           "timelapse_cache_count": "快取至 Home Assistant 的縮時攝影影片數量（-1 表示無限制）：",
-          "usage_hours": "目前使用時數（選填）："
+          "usage_hours": "目前使用時數（選填）：",
+          "print_cache_max_mb": "快取模型的最大總大小（以 MB 為單位）（0 表示無大小限制）："
         },
         "sections": {
           "advanced": {
@@ -89,8 +98,7 @@
             "data": {
               "disable_ssl_verify": "停用 SSL 驗證",
               "enable_firmware_update": "啟用韌體更新支援",
-              "enable_filament_inventory": "啟用燈絲庫存（燈絲管理器，需要 Bambu Cloud）",
-              "filament_inventory_interval": "燈絲庫存刷新間隔（分鐘）："
+              "register_cards": "將 Bambu Lab 卡新增至儀表板資源（當任何印表機開啟該卡時，它們會保留）："
             }
           }
         }
@@ -104,7 +112,8 @@
           "access_code": "存取碼：",
           "print_cache_count": "快取至 Home Assistant 的模型數量（-1 表示無限制）：",
           "timelapse_cache_count": "快取至 Home Assistant 的縮時攝影影片數量（-1 表示無限制）：",
-          "usage_hours": "目前使用時數（選填）："
+          "usage_hours": "目前使用時數（選填）：",
+          "print_cache_max_mb": "快取模型的最大總大小（以 MB 為單位）（0 表示無大小限制）："
         },
         "sections": {
           "advanced": {
@@ -113,8 +122,7 @@
             "data": {
               "disable_ssl_verify": "停用 SSL 驗證",
               "enable_firmware_update": "啟用韌體更新支援",
-              "enable_filament_inventory": "啟用燈絲庫存（燈絲管理器，需要 Bambu Cloud）",
-              "filament_inventory_interval": "燈絲庫存刷新間隔（分鐘）："
+              "register_cards": "將 Bambu Lab 卡新增至儀表板資源（當任何印表機開啟該卡時，它們會保留）："
             }
           }
         }
@@ -125,6 +133,15 @@
         "data": {
           "username": "班布帳號："
         }
+      },
+      "filament_inventory": {
+        "title": "長絲庫存",
+        "description": "使用現有印表機條目中的有效 Bambu Cloud 憑證。無需額外登入。",
+        "data": {
+          "username": "班布帳號：",
+          "credential_source": "憑證來源：",
+          "filament_inventory_interval": "燈絲庫存刷新間隔（分鐘）："
+        }
       }
     }
   },
@@ -133,7 +150,9 @@
       "cloudflare": "Cloudflare 已封鎖連線嘗試。",
       "curl_unavailable": "curl_cffi 函式庫無法使用。",
       "no_working_credentials": "此帳戶沒有可用的 Bambu Cloud 印表機憑證。",
-      "no_ams": "此打印机上尚未识别出 AMS。等待印表機連接並報告其 AMS 單位，然後重試。"
+      "no_ams": "此打印机上尚未识别出 AMS。等待印表機連接並報告其 AMS 單位，然後重試。",
+      "device_not_found": "該印表機不在 Bambu 雲端帳戶中。重試並使用印表機綁定的帳戶登入。",
+      "device_list_failed": "無法從Bambu雲端取得印表機清單。如果您儲存的登入資訊已過期，請重新重新配置並選擇 Bambu Lab 雲端進行登入。否則請檢查 Home Assistant 日誌並重試。"
     },
     "error": {
       "cannot_connect": "連線失敗",
@@ -155,7 +174,9 @@
       "code_expired": "驗證碼已過期，已重新申請新的驗證碼，請檢查您的電子郵件或手機。",
       "code_incorrect": "驗證碼不正確，請重新輸入。",
       "tfaCode": "需要兩步驟驗證碼，請立即輸入。",
-      "tfa_csrf_fallback": "Bambu Lab 的兩步驟驗證端點目前拒絕請求，已改為將驗證碼寄送至您的電子郵件或手機，請在下方輸入。"
+      "tfa_csrf_fallback": "Bambu Lab 的兩步驟驗證端點目前拒絕請求，已改為將驗證碼寄送至您的電子郵件或手機，請在下方輸入。",
+      "incorrect_password": "Bambu Lab 拒絕了密碼。這必須是您的 Bambu Lab 帳戶密碼，該密碼與您的 Google、Apple 或 Facebook 密碼分開。如果沒有，請將密碼留空以使用驗證碼登入。",
+      "saved_login_failed": "Bambu Cloud 不接受為此印表機所儲存的登入資訊。選擇 Bambu Lab 雲端重新登錄，或選擇 LAN 模式以僅將印表機保持在本機連線。"
     },
     "step": {
       "init": {
@@ -175,6 +196,9 @@
           "newCode": "申請新的驗證碼",
           "verifyCode": "電子郵件或手機驗證碼",
           "tfaCode": "兩步驟驗證碼"
+        },
+        "data_description": {
+          "password": "留空可使用發送到您的電子郵件或手機的驗證碼登錄，例如，如果您透過 Google、Apple 或 Facebook 登入 Bambu Lab。"
         }
       },
       "Bambu_Lan": {
@@ -188,7 +212,8 @@
           "skip_local_mqtt": "略過本機 MQTT 連線測試（不建議）：",
           "print_cache_count": "快取至 Home Assistant 的模型數量（-1 表示無限制）：",
           "timelapse_cache_count": "快取至 Home Assistant 的縮時攝影影片數量（-1 表示無限制）：",
-          "usage_hours": "目前使用時數（選填）："
+          "usage_hours": "目前使用時數（選填）：",
+          "print_cache_max_mb": "快取模型的最大總大小（以 MB 為單位）（0 表示無大小限制）："
         },
         "sections": {
           "advanced": {
@@ -197,8 +222,7 @@
             "data": {
               "disable_ssl_verify": "停用 SSL 驗證",
               "enable_firmware_update": "啟用韌體更新支援",
-              "enable_filament_inventory": "啟用燈絲庫存（燈絲管理器，需要 Bambu Cloud）",
-              "filament_inventory_interval": "燈絲庫存刷新間隔（分鐘）："
+              "register_cards": "將 Bambu Lab 卡新增至儀表板資源（當任何印表機開啟該卡時，它們會保留）："
             }
           }
         }
@@ -211,7 +235,8 @@
           "access_code": "存取碼：",
           "print_cache_count": "快取至 Home Assistant 的模型數量（-1 表示無限制）：",
           "timelapse_cache_count": "快取至 Home Assistant 的縮時攝影影片數量（-1 表示無限制）：",
-          "usage_hours": "目前使用時數（選填）："
+          "usage_hours": "目前使用時數（選填）：",
+          "print_cache_max_mb": "快取模型的最大總大小（以 MB 為單位）（0 表示無大小限制）："
         },
         "sections": {
           "advanced": {
@@ -220,8 +245,7 @@
             "data": {
               "disable_ssl_verify": "停用 SSL 驗證",
               "enable_firmware_update": "啟用韌體更新支援",
-              "enable_filament_inventory": "啟用燈絲庫存（燈絲管理器，需要 Bambu Cloud）",
-              "filament_inventory_interval": "燈絲庫存刷新間隔（分鐘）："
+              "register_cards": "將 Bambu Lab 卡新增至儀表板資源（當任何印表機開啟該卡時，它們會保留）："
             }
           }
         }
@@ -236,6 +260,15 @@
         "data": {
           "username": "班布帳號：",
           "credential_source": "班布帳號："
+        }
+      },
+      "filament_inventory": {
+        "title": "長絲庫存",
+        "description": "使用現有印表機條目中的有效 Bambu Cloud 憑證。無需額外登入。",
+        "data": {
+          "username": "班布帳號：",
+          "credential_source": "憑證來源：",
+          "filament_inventory_interval": "燈絲庫存刷新間隔（分鐘）："
         }
       }
     }
@@ -422,6 +455,13 @@
         "state": {
           "cooling": "製冷",
           "heating": "加熱"
+        }
+      },
+      "liveview_camera": {
+        "name": "即時取景相機",
+        "state": {
+          "main": "主相機",
+          "birdseye": "鳥眼相機"
         }
       }
     },
@@ -986,6 +1026,12 @@
           },
           "tray_weight": {
             "name": "線材最大重量"
+          },
+          "color_name": {
+            "name": "顏色名稱"
+          },
+          "in_extruder": {
+            "name": "在擠出機中"
           }
         }
       },
@@ -1051,6 +1097,12 @@
           },
           "tray_weight": {
             "name": "線材最大重量"
+          },
+          "color_name": {
+            "name": "顏色名稱"
+          },
+          "in_extruder": {
+            "name": "在擠出機中"
           }
         }
       },
@@ -1219,7 +1271,18 @@
         "name": "PrintTool {tool_number} 列印時間"
       },
       "filament_inventory": {
-        "name": "長絲庫存"
+        "name": "長絲庫存",
+        "state_attributes": {
+          "spools": {
+            "name": "線軸"
+          },
+          "groups": {
+            "name": "燈絲組"
+          },
+          "total_remaining_g": {
+            "name": "剩餘燈絲總量"
+          }
+        }
       },
       "processing_material": {
         "name": "雷射/切割材料"
@@ -1252,6 +1315,21 @@
           "debug": "偵錯",
           "unknown": "未知"
         }
+      },
+      "filament_inventory_total_remaining": {
+        "name": "剩餘耗材庫存"
+      },
+      "left_extruder_tray": {
+        "name": "左側擠出機托盤",
+        "state": {
+          "none": "沒有任何"
+        }
+      },
+      "right_extruder_tray": {
+        "state": {
+          "none": "沒有任何"
+        },
+        "name": "右擠出機托盤"
       }
     },
     "camera": {
@@ -1265,9 +1343,6 @@
       },
       "imagecamera": {
         "name": "影像感測器相機"
-      },
-      "ftp": {
-        "name": "模型資料載入"
       },
       "prompt_sound": {
         "name": "提示音"
@@ -1291,7 +1366,8 @@
         "bambu": "Bambu Lab 雲端",
         "lan": "區域網路模式",
         "makerworld": "創客世界帳戶",
-        "ams_heater": "外部 AMS 加熱器或乾燥器（智慧插頭）"
+        "ams_heater": "外部 AMS 加熱器或乾燥器（智慧插頭）",
+        "filament_inventory": "長絲庫存"
       }
     }
   },
@@ -1319,6 +1395,10 @@
     "hybrid_mode_blocking": {
       "title": "混合連線封鎖了控制功能",
       "description": "{device} 已連線至雲端，但整合同時使用本機 MQTT 連線。這會封鎖溫度設定與從歷史記錄重新列印。請將連線切換為純雲端模式以啟用完整控制。"
+    },
+    "file_cache_not_persistent": {
+      "title": "媒體資料夾不在持久性儲存上",
+      "description": "Home Assistant 的媒體資料夾「{media_dir}」不在已安裝的磁碟區上，因此在重新建立容器（例如更新 Home Assistant）時，其中的任何內容都會遺失。因此，Bambu Lab 列印檔案和縮時拍攝快取保存在「{cache_dir}」中，它不會顯示在媒體瀏覽器中，而是包含在設定備份中。\n\n若要將快取保留在媒體資料夾中，請將「{media_dir}」對應到主機上的資料夾（對於 Docker，請新增一個磁碟區，例如「-v /path/on/host:{media_dir}」）並重新啟動 Home Assistant。快取會自動移動到那裡，並且此訊息將被清除。"
     }
   }
 }

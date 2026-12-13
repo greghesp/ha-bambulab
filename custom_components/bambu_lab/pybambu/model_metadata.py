@@ -1,4 +1,5 @@
 """Bounded stored-model lookup when MQTT reports a title instead of a filename."""
+
 from __future__ import annotations
 
 import hashlib
@@ -13,7 +14,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from .const import LOGGER
-from .media_sources import RemoteMediaFile, Tcp6000MediaSource
+from .media_sources import RemoteMediaFile, Tcp6000MediaSource, dedupe_remote_files
 
 MAX_METADATA_BYTES = 8 * 1024 * 1024
 MAX_MODEL_CANDIDATES = 250
@@ -22,9 +23,14 @@ METADATA_MEMBERS = ("3D/3dmodel.model", "Metadata/slice_info.config")
 
 
 def job_identity(job) -> tuple:
-    return (job.task_id, job._subtask_name, job.gcode_file, job.plate_idx,
-            tuple(getattr(job, "ams_mapping", ()) or ()),
-            tuple(getattr(job, "_tray_mapping", ()) or ()))
+    return (
+        job.task_id,
+        job._subtask_name,
+        job.gcode_file,
+        job.plate_idx,
+        tuple(getattr(job, "ams_mapping", ()) or ()),
+        tuple(getattr(job, "_tray_mapping", ()) or ()),
+    )
 
 
 def normalized_title(value: str) -> str:
@@ -52,8 +58,11 @@ def _identity(archive: ZipFile) -> tuple[str, dict[int, bytes]]:
     if any(name not in archive.namelist() for name in METADATA_MEMBERS):
         return "", {}
     model = _xml(_member(archive, METADATA_MEMBERS[0]))
-    titles = [node.text or "" for node in model
-              if node.tag.rsplit("}", 1)[-1] == "metadata" and node.get("name") == "Title"]
+    titles = [
+        node.text or ""
+        for node in model
+        if node.tag.rsplit("}", 1)[-1] == "metadata" and node.get("name") == "Title"
+    ]
     if not titles:
         return "", {}
     if len(titles) != 1:
@@ -61,9 +70,16 @@ def _identity(archive: ZipFile) -> tuple[str, dict[int, bytes]]:
     slices = _xml(_member(archive, METADATA_MEMBERS[1]))
     plates = {}
     for plate in slices.findall("plate"):
-        indices = [node.get("value", "") for node in plate.findall("metadata")
-                   if node.get("key") == "index"]
-        if len(indices) != 1 or not indices[0].isdigit() or not 0 < int(indices[0]) <= 1000:
+        indices = [
+            node.get("value", "")
+            for node in plate.findall("metadata")
+            if node.get("key") == "index"
+        ]
+        if (
+            len(indices) != 1
+            or not indices[0].isdigit()
+            or not 0 < int(indices[0]) <= 1000
+        ):
             raise ValueError("Invalid plate index")
         index = int(indices[0])
         if index in plates:
@@ -86,7 +102,12 @@ def _fingerprint(archive: ZipFile, title: str, plate: int) -> tuple[str, str]:
     observed, plates = _identity(archive)
     if normalized_title(observed) != normalized_title(title) or plate not in plates:
         raise ValueError("Model title or plate changed")
-    checksum = _member(archive, f"Metadata/plate_{plate}.gcode.md5", 64).decode("ascii").strip().lower()
+    checksum = (
+        _member(archive, f"Metadata/plate_{plate}.gcode.md5", 64)
+        .decode("ascii")
+        .strip()
+        .lower()
+    )
     if not re.fullmatch(r"[0-9a-f]{32}", checksum):
         raise ValueError("Invalid plate program checksum")
     return checksum, hashlib.sha256(plates[plate]).hexdigest()
@@ -100,7 +121,9 @@ def read_fingerprint(payload: bytes, title: str, plate: int) -> tuple[str, str]:
 
 
 def file_identity(file: RemoteMediaFile) -> str:
-    return json.dumps([file.storage, file.path, file.name, file.size, str(file.modified)])
+    return json.dumps(
+        [file.storage, file.path, file.name, file.size, str(file.modified)]
+    )
 
 
 @dataclass(frozen=True)
@@ -116,8 +139,11 @@ class StoredModelSelection:
         with ZipFile(filename) as archive:
             if _fingerprint(archive, self.title, self.plate) != self.fingerprint:
                 raise ValueError("Downloaded model metadata changed")
-            entries = [entry for entry in archive.infolist()
-                       if entry.filename == f"Metadata/plate_{self.plate}.gcode"]
+            entries = [
+                entry
+                for entry in archive.infolist()
+                if entry.filename == f"Metadata/plate_{self.plate}.gcode"
+            ]
             if len(entries) != 1 or entries[0].file_size > 512 * 1024 * 1024:
                 raise ValueError("Missing, duplicate or oversized plate program")
             digest = hashlib.md5(usedforsecurity=False)
@@ -138,20 +164,49 @@ class StoredModelLookup:
         self.fingerprints = {}
         self.started = 0
 
-    def select(self, job, source: Tcp6000MediaSource) -> StoredModelSelection | None:
+    def select(
+        self,
+        job,
+        source: Tcp6000MediaSource,
+        discovered: list[RemoteMediaFile] | None = None,
+    ) -> StoredModelSelection | None:
         stamp = job_identity(job)
         title, plate = normalized_title(job._subtask_name), job.plate_idx
-        if (not title or type(plate) is not int or not 0 < plate <= 1000
-                or job.gcode_file.lower().endswith(".3mf")):
+        if (
+            not title
+            or type(plate) is not int
+            or not 0 < plate <= 1000
+            or job.gcode_file.lower().endswith(".3mf")
+        ):
             return None  # An explicit current filename must not be replaced by a title guess.
+        # After a plate change the two MQTT fields can briefly disagree.
+        reported = re.search(
+            r"(?:^|/)plate_(\d+)\.gcode$", job.gcode_file, re.IGNORECASE
+        )
+        if reported and int(reported[1]) != plate:
+            return None
         deadline = time.monotonic() + LOOKUP_SECONDS
         try:
-            files = source.list_files("model", [".3mf"], require_complete=True,
-                                      timeout=max(0.1, deadline-time.monotonic()))
+            files = source.list_files(
+                "model",
+                [".3mf"],
+                require_complete=True,
+                timeout=max(0.1, deadline - time.monotonic()),
+            )
             if not files or len(files) > MAX_MODEL_CANDIDATES:
                 return None
+            # A normal listing can also find files on unadvertised storage.
+            # Never infer uniqueness from a narrower second listing.
+            if discovered and len(dedupe_remote_files([*files, *discovered])) > len(
+                files
+            ):
+                return None
             listing = frozenset(file_identity(file) for file in files)
-            if self.job != stamp or self.listing != listing or time.monotonic()-self.started > 60:
+            if (
+                self.job != stamp
+                or self.listing != listing
+                or time.monotonic() - self.started > 60
+            ):
                 self.job, self.listing = stamp, listing
                 self.started = time.monotonic()
                 self.identities.clear()
@@ -162,8 +217,11 @@ class StoredModelLookup:
                 if key not in self.identities:
                     if time.monotonic() >= deadline:
                         return None
-                    self.identities[key] = read_identity(source.model_metadata(
-                        file, timeout=max(0.1, deadline-time.monotonic())))
+                    self.identities[key] = read_identity(
+                        source.model_metadata(
+                            file, timeout=max(0.1, deadline - time.monotonic())
+                        )
+                    )
                     self.started = time.monotonic()
                 observed_title, plates = self.identities[key]
                 if normalized_title(observed_title) != title or plate not in plates:
@@ -171,23 +229,48 @@ class StoredModelLookup:
                 if key not in self.fingerprints:
                     if time.monotonic() >= deadline:
                         return None
-                    self.fingerprints[key] = read_fingerprint(source.model_metadata(
-                        file, plate, timeout=max(0.1, deadline-time.monotonic())), title, plate)
+                    self.fingerprints[key] = read_fingerprint(
+                        source.model_metadata(
+                            file, plate, timeout=max(0.1, deadline - time.monotonic())
+                        ),
+                        title,
+                        plate,
+                    )
                     self.started = time.monotonic()
                 matches.append(file)
-            if not matches or len({self.fingerprints[file_identity(file)] for file in matches}) != 1:
+            if (
+                not matches
+                or len({self.fingerprints[file_identity(file)] for file in matches})
+                != 1
+            ):
                 return None
             # A new file during the scan may introduce another same-title slice.
             if time.monotonic() >= deadline:
                 return None
-            refreshed = source.list_files("model", [".3mf"], require_complete=True,
-                                          timeout=max(0.1, deadline-time.monotonic()))
-            if listing != frozenset(file_identity(file) for file in refreshed) or stamp != job_identity(job):
+            refreshed = source.list_files(
+                "model",
+                [".3mf"],
+                require_complete=True,
+                timeout=max(0.1, deadline - time.monotonic()),
+            )
+            if listing != frozenset(
+                file_identity(file) for file in refreshed
+            ) or stamp != job_identity(job):
                 self.listing = None
                 return None
             selected = matches[0]
-            self.listing = None  # Never carry a completed lookup into another download attempt.
-            return StoredModelSelection(selected, stamp, title, plate, self.fingerprints[file_identity(selected)])
+            self.listing = (
+                None  # Never carry a completed lookup into another download attempt.
+            )
+            return StoredModelSelection(
+                selected,
+                stamp,
+                title,
+                plate,
+                self.fingerprints[file_identity(selected)],
+            )
         except Exception as error:
-            LOGGER.debug("Stored model metadata lookup unavailable: %s", type(error).__name__)
+            LOGGER.debug(
+                "Stored model metadata lookup unavailable: %s", type(error).__name__
+            )
             return None

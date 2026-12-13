@@ -1,21 +1,43 @@
 ---
 title: Installation
 description: Installing the Integration
-previous: /overview
+previous: /
 previousTitle: Overview
 next: /setup
 nextTitle: Setup
 ---
 
-# HACS
+# Marketplace
 
-The easiest way to install this integration, is to use [HACS](https://www.hacs.xyz/)
+Home Assistant 2026.11 and newer install community integrations from the built-in Marketplace. ha-bambulab is in the Marketplace catalog.
 
 ## Automatic Install
-Once hacs is installed, simple click the button below to start the automated installation
+Click the button below to open ha-bambulab in your Home Assistant. On Home Assistant 2026.10 or older it opens HACS instead, if you have it installed.
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=greghesp&repository=ha-bambulab&category=Integration)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=greghesp&repository=ha-bambulab&category=integration)
 
-## Via HACS
+## Via the Marketplace
 
-ha-bambulab is a default repository within HACS.  If you do not wish to use the automatic install, you can search for `ha-bambulab` within the HACS interface
+1. Go to **Settings → Marketplace**. The first time, accept the community-content warning (**I understand the risks and agree** → **Continue**).
+2. On the **Browse** tab, search for `Bambu Lab` and open it.
+3. Select **Install**, check the version, and select **Install** again.
+
+Already installed ha-bambulab through HACS? You don't need to do anything. Home Assistant moved it to the Marketplace when you updated to 2026.11, and it keeps receiving updates.
+
+## Via HACS (Home Assistant 2026.10 and older)
+
+ha-bambulab is a default repository within HACS. Search for `Bambu Lab` within the HACS interface and download it.
+
+## After installing
+
+If you installed through HACS, or Home Assistant asks for a restart, restart Home Assistant. Then [set up the integration](/setup).
+
+The dashboard cards are included with the integration, so you don't need to install them separately. See [Frontend](/frontend).
+
+## Updating
+
+New versions appear under **Settings → Updates**. After updating, restart Home Assistant (the Marketplace raises a repair with a restart button).
+
+## Removing
+
+In the Marketplace, open **Bambu Lab**, then ⋮ → **Uninstall**. While the integration is still set up, select **Delete and uninstall** to remove its entries, devices and entities as well. On HACS (2026.10 and older), open **Bambu Lab** in HACS, then ⋮ → **Remove**.

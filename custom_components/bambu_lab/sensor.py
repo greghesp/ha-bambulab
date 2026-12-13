@@ -9,7 +9,15 @@ from homeassistant.helpers.restore_state import RestoreEntity, RestoredExtraData
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, ENTRY_TYPE, ENTRY_TYPE_MAKERWORLD, LOGGER, MAKERWORLD_DATA
+from .const import (
+    DOMAIN,
+    ENTRY_TYPE,
+    ENTRY_TYPE_FILAMENT_INVENTORY,
+    ENTRY_TYPE_MAKERWORLD,
+    FILAMENT_INVENTORY_DATA,
+    LOGGER,
+    MAKERWORLD_DATA,
+)
 from .definitions import (
     AIR_PURIFIER_SENSORS,
     PRINTER_SENSORS,
@@ -17,7 +25,7 @@ from .definitions import (
     AMS_SENSORS,
     HOTEND_RACK_SENSORS,
     HOTEND_RACK_HOTEND_SENSORS,
-    H3C_FAN_ENTITY_KEYS,
+    SWAPTEK_FAN_ENTITY_KEYS,
     X2D_TRANSLATION_KEYS,
     MAKERWORLD_SENSORS,
     FILAMENT_INVENTORY_SENSORS,
@@ -26,10 +34,11 @@ from .definitions import (
     BambuLabMakerWorldSensorEntityDescription,
     BambuLabSensorEntityDescription,
 )
-from .coordinator import BambuDataUpdateCoordinator, BambuFilamentCoordinator
+from .coordinator import BambuDataUpdateCoordinator
 from .makerworld import MakerWorldDataUpdateCoordinator, MakerWorldEntity
+from .filamentinventory import BambuFilamentCoordinator
 from .models import AirPurifierEntity, BambuLabEntity, AMSEntity, VirtualTrayEntity, HotendRackEntity, FilamentInventoryEntity
-from .pybambu.const import Features, Printers
+from .pybambu.const import Features, Printers, SWAPTEK_TOOL_COUNT
 
 
 def _migrate_h3c_storage_entities(registry, entry_id, printer):
@@ -72,6 +81,12 @@ async def async_setup_entry(
         coordinator = hass.data[MAKERWORLD_DATA][entry.entry_id]
         for sensor in MAKERWORLD_SENSORS:
             async_add_entities([BambuLabMakerWorldSensor(coordinator, sensor)])
+        return
+
+    if entry.data.get(ENTRY_TYPE) == ENTRY_TYPE_FILAMENT_INVENTORY:
+        coordinator = hass.data[FILAMENT_INVENTORY_DATA][entry.entry_id]
+        for sensor in FILAMENT_INVENTORY_SENSORS:
+            async_add_entities([BambuLabFilamentInventorySensor(coordinator, sensor)])
         return
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
@@ -118,11 +133,6 @@ async def async_setup_entry(
             sensor_class = BambuLabRestoreSensor if sensor.is_restoring else BambuLabSensor
             async_add_entities([sensor_class(coordinator, sensor)])
 
-    if coordinator.filament_inventory is not None:
-        for sensor in FILAMENT_INVENTORY_SENSORS:
-            async_add_entities([BambuLabFilamentInventorySensor(coordinator.filament_inventory, sensor)])
-
-
 class BambuLabAirPurifierSensor(AirPurifierEntity, SensorEntity):
     """A measurement belonging to the attached air purifier."""
 
@@ -149,8 +159,8 @@ class BambuLabSensor(BambuLabEntity, SensorEntity):
         self.entity_description = description
         printer = coordinator.get_model().info
         key = description.key
-        if printer.device_type == Printers.H3C and key in H3C_FAN_ENTITY_KEYS:
-            key = H3C_FAN_ENTITY_KEYS[key]
+        if printer.device_type in SWAPTEK_TOOL_COUNT and key in SWAPTEK_FAN_ENTITY_KEYS:
+            key = SWAPTEK_FAN_ENTITY_KEYS[key]
             self._attr_translation_key = key
         self._attr_unique_id = f"{printer.serial}_{key}"
         if printer.device_type == Printers.X2D and description.key in X2D_TRANSLATION_KEYS:
@@ -416,8 +426,7 @@ class BambuLabFilamentInventorySensor(FilamentInventoryEntity, SensorEntity):
     ) -> None:
         super().__init__(coordinator=coordinator)
         self.entity_description = description
-        printer = coordinator.printer_coordinator.get_model().info
-        self._attr_unique_id = f"{printer.serial}_{description.key}"
+        self._attr_unique_id = f"{coordinator.unique_id_prefix}_{description.key}"
 
     @property
     def extra_state_attributes(self) -> dict:
