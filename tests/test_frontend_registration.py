@@ -196,7 +196,10 @@ def _hass_with(*entries):
     hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
     hass.data = {
         DOMAIN: {
-            e.entry_id: MagicMock(async_stop_reinitialize=AsyncMock()) for e in entries
+            e.entry_id: MagicMock(
+                async_stop_reinitialize=AsyncMock(), async_disconnect=AsyncMock()
+            )
+            for e in entries
         }
     }
     return hass
