@@ -58,7 +58,7 @@ Each fan has a fan entity you can switch and set the speed of, and a fan speed s
 | End Time          | Timestamp. \*\* See Note                           |
 | Current Stage     | `planned_stages`, `step`, `total_steps` attributes: the start-up stages the printer plans to run and the 1-based position of the current one |
 | Print Status      |                                                    |
-| Task Name         | `ams_mapping` attribute: AMS unit id and tray per slicer filament |
+| Task Name         | The model name instead of the print profile name for MakerWorld prints, with Bambu credentials. `ams_mapping` attribute: AMS unit id and tray per slicer filament |
 | Cover Image       | Image entity. With Bambu credentials or when loaded from printer |
 | Pick Image        | Image entity. The plate's object map from the 3MF, used to pick objects to skip |
 | Last Timelapse    | Name of the most recent timelapse the integration saved. `path` attribute: where it was saved |
