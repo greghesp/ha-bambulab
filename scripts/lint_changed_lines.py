@@ -15,6 +15,10 @@ Locally this compares the working tree (including uncommitted edits) against
 the merge base with BASE_REF. `--fix` formats only the changed lines (via
 `ruff format --range`); lint findings are listed for fixing by hand, because
 `ruff check --fix` would also rewrite untouched lines elsewhere in the file.
+
+`--fix` refuses to run on a Python older than Ruff's `target-version`: the
+formatter writes syntax for that target (e.g. `except A, B:` on 3.14), which an
+older interpreter can't import.
 """
 
 import json
@@ -66,6 +70,32 @@ def changed_lines(base_ref):
     return changed
 
 
+def ruff_target_python():
+    """Return Ruff's target-version from pyproject.toml as (major, minor)."""
+    # A regex rather than tomllib, so the script still imports on old Pythons
+    # and can tell the user what's wrong instead of crashing.
+    with open(os.path.join(REPO_ROOT, "pyproject.toml"), encoding="utf-8") as f:
+        m = re.search(r'^target-version = "py(\d)(\d+)"', f.read(), re.MULTILINE)
+    if not m:
+        sys.exit("Couldn't find Ruff's target-version in pyproject.toml.")
+    return int(m.group(1)), int(m.group(2))
+
+
+def fix_blocked_reason(running, target):
+    """Explain why --fix can't run on this Python, or return None if it can."""
+    if tuple(running[:2]) >= target:
+        return None
+    want = ".".join(map(str, target))
+    have = ".".join(map(str, running[:2]))
+    return (
+        f"--fix needs Python {want} or newer, but this is Python {have}.\n"
+        f"Ruff formats for Python {want} (target-version in pyproject.toml, the "
+        "oldest Python the minimum Home Assistant supports), and that output can "
+        f"use syntax Python {have} can't import.\n"
+        f"Make a {want} environment, e.g. `uv venv --python {want}`, and run it from there."
+    )
+
+
 def touches(lines, start, end):
     return any(n in lines for n in range(start, end + 1))
 
@@ -80,7 +110,8 @@ def lint_findings(ruff, changed):
 
     findings = []
     for d in json.loads(result.stdout or "[]"):
-        path = os.path.relpath(d["filename"], REPO_ROOT)
+        # `changed` uses git's forward-slash paths; on Windows relpath returns backslashes.
+        path = os.path.relpath(d["filename"], REPO_ROOT).replace(os.sep, "/")
         start, end = d["location"]["row"], d["end_location"]["row"]
         if touches(changed.get(path, ()), start, end):
             findings.append((path, start, end, f"ruff {d['code']}", d["message"]))
@@ -147,6 +178,8 @@ def main():
     fix = "--fix" in args
     args = [a for a in args if a != "--fix"]
     base_ref = args[0] if args else "origin/main"
+    if fix and (reason := fix_blocked_reason(sys.version_info, ruff_target_python())):
+        sys.exit(reason)
     if not shutil.which("ruff"):
         sys.exit(
             "ruff not found on PATH - install the version pinned in pyproject.toml."

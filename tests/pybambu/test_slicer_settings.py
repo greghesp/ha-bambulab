@@ -47,6 +47,42 @@ class TestGetSlicerSettings(unittest.TestCase):
             self.assertIsNone(self.cloud.get_slicer_settings())
 
 
+class TestRateLimitResponse(unittest.TestCase):
+    """A 429 body is an HTML page, and callers log the exception that carries it."""
+
+    def setUp(self):
+        self.cloud = BambuCloud("", "", "", "token")
+
+    def _response(self, text):
+        response = MagicMock()
+        response.status_code = 429
+        response.text = text
+        return response
+
+    def test_429_exception_and_logs_omit_the_body(self):
+        body = "<!DOCTYPE html><html>Too many</html>"
+        with self.assertLogs("pybambu", level="DEBUG") as logs:
+            with self.assertRaises(PermissionError) as raised:
+                self.cloud._test_response(self._response(body))
+        self.assertEqual(raised.exception.args[0], 429)
+        self.assertNotIn(body, str(raised.exception))
+        self.assertNotIn("<html>", "\n".join(logs.output))
+
+    def test_cloudflare_429_raises_cloudflare_error_without_the_body(self):
+        body = "<html>cloudflare</html>"
+        with self.assertRaises(CloudflareError) as raised:
+            self.cloud._test_response(self._response(body))
+        self.assertNotIn(body, str(raised.exception))
+
+    def test_other_error_bodies_are_still_logged(self):
+        response = self._response("<html>Server error</html>")
+        response.status_code = 500
+        with self.assertLogs("pybambu", level="DEBUG") as logs:
+            with self.assertRaises(PermissionError):
+                self.cloud._test_response(response)
+        self.assertIn("<html>Server error</html>", "\n".join(logs.output))
+
+
 def _client(get_slicer_settings):
     client = MagicMock()
     client.bambu_cloud.auth_token = "token"
@@ -73,6 +109,14 @@ SETTINGS = {
 
 @patch("pybambu.models.time.sleep")
 class TestSlicerSettingsUpdate(unittest.TestCase):
+    def test_startup_delay_is_applied_once(self, sleep):
+        client = _client([SETTINGS, SETTINGS])
+        settings = SlicerSettings(client, startup_delay=10)
+
+        settings.update()
+        settings.update()
+
+        sleep.assert_called_once_with(10)
 
     def test_success_loads_filaments_and_reports_auth_ok(self, sleep):
         client = _client([SETTINGS])
@@ -138,7 +182,7 @@ class TestCustomFilamentsSurviveRefresh(unittest.TestCase):
         seen = []
         sleep.side_effect = lambda _: seen.append("P1" in self.settings.filaments)
         self._refresh([None, SETTINGS])
-        self.assertEqual(seen, [True, True])
+        self.assertEqual(seen, [True])
 
     def test_kept_when_response_has_no_filament_section(self, sleep):
         self._refresh([{"message": "success"}])

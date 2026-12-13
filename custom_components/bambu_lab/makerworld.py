@@ -126,15 +126,18 @@ class MakerWorldDataUpdateCoordinator(DataUpdateCoordinator[MakerWorldProfile]):
         name = "MakerWorld"
         if profile is not None and profile.name:
             name = f"MakerWorld ({profile.name})"
-        device_info = DeviceInfo(
+        # Leave configuration_url out rather than None, so a missing profile
+        # doesn't clear the link the device registry already has.
+        extra = {}
+        if profile is not None and profile.profile_url:
+            extra["configuration_url"] = profile.profile_url
+        return DeviceInfo(
             identifiers={(DOMAIN, f"makerworld_account_{self._account_key}")},
             name=name,
             manufacturer="MakerWorld",
             model="Creator profile",
+            **extra,
         )
-        if profile is not None and profile.profile_url:
-            device_info["configuration_url"] = profile.profile_url
-        return device_info
 
     @property
     def unique_id_prefix(self) -> str:

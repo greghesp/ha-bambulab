@@ -34,6 +34,18 @@ STOP_BUTTON_DESCRIPTION = ButtonEntityDescription(
     translation_key="stop",
     entity_category=EntityCategory.CONFIG,
 )
+RETRY_LOAD_FILAMENT_BUTTON_DESCRIPTION = ButtonEntityDescription(
+    key="retry_load_filament",
+    icon="mdi:reload",
+    translation_key="retry_load_filament",
+    entity_category=EntityCategory.CONFIG,
+)
+DONE_LOAD_FILAMENT_BUTTON_DESCRIPTION = ButtonEntityDescription(
+    key="done_load_filament",
+    icon="mdi:check",
+    translation_key="done_load_filament",
+    entity_category=EntityCategory.CONFIG,
+)
 FORCE_REFRESH_BUTTON_DESCRIPTION = ButtonEntityDescription(
     key="refresh",
     icon="mdi:refresh",
@@ -93,7 +105,9 @@ async def async_setup_entry(
             BambuLabPauseButton(coordinator, entry),
             BambuLabResumeButton(coordinator, entry),
             BambuLabStopButton(coordinator, entry),
-            BambuLabRefreshButton(coordinator, entry)
+            BambuLabRefreshButton(coordinator, entry),
+            BambuLabRetryLoadFilamentButton(coordinator, entry),
+            BambuLabDoneLoadFilamentButton(coordinator, entry),
         ]
 
         if coordinator.get_model().supports_feature(Features.FIRE_ALARM_BUZZER):
@@ -196,6 +210,45 @@ class BambuLabStopButton(BambuLabButton):
     async def async_press(self) -> None:
         """ Stop the Print on button press"""
         self.coordinator.client.publish(STOP)
+
+
+class BambuLabLoadFilamentPromptButton(BambuLabButton):
+    """Answer the printer's 'observe the nozzle' prompt after an external spool load."""
+
+    _command: dict
+
+    @property
+    def available(self) -> bool:
+        """Only while the printer is waiting for the answer."""
+        return self.coordinator.data.print_error.awaiting_filament_load_confirmation
+
+    async def async_press(self) -> None:
+        if not self.coordinator.client.publish(self._command):
+            raise HomeAssistantError("The command could not be sent to the printer")
+
+
+class BambuLabRetryLoadFilamentButton(BambuLabLoadFilamentPromptButton):
+    """Retry pushing the external spool filament into the extruder."""
+
+    entity_description = RETRY_LOAD_FILAMENT_BUTTON_DESCRIPTION
+
+    @property
+    def _command(self) -> dict:
+        from .pybambu.commands import RETRY_LOAD_FILAMENT_TEMPLATE
+
+        return RETRY_LOAD_FILAMENT_TEMPLATE
+
+
+class BambuLabDoneLoadFilamentButton(BambuLabLoadFilamentPromptButton):
+    """Filament has come out of the nozzle: finish the load."""
+
+    entity_description = DONE_LOAD_FILAMENT_BUTTON_DESCRIPTION
+
+    @property
+    def _command(self) -> dict:
+        from .pybambu.commands import DONE_LOAD_FILAMENT_TEMPLATE
+
+        return DONE_LOAD_FILAMENT_TEMPLATE
 
 
 class BambuLabRefreshButton(BambuLabButton):

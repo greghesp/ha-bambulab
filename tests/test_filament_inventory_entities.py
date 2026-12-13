@@ -97,17 +97,26 @@ def test_inventory_service_lifecycle_without_printer():
             ),
         )
         entries = [
-            SimpleNamespace(entry_id=entry_id, data={
-                ENTRY_TYPE: ENTRY_TYPE_FILAMENT_INVENTORY, "region": "us", "email": "email",
-                "username": entry_id, "auth_token": "token",
-            }, options={})
+            SimpleNamespace(
+                entry_id=entry_id,
+                data={
+                    ENTRY_TYPE: ENTRY_TYPE_FILAMENT_INVENTORY,
+                    "region": "us",
+                    "email": "email",
+                    "username": entry_id,
+                    "auth_token": f"TEST_INVENTORY_TOKEN_{entry_id}",
+                },
+                options={},
+            )
             for entry_id in ("first", "second")
         ]
+        hass.config_entries.async_entries = MagicMock(return_value=entries)
         coordinators = [SimpleNamespace(async_refresh=AsyncMock(), async_shutdown=AsyncMock()) for entry in entries]
         with patch("custom_components.bambu_lab.BambuCloud"), \
              patch("custom_components.bambu_lab.BambuFilamentCoordinator", side_effect=coordinators):
             for entry in entries:
                 assert await async_setup_entry(hass, entry)
+            hass.config_entries.async_entries.assert_called_with(DOMAIN)
             hass.services.async_register.assert_called_with(
                 DOMAIN, "get_filament_inventory", async_get_filament_inventory,
                 supports_response=SupportsResponse.ONLY,

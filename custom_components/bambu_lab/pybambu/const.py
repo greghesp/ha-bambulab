@@ -75,6 +75,7 @@ class Features(IntEnum):
     ACTIVE_CHAMBER_HEATER = 27,
     AMS_DRYING_SETTINGS = 28,
     TOP_COVER_SENSOR = 29,
+    AMS_REMOTE_DRYING = (30,)
 
 
 class FansEnum(IntEnum):
@@ -211,6 +212,12 @@ AMS_FILAMENT_CHANGE_STEPS = {
     0x08: "checking_position",
     0x0B: "checking_position",
 }
+
+# print_error codes for "Please observe the nozzle. If the filament has been extruded, select 'Continue';
+# if it is not, push the filament forward slightly, and then select 'Retry'." The printer waits here
+# after an external spool load until it gets ams_control done (Continue) or resume (Retry).
+# 07FF is the main (right) extruder, 07FE the deputy (left) one on dual-nozzle printers.
+FILAMENT_LOAD_CONFIRMATION_ERRORS = frozenset({0x07FF8007, 0x07FE8007})
 
 AMS_STATUS_OPTIONS = sorted(set(AMS_STATUS_MAIN.values()) | set(AMS_FILAMENT_CHANGE_STEPS.values()) | {"unknown"})
 
@@ -393,6 +400,14 @@ class Print_Fun_Values(IntEnum):
     # {"print":{"fun":"3EC1AFFF9CFF"}} <- dev mode disabled
     # {"print":{"fun":"3EC18FFF9CFF"}} <- dev mode enabled
     MQTT_SIGNATURE_REQUIRED             = 0x20000000
+
+class Print_Fun2_Values(IntEnum):
+    # "fun2" is a hex string of any length, numbered from the lowest bit, as in
+    # Bambu Studio's DevUtil::get_flag_bits_no_border.
+    # Bit 5: the firmware accepts ams_filament_drying from the network. Bambu Studio
+    # (is_support_remote_dry) only offers remote drying when it is set.
+    REMOTE_DRYING = 0x00000020
+
 
 class Print_Flag3_Values(IntEnum):
     # Set in full push_status/pushall frames by firmware that uses the newer

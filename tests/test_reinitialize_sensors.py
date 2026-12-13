@@ -218,7 +218,7 @@ async def _unload_integration(monkeypatch, coordinator):
     cards = MagicMock()
     cards.async_unregister = AsyncMock()
     monkeypatch.setattr(integration, "BambuLabCardRegistration", lambda hass: cards)
-    coordinator.shutdown = lambda: None
+    coordinator.async_disconnect = AsyncMock()
     hass = coordinator.hass
     hass.data = {DOMAIN: {"entry": coordinator}}
     assert await integration.async_unload_entry(hass, coordinator.config_entry)

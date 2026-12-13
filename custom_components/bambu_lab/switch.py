@@ -40,14 +40,6 @@ CAMERA_IMAGE_SENSOR_DESCRIPION = SwitchEntityDescription(
     entity_category=EntityCategory.CONFIG,
 )
 
-FTP_SWITCH_DESCRIPTION = SwitchEntityDescription(
-    key="ftp",
-    icon="mdi:folder-network",
-    translation_key="ftp",
-    entity_category=EntityCategory.CONFIG,
-)
-
-
 async def async_setup_entry(
         hass: HomeAssistant,
         entry: ConfigEntry,
