@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 import requests
 
@@ -71,61 +72,105 @@ HTTP_SESSION = get_request_session(ARGS.client)
 
 
 def get_google_translation(to, content):
-  sourceLang = 'en'
-  targetLang = to
-  contentStr = content.strip('"')
-  url = f"https://translate.googleapis.com/translate_a/single?client=gtx&sl={sourceLang}&tl={targetLang}&dt=t&q={contentStr}"
-  response = send_request(HTTP_SESSION, "GET", url)
+    sourceLang = "en"
+    targetLang = to
+    contentStr = content.strip('"')
+    url = "https://translate.googleapis.com/translate_a/single"
+    params = {
+        "client": "gtx",
+        "sl": sourceLang,
+        "tl": targetLang,
+        "dt": "t",
+        "q": contentStr,
+    }
+    for attempt in range(3):
+        response = None
+        try:
+            response = send_request(HTTP_SESSION, "GET", url, params=params)
+        except (requests.exceptions.RequestException, OSError) as error:
+            print(
+                f"Google translation request failed for {targetLang}: {type(error).__name__}"
+            )
+        else:
+            if response.status_code == 200:
+                try:
+                    payload = response.json()
+                except ValueError:
+                    print(f"Google returned invalid JSON for {targetLang}.")
+                else:
+                    if (
+                        isinstance(payload, list)
+                        and payload
+                        and isinstance(payload[0], list)
+                        and any(
+                            isinstance(result, list)
+                            and result
+                            and isinstance(result[0], str)
+                            for result in payload[0]
+                        )
+                    ):
+                        break
+                    print(f"Unexpected Google response for {targetLang}.")
+            else:
+                print(
+                    f"Google translation request failed for {targetLang}: HTTP {response.status_code}"
+                )
+                if (
+                    response.status_code != 429
+                    and not 500 <= response.status_code < 600
+                ):
+                    print(response.text)
+                    return None
+        if attempt == 2:
+            if response is not None and response.status_code != 429:
+                print(response.text)
+            return None
+        time.sleep(2**attempt)
 
-    # -SessionVariable Session `
-    # -UserAgent ([Microsoft.PowerShell.Commands.PSUserAgent]::Chrome) `
-    # -Method Get `
-    # -ContentType 'application/json'
-
-  try:
-    payload = response.json()
-  except ValueError:
-    print(f"Google JSON response failed for: {url}")
-    print(response.text)
-    return None
-
-  if not payload or not isinstance(payload, list):
-    print(f"Unexpected Google response for: {url}")
-    print(payload)
-    return None
-
-  translation = ''
-  for result in payload[0]:
-    if isinstance(result, list) and result:
-      translation += result[0] or ''
-  translation = translation.replace("\\n", "\n")
-  translation = translation.replace("\u003e", ">")
-  return translation
+    translation = ""
+    for result in payload[0]:
+        if (
+            isinstance(result, list)
+            and result
+            and isinstance(result[0], (str, type(None)))
+        ):
+            translation += result[0] or ""
+    translation = translation.replace("\\n", "\n")
+    translation = translation.replace("\u003e", ">")
+    return translation
 
 
 def convert(old_source, new_source, target, language):
-  for entry in new_source:
-    if isinstance(new_source[entry], dict):
-      # This is a json node. Recursively process it.
-      if not entry in target:
-        # Target doesn't have this node yet. Add an empty one.
-        target[entry] = {}
-      convert(old_source.get(entry, {}), new_source[entry], target[entry], language)
-    else:
-      # We have a string.
-      if (not entry in target) or (not entry in old_source) or (old_source[entry] != new_source[entry]):
-        # Only translate when the English source text changed since the last release.
-        translation = get_google_translation(language, new_source[entry])
-        if translation is None:
-          print(f"Skipping '{entry}' because Google throttled; keeping existing translation.")
-          continue
-        print(f"{entry} = '{new_source[entry]}' -> '{translation}'")
-        target[entry] = translation
+    for entry in new_source:
+        if isinstance(new_source[entry], dict):
+            # This is a json node. Recursively process it.
+            if entry not in target:
+                # Target doesn't have this node yet. Add an empty one.
+                target[entry] = {}
+            convert(
+                old_source.get(entry, {}), new_source[entry], target[entry], language
+            )
+        else:
+            # We have a string.
+            if (
+                (entry not in target)
+                or (entry not in old_source)
+                or (old_source[entry] != new_source[entry])
+            ):
+                # Only translate when the English source text changed since the last release.
+                translation = get_google_translation(language, new_source[entry])
+                if translation is None:
+                    print(
+                        f"Skipping '{entry}' because Google translation failed; keeping existing translation."
+                    )
+                    continue
+                print(f"{entry} = '{new_source[entry]}' -> '{translation}'")
+                target[entry] = translation
 
-  for entry in target.copy():
-    if not entry in new_source:
-      print(f"Deleting: '{entry}'")
-      del target[entry]
+    for entry in target.copy():
+        if entry not in new_source:
+            print(f"Deleting: '{entry}'")
+            del target[entry]
 
 
 def get_last_release_content():

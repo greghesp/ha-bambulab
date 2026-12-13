@@ -133,3 +133,25 @@ def test_lan_entry_without_a_saved_login_shows_no_error(make_flow):
 
     assert form["errors"] == {}
     assert _default_mode(form) == "lan"
+
+
+@pytest.mark.parametrize(
+    ("saved_name", "expected"), [("", "X1C-SERIAL1"), ("Workshop", "Workshop")]
+)
+def test_lan_reconfigure_names_a_printer_saved_without_a_name(
+    make_flow, saved_name, expected
+):
+    # LAN setups made before v2.2.17 saved an empty name (issue #2429).
+    flow = make_flow([PRINTER])
+    flow._config_entry.options["name"] = saved_name
+    flow.hass.config_entries.async_reload = AsyncMock()
+    config_flow.BambuClient(None).get_device.return_value.info.device_type = "X1C"
+
+    asyncio.run(
+        flow.async_step_Lan(
+            {**USER_INPUT, "host": "192.0.2.1", "skip_local_mqtt": False}
+        )
+    )
+
+    update = flow.hass.config_entries.async_update_entry.call_args.kwargs
+    assert update["options"]["name"] == expected

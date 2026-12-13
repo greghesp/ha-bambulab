@@ -181,6 +181,8 @@ In YAML, any option you leave out is off, `plate` defaults to 1, and `ams_mappin
 
 ## Retry loading filament from external spool
 
+After `load_filament` with an external spool, the printer waits with "Please observe the nozzle" until it is told to retry or to continue. The **Retry loading filament** and **Filament loaded** buttons on the printer device do the same as these two actions, and are available only while the printer is waiting.
+
 <Property name="action" type="bambu_lab.retry_load_filament" required>
   Retry loading filament from external spool.
 

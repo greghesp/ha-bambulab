@@ -1,0 +1,1404 @@
+{
+  "device_automation": {
+    "trigger_type": {
+      "event_active_tray_changed": "تغيّر الدرج النشط",
+      "event_print_canceled": "أُلغيت الطباعة",
+      "event_print_failed": "فشلت الطباعة",
+      "event_print_finished": "انتهت الطباعة",
+      "event_print_started": "بدأت الطباعة",
+      "event_print_error": "خطأ في الطباعة",
+      "event_print_error_cleared": "زال خطأ الطباعة",
+      "event_print_layer_changed": "تغيّرت طبقة الطباعة",
+      "event_printer_error": "خطأ HMS",
+      "event_printer_error_cleared": "زال خطأ HMS",
+      "event_printer_missing_sdcard": "بطاقة SD غير موجودة",
+      "event_timelapse_downloaded": "اكتمل تنزيل فيديو التصوير المتسارع"
+    }
+  },
+  "config": {
+    "abort": {
+      "already_configured": "الجهاز مُهيّأ مسبقًا",
+      "no_printers": "لا تُظهر سحابة Bambu أي طابعات لهذا الحساب. تحقق من أن هذا هو الحساب الذي ترتبط به الطابعة. إذا كانت الطابعة في وضع LAN Only، فأضفها باستخدام وضع LAN بدلًا من ذلك.",
+      "device_not_found": "هذه الطابعة ليست في حساب سحابة Bambu. أعد المحاولة وسجّل الدخول بالحساب الذي ترتبط به الطابعة.",
+      "device_list_failed": "تعذّر الحصول على قائمة الطابعات من سحابة Bambu. تحقق من سجل Home Assistant وأعد المحاولة.",
+      "no_working_credentials": "لا تتوفر بيانات اعتماد صالحة لطابعات سحابة Bambu لهذا الحساب.",
+      "reconfigure_not_supported": "لا يمكن إعادة التهيئة بهذه الطريقة إلا لإدخالات حسابات MakerWorld.",
+      "reconfigure_successful": "حُدّثت بيانات اعتماد MakerWorld.",
+      "cloudflare": "حظرت Cloudflare محاولة الاتصال.",
+      "curl_unavailable": "مكتبة curl_cffi غير متوفرة."
+    },
+    "error": {
+      "cannot_connect": "تعذّر الاتصال. تحقق من بيانات الاعتماد.",
+      "cannot_connect_cloud_timeout": "انتهت المهلة أثناء محاولة الاتصال بسحابة Bambu Lab.",
+      "cannot_connect_cloud_access_denied": "رفضت سحابة Bambu Lab الوصول.",
+      "cannot_connect_cloud_connection_refused": "رفضت سحابة Bambu Lab الاتصال.",
+      "cannot_connect_cloud_address_unreachable": "يتعذّر الوصول إلى عنوان سحابة Bambu Lab.",
+      "cannot_connect_cloud_unknown": "خطأ غير معروف أثناء الاتصال بسحابة Bambu Lab.",
+      "cannot_connect_local_timeout": "تعذّر الاتصال. انتهت مهلة الاتصال.",
+      "cannot_connect_local_access_denied": "تعذّر الاتصال. رُفض الوصول، تحقق من رمز الوصول.",
+      "cannot_connect_local_incorrect_serial": "تعذّر الاتصال. أغلقت الطابعة الاتصال، تحقق من الرقم التسلسلي.",
+      "cannot_connect_local_incorrect_address": "تعذّر الاتصال. رُفض الاتصال، تحقق من عنوان IP.",
+      "cannot_connect_local_address_unreachable": "تعذّر الاتصال. يتعذّر الوصول إلى العنوان، تحقق من اتصال الشبكة.",
+      "cannot_connect_local_unknown": "تعذّر الاتصال. تحقق من الإعدادات المُدخلة.",
+      "invalid_auth": "المصادقة غير صالحة.",
+      "unknown": "خطأ غير متوقع.",
+      "incorrect_password": "رفضت Bambu Lab كلمة المرور. يجب أن تكون هذه كلمة مرور حسابك في Bambu Lab، وهي منفصلة عن كلمة مرور Google أو Apple أو Facebook. إن لم تكن لديك كلمة مرور، فاترك حقل كلمة المرور فارغًا لتسجيل الدخول برمز تحقق.",
+      "code_needed": "يجب إدخال رمز التحقق.",
+      "verifyCode": "رمز التحقق مطلوب. تحقق من بريدك الإلكتروني أو هاتفك.",
+      "code_expired": "انتهت صلاحية رمز التحقق، وطُلب رمز جديد. تحقق من بريدك الإلكتروني أو هاتفك.",
+      "code_incorrect": "رمز التحقق غير صحيح. أدخله مرة أخرى.",
+      "tfaCode": "رمز المصادقة الثنائية (2FA) مطلوب. أدخله الآن.",
+      "tfa_csrf_fallback": "نقطة نهاية المصادقة الثنائية لدى Bambu Lab ترفض الطلبات حاليًا. أُرسل رمز تحقق إلى بريدك الإلكتروني أو هاتفك بدلًا من ذلك، أدخله أدناه."
+    },
+    "step": {
+      "user": {
+        "description": "التهيئة عبر سحابة Bambu Lab هي الأبسط والأسرع. يمكن للحسابات التي تسجّل الدخول باستخدام Google أو Apple أو Facebook تسجيل الدخول برمز تحقق بدلًا من كلمة المرور.\n\rيمكنك أيضًا إعادة استخدام بيانات اعتماد صالحة من طابعات أخرى. إن وُجدت، فستُعرض حسب عنوان البريد الإلكتروني.\n\rأو يمكنك الاتصال بإدخال تفاصيل الاتصال المحلي للطابعة يدويًا. هذا مطلوب للطابعة في وضع LAN.",
+        "data": {
+          "printer_mode": "وضع تهيئة الطابعة:"
+        }
+      },
+      "makerworld": {
+        "title": "حساب MakerWorld",
+        "description": "استخدم بيانات اعتماد صالحة لسحابة Bambu من إدخال طابعة موجود. لا يلزم تسجيل دخول إضافي.",
+        "data": {
+          "username": "حساب Bambu:"
+        }
+      },
+      "filament_inventory": {
+        "title": "مخزون الخيوط",
+        "description": "استخدم بيانات اعتماد صالحة لسحابة Bambu من إدخال طابعة موجود. لا يلزم تسجيل دخول إضافي.",
+        "data": {
+          "username": "حساب Bambu:",
+          "credential_source": "مصدر بيانات الاعتماد:",
+          "filament_inventory_interval": "الفاصل الزمني لتحديث مخزون الخيوط (بالدقائق):"
+        }
+      },
+      "Bambu": {
+        "title": "الاتصال بسحابة Bambu Lab",
+        "description": "أدخل بيانات اعتماد Bambu Lab:",
+        "data": {
+          "region": "منطقة الحساب:",
+          "email": "البريد الإلكتروني أو رقم الهاتف",
+          "password": "كلمة المرور",
+          "newCode": "طلب رمز جديد",
+          "verifyCode": "رمز التحقق المُرسل إلى البريد الإلكتروني أو الهاتف",
+          "tfaCode": "رمز المصادقة الثنائية"
+        },
+        "data_description": {
+          "password": "اتركه فارغًا لتسجيل الدخول برمز تحقق يُرسل إلى بريدك الإلكتروني أو هاتفك، مثلًا إذا كنت تسجّل الدخول إلى Bambu Lab باستخدام Google أو Apple أو Facebook."
+        }
+      },
+      "Bambu_Choose_Device": {
+        "title": "اختيار الطابعة",
+        "data": {
+          "serial": "اختر الطابعة المراد إضافتها:"
+        }
+      },
+      "Bambu_Lan": {
+        "title": "إعداد الاتصال المحلي",
+        "description": "يمكنك اختيار الاتصال مباشرة بخادم MQTT في الطابعة بدلًا من سحابة Bambu Lab. يمنحك هذا مقاومة لانقطاعات سحابة Bambu Lab، لكن Bambu Lab تقيّد التحكم في الطابعة في هذا الوضع الهجين، لذا لن تتوفر بعض عناصر التحكم.\n\rبغض النظر عن هذا الاختيار، سيحصل التكامل على عنوان IP للطابعة من سحابة Bambu Lab ويتأكد من قدرته على الاتصال به، لأن ذلك مطلوب لدعم الكاميرا وسجل الطباعة والتصوير المتسارع. إذا تعذّر على Home Assistant الوصول إلى طابعتك، فيمكنك تعطيل هذا الفحص، لكنك ستفقد هذه الميزات.",
+        "data": {
+          "local_mqtt": "الاتصال مباشرة بخادم MQTT في الطابعة:",
+          "skip_local_mqtt": "تخطّي اختبار اتصال MQTT المحلي (غير مستحسن):",
+          "host": "عنوان IP المحلي للطابعة:",
+          "access_code": "رمز الوصول:",
+          "print_cache_count": "عدد النماذج المراد تخزينها مؤقتًا في Home Assistant (-1 لعدد غير محدود، 0 لعدم التخزين):",
+          "print_cache_max_mb": "الحد الأقصى للحجم الإجمالي للنماذج المخزنة مؤقتًا بالميغابايت (0 لعدم تقييد الحجم):",
+          "timelapse_cache_count": "عدد فيديوهات التصوير المتسارع المراد تخزينها مؤقتًا في Home Assistant (-1 لعدد غير محدود):",
+          "usage_hours": "ساعات الاستخدام الحالية (اختياري):"
+        },
+        "sections": {
+          "advanced": {
+            "name": "خيارات متقدمة",
+            "description": "لا تحتاج إلى هذه الخيارات إلا إذا كان إعدادك غير قياسي.",
+            "data": {
+              "disable_ssl_verify": "تعطيل التحقق من SSL",
+              "enable_firmware_update": "تفعيل دعم تحديث البرنامج الثابت",
+              "register_cards": "إضافة بطاقات Bambu Lab إلى موارد لوحة المعلومات (تبقى ما دام هذا الخيار مفعّلًا لأي طابعة):"
+            }
+          }
+        }
+      },
+      "Lan": {
+        "title": "الاتصال في وضع LAN",
+        "description": "أدخل عنوان IP المحلي للطابعة ورقمها التسلسلي ورمز الوصول. تجد رمز الوصول على شاشة الطابعة في إعدادات الشبكة (WLAN)، وتجد الرقم التسلسلي (SN) في إعدادات الجهاز.",
+        "data": {
+          "serial": "الرقم التسلسلي:",
+          "host": "عنوان IP المحلي للطابعة:",
+          "access_code": "رمز الوصول:",
+          "print_cache_count": "عدد النماذج المراد تخزينها مؤقتًا في Home Assistant (-1 لعدد غير محدود، 0 لعدم التخزين):",
+          "print_cache_max_mb": "الحد الأقصى للحجم الإجمالي للنماذج المخزنة مؤقتًا بالميغابايت (0 لعدم تقييد الحجم):",
+          "timelapse_cache_count": "عدد فيديوهات التصوير المتسارع المراد تخزينها مؤقتًا في Home Assistant (-1 لعدد غير محدود):",
+          "usage_hours": "ساعات الاستخدام الحالية (اختياري):"
+        },
+        "sections": {
+          "advanced": {
+            "name": "خيارات متقدمة",
+            "description": "لا تحتاج إلى هذه الخيارات إلا إذا كان إعدادك غير قياسي.",
+            "data": {
+              "disable_ssl_verify": "تعطيل التحقق من SSL",
+              "enable_firmware_update": "تفعيل دعم تحديث البرنامج الثابت",
+              "register_cards": "إضافة بطاقات Bambu Lab إلى موارد لوحة المعلومات (تبقى ما دام هذا الخيار مفعّلًا لأي طابعة):"
+            }
+          }
+        }
+      }
+    }
+  },
+  "options": {
+    "abort": {
+      "device_not_found": "هذه الطابعة ليست في حساب سحابة Bambu. أعد المحاولة وسجّل الدخول بالحساب الذي ترتبط به الطابعة.",
+      "device_list_failed": "تعذّر الحصول على قائمة الطابعات من سحابة Bambu. إذا انتهت صلاحية تسجيل الدخول المحفوظ، فأعد التهيئة واختر سحابة Bambu Lab لتسجيل الدخول. وإلا فتحقق من سجل Home Assistant وأعد المحاولة.",
+      "cloudflare": "حظرت Cloudflare محاولة الاتصال.",
+      "curl_unavailable": "مكتبة curl_cffi غير متوفرة.",
+      "no_working_credentials": "لا تتوفر بيانات اعتماد صالحة لطابعات سحابة Bambu لهذا الحساب.",
+      "no_ams": "لم يُتعرّف على أي وحدة AMS في هذه الطابعة بعد. انتظر حتى تتصل الطابعة وتُبلغ عن وحدات AMS لديها، ثم أعد المحاولة."
+    },
+    "error": {
+      "cannot_connect": "تعذّر الاتصال",
+      "cannot_connect_cloud_timeout": "انتهت المهلة أثناء محاولة الاتصال بسحابة Bambu Lab.",
+      "cannot_connect_cloud_access_denied": "رفضت سحابة Bambu Lab الوصول.",
+      "cannot_connect_cloud_connection_refused": "رفضت سحابة Bambu Lab الاتصال.",
+      "cannot_connect_cloud_address_unreachable": "يتعذّر الوصول إلى عنوان سحابة Bambu Lab.",
+      "cannot_connect_cloud_unknown": "خطأ غير معروف أثناء الاتصال بسحابة Bambu Lab.",
+      "cannot_connect_local_timeout": "تعذّر الاتصال. انتهت مهلة الاتصال.",
+      "cannot_connect_local_access_denied": "تعذّر الاتصال. رُفض الوصول، تحقق من رمز الوصول.",
+      "cannot_connect_local_incorrect_serial": "تعذّر الاتصال. أغلقت الطابعة الاتصال، تحقق من الرقم التسلسلي.",
+      "cannot_connect_local_incorrect_address": "تعذّر الاتصال. رُفض الاتصال، تحقق من عنوان IP.",
+      "cannot_connect_local_address_unreachable": "تعذّر الاتصال. يتعذّر الوصول إلى العنوان، تحقق من اتصال الشبكة.",
+      "cannot_connect_local_unknown": "تعذّر الاتصال. تحقق من الإعدادات المُدخلة.",
+      "invalid_auth": "المصادقة غير صالحة.",
+      "unknown": "خطأ غير متوقع.",
+      "incorrect_password": "رفضت Bambu Lab كلمة المرور. يجب أن تكون هذه كلمة مرور حسابك في Bambu Lab، وهي منفصلة عن كلمة مرور Google أو Apple أو Facebook. إن لم تكن لديك كلمة مرور، فاترك حقل كلمة المرور فارغًا لتسجيل الدخول برمز تحقق.",
+      "code_needed": "يجب إدخال رمز التحقق.",
+      "verifyCode": "رمز التحقق مطلوب. تحقق من بريدك الإلكتروني أو هاتفك.",
+      "code_expired": "انتهت صلاحية رمز التحقق، وطُلب رمز جديد. تحقق من بريدك الإلكتروني أو هاتفك.",
+      "code_incorrect": "رمز التحقق غير صحيح. أدخله مرة أخرى.",
+      "tfaCode": "رمز المصادقة الثنائية (2FA) مطلوب. أدخله الآن.",
+      "tfa_csrf_fallback": "نقطة نهاية المصادقة الثنائية لدى Bambu Lab ترفض الطلبات حاليًا. أُرسل رمز تحقق إلى بريدك الإلكتروني أو هاتفك بدلًا من ذلك، أدخله أدناه.",
+      "saved_login_failed": "لم تقبل سحابة Bambu تسجيل الدخول المحفوظ لهذه الطابعة. اختر سحابة Bambu Lab لتسجيل الدخول مجددًا، أو وضع LAN لإبقاء الطابعة على اتصال محلي فقط."
+    },
+    "step": {
+      "ams_heater": {
+        "title": "سخّان أو مجفف AMS خارجي",
+        "description": "لا تتصل سخّانات ومجففات AMS الإضافية بالشبكة، مثل SUNLU AMS Heater أو EIBOS Series X (Dyas/Tetras)، لذا يتحكم Home Assistant في كل منها بتشغيل أو إيقاف المقبس الذكي الذي يغذّيه بالكهرباء.\n\nاختر ذلك المقبس لكل وحدة AMS مركّب عليها سخّان، أو اتركه فارغًا. تحصل كل وحدة AMS مرتبطة على كيانات لوضع التجفيف بالسخّان وطاقة السخّان وحد الرطوبة وحد قطع الحرارة وحد مدة التشغيل.\n\nاضبط السخّان أو المجفف نفسه ليبدأ التسخين عند وصول الكهرباء إليه، حتى يؤدي تشغيل المقبس إلى بدء التجفيف فعلًا."
+      },
+      "init": {
+        "title": "ضبط إعدادات الاتصال",
+        "description": "التهيئة عبر سحابة Bambu Lab هي الأبسط والأسرع. يمكن للحسابات التي تسجّل الدخول باستخدام Google أو Apple أو Facebook تسجيل الدخول برمز تحقق بدلًا من كلمة المرور.\n\rيمكنك أيضًا إعادة استخدام بيانات اعتماد صالحة من طابعات أخرى. إن وُجدت، فستُعرض حسب عنوان البريد الإلكتروني.\n\rأو يمكنك الاتصال بإدخال تفاصيل الاتصال المحلي للطابعة يدويًا. هذا مطلوب للطابعة في وضع LAN.",
+        "data": {
+          "printer_mode": "وضع تهيئة الطابعة:"
+        }
+      },
+      "makerworld": {
+        "title": "حساب MakerWorld",
+        "description": "استخدم بيانات اعتماد صالحة لسحابة Bambu من إدخال طابعة موجود. لا يلزم تسجيل دخول إضافي.",
+        "data": {
+          "username": "حساب Bambu:",
+          "credential_source": "حساب Bambu:"
+        }
+      },
+      "filament_inventory": {
+        "title": "مخزون الخيوط",
+        "description": "استخدم بيانات اعتماد صالحة لسحابة Bambu من إدخال طابعة موجود. لا يلزم تسجيل دخول إضافي.",
+        "data": {
+          "username": "حساب Bambu:",
+          "credential_source": "مصدر بيانات الاعتماد:",
+          "filament_inventory_interval": "الفاصل الزمني لتحديث مخزون الخيوط (بالدقائق):"
+        }
+      },
+      "Bambu": {
+        "title": "الاتصال بسحابة Bambu Lab",
+        "description": "أدخل بيانات اعتماد Bambu Lab:",
+        "data": {
+          "region": "منطقة الحساب:",
+          "email": "البريد الإلكتروني أو رقم الهاتف",
+          "password": "كلمة المرور",
+          "newCode": "طلب رمز جديد",
+          "verifyCode": "رمز التحقق المُرسل إلى البريد الإلكتروني أو الهاتف",
+          "tfaCode": "رمز المصادقة الثنائية"
+        },
+        "data_description": {
+          "password": "اتركه فارغًا لتسجيل الدخول برمز تحقق يُرسل إلى بريدك الإلكتروني أو هاتفك، مثلًا إذا كنت تسجّل الدخول إلى Bambu Lab باستخدام Google أو Apple أو Facebook."
+        }
+      },
+      "Bambu_Lan": {
+        "title": "ضبط تهيئة الطابعة",
+        "description": "يمكنك اختيار الاتصال مباشرة بخادم MQTT في الطابعة بدلًا من سحابة Bambu Lab. يمنحك هذا مقاومة لانقطاعات سحابة Bambu Lab، لكن Bambu Lab تقيّد التحكم في الطابعة في هذا الوضع الهجين، لذا لن تتوفر بعض عناصر التحكم.\n\rبغض النظر عن هذا الاختيار، سيحصل التكامل على عنوان IP للطابعة من سحابة Bambu Lab ويتأكد من قدرته على الاتصال به، لأن ذلك مطلوب لدعم الكاميرا وسجل الطباعة والتصوير المتسارع. إذا تعذّر على Home Assistant الوصول إلى طابعتك، فيمكنك تعطيل هذا الفحص، لكنك ستفقد هذه الميزات.",
+        "data": {
+          "serial": "الطابعة المراد ضبط إعداداتها:",
+          "host": "عنوان IP المحلي للطابعة:",
+          "access_code": "رمز الوصول:",
+          "local_mqtt": "الاتصال مباشرة بخادم MQTT في الطابعة:",
+          "skip_local_mqtt": "تخطّي اختبار اتصال MQTT المحلي (غير مستحسن):",
+          "print_cache_count": "عدد النماذج المراد تخزينها مؤقتًا في Home Assistant (-1 لعدد غير محدود، 0 لعدم التخزين):",
+          "print_cache_max_mb": "الحد الأقصى للحجم الإجمالي للنماذج المخزنة مؤقتًا بالميغابايت (0 لعدم تقييد الحجم):",
+          "timelapse_cache_count": "عدد فيديوهات التصوير المتسارع المراد تخزينها مؤقتًا في Home Assistant (-1 لعدد غير محدود):",
+          "usage_hours": "ساعات الاستخدام الحالية (اختياري):"
+        },
+        "sections": {
+          "advanced": {
+            "name": "خيارات متقدمة",
+            "description": "هذه الخيارات المتقدمة وظائف تجريبية أو محفوفة بالمخاطر. اقرأ التوثيق واستخدمها على مسؤوليتك الخاصة.",
+            "data": {
+              "disable_ssl_verify": "تعطيل التحقق من SSL",
+              "enable_firmware_update": "تفعيل دعم تحديث البرنامج الثابت",
+              "register_cards": "إضافة بطاقات Bambu Lab إلى موارد لوحة المعلومات (تبقى ما دام هذا الخيار مفعّلًا لأي طابعة):"
+            }
+          }
+        }
+      },
+      "Lan": {
+        "title": "الاتصال في وضع LAN",
+        "description": "أدخل عنوان IP المحلي للطابعة ورمز الوصول. تجد رمز الوصول على شاشة الطابعة في إعدادات الشبكة (WLAN).",
+        "data": {
+          "host": "عنوان IP المحلي للطابعة:",
+          "access_code": "رمز الوصول:",
+          "print_cache_count": "عدد النماذج المراد تخزينها مؤقتًا في Home Assistant (-1 لعدد غير محدود، 0 لعدم التخزين):",
+          "print_cache_max_mb": "الحد الأقصى للحجم الإجمالي للنماذج المخزنة مؤقتًا بالميغابايت (0 لعدم تقييد الحجم):",
+          "timelapse_cache_count": "عدد فيديوهات التصوير المتسارع المراد تخزينها مؤقتًا في Home Assistant (-1 لعدد غير محدود):",
+          "usage_hours": "ساعات الاستخدام الحالية (اختياري):"
+        },
+        "sections": {
+          "advanced": {
+            "name": "خيارات متقدمة",
+            "description": "هذه الخيارات المتقدمة وظائف تجريبية أو محفوفة بالمخاطر. اقرأ التوثيق واستخدمها على مسؤوليتك الخاصة.",
+            "data": {
+              "disable_ssl_verify": "تعطيل التحقق من SSL",
+              "enable_firmware_update": "تفعيل دعم تحديث البرنامج الثابت",
+              "register_cards": "إضافة بطاقات Bambu Lab إلى موارد لوحة المعلومات (تبقى ما دام هذا الخيار مفعّلًا لأي طابعة):"
+            }
+          }
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "active_ams": {
+        "name": "نشط"
+      },
+      "drying": {
+        "name": "التجفيف"
+      },
+      "developer_lan_mode": {
+        "name": "وضع LAN للمطورين"
+      },
+      "door_open": {
+        "name": "الباب"
+      },
+      "p1s_upgrade_installed": {
+        "name": "حزمة ترقية P1S مركّبة"
+      },
+      "top_cover_open": {
+        "name": "الغطاء العلوي"
+      },
+      "timelapse": {
+        "name": "التصوير المتسارع"
+      },
+      "hms_errors": {
+        "name": "أخطاء HMS"
+      },
+      "print_error": {
+        "name": "خطأ في الطباعة"
+      },
+      "online": {
+        "name": "متصل"
+      },
+      "mqtt_encryption": {
+        "name": "تشفير MQTT"
+      },
+      "hybrid_mode_blocks_control": {
+        "name": "التحكم عبر MQTT الهجين محظور"
+      },
+      "firmware_update": {
+        "name": "البرنامج الثابت"
+      },
+      "extruder_filament_state": {
+        "name": "خيط الباثق"
+      },
+      "left_extruder_filament_state": {
+        "name": "خيط الباثق الأيسر"
+      },
+      "right_extruder_filament_state": {
+        "name": "خيط الباثق الأيمن"
+      }
+    },
+    "button": {
+      "hotend_rack_raise": {
+        "name": "رفع الرف"
+      },
+      "hotend_rack_lower": {
+        "name": "خفض الرف"
+      },
+      "pause": {
+        "name": "إيقاف مؤقت"
+      },
+      "resume": {
+        "name": "استئناف"
+      },
+      "stop": {
+        "name": "إيقاف"
+      },
+      "refresh": {
+        "name": "فرض التحديث"
+      },
+      "dev": {
+        "name": "تصحيح الأخطاء"
+      },
+      "buzzer_silence": {
+        "name": "الصفّارة - إسكات"
+      },
+      "buzzer_fire_alarm": {
+        "name": "الصفّارة - إنذار حريق"
+      },
+      "buzzer_beeping": {
+        "name": "الصفّارة - تنبيه صوتي"
+      }
+    },
+    "fan": {
+      "air_purifier": {
+        "name": "منقّي الهواء",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "auto": "تلقائي",
+              "silent": "صامت",
+              "standard": "قياسي",
+              "max": "أقصى"
+            }
+          }
+        }
+      },
+      "cooling_fan": {
+        "name": "مروحة التبريد"
+      },
+      "aux_fan": {
+        "name": "المروحة المساعدة"
+      },
+      "chamber_fan": {
+        "name": "مروحة الحجرة"
+      },
+      "secondary_aux_fan": {
+        "name": "المروحة المساعدة الثانوية"
+      },
+      "part_fan": {
+        "name": "مروحة تبريد القطعة"
+      },
+      "left_aux_fan": {
+        "name": "المروحة المساعدة اليسرى"
+      },
+      "right_aux_fan": {
+        "name": "المروحة المساعدة اليمنى"
+      },
+      "exhaust_fan": {
+        "name": "مروحة العادم"
+      }
+    },
+    "image": {
+      "p1p_camera": {
+        "name": "الكاميرا"
+      },
+      "cover_image": {
+        "name": "صورة الغلاف"
+      },
+      "pick_image": {
+        "name": "صورة تحديد العناصر"
+      }
+    },
+    "light": {
+      "chamber_light": {
+        "name": "إضاءة الحجرة"
+      },
+      "camera_light": {
+        "name": "إضاءة الكاميرا"
+      },
+      "heatbed_light": {
+        "name": "إضاءة السرير الساخن"
+      }
+    },
+    "number": {
+      "target_bed_temperature": {
+        "name": "درجة الحرارة المستهدفة للسرير"
+      },
+      "target_nozzle_temperature": {
+        "name": "درجة الحرارة المستهدفة للفوهة"
+      },
+      "target_chamber_temperature": {
+        "name": "درجة الحرارة المستهدفة للحجرة"
+      },
+      "ams_heater_humidity_on": {
+        "name": "رطوبة تشغيل السخّان"
+      },
+      "ams_heater_humidity_off": {
+        "name": "رطوبة إيقاف السخّان"
+      },
+      "ams_heater_max_temperature": {
+        "name": "حد قطع حرارة السخّان"
+      },
+      "ams_heater_max_runtime": {
+        "name": "أقصى مدة تشغيل للسخّان"
+      }
+    },
+    "select": {
+      "printing_speed": {
+        "name": "سرعة الطباعة",
+        "state": {
+          "silent": "صامتة",
+          "standard": "قياسية",
+          "sport": "رياضية",
+          "ludicrous": "فائقة"
+        }
+      },
+      "airduct_mode": {
+        "name": "وضع مجرى الهواء",
+        "state": {
+          "cooling": "تبريد",
+          "heating": "تسخين"
+        }
+      },
+      "liveview_camera": {
+        "name": "كاميرا البث المباشر",
+        "state": {
+          "main": "الكاميرا الرئيسية",
+          "birdseye": "كاميرا BirdsEye"
+        }
+      }
+    },
+    "sensor": {
+      "air_purifier_pm25": {
+        "name": "PM2.5"
+      },
+      "air_purifier_fan_speed": {
+        "name": "سرعة المروحة"
+      },
+      "makerworld_boosts_received": {
+        "name": "التعزيزات المستلمة"
+      },
+      "makerworld_prints_total": {
+        "name": "الطباعات شاملةً ملفات الطباعة"
+      },
+      "makerworld_downloads_total": {
+        "name": "التنزيلات شاملةً ملفات الطباعة"
+      },
+      "makerworld_points": {
+        "name": "النقاط"
+      },
+      "makerworld_points_earned": {
+        "name": "النقاط المكتسبة"
+      },
+      "makerworld_points_spent": {
+        "name": "النقاط المنفقة"
+      },
+      "makerworld_points_exclusive": {
+        "name": "النقاط الحصرية"
+      },
+      "makerworld_boost_tokens": {
+        "name": "رموز التعزيز"
+      },
+      "makerworld_boosts_used": {
+        "name": "التعزيزات المستخدمة"
+      },
+      "makerworld_boosts_expired": {
+        "name": "التعزيزات المنتهية الصلاحية"
+      },
+      "makerworld_downloads": {
+        "name": "التنزيلات"
+      },
+      "makerworld_instance_downloads": {
+        "name": "تنزيلات ملفات الطباعة"
+      },
+      "makerworld_prints": {
+        "name": "الطباعات"
+      },
+      "makerworld_instance_prints": {
+        "name": "طباعات ملفات الطباعة"
+      },
+      "makerworld_designs": {
+        "name": "النماذج المنشورة"
+      },
+      "makerworld_likes": {
+        "name": "الإعجابات"
+      },
+      "makerworld_collections": {
+        "name": "مرات الحفظ في المجموعات"
+      },
+      "makerworld_followers": {
+        "name": "المتابِعون"
+      },
+      "makerworld_following": {
+        "name": "المتابَعون"
+      },
+      "makerworld_level": {
+        "name": "المستوى"
+      },
+      "filament_inventory": {
+        "name": "مخزون الخيوط",
+        "state_attributes": {
+          "spools": {
+            "name": "البكرات"
+          },
+          "groups": {
+            "name": "مجموعات الخيوط"
+          },
+          "total_remaining_g": {
+            "name": "إجمالي الخيوط المتبقية"
+          }
+        }
+      },
+      "filament_inventory_total_remaining": {
+        "name": "المتبقي من مخزون الخيوط"
+      },
+      "airduct_mode": {
+        "name": "وضع مجرى الهواء",
+        "state": {
+          "cooling": "تبريد",
+          "heating": "تسخين",
+          "laser": "ليزر"
+        }
+      },
+      "tool_module": {
+        "name": "وحدة الأداة",
+        "state": {
+          "none": "غير مركّبة",
+          "laser10": "ليزر (10W)",
+          "laser40": "ليزر (40W)",
+          "cutter": "القاطع"
+        }
+      },
+      "processing_material": {
+        "name": "مادة الليزر/القاطع"
+      },
+      "check_in_remaining": {
+        "name": "المهلة المتبقية لتأكيد الحضور (الليزر)"
+      },
+      "track_switch_input": {
+        "name": "مدخل مبدّل المسار {input_number}",
+        "state": {
+          "left": "الفوهة اليسرى",
+          "right": "الفوهة اليمنى",
+          "empty": "فارغ"
+        }
+      },
+      "connected_nozzle": {
+        "name": "الفوهة المتصلة",
+        "state": {
+          "left": "اليسرى",
+          "right": "اليمنى",
+          "track_switch": "مبدّل المسار"
+        }
+      },
+      "wifi_signal": {
+        "name": "إشارة Wi-Fi"
+      },
+      "bed_temp": {
+        "name": "درجة حرارة السرير"
+      },
+      "target_bed_temp": {
+        "name": "درجة الحرارة المستهدفة للسرير"
+      },
+      "chamber_temp": {
+        "name": "درجة حرارة الحجرة"
+      },
+      "target_chamber_temp": {
+        "name": "درجة الحرارة المستهدفة للحجرة"
+      },
+      "target_nozzle_temp": {
+        "name": "درجة الحرارة المستهدفة للفوهة"
+      },
+      "nozzle_temp": {
+        "name": "درجة حرارة الفوهة"
+      },
+      "left_nozzle_temp": {
+        "name": "درجة حرارة الفوهة اليسرى"
+      },
+      "left_target_nozzle_temp": {
+        "name": "درجة الحرارة المستهدفة للفوهة اليسرى"
+      },
+      "right_nozzle_temp": {
+        "name": "درجة حرارة الفوهة اليمنى"
+      },
+      "right_target_nozzle_temp": {
+        "name": "درجة الحرارة المستهدفة للفوهة اليمنى"
+      },
+      "aux_fan_speed": {
+        "name": "سرعة المروحة المساعدة"
+      },
+      "cooling_fan_speed": {
+        "name": "سرعة مروحة التبريد"
+      },
+      "chamber_fan_speed": {
+        "name": "سرعة مروحة الحجرة"
+      },
+      "heatbreak_fan_speed": {
+        "name": "سرعة مروحة فاصل الحرارة"
+      },
+      "secondary_aux_fan_speed": {
+        "name": "سرعة المروحة المساعدة الثانوية"
+      },
+      "part_fan_speed": {
+        "name": "سرعة مروحة تبريد القطعة"
+      },
+      "left_aux_fan_speed": {
+        "name": "سرعة المروحة المساعدة اليسرى"
+      },
+      "right_aux_fan_speed": {
+        "name": "سرعة المروحة المساعدة اليمنى"
+      },
+      "exhaust_fan_speed": {
+        "name": "سرعة مروحة العادم"
+      },
+      "model_download_percentage": {
+        "name": "تنزيل النموذج"
+      },
+      "speed_profile": {
+        "name": "ملف السرعة",
+        "state": {
+          "silent": "صامت",
+          "standard": "قياسي",
+          "sport": "رياضي",
+          "ludicrous": "فائق"
+        },
+        "state_attributes": {
+          "modifier": {
+            "name": "المُعدِّل"
+          }
+        }
+      },
+      "printer_name": {
+        "name": "اسم الطابعة"
+      },
+      "stage": {
+        "name": "المرحلة الحالية",
+        "state": {
+          "offline": "غير متصلة",
+          "printing": "قيد الطباعة",
+          "auto_bed_leveling": "التسوية التلقائية للسرير",
+          "heatbed_preheating": "التسخين المسبق للسرير",
+          "heatbed_stabilizing": "تثبيت حرارة السرير",
+          "sweeping_xy_mech_mode": "مسح وضع ميكانيكا XY",
+          "changing_filament": "تغيير الخيط",
+          "m400_pause": "إيقاف مؤقت M400",
+          "paused_filament_runout": "متوقفة مؤقتًا: نفاد الخيط",
+          "heating_hotend": "تسخين الطرف الساخن",
+          "calibrating_extrusion": "معايرة البثق",
+          "scanning_bed_surface": "مسح سطح السرير",
+          "inspecting_first_layer": "فحص الطبقة الأولى",
+          "identifying_build_plate_type": "تحديد نوع لوح الطباعة",
+          "calibrating_micro_lidar": "معايرة Micro Lidar",
+          "homing_toolhead": "إرجاع رأس الطباعة إلى نقطة الأصل",
+          "cleaning_nozzle_tip": "تنظيف طرف الفوهة",
+          "checking_extruder_temperature": "فحص درجة حرارة الباثق",
+          "paused_user": "متوقفة مؤقتًا من المستخدم",
+          "paused_front_cover_falling": "متوقفة مؤقتًا: سقوط الغطاء الأمامي",
+          "calibrating_extrusion_flow": "معايرة تدفق البثق",
+          "paused_nozzle_temperature_malfunction": "متوقفة مؤقتًا: خلل في حرارة الفوهة",
+          "paused_heat_bed_temperature_malfunction": "متوقفة مؤقتًا: خلل في حرارة السرير",
+          "filament_unloading": "إخراج الخيط",
+          "paused_skipped_step": "متوقفة مؤقتًا: خطوات مفقودة",
+          "filament_loading": "إدخال الخيط",
+          "calibrating_motor_noise": "معايرة ضجيج المحرك",
+          "paused_ams_lost": "متوقفة مؤقتًا: فُقد الاتصال بوحدة AMS",
+          "paused_low_fan_speed_heat_break": "متوقفة مؤقتًا: انخفاض سرعة مروحة فاصل الحرارة",
+          "paused_chamber_temperature_control_error": "متوقفة مؤقتًا: خطأ في حرارة الحجرة",
+          "cooling_chamber": "تبريد الحجرة",
+          "paused_user_gcode": "متوقفة مؤقتًا: تعليمة G-code",
+          "motor_noise_showoff": "عرض ضجيج المحرك",
+          "paused_nozzle_filament_covered_detected": "متوقفة مؤقتًا: الفوهة مغطاة بالخيط",
+          "paused_cutter_error": "متوقفة مؤقتًا: خطأ في القاطع",
+          "paused_first_layer_error": "متوقفة مؤقتًا: خطأ في الطبقة الأولى",
+          "paused_nozzle_clog": "متوقفة مؤقتًا: انسداد الفوهة",
+          "check_absolute_accuracy_before_calibration": "فحص الدقة قبل المعايرة",
+          "absolute_accuracy_calibration": "معايرة الدقة المطلقة",
+          "check_absolute_accuracy_after_calibration": "فحص الدقة بعد المعايرة",
+          "calibrate_nozzle_offset": "معايرة إزاحة الفوهة",
+          "bed_level_high_temperature": "التسوية التلقائية للسرير بدرجة حرارة عالية",
+          "check_quick_release": "فحص تلقائي: ذراع التحرير السريع",
+          "check_door_and_cover": "فحص تلقائي: الباب والغطاء العلوي",
+          "laser_calibration": "معايرة الليزر",
+          "check_plaform": "فحص تلقائي: لوح الطباعة",
+          "check_birdeye_camera_position": "فحص تلقائي: موضع كاميرا BirdsEye",
+          "calibrate_birdeye_camera": "معايرة كاميرا BirdsEye",
+          "bed_level_phase_1": "التسوية التلقائية للسرير - المرحلة 1",
+          "bed_level_phase_2": "التسوية التلقائية للسرير - المرحلة 2",
+          "heating_chamber": "تسخين الحجرة",
+          "heated_bedcooling": "تبريد السرير الساخن",
+          "print_calibration_lines": "طباعة خطوط المعايرة",
+          "check_material": "فحص تلقائي: المادة",
+          "calibrating_live_view_camera": "معايرة كاميرا البث المباشر",
+          "waiting_for_heatbed_temperature": "انتظار وصول السرير إلى درجة الحرارة",
+          "check_material_position": "فحص تلقائي: موضع المادة",
+          "calibrating_cutter_model_offset": "معايرة إزاحة وحدة القاطع",
+          "measuring_surface": "قياس السطح",
+          "thermal_preconditioning": "التهيئة الحرارية المسبقة",
+          "homing_blade_holder": "إرجاع حامل الشفرة إلى نقطة الأصل",
+          "calibrating_camera_offset": "معايرة إزاحة الكاميرا",
+          "calibrating_blade_holder_position": "معايرة موضع حامل الشفرة",
+          "hotend_pick_place_test": "اختبار التقاط الطرف الساخن ووضعه",
+          "waiting_chamber_temperature_equalize": "انتظار استقرار درجة حرارة الحجرة",
+          "preparing_hotend": "تجهيز الطرف الساخن",
+          "calibrating_detection_nozzle_clumping": "معايرة موضع اكتشاف تكتّل المادة على الفوهة",
+          "purifying_chamber_air": "تنقية هواء الحجرة",
+          "measuring_rotary_attachment": "قياس الملحق الدوّار",
+          "moving_toolhead_above_purge_chute": "تحريك رأس الطباعة فوق مزلق التفريغ",
+          "cooling_nozzle": "تبريد الفوهة",
+          "moving_toolhead_to_center_of_heatbed": "تحريك رأس الطباعة إلى مركز السرير الساخن",
+          "active_arc_fitting": "ملاءمة الأقواس النشطة",
+          "hotend_type_detection": "اكتشاف نوع الطرف الساخن",
+          "build_plate_alignment_detection": "اكتشاف محاذاة لوح الطباعة",
+          "heatbed_surface_foreign_object_detection": "اكتشاف الأجسام الغريبة على سطح السرير الساخن",
+          "heatbed_underside_foreign_object_detection": "اكتشاف الأجسام الغريبة أسفل السرير الساخن",
+          "pre_extrusion_before_printing": "البثق المسبق قبل الطباعة",
+          "preparing_ams": "تجهيز AMS",
+          "idle": "خاملة"
+        }
+      },
+      "external_storage_connection": {
+        "name": "اتصال التخزين الخارجي",
+        "state": {
+          "connected": "متصل",
+          "disconnected": "غير متصل"
+        }
+      },
+      "external_storage_total": {
+        "name": "إجمالي سعة التخزين الخارجي"
+      },
+      "external_storage_used": {
+        "name": "المستخدم من التخزين الخارجي"
+      },
+      "external_storage_free": {
+        "name": "المتاح من التخزين الخارجي"
+      },
+      "sdcard_status": {
+        "name": "حالة بطاقة SD",
+        "state": {
+          "missing": "غير موجودة",
+          "normal": "طبيعية",
+          "abnormal": "غير طبيعية",
+          "readonly": "للقراءة فقط",
+          "not_applicable": "لا ينطبق"
+        }
+      },
+      "print_progress": {
+        "name": "تقدّم الطباعة"
+      },
+      "print_status": {
+        "name": "حالة الطباعة",
+        "state": {
+          "failed": "فاشلة",
+          "finish": "منتهية",
+          "idle": "خاملة",
+          "offline": "غير متصلة",
+          "prepare": "قيد التحضير",
+          "running": "قيد التشغيل",
+          "pause": "متوقفة مؤقتًا",
+          "slicing": "قيد التقطيع",
+          "init": "قيد التهيئة"
+        }
+      },
+      "printable_objects": {
+        "name": "العناصر القابلة للطباعة"
+      },
+      "skipped_objects": {
+        "name": "العناصر المتخطاة"
+      },
+      "mqtt_mode": {
+        "name": "وضع اتصال MQTT",
+        "state": {
+          "local": "محلي",
+          "bambu_cloud": "سحابة Bambu Lab"
+        }
+      },
+      "gcode_file": {
+        "name": "اسم ملف G-code"
+      },
+      "gcode_file_downloaded": {
+        "name": "ملف G-code المُنزَّل"
+      },
+      "remaining_drying_time": {
+        "name": "وقت التجفيف المتبقي"
+      },
+      "zone_temperature": {
+        "name": "درجة حرارة المنطقة {zone_number}",
+        "state_attributes": {
+          "zone": {
+            "name": "المنطقة"
+          },
+          "zone_id": {
+            "name": "معرّف المنطقة"
+          },
+          "slots": {
+            "name": "الفتحات"
+          },
+          "dry_setting": {
+            "name": "إعداد التجفيف"
+          }
+        }
+      },
+      "zone_humidity": {
+        "name": "رطوبة المنطقة {zone_number}",
+        "state_attributes": {
+          "zone": {
+            "name": "المنطقة"
+          },
+          "zone_id": {
+            "name": "معرّف المنطقة"
+          },
+          "slots": {
+            "name": "الفتحات"
+          },
+          "dry_setting": {
+            "name": "إعداد التجفيف"
+          }
+        }
+      },
+      "drying_temperature": {
+        "name": "درجة حرارة التجفيف"
+      },
+      "drying_duration": {
+        "name": "مدة التجفيف"
+      },
+      "drying_filament": {
+        "name": "الخيط قيد التجفيف"
+      },
+      "ams_temp": {
+        "name": "درجة الحرارة"
+      },
+      "humidity": {
+        "name": "الرطوبة"
+      },
+      "print_bed_type": {
+        "name": "نوع لوح الطباعة",
+        "state": {
+          "textured_plate": "Textured Plate",
+          "cool_plate": "Cool Plate / PLA Plate",
+          "hot_plate": "Smooth PEI Plate / High Temp Plate",
+          "eng_plate": "Engineering Plate",
+          "supertack_plate": "Cool Plate SuperTack"
+        }
+      },
+      "print_length": {
+        "name": "طول الطباعة"
+      },
+      "print_weight": {
+        "name": "وزن الطباعة"
+      },
+      "subtask_name": {
+        "name": "اسم المهمة"
+      },
+      "print_type": {
+        "name": "نوع الطباعة",
+        "state": {
+          "local": "محلي",
+          "cloud": "سحابي",
+          "idle": "خاملة",
+          "unknown": "غير معروف"
+        }
+      },
+      "start_time": {
+        "name": "وقت البدء"
+      },
+      "remaining_time": {
+        "name": "الوقت المتبقي"
+      },
+      "print_elapsed_time": {
+        "name": "الوقت المنقضي من الطباعة"
+      },
+      "end_time": {
+        "name": "وقت الانتهاء"
+      },
+      "last_timelapse": {
+        "name": "آخر تصوير متسارع"
+      },
+      "total_usage_hours": {
+        "name": "إجمالي الاستخدام"
+      },
+      "current_layer": {
+        "name": "الطبقة الحالية"
+      },
+      "total_layers": {
+        "name": "إجمالي عدد الطبقات"
+      },
+      "active_tray": {
+        "name": "الدرج النشط",
+        "state": {
+          "none": "لا شيء"
+        }
+      },
+      "left_extruder_tray": {
+        "name": "درج الباثق الأيسر",
+        "state": {
+          "none": "لا شيء"
+        }
+      },
+      "right_extruder_tray": {
+        "name": "درج الباثق الأيمن",
+        "state": {
+          "none": "لا شيء"
+        }
+      },
+      "filament_change_status": {
+        "name": "حالة تغيير الخيط",
+        "state": {
+          "idle": "خاملة",
+          "changing_filament": "تغيير الخيط",
+          "heating_nozzle": "تسخين الفوهة",
+          "cutting_filament": "قطع الخيط",
+          "pulling_back_filament": "سحب الخيط الحالي للخلف",
+          "pushing_new_filament": "دفع الخيط الجديد",
+          "purging_old_filament": "تفريغ الخيط القديم",
+          "checking_position": "فحص موضع الخيط",
+          "rfid_identifying": "التعرّف على شريحة RFID",
+          "filament_loaded": "الخيط مُدخَل",
+          "calibration": "المعايرة",
+          "cold_pull": "السحب البارد",
+          "self_check": "الفحص الذاتي",
+          "debug": "تصحيح الأخطاء",
+          "unknown": "غير معروف"
+        }
+      },
+      "nozzle_diameter": {
+        "name": "حجم الفوهة"
+      },
+      "nozzle_type": {
+        "name": "نوع الفوهة",
+        "state": {
+          "hardened_steel": "فولاذ مقسّى",
+          "stainless_steel": "فولاذ مقاوم للصدأ",
+          "tungsten_carbide": "كربيد التنغستن",
+          "high_flow_hardened_steel": "فولاذ مقسّى عالي التدفق",
+          "high_flow_stainless_steel": "فولاذ مقاوم للصدأ عالي التدفق",
+          "high_flow_tungsten_carbide": "كربيد التنغستن عالي التدفق",
+          "tpu_high_flow": "TPU عالي التدفق",
+          "unknown": "غير معروف"
+        }
+      },
+      "left_nozzle_diameter": {
+        "name": "حجم الفوهة اليسرى"
+      },
+      "left_nozzle_type": {
+        "name": "نوع الفوهة اليسرى",
+        "state": {
+          "hardened_steel": "فولاذ مقسّى",
+          "stainless_steel": "فولاذ مقاوم للصدأ",
+          "tungsten_carbide": "كربيد التنغستن",
+          "high_flow_hardened_steel": "فولاذ مقسّى عالي التدفق",
+          "high_flow_stainless_steel": "فولاذ مقاوم للصدأ عالي التدفق",
+          "high_flow_tungsten_carbide": "كربيد التنغستن عالي التدفق"
+        }
+      },
+      "right_nozzle_diameter": {
+        "name": "حجم الفوهة اليمنى"
+      },
+      "right_nozzle_type": {
+        "name": "نوع الفوهة اليمنى",
+        "state": {
+          "hardened_steel": "فولاذ مقسّى",
+          "stainless_steel": "فولاذ مقاوم للصدأ",
+          "tungsten_carbide": "كربيد التنغستن",
+          "high_flow_hardened_steel": "فولاذ مقسّى عالي التدفق",
+          "high_flow_stainless_steel": "فولاذ مقاوم للصدأ عالي التدفق",
+          "high_flow_tungsten_carbide": "كربيد التنغستن عالي التدفق"
+        }
+      },
+      "active_nozzle": {
+        "name": "الفوهة النشطة",
+        "state": {
+          "left": "اليسرى",
+          "right": "اليمنى"
+        }
+      },
+      "ip_address": {
+        "name": "عنوان IP"
+      },
+      "serial": {
+        "name": "الرقم التسلسلي"
+      },
+      "humidity_index": {
+        "name": "مؤشر الرطوبة"
+      },
+      "ams_status": {
+        "name": "الحالة",
+        "state": {
+          "idle": "خاملة",
+          "changing_filament": "تغيير الخيط",
+          "heating_nozzle": "تسخين الفوهة",
+          "cutting_filament": "قطع الخيط",
+          "pulling_back_filament": "سحب الخيط الحالي للخلف",
+          "pushing_new_filament": "دفع الخيط الجديد",
+          "purging_old_filament": "تفريغ الخيط القديم",
+          "checking_position": "فحص موضع الخيط",
+          "rfid_identifying": "التعرّف على شريحة RFID",
+          "filament_loaded": "الخيط مُدخَل",
+          "calibration": "المعايرة",
+          "cold_pull": "السحب البارد",
+          "self_check": "الفحص الذاتي",
+          "debug": "تصحيح الأخطاء",
+          "unknown": "غير معروف"
+        }
+      },
+      "external_spool": {
+        "name": "البكرة الخارجية",
+        "state_attributes": {
+          "active": {
+            "name": "نشط"
+          },
+          "bed_temp": {
+            "name": "درجة حرارة السرير"
+          },
+          "color": {
+            "name": "اللون"
+          },
+          "color_name": {
+            "name": "اسم اللون"
+          },
+          "cols": {
+            "name": "الألوان"
+          },
+          "ctype": {
+            "name": "نوع اللون"
+          },
+          "dry_temp": {
+            "name": "درجة حرارة التجفيف"
+          },
+          "dry_time": {
+            "name": "وقت التجفيف"
+          },
+          "empty": {
+            "name": "فارغ"
+          },
+          "in_extruder": {
+            "name": "في الباثق"
+          },
+          "k_value": {
+            "name": "قيمة K"
+          },
+          "name": {
+            "name": "الاسم"
+          },
+          "nozzle_temp_min": {
+            "name": "أدنى درجة حرارة للفوهة"
+          },
+          "nozzle_temp_max": {
+            "name": "أقصى درجة حرارة للفوهة"
+          },
+          "remain": {
+            "name": "الخيط المتبقي"
+          },
+          "remain_enabled": {
+            "name": "تقدير الخيط المتبقي مفعّل"
+          },
+          "tag_uid": {
+            "name": "الرقم التسلسلي للبكرة"
+          },
+          "type": {
+            "name": "النوع"
+          },
+          "filament_id": {
+            "name": "معرّف الخيط"
+          },
+          "tray_weight": {
+            "name": "الوزن الأقصى للخيط"
+          }
+        }
+      },
+      "tray": {
+        "name": "الدرج {tray_number}",
+        "state_attributes": {
+          "slot": {
+            "name": "الفتحة"
+          },
+          "active": {
+            "name": "نشط"
+          },
+          "bed_temp": {
+            "name": "درجة حرارة السرير"
+          },
+          "color": {
+            "name": "اللون"
+          },
+          "color_name": {
+            "name": "اسم اللون"
+          },
+          "cols": {
+            "name": "الألوان"
+          },
+          "ctype": {
+            "name": "نوع اللون"
+          },
+          "dry_temp": {
+            "name": "درجة حرارة التجفيف"
+          },
+          "dry_time": {
+            "name": "وقت التجفيف"
+          },
+          "empty": {
+            "name": "فارغ"
+          },
+          "in_extruder": {
+            "name": "في الباثق"
+          },
+          "k_value": {
+            "name": "قيمة K"
+          },
+          "name": {
+            "name": "الاسم"
+          },
+          "nozzle_temp_min": {
+            "name": "أدنى درجة حرارة للفوهة"
+          },
+          "nozzle_temp_max": {
+            "name": "أقصى درجة حرارة للفوهة"
+          },
+          "remain": {
+            "name": "الخيط المتبقي"
+          },
+          "remain_enabled": {
+            "name": "تقدير الخيط المتبقي مفعّل"
+          },
+          "tag_uid": {
+            "name": "الرقم التسلسلي للبكرة"
+          },
+          "tray_uuid": {
+            "name": "معرّف UUID للدرج"
+          },
+          "type": {
+            "name": "النوع"
+          },
+          "filament_id": {
+            "name": "معرّف الخيط"
+          },
+          "tray_weight": {
+            "name": "الوزن الأقصى للخيط"
+          }
+        }
+      },
+      "hotend_rack_holder_position": {
+        "name": "موضع الحامل",
+        "state": {
+          "unknown": "غير معروف",
+          "a_top": "الموضع A",
+          "b_top": "الموضع B",
+          "centre": "المنتصف"
+        }
+      },
+      "hotend_rack_holder_state": {
+        "name": "حالة الحامل",
+        "state": {
+          "unknown": "غير معروف",
+          "idle": "خاملة",
+          "hotend_centre": "توسيط الطرف الساخن",
+          "toolhead_centre": "توسيط رأس الطباعة",
+          "calibrate_hotend_rack": "معايرة الرف",
+          "cut_material": "قطع المادة",
+          "unlock_hotend": "فتح قفل الطرف الساخن",
+          "lift_hotend_rack": "رفع الرف",
+          "place_hotend": "وضع الطرف الساخن",
+          "pick_hotend": "التقاط الطرف الساخن",
+          "lock_hotend": "قفل الطرف الساخن"
+        }
+      },
+      "hotend_rack_swaptek_holder_position": {
+        "name": "موضع Swaptek (خام)"
+      },
+      "hotend_rack_swaptek_holder_state": {
+        "name": "حالة Swaptek (خام)"
+      },
+      "hotend_rack_hotend": {
+        "name": "الطرف الساخن {hotend_id}",
+        "state": {
+          "mounted": "مركّب",
+          "docked": "في المرسى",
+          "empty": "فارغ"
+        },
+        "state_attributes": {
+          "slot": {
+            "name": "الفتحة"
+          },
+          "nozzle_type": {
+            "name": "نوع الفوهة",
+            "state": {
+              "hardened_steel": "فولاذ مقسّى",
+              "stainless_steel": "فولاذ مقاوم للصدأ",
+              "tungsten_carbide": "كربيد التنغستن",
+              "high_flow_hardened_steel": "فولاذ مقسّى عالي التدفق",
+              "high_flow_stainless_steel": "فولاذ مقاوم للصدأ عالي التدفق",
+              "high_flow_tungsten_carbide": "كربيد التنغستن عالي التدفق",
+              "unknown": "غير معروف"
+            }
+          },
+          "nozzle_diameter": {
+            "name": "قطر الفوهة"
+          },
+          "serial": {
+            "name": "الرقم التسلسلي"
+          },
+          "max_temp": {
+            "name": "أقصى درجة حرارة"
+          },
+          "wear": {
+            "name": "التآكل"
+          },
+          "status": {
+            "name": "الحالة",
+            "state": {
+              "normal": "طبيعية",
+              "abnormal": "غير طبيعية",
+              "unknown": "غير معروف"
+            }
+          },
+          "color": {
+            "name": "اللون"
+          },
+          "filament_id": {
+            "name": "معرّف الخيط"
+          },
+          "filament_name": {
+            "name": "اسم الخيط"
+          }
+        }
+      },
+      "hotend_rack_hotend_used_time": {
+        "name": "مدة استخدام الطرف الساخن {hotend_id}"
+      },
+      "hotend_rack_printtool": {
+        "name": "أداة الطباعة {tool_number}",
+        "state": {
+          "mounted": "مركّبة",
+          "docked": "في المرسى",
+          "empty": "فارغة"
+        },
+        "state_attributes": {
+          "tool": {
+            "name": "الأداة"
+          },
+          "filament_diameter": {
+            "name": "قطر الخيط"
+          },
+          "filament_name": {
+            "name": "اسم الخيط"
+          },
+          "filament_type": {
+            "name": "نوع الخيط"
+          },
+          "remaining_weight_g": {
+            "name": "وزن الخيط المتبقي"
+          },
+          "remaining_percent": {
+            "name": "الخيط المتبقي"
+          },
+          "ams_id": {
+            "name": "معرّف AMS"
+          },
+          "ams_slot": {
+            "name": "فتحة AMS"
+          },
+          "nozzle_diameter": {
+            "name": "قطر الفوهة"
+          },
+          "nozzle_type": {
+            "name": "نوع الفوهة"
+          },
+          "nozzle_type_code": {
+            "name": "رمز نوع الفوهة"
+          },
+          "max_temperature": {
+            "name": "أقصى درجة حرارة"
+          },
+          "serial": {
+            "name": "الرقم التسلسلي"
+          },
+          "filament_id": {
+            "name": "معرّف الخيط"
+          },
+          "color": {
+            "name": "اللون"
+          },
+          "wear": {
+            "name": "التآكل"
+          },
+          "status_raw": {
+            "name": "الحالة (خام)"
+          }
+        }
+      },
+      "hotend_rack_printtool_temperature": {
+        "name": "درجة حرارة أداة الطباعة {tool_number}"
+      },
+      "hotend_rack_printtool_target_temperature": {
+        "name": "درجة الحرارة المستهدفة لأداة الطباعة {tool_number}"
+      },
+      "hotend_rack_printtool_used_time": {
+        "name": "مدة الطباعة لأداة الطباعة {tool_number}"
+      }
+    },
+    "camera": {
+      "camera": {
+        "name": "الكاميرا"
+      }
+    },
+    "switch": {
+      "camera": {
+        "name": "الكاميرا"
+      },
+      "imagecamera": {
+        "name": "كاميرا مستشعر الصور"
+      },
+      "prompt_sound": {
+        "name": "صوت التنبيه"
+      },
+      "ams_heater_drying": {
+        "name": "وضع التجفيف بالسخّان"
+      },
+      "ams_heater_power": {
+        "name": "طاقة السخّان"
+      }
+    },
+    "update": {
+      "firmware_update": {
+        "name": "تحديث البرنامج الثابت"
+      }
+    }
+  },
+  "selector": {
+    "configuration_type": {
+      "options": {
+        "bambu": "سحابة Bambu Lab",
+        "lan": "وضع LAN",
+        "makerworld": "إحصاءات حساب MakerWorld",
+        "ams_heater": "سخّان أو مجفف AMS خارجي (مقبس ذكي)",
+        "filament_inventory": "مخزون الخيوط"
+      }
+    }
+  },
+  "issues": {
+    "file_cache_not_persistent": {
+      "title": "مجلد الوسائط ليس على تخزين دائم",
+      "description": "مجلد الوسائط في Home Assistant (`{media_dir}`) ليس على وحدة تخزين مركّبة، لذا يضيع كل ما فيه عند إعادة إنشاء الحاوية، مثلًا عند تحديث Home Assistant. لذلك تُحفظ ذاكرة التخزين المؤقت لملفات الطباعة وفيديوهات التصوير المتسارع من Bambu Lab في `{cache_dir}` بدلًا منه، حيث لا تظهر في متصفح الوسائط وتُضمَّن في النسخ الاحتياطية للتهيئة.\n\nلإبقاء ذاكرة التخزين المؤقت في مجلد الوسائط، اربط `{media_dir}` بمجلد على المضيف (في Docker، أضف وحدة تخزين مثل `-v /path/on/host:{media_dir}`) ثم أعد تشغيل Home Assistant. ستُنقل ذاكرة التخزين المؤقت إلى هناك تلقائيًا وتختفي هذه الرسالة."
+    },
+    "authentication_failed": {
+      "title": "فشلت المصادقة",
+      "description": "فشلت محاولة الاتصال بخدمة Bambu Lab للجهاز {device}. أعد تهيئة التكامل وأدخل بيانات اعتماد جديدة."
+    },
+    "access_code_rejected": {
+      "title": "رُفض رمز الوصول",
+      "description": "رفضت الطابعة رمز الوصول المُهيّأ للجهاز {device}. يعني هذا عادةً أن الرمز أُعيد إنشاؤه، مثلًا بسبب إعادة التعيين إلى إعدادات المصنع. اقرأ رمز الوصول الجديد من شاشة إعدادات الشبكة في الطابعة، ثم أعد تهيئة التكامل به."
+    },
+    "no_external_storage": {
+      "title": "لم تُكتشف وحدة USB أو بطاقة SD",
+      "description": "لا توجد وحدة USB أو بطاقة SD متصلة بالجهاز {device}. وهذا مطلوب لكل الميزات التي تعتمد على اتصال FTP بالطابعة، مثل صورة الغلاف وتخطّي العناصر وسجل الطباعة."
+    },
+    "live_view_disabled": {
+      "title": "البث المباشر معطّل",
+      "description": "خيار LAN Only Liveview مُطفأ في الجهاز {device}، لذا لا يستطيع Home Assistant الوصول إلى الكاميرا. على شاشة اللمس في الطابعة، افتح الإعدادات (Settings) وشغّل **LAN Only Liveview** (في صفحة Network أو LAN Only، حسب الطراز). لا تحتاج إلى تشغيل وضع LAN Only نفسه، فيبقى تطبيق Bambu Handy يعمل وأنت خارج المنزل. تختفي هذه الرسالة تلقائيًا بمجرد أن تُبلغ الطابعة بأن البث المباشر مشغّل."
+    },
+    "mqtt_encryption_enabled": {
+      "title": "تشفير MQTT مفعّل",
+      "description": "تشفير MQTT مفعّل في الجهاز {device}. لا يستطيع هذا التكامل التحكم إلا في الإضاءة، وكل عناصر التحكم الأخرى غير متاحة. يجب ضبط الطابعة على وضع LAN للمطورين للسماح بالتحكم من Home Assistant."
+    },
+    "hybrid_mode_blocking": {
+      "title": "الاتصال الهجين يمنع التحكم",
+      "description": "الجهاز {device} متصل بالسحابة، لكن التكامل يستخدم معه اتصال MQTT محليًا. يمنع هذا ضبط درجات الحرارة وإعادة الطباعة من السجل. حوّل الاتصال إلى السحابة فقط لتفعيل التحكم الكامل."
+    }
+  }
+}

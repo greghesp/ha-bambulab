@@ -124,6 +124,7 @@ If neither is available, for example when a multi-filament print was started whi
 | Pause               | Unsigned MQTT only†                                        |
 | Resume              | Unsigned MQTT only†                                        |
 | Stop                | Unsigned MQTT only†                                        |
+| Retry loading filament / Filament loaded | Buttons. Answer the printer's "observe the nozzle" prompt after loading an external spool (same as the Retry and Done actions). Available only while the printer is waiting. Unsigned MQTT only† |
 | Force Refresh       | Button. Asks the printer for a full status update. Unsigned MQTT only† |
 | Bed temperature     | Not available in hybrid connection mode on P1 printers from firmware 01.07\*. Unsigned MQTT only† |
 | Chamber temperature | X1E/H2/H3C/X2D. Integration limit: 60°C on X1E, 65°C on the others. Same limits as bed temperature |
@@ -145,6 +146,7 @@ If neither is available, for example when a multi-filament print was started whi
 | Sensor            | Notes          |
 | ----------------- | -------------- |
 | Active tray       | If AMS present or dual nozzle. `tray_index` attribute: the index of the active tray |
+| Left extruder tray, Right extruder tray | Dual-nozzle printers only: the tray or external spool whose filament is loaded into that extruder, whether or not it is printing, as Bambu Studio draws it. `None` when the extruder holds no filament. Same attributes as Active tray |
 | Active            | Binary sensor: on while this AMS is feeding the printer |
 | Drying            | AMS 2 Pro/AMS HT/AMS 3H |
 | Connected nozzle  | Dual-nozzle printers only: Left or Right. Through a Filament Track Switch, the nozzle its loaded filament is routed to, otherwise Track switch |
@@ -174,6 +176,7 @@ drying binary sensors describe the whole AMS. It exposes up to nine trays.
 | Color               |            |
 | Color name          | Bambu Lab's English name for the color, e.g. `Jade White`. Only for Bambu Lab filament profiles, and only when the color is one Bambu Lab lists for that filament. |
 | Empty               | `true` when no spool is in the slot, or the tray is loading / scanning (RFID motion). See note below. |
+| In extruder         | `true` while filament from this tray is loaded into an extruder. On dual-nozzle printers that includes the extruder that isn't printing. |
 | Unknown             | `true` when a spool is loaded but `tray_type` is not set — sensor state shows `?`, matching the printer UI. |
 | State               | Raw MQTT tray `state` integer (bitmask). Diagnostic; used internally. |
 | K Value             | P1/A1/A2L only |
@@ -181,6 +184,7 @@ drying binary sensors describe the whole AMS. It exposes up to nine trays.
 | Nozzle max temp     |            |
 | Nozzle min temp     |            |
 | Remaining Filament  |            |
+| Remaining weight    | `remaining_weight_g`: grams left, as the printer shows it. Only printers that report it, such as the H3C with an AMS 3H, otherwise `None`. Also on Active tray and the extruder tray sensors. |
 | Spool serial number |            |
 | Type                | Filament type (e.g. `PLA`), `Empty`, or `?` |
 
@@ -191,6 +195,20 @@ drying binary sensors describe the whole AMS. It exposes up to nine trays.
 - **`empty: false`, `unknown: true`** — spool is present but not configured (`?` on the printer). Typical after inserting an unprofiled spool or using **Clear** in filament settings while the spool stays loaded.
 - **`empty: false`, `unknown: false`** — spool present with a correct profile.
 </Info>
+
+To be told when a spool runs low, trigger on the attribute, for example:
+
+```yaml
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.my_printer_ams_1_tray_1
+    attribute: remaining_weight_g
+    below: 100
+actions:
+  - action: notify.notify
+    data:
+      message: "{{ state_attr(trigger.entity_id, 'name') }} is down to {{ trigger.to_state.attributes.remaining_weight_g }} g"
+```
 
 ### External AMS heater or dryer (SUNLU AMS Heater, EIBOS Series X)
 
@@ -220,6 +238,7 @@ The heater is also switched off whenever the printer is offline, the AMS humidit
 | Active          | `true` while this slot is feeding the printer |
 | Color           |            |
 | Empty           | `true` when no filament is set on the holder. A loaded spool that isn't feeding stays `false`; see Active. |
+| In extruder     | `true` while filament fed straight from this spool is in an extruder. The holder has no sensor of its own, so this is the only sign that a spool is really there. On dual-nozzle printers that includes the extruder that isn't printing, unlike Active |
 | Unknown         |            |
 | State           |            |
 | K Value         | P1/A1/A2L only |
@@ -370,10 +389,13 @@ when the print status becomes `running` and off again when it is `finish` or
 ## MakerWorld
 
 A MakerWorld profile belongs to the same Bambu Lab account the cloud connection
-already signs into, so these are created automatically when the integration is
-set up with Bambu credentials and the account has a MakerWorld profile. They
-live on their own `MakerWorld (<name>)` device rather than on a printer, and are
-polled every 15 minutes.
+already signs into, so they reuse a printer entry's Bambu credentials. They are
+created when you add a **MakerWorld Account Statistics** entry (see
+[Setup](/setup#makerworld-account-statistics)) and the account has a MakerWorld
+profile. They live on their own `MakerWorld (<name>)` device rather than on a
+printer, and are polled every 4 hours, backing off to at most once a day while
+MakerWorld is not answering. To refresh sooner, call the
+`homeassistant.update_entity` action on any of them.
 
 | Sensor           | Notes                                                                 |
 | ---------------- | --------------------------------------------------------------------- |
@@ -388,11 +410,13 @@ polled every 15 minutes.
 | Collects         |                                                                       |
 | Followers        |                                                                       |
 | Level            | Attributes contain the profile name and URL                            |
+| Badges           | How many badges you hold; the attributes list their names              |
 
 The following are disabled by default - enable them in Home Assistant if you
 want them: Points spent, Exclusive points, Boosts used, Boosts expired, Print
 profile downloads, Print profile prints, Downloads incl. print profiles, Prints
-incl. print profiles, Following.
+incl. print profiles, Following, Featured models, Contest wins, Creator
+membership levels, Commercial license status, Redeemable cash.
 
 <Info>
 MakerWorld counts a print profile - which may sit on someone else's model -
@@ -400,6 +424,29 @@ separately from the model itself, and your profile page shows only the model
 half. The default Downloads and Prints sensors match the page; the "incl. print
 profiles" sensors add the other half, a figure MakerWorld does not display
 anywhere.
+</Info>
+
+<Info>
+Badge names come back in the language your MakerWorld account is set to, so
+the attribute reads differently depending on that setting.
+</Info>
+
+<Info>
+**Commercial license status** is the number MakerWorld's own API reports, and
+only `0` - no commercial license - has been seen on a live account. Other
+values are not documented anywhere, so the sensor passes the number through
+unchanged rather than inventing names for states nobody has confirmed. Its
+`can_subscribe` attribute says whether the account is eligible to subscribe.
+</Info>
+
+<Info>
+**Redeemable cash** is what MakerWorld's "Redeem cash" page offers the account
+right now, in whatever currency that account redeems in. Creator incentive
+earnings arrive as exclusive points and are cashed out there, so this is what
+that programme is currently worth to you - it stays at zero on an account that
+earns no exclusive points, which is why it is off by default. Its attributes
+carry the conversion rate per exclusive point, the payout limits and how many
+days a payout is reviewed for.
 </Info>
 
 <Info>

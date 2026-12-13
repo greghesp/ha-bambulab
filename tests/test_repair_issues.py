@@ -91,3 +91,45 @@ def test_new_repair_is_created(coordinator, registry):
     coordinator._report_no_external_storage_issue()
 
     assert _created_issue_ids() == ["no_external_storage_TESTSERIAL"]
+
+
+def _created_device_placeholder():
+    call = coordinator_module.issue_registry.async_create_issue.call_args
+    return call.kwargs["translation_placeholders"]["device"]
+
+
+def test_repair_names_the_configured_printer(coordinator):
+    coordinator._report_encryption_enabled_issue()
+
+    assert _created_device_placeholder() == "'Printer'"
+
+
+def test_repair_for_an_entry_saved_without_a_name_uses_the_device_name(
+    coordinator, monkeypatch
+):
+    # LAN setups made before v2.2.17 saved an empty name (issue #2429).
+    coordinator.config_entry.options = {"name": ""}
+    printer = SimpleNamespace(
+        identifiers={("bambu_lab", "TESTSERIAL")},
+        name="A1MINI_TESTSERIAL",
+        name_by_user="Garage A1",
+    )
+    monkeypatch.setattr(
+        coordinator_module.device_registry,
+        "async_entries_for_config_entry",
+        lambda *_: [printer],
+    )
+
+    coordinator._report_encryption_enabled_issue()
+
+    assert _created_device_placeholder() == "'Garage A1'"
+
+
+def test_repair_for_an_entry_saved_without_a_name_before_the_device_exists(
+    coordinator,
+):
+    coordinator.config_entry.options = {"name": ""}
+
+    coordinator._report_encryption_enabled_issue()
+
+    assert _created_device_placeholder() == "'A1MINI-TESTSERIAL'"

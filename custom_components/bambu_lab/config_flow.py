@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import logging
-import voluptuous as vol
-
-from typing import Any
 from collections import OrderedDict
+from typing import Any
 
+import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.components import ssdp
 from homeassistant.core import HomeAssistant, callback
@@ -26,26 +25,27 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_AMS_HEATERS,
+    DEFAULT_FILAMENT_INVENTORY_INTERVAL,
+    DEFAULT_PRINT_CACHE_MAX_MB,
     DOMAIN,
     ENTRY_TYPE,
     ENTRY_TYPE_FILAMENT_INVENTORY,
     ENTRY_TYPE_MAKERWORLD,
     LOGGER,
-    DEFAULT_FILAMENT_INVENTORY_INTERVAL,
-    DEFAULT_PRINT_CACHE_MAX_MB,
     OPTION_FILAMENT_INVENTORY_INTERVAL,
 )
+from .log_redaction import install_logging_filter, register_auth_token, register_serial
 from .pybambu import BambuClient, BambuCloud
 from .pybambu.bambu_cloud import (
     CloudflareError,
-    CurlUnavailableError,
-    CodeRequiredError,
     CodeExpiredError,
     CodeIncorrectError,
+    CodeRequiredError,
     CsrfError,
     CsrfObtainError,
+    CurlUnavailableError,
     IncorrectPasswordError,
-    TfaCodeRequiredError
+    TfaCodeRequiredError,
 )
 
 CONFIG_VERSION = 2
@@ -115,6 +115,7 @@ async def _get_working_account_credentials(
         email = options.get("email", "")
         entry_username = options.get("username", "")
         auth_token = options.get("auth_token", "")
+        register_auth_token(auth_token)
         if (
             not region or not email or not entry_username or not auth_token
             or entry_username != username or entry.entry_id in credentials
@@ -158,6 +159,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         return BambuOptionsFlowHandler(config_entry)
 
     def __init__(self) -> None:
+        install_logging_filter()
         # Set logging level to DEBUG during the configuration flow
         LOGGER.warning("Setting logging level to DEBUG")
         self.__logging_level = LOGGER.getEffectiveLevel()
@@ -195,6 +197,9 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is None:
             # Iterate over all existing entries and try any existing credentials to see if they work
             config_entries = self.hass.config_entries.async_entries(DOMAIN)
+            for config_entry in config_entries:
+                register_auth_token(config_entry.data.get("auth_token"))
+                register_auth_token(config_entry.options.get("auth_token"))
             LOGGER.debug(f"Found {len(config_entries)} existing config entries for the integration.")
             existing_makerworld_accounts = {
                 config_entry.data.get("username")
@@ -399,6 +404,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                         await self.hass.async_add_executor_job(
                             self._bambu_cloud.login_with_verification_code,
                             user_input['verifyCode'])
+                        register_auth_token(self._bambu_cloud.auth_token)
                         return await self.async_step_Bambu_Choose_Device(None)
                     else:
                         errors['base'] = "code_needed"
@@ -408,6 +414,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                         await self.hass.async_add_executor_job(
                             self._bambu_cloud.login_with_2fa_code,
                             user_input['tfaCode'])
+                        register_auth_token(self._bambu_cloud.auth_token)
                         return await self.async_step_Bambu_Choose_Device(None)
                     else:
                         errors['base'] = "code_needed"
@@ -420,6 +427,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                         user_input['region'],
                         user_input['email'],
                         user_input.get('password', ''))
+                    register_auth_token(self._bambu_cloud.auth_token)
                     return await self.async_step_Bambu_Choose_Device(None)
 
             # Handle possible failure cases
@@ -502,6 +510,9 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             self._bambu_cloud.get_device_list)
         if device_list is None:
             return self.async_abort(reason='device_list_failed')
+
+        for device in device_list:
+            register_serial(device.get("dev_id"))
 
         printer_list = []
         for device in device_list:
@@ -728,6 +739,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             # Serial must be upper case to work
             user_input['serial'] = user_input['serial'].upper()
+            register_serial(user_input["serial"])
 
             LOGGER.debug(f"Config Flow async_step_Lan: Testing local mqtt to '{user_input.get('host','')}'")
             config = {
@@ -741,6 +753,30 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             result = await bambu.try_connection()
 
             if result == 0:
+                force_ip = user_input["host"] != bambu.get_device().info.ip_address
+
+                # A second entry for the same printer would clash with the first one's
+                # entities, so update the existing entry's connection details instead.
+                existing_entry = self._existing_printer_entry(user_input["serial"])
+                if existing_entry is not None:
+                    LOGGER.debug(
+                        f"Config Flow: Updating existing entry {existing_entry.entry_id}"
+                    )
+                    return self.async_update_reload_and_abort(
+                        existing_entry,
+                        options={
+                            **existing_entry.options,
+                            "host": user_input["host"],
+                            "local_mqtt": True,
+                            "access_code": user_input["access_code"],
+                            "disable_ssl_verify": user_input["advanced"][
+                                "disable_ssl_verify"
+                            ],
+                            "force_ip": force_ip,
+                        },
+                        reason="already_configured_updated",
+                    )
+
                 printer_name = (
                     f"{bambu.get_device().info.device_type}-{user_input['serial']}"
                 )
@@ -773,9 +809,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                     "register_cards": user_input["advanced"].get(
                         "register_cards", True
                     ),
-                    "force_ip": (
-                        user_input["host"] != bambu.get_device().info.ip_address
-                    ),
+                    "force_ip": force_ip,
                 }
 
                 title = user_input['serial']
@@ -846,6 +880,13 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             last_step=True,
         )
 
+    def _existing_printer_entry(self, serial: str) -> config_entries.ConfigEntry | None:
+        """Return this integration's entry for the printer with this serial, if any."""
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if entry.data.get("serial") == serial:
+                return entry
+        return None
+
     async def async_step_ssdp(
             self, discovery_info: ssdp.SsdpServiceInfo
     ) -> FlowResult:
@@ -862,6 +903,10 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
     _config_entry: config_entries.ConfigEntry = None
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
+        register_serial(config_entry.data.get("serial"))
+        register_auth_token(config_entry.data.get("auth_token"))
+        register_auth_token(config_entry.options.get("auth_token"))
+        install_logging_filter()
         # Set logging level to DEBUG during the configuration flow
         LOGGER.warning("Setting logging level to DEBUG")
         self.__logging_level = LOGGER.getEffectiveLevel()
@@ -909,6 +954,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                     email = config_entry.options['email']
                     username = config_entry.options['username']
                     auth_token = config_entry.options['auth_token']
+                    register_auth_token(auth_token)
                     if await self.hass.async_add_executor_job(self._bambu_cloud.test_authentication,
                                                               region,
                                                               email,
@@ -984,6 +1030,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                         await self.hass.async_add_executor_job(
                             self._bambu_cloud.login_with_verification_code,
                             user_input['verifyCode'])
+                        register_auth_token(self._bambu_cloud.auth_token)
                         return await self.async_step_Bambu_Lan(None)
                     else:
                         errors['base'] = "code_needed"
@@ -993,6 +1040,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                         await self.hass.async_add_executor_job(
                             self._bambu_cloud.login_with_2fa_code,
                             user_input['tfaCode'])
+                        register_auth_token(self._bambu_cloud.auth_token)
                         return await self.async_step_Bambu_Lan(None)
                     else:
                         errors['base'] = "code_needed"
@@ -1005,6 +1053,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                         user_input['region'],
                         user_input['email'],
                         user_input.get('password', ''))
+                    register_auth_token(self._bambu_cloud.auth_token)
                     return await self.async_step_Bambu_Lan(None)
 
             # Handle possible failure cases
@@ -1319,7 +1368,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
 
             if result == 0:
                 printer_name = f"{bambu.get_device().info.device_type}-{config['serial']}"
-                printer_name = self._config_entry.options.get('name', printer_name)
+                printer_name = self._config_entry.options.get("name") or printer_name
                 LOGGER.debug(f"Options Flow: Writing entry for '{printer_name}'")
                 data = dict(self._config_entry.data)
                 options = dict(self._config_entry.options)

@@ -53,7 +53,7 @@ class MockMQTTClient:
         """Simulate connecting to an MQTT broker."""
         self._connected = True
         if self._on_connect:
-            self._on_connect(None, None, 0, None)
+            self._on_connect(None, None, {}, 0, None)
 
     def disconnect(self) -> None:
         """Simulate disconnecting from an MQTT broker."""

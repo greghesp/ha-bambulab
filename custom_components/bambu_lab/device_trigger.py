@@ -20,6 +20,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import DOMAIN, LOGGER
 
 TRIGGER_TYPES = {
+    "event_active_tray_changed",
     "event_print_canceled",
     "event_print_failed",
     "event_print_finished",

@@ -151,13 +151,16 @@ class BambuCloud:
             raise CsrfError()
         elif response.status_code == 429 and 'cloudflare' in response.text:
             LOGGER.error("TEMPORARY 429 BLOCK BY CLOUDFLARE")
-            raise CloudflareError(response.status_code, response.text)
+            raise CloudflareError()
         elif response.status_code == 400 and not return400:
             LOGGER.error(f"Connection failed with error code: {response.status_code}")
             LOGGER.debug(f"Response: '{response.text}'")
             raise PermissionError(response.status_code, response.text)
         elif response.status_code > 400:
             LOGGER.error(f"Connection failed with error code: {response.status_code}")
+            if response.status_code == 429:
+                # The body is an HTML page and callers log the exception.
+                raise PermissionError(response.status_code, "Too many requests")
             LOGGER.debug(f"Response: '{response.text}'")
             raise PermissionError(response.status_code, response.text)
         
@@ -458,10 +461,20 @@ class BambuCloud:
     def request_new_code(self):
         self._get_new_code()
 
-    def get_device_list(self) -> dict:
+    def get_device_list(self, raise_auth_error: bool = False) -> dict:
+        """Return the account's printers, or None if the cloud can't be asked.
+
+        With raise_auth_error, a token the cloud rejects (401/403 that isn't a
+        Cloudflare block) raises CloudAuthError instead, so the caller can tell
+        an expired login apart from a network or server failure."""
         LOGGER.debug("Getting device list from Bambu Cloud")
         try:
             response = self._get(BambuUrl.BIND)
+        except PermissionError as e:
+            status = e.args[0] if e.args else None
+            if raise_auth_error and status in AUTH_REJECTED_STATUS_CODES:
+                raise CloudAuthError(status) from e
+            return None
         except:
             return None
         return response.json()['devices']
@@ -761,6 +774,13 @@ class BambuCloud:
         """Retrieve the MakerWorld points ledger totals for the account."""
         LOGGER.debug("Getting MakerWorld points from Bambu Cloud")
         return self._get_makerworld_private(BambuUrl.POINT_BILL, "MakerWorld points")
+
+    def get_makerworld_cash(self) -> dict:
+        """Retrieve what the account can currently redeem for money."""
+        LOGGER.debug("Getting MakerWorld cash redemption progress from Bambu Cloud")
+        return self._get_makerworld_private(
+            BambuUrl.CASH_REDEEM, "MakerWorld cash redemption"
+        )
 
     def _get_makerworld_private(self, urlenum: BambuUrl, what: str) -> dict | None:
         """Best effort GET of an account private MakerWorld endpoint.
