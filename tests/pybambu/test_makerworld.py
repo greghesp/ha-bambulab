@@ -451,7 +451,7 @@ class TestMakerWorldWallet(unittest.TestCase):
             if key != "myAcountInfo"
         }
         profile = MakerWorldProfile.from_json(
-            PROFILE_RESPONSE, None, None, wallet, INCOME_RESPONSE
+            PROFILE_RESPONSE, wallet=wallet, income=INCOME_RESPONSE
         )
         self.assertEqual(profile.wallet_balance, 110.25)
         self.assertEqual(profile.wallet_currency, "USD")
@@ -481,9 +481,7 @@ class TestMakerWorldWallet(unittest.TestCase):
             {"remainingToTransfer": {}},
         ):
             with self.subTest(junk=junk):
-                profile = MakerWorldProfile.from_json(
-                    PROFILE_RESPONSE, wallet=junk
-                )
+                profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, wallet=junk)
                 self.assertIsNone(profile.wallet_balance)
 
     def test_as_float_accepts_what_an_api_plausibly_sends(self):
@@ -546,7 +544,6 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
             self.assertEqual(self.cloud.get_makerworld_cash(), CASH_RESPONSE)
         mock_get.assert_called_once_with(BambuUrl.CASH_REDEEM)
 
-
         response.json.return_value = WALLET_RESPONSE
         with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
             self.assertEqual(self.cloud.get_makerworld_wallet(), WALLET_RESPONSE)
@@ -564,7 +561,6 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
             self.assertIsNone(self.cloud.get_makerworld_points())
             self.assertIsNone(self.cloud.get_makerworld_boosts())
             self.assertIsNone(self.cloud.get_makerworld_cash())
-
 
             self.assertIsNone(self.cloud.get_makerworld_wallet())
             self.assertIsNone(self.cloud.get_makerworld_income())

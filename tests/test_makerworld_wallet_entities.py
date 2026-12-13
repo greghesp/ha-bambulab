@@ -62,7 +62,7 @@ def _sensor(coordinator, key):
 @pytest.fixture
 def coordinator():
     return _coordinator(
-        MakerWorldProfile.from_json(PROFILE, None, None, WALLET, INCOME)
+        MakerWorldProfile.from_json(PROFILE, wallet=WALLET, income=INCOME)
     )
 
 
@@ -107,7 +107,7 @@ def test_model_sales_carries_the_endpoint_total(coordinator):
 
 def test_account_without_a_wallet_reads_unknown_not_broken():
     sensor = _sensor(
-        _coordinator(MakerWorldProfile.from_json(PROFILE, None, None, None, None)),
+        _coordinator(MakerWorldProfile.from_json(PROFILE)),
         "makerworld_wallet_balance",
     )
     assert sensor.native_value is None
