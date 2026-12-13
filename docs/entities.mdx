@@ -416,7 +416,7 @@ The following are disabled by default - enable them in Home Assistant if you
 want them: Points spent, Exclusive points, Boosts used, Boosts expired, Print
 profile downloads, Print profile prints, Downloads incl. print profiles, Prints
 incl. print profiles, Following, Featured models, Contest wins, Creator
-membership levels, Commercial license status.
+membership levels, Commercial license status, Redeemable cash.
 
 <Info>
 MakerWorld counts a print profile - which may sit on someone else's model -
@@ -437,6 +437,16 @@ only `0` - no commercial license - has been seen on a live account. Other
 values are not documented anywhere, so the sensor passes the number through
 unchanged rather than inventing names for states nobody has confirmed. Its
 `can_subscribe` attribute says whether the account is eligible to subscribe.
+</Info>
+
+<Info>
+**Redeemable cash** is what MakerWorld's "Redeem cash" page offers the account
+right now, in whatever currency that account redeems in. Creator incentive
+earnings arrive as exclusive points and are cashed out there, so this is what
+that programme is currently worth to you - it stays at zero on an account that
+earns no exclusive points, which is why it is off by default. Its attributes
+carry the conversion rate per exclusive point, the payout limits and how many
+days a payout is reviewed for.
 </Info>
 
 <Info>

@@ -38,6 +38,20 @@ def badge_titles(value) -> tuple[str, ...] | None:
     )
 
 
+def as_float(value) -> float | None:
+    """Coerce an API value to float, treating anything unexpected as missing.
+
+    The type guard does the work `except TypeError` would. A tuple of exception
+    types is avoided on purpose: ruff's configured target version rewrites it
+    to syntax that the Python versions this runs on cannot parse."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return None
+
+
 @dataclass
 class MakerWorldProfile:
     """The subset of the MakerWorld profile response we surface as sensors."""
@@ -78,19 +92,35 @@ class MakerWorldProfile:
     creator_membership_levels: int | None = None
     commercial_license_status: int | None = None
     can_subscribe_commercial_license: bool | None = None
+    # The payout side. Creator incentive earnings arrive as exclusive points
+    # and are redeemed for money, so this is what that programme is worth to
+    # the account right now. The currency is whatever the account redeems in.
+    cash_redeemable: float | None = None
+    cash_currency: str = ""
+    cash_rate_per_point: float | None = None
+    cash_minimum: float | None = None
+    cash_maximum: float | None = None
+    cash_review_days: int | None = None
 
     @classmethod
-    def from_json(cls, data: dict, points: dict | None = None, boosts: dict | None = None) -> MakerWorldProfile:
+    def from_json(
+        cls,
+        data: dict,
+        points: dict | None = None,
+        boosts: dict | None = None,
+        cash: dict | None = None,
+    ) -> MakerWorldProfile:
         """Build the account picture.
 
         Only the profile is required. The points and boost calls need an
         authenticated token, so they are allowed to be missing - those sensors
         then report unavailable while the profile ones keep working."""
-        counts = data.get('MWCount') or {}
+        counts = data.get("MWCount") or {}
         personal = data.get('personal') or {}
         user_level = personal.get('userLevel') or {}
         points = points or {}
         boosts = boosts or {}
+        cash = cash or {}
         return cls(
             uid=as_int(data.get("uid")),
             name=data.get("name") or "",
@@ -131,6 +161,12 @@ class MakerWorldProfile:
             can_subscribe_commercial_license=as_bool(
                 data.get("canSubscribeCommercialLicense")
             ),
+            cash_redeemable=as_float(cash.get("canRedeemAmount")),
+            cash_currency=cash.get("currency") or "",
+            cash_rate_per_point=as_float(cash.get("oneExclusivePointAmount")),
+            cash_minimum=as_float(cash.get("redeemMinAmount")),
+            cash_maximum=as_float(cash.get("redeemMaxAmount")),
+            cash_review_days=as_int(cash.get("reviewDays")),
         )
 
     @property

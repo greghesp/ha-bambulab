@@ -554,6 +554,9 @@
       "makerworld_commercial_license": {
         "name": "Commercial license status"
       },
+      "makerworld_cash_redeemable": {
+        "name": "Redeemable cash"
+      },
       "filament_inventory": {
         "name": "Filament inventory",
         "state_attributes": {
