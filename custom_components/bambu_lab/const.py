@@ -79,6 +79,10 @@ OPTION_NAME = {
     Options.FIRMWAREUPDATE: "enable_firmware_update",
 }
 
+# Print snapshot: seconds between camera stills while a print is active, 0 = off
+# (issue #2355).
+OPTION_PRINT_SNAPSHOT_INTERVAL = "print_snapshot_interval"
+
 # Filament inventory ("Filament Manager") options.
 OPTION_FILAMENT_INVENTORY_INTERVAL = "filament_inventory_interval"
 DEFAULT_FILAMENT_INVENTORY_INTERVAL = 60  # minutes

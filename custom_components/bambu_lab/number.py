@@ -108,6 +108,12 @@ async def async_setup_entry(
             if description.exists_fn(coordinator):
                 async_add_entities([BambuLabNumber(coordinator, description, entry)])
 
+    from .print_snapshot import PrintSnapshotIntervalNumber, has_print_snapshot_camera
+
+    # A local setting, not a printer command, so it is offered in hybrid mode too.
+    if has_print_snapshot_camera(coordinator):
+        async_add_entities([PrintSnapshotIntervalNumber(coordinator, entry)])
+
     heaters = getattr(coordinator, "ams_heaters", {})
     for index, ams in coordinator.get_model().ams.data.items():
         if ams is not None and ams.serial in heaters:
