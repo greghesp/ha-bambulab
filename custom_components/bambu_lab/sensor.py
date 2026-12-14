@@ -404,11 +404,6 @@ class BambuLabMakerWorldSensor(MakerWorldEntity, SensorEntity):
         return self.entity_description.value_fn(self)
 
     @property
-    def available(self) -> bool:
-        """Return if entity is available."""
-        return super().available and self.profile is not None
-
-    @property
     def native_unit_of_measurement(self) -> str | None:
         """Return the unit, which for money follows the account's currency."""
         if self.entity_description.unit_fn is None:
@@ -416,6 +411,11 @@ class BambuLabMakerWorldSensor(MakerWorldEntity, SensorEntity):
         if self.profile is None:
             return None
         return self.entity_description.unit_fn(self) or None
+
+    @property
+    def available(self) -> bool:
+        """Return if entity is available."""
+        return super().available and self.profile is not None
 
     @property
     def extra_state_attributes(self) -> dict:
