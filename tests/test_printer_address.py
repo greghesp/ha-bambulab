@@ -87,7 +87,7 @@ class _Network:
         return SimpleNamespace(try_connection=try_connection)
 
     def cloud(self, *args):
-        def get_device_list():
+        def get_device_list(raise_auth_error=False):
             self.cloud_calls += 1
             return self.devices
 
