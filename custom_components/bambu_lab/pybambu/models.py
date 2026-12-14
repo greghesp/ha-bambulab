@@ -117,6 +117,8 @@ VERSION_INFO_RETRY_MIN = 5
 VERSION_INFO_RETRY_MAX = 300
 # How many remote file names to log when no model candidate matches the running job.
 MODEL_CANDIDATES_LOGGED = 40
+# Minimum time between remote model download progress updates.
+MODEL_DOWNLOAD_PROGRESS_INTERVAL = 10.0
 
 # AMS HT units report ids from 128 up.
 AMS_HT_FIRST_ID = 128
@@ -2510,18 +2512,30 @@ class PrintJob:
 
         total_start_time = time.time()
         last_percentage = -1
+        last_progress_time: float | None = None
         self._ftp_download_percentage = 0
 
         def download_progress_callback(percentage: int) -> None:
-            nonlocal last_percentage
+            nonlocal last_percentage, last_progress_time
             if last_percentage == percentage:
                 return
-            LOGGER.debug(f"Remote model download progress: {percentage:.0f}%")
+
             self._ftp_download_percentage = int(percentage)
-            last_percentage = percentage
             self._client.callback("event_printer_data_update")
             if progress_callback:
                 progress_callback(percentage)
+
+            current_time = time.monotonic()
+            if (
+                percentage < 100
+                and last_progress_time is not None
+                and current_time - last_progress_time < MODEL_DOWNLOAD_PROGRESS_INTERVAL
+            ):
+                return
+
+            LOGGER.debug(f"Remote model download progress: {percentage:.0f}%")
+            last_percentage = percentage
+            last_progress_time = current_time
 
         try:
             downloaded_size = self._download_remote_file_atomic(
@@ -2530,7 +2544,7 @@ class PrintJob:
                 cache_file_path,
                 progress_callback=download_progress_callback,
             )
-            self._ftp_download_percentage = 100
+            download_progress_callback(100)
             download_time = time.time() - total_start_time
             download_speed = downloaded_size / download_time if download_time > 0 else 0
             LOGGER.debug(
@@ -3011,7 +3025,7 @@ class PrintJob:
             return
         if self._client._timelapse_cache_count == 0:
             return
-        thread = threading.Thread(target=self._async_download_timelapse)
+        thread = threading.Thread(target=self._async_download_timelapse, daemon=True)
         thread.start()
         
     def _async_download_timelapse(self):
@@ -3072,7 +3086,36 @@ class PrintJob:
                                 f"Downloading timelapse '{remote_file.path}' from "
                                 f"{remote_file.source}/{remote_file.storage}"
                             )
-                            self._download_remote_file_atomic(source, remote_file, local_file_path)
+                            last_percentage = -1
+                            last_progress_time: float | None = None
+
+                            def download_progress_callback(percentage: int) -> None:
+                                nonlocal last_percentage, last_progress_time
+                                if last_percentage == percentage:
+                                    return
+
+                                current_time = time.monotonic()
+                                if (
+                                    percentage < 100
+                                    and last_progress_time is not None
+                                    and current_time - last_progress_time
+                                    < MODEL_DOWNLOAD_PROGRESS_INTERVAL
+                                ):
+                                    return
+
+                                LOGGER.debug(
+                                    f"Timelapse download progress: {percentage:.0f}%"
+                                )
+                                last_percentage = percentage
+                                last_progress_time = current_time
+
+                            self._download_remote_file_atomic(
+                                source,
+                                remote_file,
+                                local_file_path,
+                                progress_callback=download_progress_callback,
+                            )
+                            download_progress_callback(100)
 
                         self._download_timelapse_thumbnail(source, remote_file, local_file_path)
                         self.last_timelapse_path = str(local_file_path)
@@ -3118,7 +3161,8 @@ class PrintJob:
             # Only start a new thread if there
             LOGGER.debug("Starting remote media thread.")
             self._ftpThread = threading.Thread(
-                target=self._async_download_task_data_from_printer
+                target=self._async_download_task_data_from_printer,
+                daemon=True,
             )
             self._ftpThread.start()
         else:
