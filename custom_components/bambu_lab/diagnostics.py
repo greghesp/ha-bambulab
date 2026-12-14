@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
+from functools import partial
+from ipaddress import IPv4Address
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
@@ -34,9 +36,25 @@ TO_REDACT = [
     "modelId"
 ]
 
+def _mask_middle(value: str, prefix: int, suffix: int) -> str:
+    if len(value) <= prefix + suffix:
+        return "*" * len(value)
+    return value[:prefix] + "*" * (len(value) - prefix - suffix) + value[-suffix:]
+
+
+def _mask_ip_address(value: str) -> str:
+    if not value:
+        return value
+    try:
+        return f"*.*.*.{IPv4Address(value).packed[-1]}"
+    except ValueError:
+        return async_redact_data({"value": value}, ("value",))["value"]
+
+
 PARTIAL_REDACTION = {
-    "tag_uid": (4, 4),
-    "tray_uuid": (6, 6),
+    "tag_uid": partial(_mask_middle, prefix=4, suffix=4),
+    "tray_uuid": partial(_mask_middle, prefix=6, suffix=6),
+    "_ip_address": _mask_ip_address,
 }
 
 
@@ -53,11 +71,7 @@ def redact_diagnostics(data: Any) -> Any:
             if key not in PARTIAL_REDACTION:
                 result[key] = mask_partial(item)
             elif isinstance(item, str):
-                prefix, suffix = PARTIAL_REDACTION[key]
-                if len(item) <= prefix + suffix:
-                    result[key] = "*" * len(item)
-                else:
-                    result[key] = item[:prefix] + "*" * (len(item) - prefix - suffix) + item[-suffix:]
+                result[key] = PARTIAL_REDACTION[key](item)
             else:
                 result[key] = async_redact_data({key: item}, (key,))[key]
         return result

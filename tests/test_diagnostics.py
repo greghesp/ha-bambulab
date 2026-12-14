@@ -53,6 +53,19 @@ def test_partial_redaction_short_empty_and_unexpected_values():
     assert result[2] == {"tag_uid": "********", "tray_uuid": "************"}
 
 
+def test_ip_address_masks_first_three_octets():
+    data = {"info": [{"_ip_address": "192.0.2.169"}, {"_ip_address": "printer.local"},
+                     {"_ip_address": ""}, {"_ip_address": None}, {"_ip_address": 123}]}
+
+    result = redact_diagnostics(data)["info"]
+
+    assert result[0]["_ip_address"] == "*.*.*.169"
+    assert result[1]["_ip_address"] != "printer.local"
+    assert result[2]["_ip_address"] == ""
+    assert result[3]["_ip_address"] is None
+    assert result[4]["_ip_address"] != 123
+
+
 def test_downloaded_diagnostics_masks_raw_and_serialized_tray_data():
     tag_uid = "ABCD123456007890"
     tray_uuid = "ABCDEF0123456789ABCDEF0123456789"
@@ -60,7 +73,7 @@ def test_downloaded_diagnostics_masks_raw_and_serialized_tray_data():
     device = SimpleNamespace(
         push_all_data={"ams": {"tray": [tray]}},
         get_version_data={"serial": "test-serial"},
-        info=SimpleNamespace(online=False),
+        info=SimpleNamespace(online=False, _ip_address="192.0.2.169"),
         tray=SimpleNamespace(**tray),
         supports_feature=lambda feature: False,
     )
@@ -78,6 +91,7 @@ def test_downloaded_diagnostics_masks_raw_and_serialized_tray_data():
         assert masked["tray_uuid"] == "ABCDEF********************456789"
     assert result["get_version"]["info"]["serial"] != "test-serial"
     assert result["config_entry"]["access_code"] != "secret"
+    assert result["device_state"]["info"]["_ip_address"] == "*.*.*.169"
     assert device.push_all_data["ams"]["tray"][0] == tray
     assert device.tray.tag_uid == tag_uid
 
