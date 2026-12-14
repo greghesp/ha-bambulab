@@ -213,6 +213,12 @@ AMS_FILAMENT_CHANGE_STEPS = {
     0x0B: "checking_position",
 }
 
+# print_error codes for "Please observe the nozzle. If the filament has been extruded, select 'Continue';
+# if it is not, push the filament forward slightly, and then select 'Retry'." The printer waits here
+# after an external spool load until it gets ams_control done (Continue) or resume (Retry).
+# 07FF is the main (right) extruder, 07FE the deputy (left) one on dual-nozzle printers.
+FILAMENT_LOAD_CONFIRMATION_ERRORS = frozenset({0x07FF8007, 0x07FE8007})
+
 AMS_STATUS_OPTIONS = sorted(set(AMS_STATUS_MAIN.values()) | set(AMS_FILAMENT_CHANGE_STEPS.values()) | {"unknown"})
 
 GCODE_STATE_OPTIONS = [
@@ -432,28 +438,38 @@ class BambuUrl(IntEnum):
     POINT_BILL = 14,
     BOOST_RIGHT = 15,
     FILAMENTS = 16,
+    CASH_REDEEM = (17,)
+    WALLET_SUMMARY = (18,)
+    WALLET_INCOME = (19,)
+
 
 BAMBU_URL = {
-    BambuUrl.LOGIN: 'https://api.bambulab.com/v1/user-service/user/login',
-    BambuUrl.TFA_LOGIN: 'https://bambulab.com/api/sign-in/tfa',
-    BambuUrl.EMAIL_CODE: 'https://api.bambulab.com/v1/user-service/user/sendemail/code',
-    BambuUrl.SMS_CODE: 'https://bambulab.cn/api/v1/user-service/user/sendsmscode',
-    BambuUrl.BIND: 'https://api.bambulab.com/v1/iot-service/api/user/bind',
-    BambuUrl.SLICER_SETTINGS: 'https://api.bambulab.com/v1/iot-service/api/slicer/setting?version=1.10.0.89&public=false',
-    BambuUrl.TASKS: 'https://api.bambulab.com/v1/user-service/my/tasks',
-    BambuUrl.PROJECTS: 'https://api.bambulab.com/v1/iot-service/api/user/project',
-    BambuUrl.PREFERENCE: 'https://api.bambulab.com/v1/design-user-service/my/preference',
-    BambuUrl.CSRF: 'https://bambulab.com/api/csrf',
+    BambuUrl.LOGIN: "https://api.bambulab.com/v1/user-service/user/login",
+    BambuUrl.TFA_LOGIN: "https://bambulab.com/api/sign-in/tfa",
+    BambuUrl.EMAIL_CODE: "https://api.bambulab.com/v1/user-service/user/sendemail/code",
+    BambuUrl.SMS_CODE: "https://bambulab.cn/api/v1/user-service/user/sendsmscode",
+    BambuUrl.BIND: "https://api.bambulab.com/v1/iot-service/api/user/bind",
+    BambuUrl.SLICER_SETTINGS: "https://api.bambulab.com/v1/iot-service/api/slicer/setting?version=1.10.0.89&public=false",
+    BambuUrl.TASKS: "https://api.bambulab.com/v1/user-service/my/tasks",
+    BambuUrl.PROJECTS: "https://api.bambulab.com/v1/iot-service/api/user/project",
+    BambuUrl.PREFERENCE: "https://api.bambulab.com/v1/design-user-service/my/preference",
+    BambuUrl.CSRF: "https://bambulab.com/api/csrf",
     # The account's own MakerWorld profile - everything in one authenticated
     # response, including the points balance and boosts received.
-    BambuUrl.MY_PROFILE: 'https://api.bambulab.com/v1/design-user-service/my/profile',
+    BambuUrl.MY_PROFILE: "https://api.bambulab.com/v1/design-user-service/my/profile",
     # Public creator profile, used as a fallback. Takes a trailing /<uid>.
-    BambuUrl.USER_PROFILE: 'https://api.bambulab.com/v1/user-service/user/profile',
+    BambuUrl.USER_PROFILE: "https://api.bambulab.com/v1/user-service/user/profile",
     # MakerWorld points ledger. The totals in the response header are what we want,
     # so ask for the smallest possible page of transactions.
-    BambuUrl.POINT_BILL: 'https://api.bambulab.com/v1/point-service/point-bill/my?offset=0&limit=1&filter=all',
-    BambuUrl.BOOST_RIGHT: 'https://api.bambulab.com/v1/point-service/boost/boostingright',
-    BambuUrl.FILAMENTS: 'https://api.bambulab.com/v1/design-user-service/my/filament/v2',
+    BambuUrl.POINT_BILL: "https://api.bambulab.com/v1/point-service/point-bill/my?offset=0&limit=1&filter=all",
+    BambuUrl.BOOST_RIGHT: "https://api.bambulab.com/v1/point-service/boost/boostingright",
+    # What the account can currently redeem for money. Creator incentive
+    # earnings arrive as exclusive points and are cashed out here, so this is
+    # the payout side of that programme.
+    BambuUrl.CASH_REDEEM: "https://api.bambulab.com/v1/point-service/cash-redeem/progress",
+    BambuUrl.FILAMENTS: "https://api.bambulab.com/v1/design-user-service/my/filament/v2",
+    BambuUrl.WALLET_SUMMARY: "https://api.bambulab.com/v1/wallet-service/summary",
+    BambuUrl.WALLET_INCOME: "https://api.bambulab.com/v1/wallet-service/income/details?offset=0&limit=1",
 }
 
 # AMS tray `state` — see docs/merge-request-ams-tray-state.md

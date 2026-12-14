@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "เคลียร์ข้อผิดพลาด HMS",
       "event_printer_missing_sdcard": "การ์ด SD หายไป",
       "event_timelapse_downloaded": "ดาวน์โหลดไทม์แลปส์แล้ว",
-      "event_print_layer_changed": "เลเยอร์การพิมพ์เปลี่ยนไป"
+      "event_print_layer_changed": "เลเยอร์การพิมพ์เปลี่ยนไป",
+      "event_active_tray_changed": "ถาดที่ใช้งานอยู่มีการเปลี่ยนแปลง"
     }
   },
   "config": {
@@ -24,7 +25,8 @@
       "reconfigure_not_supported": "เฉพาะรายการบัญชี MakerWorld เท่านั้นที่สามารถกำหนดค่าใหม่ได้ด้วยวิธีนี้",
       "reconfigure_successful": "อัปเดตข้อมูลรับรอง MakerWorld แล้ว",
       "device_not_found": "เครื่องพิมพ์นี้ไม่ได้อยู่ในบัญชี Bambu Cloud ลองอีกครั้งและเข้าสู่ระบบด้วยบัญชีที่ผูกกับเครื่องพิมพ์",
-      "device_list_failed": "ไม่สามารถรับรายชื่อเครื่องพิมพ์จาก Bambu Cloud ตรวจสอบบันทึกของ Home Assistant แล้วลองอีกครั้ง"
+      "device_list_failed": "ไม่สามารถรับรายชื่อเครื่องพิมพ์จาก Bambu Cloud ตรวจสอบบันทึกของ Home Assistant แล้วลองอีกครั้ง",
+      "already_configured_updated": "เครื่องพิมพ์นี้ได้รับการตั้งค่าแล้ว ที่อยู่และรหัสการเข้าถึงได้รับการอัปเดตแล้ว"
     },
     "error": {
       "cannot_connect": "ไม่สามารถเชื่อมต่อได้ ตรวจสอบข้อมูลรับรอง",
@@ -353,6 +355,12 @@
       },
       "hotend_rack_lower": {
         "name": "ตะแกรงล่าง"
+      },
+      "retry_load_filament": {
+        "name": "ลองโหลดฟิลาเมนต์อีกครั้ง"
+      },
+      "done_load_filament": {
+        "name": "โหลดฟิลาเมนต์แล้ว"
       }
     },
     "fan": {
@@ -403,6 +411,9 @@
       },
       "pick_image": {
         "name": "เลือกภาพ"
+      },
+      "print_snapshot": {
+        "name": "พิมพ์ภาพรวม"
       }
     },
     "light": {
@@ -437,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "ฮีตเตอร์รันไทม์สูงสุด"
+      },
+      "print_snapshot_interval": {
+        "name": "พิมพ์ช่วงเวลาสแนปชอต"
       }
     },
     "select": {
@@ -1329,6 +1343,48 @@
         "state": {
           "none": "ไม่มี"
         }
+      },
+      "makerworld_badges": {
+        "name": "ป้าย"
+      },
+      "makerworld_featured_designs": {
+        "name": "รุ่นเด่น"
+      },
+      "makerworld_contest_wins": {
+        "name": "การประกวดชนะ"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "ระดับสมาชิกของผู้สร้าง"
+      },
+      "makerworld_commercial_license": {
+        "name": "สถานะใบอนุญาตการค้า"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "เงินสดที่สามารถแลกได้"
+      },
+      "makerworld_wallet_balance": {
+        "name": "ยอดคงเหลือในกระเป๋าสตางค์"
+      },
+      "makerworld_wallet_income": {
+        "name": "รายได้รวมกระเป๋าเงิน"
+      },
+      "makerworld_wallet_pending": {
+        "name": "กระเป๋าเงินรอรับรายได้"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "โอนกระเป๋าสตางค์แล้ว"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "การถอนกระเป๋าสตางค์"
+      },
+      "makerworld_commission_income": {
+        "name": "รายได้ค่าคอมมิชชั่น"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "รายได้คะแนนพิเศษ"
+      },
+      "makerworld_model_sales_income": {
+        "name": "รายได้จากการขายโมเดล"
       }
     },
     "camera": {
@@ -1342,9 +1398,6 @@
       },
       "imagecamera": {
         "name": "ใช้กล้องเซ็นเซอร์ภาพ"
-      },
-      "ftp": {
-        "name": "โหลดข้อมูลโมเดลจากเครื่องพิมพ์"
       },
       "prompt_sound": {
         "name": "ปล่อยให้เสียงที่รวดเร็ว"

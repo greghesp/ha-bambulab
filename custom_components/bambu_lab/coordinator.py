@@ -145,6 +145,18 @@ def report_file_cache_storage(
     )
 
 
+def migrate_other_legacy_file_caches(
+    hass: HomeAssistant, root: Path, skip: set[str]
+) -> None:
+    """Move caches of printers that are not set up out of www/ into root.
+
+    Blocking: run in the executor.
+    """
+    from .file_cache import legacy_cache_root, migrate_other_legacy_caches
+
+    migrate_other_legacy_caches(legacy_cache_root(hass.config.config_dir), root, skip)
+
+
 class BambuDataUpdateCoordinator(DataUpdateCoordinator):
     hass: HomeAssistant
     _updatedDevice: bool
@@ -157,8 +169,14 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         entry: ConfigEntry,
         slicer_settings_startup_delay: float = 0,
     ) -> None:
+        from homeassistant.helpers.storage import STORAGE_DIR
+
+        from .const import LEARNED_FILAMENTS_STORAGE_FILE
+
         self._hass = hass
         self._entry = entry
+        # Clients for BIQU Panda devices linked in the options, by kind (see panda_devices.py).
+        self.panda_devices = {}
         LOGGER.debug(f"ConfigEntry.Id: {entry.entry_id}")
 
         self.latest_usage_hours = float(entry.options.get('usage_hours', 0))
@@ -166,6 +184,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         config.update(entry.options.items())
         config['user_language'] = hass.config.language
         config['file_cache_path'] = self.get_file_cache_directory(config['serial'])
+        config["custom_filament_store_path"] = hass.config.path(
+            STORAGE_DIR, LEARNED_FILAMENTS_STORAGE_FILE
+        )
         config["slicer_settings_startup_delay"] = slicer_settings_startup_delay
         self.client = BambuClient(config)
         remove_legacy_makerworld_device(hass, entry)
@@ -173,6 +194,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
 
         self._updatedDevice = False
         self._shutdown = False
+        self._disconnected = False
         # Whether the control entities have been set up from the printer's data.
         self._controls_set_up = False
         # Reinitialization passes must not overlap, see _request_reinitialize.
@@ -181,6 +203,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # Guards the access denied recovery so one failure episode triggers at most one
         # cloud lookup. Reset once the printer connects successfully again.
         self._access_denied_handled = False
+        self._hms_error_codes: set[str] = set()
+        self._pending_hms_errors: list[dict[str, str]] = []
         self.data = self.get_model()
         self._eventloop = asyncio.get_running_loop()
         # Pass LOGGERFORHA logger into HA as otherwise it generates a debug output line every single time we tell it we have an update
@@ -194,11 +218,10 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._async_shutdown)
         self._service_call_listener = self.hass.bus.async_listen(SERVICE_CALL_EVENT, self._handle_service_call_event)
 
-    @callback
-    def _async_shutdown(self, event: Event) -> None:
+    async def _async_shutdown(self, event: Event) -> None:
         """Call when Home Assistant is stopping."""
         LOGGER.debug("HOME ASSISTANT IS SHUTTING DOWN")
-        self.shutdown()
+        await self.async_disconnect()
 
     def event_handler(self, event: str):
         if self._shutdown:
@@ -300,6 +323,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             self._update_data()
             self._publish_timelapse_downloaded()
 
+        elif event == "event_active_tray_changed":
+            self._publish_active_tray_changed()
+
         elif event == "event_print_layer_changed":
             # Refresh the sensors first so automations see the new layer on them too.
             self._update_data()
@@ -323,15 +349,20 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         LOGGER.debug("Starting MQTT")
         asyncio.create_task(self.listen())
 
-    def shutdown(self) -> None:
-        """ Halt the MQTT listener thread """
+    async def async_disconnect(self) -> None:
+        """Halt the MQTT listener thread."""
+        if self._disconnected:
+            # Home Assistant stopping after the entry was already unloaded.
+            return
+        self._disconnected = True
         self._shutdown = True
-        
+
         # Remove event listeners
         self._service_call_listener()
-        
-        # Disconnect client - this will handle its own thread cleanup
-        self.client.disconnect()
+
+        # Disconnecting waits for the client's threads to stop, which can take several
+        # seconds, so keep it off the event loop.
+        await self.hass.async_add_executor_job(self.client.disconnect)
 
     async def _publish(self, msg):
         return self.client.publish(msg)
@@ -834,6 +865,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         command['print']['nozzle_temp_max'] = data.get('nozzle_temp_max', '240')
 
         self.client.publish(command)
+        self.get_model().ams.select_default_k_value(
+            ams_index, tray_index, command["print"]["tray_info_idx"]
+        )
 
     def _service_call_get_filament_data(self, data: dict):
         # Create a copy of FILAMENT_DATA
@@ -996,33 +1030,69 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         self._update_data()
 
     def _update_printer_error(self):
-        hadevice = self.get_ha_printer_device()
-        if hadevice is None:
-            # Device not in the registry yet (HMS error can arrive during the initial
-            # connect, before the device entry exists). Skip this cycle to avoid
-            # AttributeError on hadevice.id.
-            LOGGER.debug("_update_printer_error: device not registered yet, skipping")
-            return
         device = self.get_model()
+        errors = [
+            {
+                "code": device.hms.errors[f"{number}-Code"],
+                "error": device.hms.errors[f"{number}-Error"],
+                "url": device.hms.errors[f"{number}-Wiki"],
+            }
+            for number in range(1, device.hms.error_count + 1)
+        ]
+        current_codes = {error["code"] for error in errors}
+
         if device.hms.error_count == 0:
+            had_errors = bool(self._hms_error_codes)
+            self._hms_error_codes.clear()
+            self._pending_hms_errors.clear()
+            if not had_errors:
+                return
+            hadevice = self.get_ha_printer_device()
+            if hadevice is None:
+                LOGGER.debug(
+                    "_update_printer_error: device not registered yet, skipping"
+                )
+                return
             event_data = {
                 "device_id": hadevice.id,
-                "name": self.config_entry.options.get('name', ''),
+                "name": self.config_entry.options.get("name", ""),
                 "type": "event_printer_error_cleared",
             }
             LOGGER.debug(f"EVENT: HMS errors cleared: {event_data}")
             self._hass.bus.async_fire(f"{DOMAIN}_event", event_data)
-        else:
+            return
+
+        new_errors = [
+            error for error in errors if error["code"] not in self._hms_error_codes
+        ]
+        self._hms_error_codes = current_codes
+        self._pending_hms_errors = [
+            error
+            for error in self._pending_hms_errors
+            if error["code"] in current_codes
+        ]
+        pending_codes = {error["code"] for error in self._pending_hms_errors}
+        self._pending_hms_errors.extend(
+            error for error in new_errors if error["code"] not in pending_codes
+        )
+
+        hadevice = self.get_ha_printer_device()
+        if hadevice is None:
+            LOGGER.debug(
+                "_update_printer_error: device not registered yet, queuing new errors"
+            )
+            return
+
+        for error in self._pending_hms_errors:
             event_data = {
                 "device_id": hadevice.id,
-                "name": self.config_entry.options.get('name', ''),
+                "name": self.config_entry.options.get("name", ""),
                 "type": "event_printer_error",
+                **error,
             }
-            event_data["code"] = device.hms.errors[f"1-Code"]
-            event_data["error"] = device.hms.errors[f"1-Error"]
-            event_data["url"] = device.hms.errors[f"1-Wiki"]
             LOGGER.debug(f"EVENT: HMS errors: {event_data}")
             self._hass.bus.async_fire(f"{DOMAIN}_event", event_data)
+        self._pending_hms_errors.clear()
 
     def _update_print_error(self):
         hadevice = self.get_ha_printer_device()
@@ -1121,6 +1191,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # Check for dead entities and clean them up
         LOGGER.debug("Checking for dead entities to remove")
         self._remove_dead_entities()
+        self._update_printer_error()
 
     def _remove_dead_entities(self):
         """Remove entities no longer created by the integration."""
@@ -1220,6 +1291,23 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         }
         LOGGER.debug(f"BUS EVENT: event_timelapse_downloaded: {event_data}")
         self._hass.bus.async_fire(f"{DOMAIN}_event", event_data)
+
+    def _publish_active_tray_changed(self):
+        model = self.get_model()
+        if model.last_active_tray_change is None:
+            return
+        (previous_ams_index, previous_tray_index), (ams_index, tray_index) = (
+            model.last_active_tray_change
+        )
+        active_tray = model.ams.active_tray
+        self.PublishDeviceTriggerEvent(
+            "event_active_tray_changed",
+            ams_index=ams_index,
+            tray_index=tray_index,
+            previous_ams_index=previous_ams_index,
+            previous_tray_index=previous_tray_index,
+            filament=None if active_tray is None else active_tray.name,
+        )
 
     def PublishDeviceTriggerEvent(self, event: str, **extra_data):
         hadevice = self.get_ha_printer_device()
@@ -1323,6 +1411,26 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         )
         return device_info
 
+    def get_panda_device(self, kind: str):
+        """DeviceInfo for a BIQU Panda device linked to this printer (see panda_devices.py)."""
+        from .panda_devices import PANDA_KINDS, device_identifier, firmware_version
+
+        printer_serial = self.config_entry.data["serial"]
+        device_type = self.config_entry.data["device_type"]
+        spec = PANDA_KINDS[kind]
+        client = self.panda_devices.get(kind)
+
+        device_info = DeviceInfo(
+            identifiers={device_identifier(self, kind)},
+            name=f"{device_type}_{printer_serial}_{spec.identifier_suffix}",
+            model=spec.model,
+            manufacturer="BIQU",
+            sw_version=(firmware_version(kind, client) if client else None) or "",
+            configuration_url=f"http://{client.host}/" if client else None,
+        )
+        self._set_via_device(device_info)
+        return device_info
+
     def get_hotend_rack_device(self):
         printer_serial = self.config_entry.data["serial"]
         device_type = self.config_entry.data["device_type"]
@@ -1387,6 +1495,28 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             if option == Options.CAMERA:
                 # Camera option changed, need to poke bambu client to update its camera state:
                 self.client.set_camera_enabled(enable)
+
+    def get_print_snapshot_interval(self) -> int:
+        """Seconds between print snapshots, 0 when they are turned off."""
+        from .const import OPTION_PRINT_SNAPSHOT_INTERVAL
+
+        value = self.config_entry.options.get(OPTION_PRINT_SNAPSHOT_INTERVAL) or 0
+        try:
+            return max(0, int(value))
+        except ValueError:
+            return 0
+
+    def set_print_snapshot_interval(self, seconds: int) -> None:
+        """Store the print snapshot interval without reloading the integration."""
+        from .const import OPTION_PRINT_SNAPSHOT_INTERVAL
+
+        if seconds == self.get_print_snapshot_interval():
+            return
+        options = dict(self.config_entry.options)
+        options[OPTION_PRINT_SNAPSHOT_INTERVAL] = seconds
+        self._hass.config_entries.async_update_entry(self.config_entry, options=options)
+        # Let the snapshot image entity pick up the new interval straight away.
+        self.async_update_listeners()
 
     def get_option_value(self, option: Options) -> int:
         options = dict(self.config_entry.options)
@@ -1485,7 +1615,22 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 options.get('email', ''),
                 options.get('username', ''),
                 auth_token)
-            devices = await self._hass.async_add_executor_job(bambu_cloud.get_device_list)
+            from .pybambu.bambu_cloud import CloudAuthError
+
+            try:
+                devices = await self._hass.async_add_executor_job(
+                    bambu_cloud.get_device_list, True
+                )
+            except CloudAuthError:
+                devices = None
+                if not options.get("local_mqtt", False):
+                    # Through the cloud broker the printer logs in with this token, not
+                    # the access code, so the token is what was refused (#2469).
+                    LOGGER.warning(
+                        "Bambu Cloud rejected the saved login. Sign in again to reconnect."
+                    )
+                    self._report_authentication_issue()
+                    return
             device = next((device for device in devices or [] if device.get('dev_id') == serial), None)
             new_access_code = '' if device is None else device.get('dev_access_code', '')
             if new_access_code != '' and new_access_code != options.get('access_code', ''):
@@ -1568,64 +1713,76 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             LOGGER.error(f"Could not create file cache directory '{path}': {err}")
         return str(path)
 
-    async def get_cached_files(self, file_type: str) -> List[Dict[str, Any]]:
-        """Get list of cached files with metadata."""
+    async def get_cached_files(self, file_type: str) -> list[dict[str, Any]]:
+        """Get cached file metadata without scanning the filesystem on the event loop."""
+        return await self.hass.async_add_executor_job(self._get_cached_files, file_type)
+
+    def _get_cached_files(self, file_type: str) -> list[dict[str, Any]]:
+        """Synchronously scan the selected cache folder for files and thumbnails."""
         cache_dir = self.get_file_cache_directory()
         if not cache_dir:
             return []
-            
+
         cache_dir = os.path.join(cache_dir, file_type)
         if not os.path.exists(cache_dir):
             return []
-        
+
         files = []
         cache_path = Path(cache_dir)
-        cache_root = Path(self.get_file_cache_directory())  # Get the root cache directory
-        
+        cache_root = Path(
+            self.get_file_cache_directory()
+        )  # Get the root cache directory
+
         # Define file type patterns
         type_patterns = {
-            'prints': ['*.3mf'],
-            'gcode': ['*.gcode'],
-            'timelapse': ['*.mp4', '*.avi', '*.mov'],
+            "prints": ["*.3mf"],
+            "gcode": ["*.gcode"],
+            "timelapse": ["*.mp4", "*.avi", "*.mov"],
         }
-        
-        patterns = type_patterns.get(file_type, ['*'])
-        
+
+        patterns = type_patterns.get(file_type, ["*"])
+
         for pattern in patterns:
             for file_path in cache_path.rglob(pattern):
                 if file_path.is_file():
                     # Get file stats
                     stat = file_path.stat()
-                    
+
                     # Determine file type
                     file_ext = file_path.suffix.lower()
-                    if file_ext == '.3mf':
-                        detected_type = 'prints'
-                    elif file_ext == '.gcode':
-                        detected_type = 'gcode'
-                    elif file_ext in ['.mp4', '.avi', '.mov']:
-                        detected_type = 'timelapse'
+                    if file_ext == ".3mf":
+                        detected_type = "prints"
+                    elif file_ext == ".gcode":
+                        detected_type = "gcode"
+                    elif file_ext in [".mp4", ".avi", ".mov"]:
+                        detected_type = "timelapse"
                     else:
-                        detected_type = 'unknown'
-                    
+                        detected_type = "unknown"
+
                     if detected_type != file_type:
                         continue
-                    
+
                     # Look for thumbnail
                     thumbnail_path = None
-                    if detected_type in ['timelapse', 'prints', 'gcode']:
+                    if detected_type in ["timelapse", "prints", "gcode"]:
                         # Create thumbnail candidates relative to cache root
                         file_relative_path = file_path.relative_to(cache_root)
                         thumbnail_candidates = [
-                            cache_root / file_relative_path.parent / (file_path.stem + '.jpg'),
-                            cache_root / file_relative_path.parent / (file_path.stem + '.png'),
-                            cache_root / file_relative_path.parent / (file_path.stem + '.jpeg'),
+                            cache_root
+                            / file_relative_path.parent
+                            / (file_path.stem + ".jpg"),
+                            cache_root
+                            / file_relative_path.parent
+                            / (file_path.stem + ".png"),
+                            cache_root
+                            / file_relative_path.parent
+                            / (file_path.stem + ".jpeg"),
                         ]
                         for thumb_path in thumbnail_candidates:
                             if thumb_path.exists():
                                 thumbnail_path = thumb_path  # Store the real path
                                 break
-                    
+
                     # Format file size
                     size_bytes = stat.st_size
                     if size_bytes < 1024:

@@ -118,6 +118,13 @@ VERSION_INFO_RETRY_MAX = 300
 # How many remote file names to log when no model candidate matches the running job.
 MODEL_CANDIDATES_LOGGED = 40
 
+# AMS HT units report ids from 128 up.
+AMS_HT_FIRST_ID = 128
+# Virtual slot ids of the external spools: 255 main, 254 deputy on dual nozzle printers.
+EXTERNAL_SPOOL_AMS_IDS = (255, 254)
+# Nozzle diameter to report when the printer has not sent one yet, in mm.
+DEFAULT_NOZZLE_DIAMETER = 0.4
+
 
 class Device:
     def __init__(self, client):
@@ -148,6 +155,9 @@ class Device:
         self.cover_image = CoverImage(client = client)
         self.pick_image = PickImage(client = client)
         self.print_fun = PrintFun(client = client)
+        # (previous slot, new slot) of the last active tray change, each an (ams index, tray index) pair.
+        self.last_active_tray_change = None
+        self._last_active_slot = None
         self._missing_version_info: frozenset[str] = frozenset()
         self._version_info_retry_delay = VERSION_INFO_RETRY_MIN
         self._next_version_info_request_at = 0.0
@@ -202,6 +212,28 @@ class Device:
         # to recompute and rewrite their state.
         if send_event:
             self._client.callback("event_printer_data_update")
+
+        self._check_active_tray_change(had_full_printer_data)
+
+    def _check_active_tray_change(self, had_full_printer_data: bool) -> None:
+        """Fire event_active_tray_changed when the slot feeding the active nozzle changes.
+
+        Called after the data update so the Active tray sensor already shows the new tray. The
+        first full status only tells us the tray already in use, so it isn't a change.
+        """
+        if self.extruder.active_nozzle_index not in (0, 1):
+            # 15 while switching nozzles (#1815): no nozzle is active, so there is no slot yet.
+            return
+        active_slot = self.ams.active_slot
+        previous_slot = self._last_active_slot
+        self._last_active_slot = active_slot
+        if (
+            had_full_printer_data
+            and previous_slot is not None
+            and active_slot != previous_slot
+        ):
+            self.last_active_tray_change = (previous_slot, active_slot)
+            self._client.callback("event_active_tray_changed")
 
     def _request_missing_version_info(self) -> None:
         """Ask for version info again while the firmware version or the serial of an AMS is unknown.
@@ -1288,6 +1320,15 @@ def model_name_pattern(name: str) -> re.Pattern:
     return re.compile("".join(parts), re.IGNORECASE)
 
 
+def is_same_reported_name(title: str, reported_name: str) -> bool:
+    """Whether a printer's reported name is this title. P1 and A1 printers report "/" as "_"."""
+
+    def normalize(name: str) -> str:
+        return "".join("_" if c in FILENAME_ILLEGAL_CHARS else c for c in name).strip()
+
+    return normalize(title) == normalize(reported_name)
+
+
 def strip_model_extension(filename: str) -> str:
     lowered = filename.lower()
     for extension in ('.gcode.3mf', '.3mf'):
@@ -1476,6 +1517,8 @@ class PrintJob:
         self._media_unreachable_warned = False
         # Set once the hint to sign in to Bambu Cloud has been logged, so it isn't repeated each print.
         self._cloud_task_hint_logged = False
+        # The same for the hint that a local print has no cloud task to fall back on.
+        self._no_cloud_task_hint_logged = False
         self._task_data = None
         self._cloud_task_retries = 0
         # None until the cloud has been asked about the print that is running.
@@ -1607,7 +1650,32 @@ class PrintJob:
     @property
     def subtask_name(self) -> str:
         return None if self._subtask_name == "" else self._subtask_name
-    
+
+    @property
+    def task_name(self) -> str | None:
+        """The name of the print to show to the user.
+
+        For a MakerWorld print the printer reports the print profile's title as the subtask name. The
+        job's cloud task has the model's name too. Use subtask_name to find the print's files.
+        """
+        # Read once, a new print clears it on another thread.
+        task = self._task_data
+        if (
+            self._subtask_name != ""
+            and task is not None
+            and self._is_own_cloud_task(task)
+        ):
+            model_title = task.get("designTitle")
+            profile_title = task.get("instanceTitle")
+            # A name the user gave the print is not the profile title and is kept.
+            if (
+                model_title
+                and profile_title
+                and is_same_reported_name(profile_title, self._subtask_name)
+            ):
+                return model_title
+        return self.subtask_name
+
     @property
     def print_type(self) -> str:
         return "unknown" if self._print_type == "" else self._print_type
@@ -1740,7 +1808,7 @@ class PrintJob:
                 time.monotonic() + self.TASK_NAME_REQUEST_DELAY
             )
 
-            if not self._client.ftp_enabled:
+            if not self._client.model_download_enabled:
                 # We can update task data from the cloud immediately. But ftp has to wait.
                 self._update_task_data()
 
@@ -3041,14 +3109,16 @@ class PrintJob:
             return
         
         self._download_task_data_from_cloud()
-        if self._client.ftp_enabled:
+        if self._client.model_download_enabled:
             self._download_task_data_from_printer()
 
     def _download_task_data_from_printer(self):
         if self._ftpThread is None:
             # Only start a new thread if there
             LOGGER.debug("Starting remote media thread.")
-            self._ftpThread = threading.Thread(target=self._async_download_task_data_from_printer)
+            self._ftpThread = threading.Thread(
+                target=self._async_download_task_data_from_printer
+            )
             self._ftpThread.start()
         else:
             LOGGER.debug("Remote media thread already running.")
@@ -3057,6 +3127,7 @@ class PrintJob:
     def _clear_model_data(self):
         LOGGER.debug("Clearing model data")
         self._loaded_model_data = False
+        self._task_data = None
         self._model_metadata_loaded = False
         self._cloud_task_retries = 0
         self._next_cloud_task_retry_at = None
@@ -3183,6 +3254,18 @@ class PrintJob:
 
             slice_info_bytes = self._read_active_metadata_file(source, f"{metadata_dir}/slice_info.config")
             if slice_info_bytes:
+                project_settings_bytes = self._read_active_metadata_file(
+                    source, f"{metadata_dir}/project_settings.config"
+                )
+                if project_settings_bytes:
+                    try:
+                        self._client.slicer_settings.learned.learn_from_project_settings(
+                            project_settings_bytes
+                        )
+                    except Exception as e:
+                        LOGGER.debug(
+                            f"Failed to learn custom filaments from project_settings.config: {e}"
+                        )
                 plate_json_bytes = self._read_active_metadata_file(
                     source, f"{metadata_dir}/plate_{self.plate_idx}.json"
                 )
@@ -3335,7 +3418,20 @@ class PrintJob:
 
         H2D firmware keeps jobs sent from Bambu Studio on internal storage, which it won't list for
         the integration (#2417). The cloud task carries the same weight, cover and AMS usage.
+        A local print, such as a job uploaded with "Send" and started on the touchscreen, has no
+        cloud task, so signing in doesn't help there.
         """
+        if self._print_type == "local":
+            if self._no_cloud_task_hint_logged:
+                return
+            self._no_cloud_task_hint_logged = True
+            LOGGER.warning(
+                "Couldn't read this print's file from the printer, and a print started on the printer "
+                "or sent over LAN has no Bambu Cloud print task, so print weight, cover image and filament "
+                "usage stay empty. To get them, print from a USB stick or SD card, or start the job with "
+                "Print in Bambu Studio while the integration is signed in to Bambu Cloud."
+            )
+            return
         if self._cloud_task_hint_logged or self._client.bambu_cloud.auth_token != "":
             return
         self._cloud_task_hint_logged = True
@@ -3414,6 +3510,18 @@ class PrintJob:
                     plate_json_bytes = pjson_buf.getvalue()
                 except Exception as e:
                     LOGGER.debug(f"Failed to download {target_plate_json}: {e}")
+
+            if "project_settings.config" in files:
+                try:
+                    settings_buf = io.BytesIO()
+                    ftp.retrbinary("RETR project_settings.config", settings_buf.write)
+                    self._client.slicer_settings.learned.learn_from_project_settings(
+                        settings_buf.getvalue()
+                    )
+                except Exception as e:
+                    LOGGER.debug(
+                        f"Failed to learn custom filaments from project_settings.config: {e}"
+                    )
 
             pick_image_bytes = None
             # Like the cover, single-plate exports can name the pick image pick_1.png
@@ -3507,6 +3615,10 @@ class PrintJob:
 
             # Open the 3mf zip archive
             with ZipFile(model_file_path) as archive:
+                try:
+                    self._client.slicer_settings.learned.learn_from_3mf(archive)
+                except Exception as e:
+                    LOGGER.error(f"Failed to learn custom filaments from 3mf: {e}")
                 slice_info_bytes = archive.read('Metadata/slice_info.config')
                 slice_info = ElementTree.fromstring(slice_info_bytes)
                 plate = slice_info.find('plate')
@@ -4900,6 +5012,11 @@ class AMSList:
         return self._active_slot()[1]
 
     @property
+    def active_slot(self) -> tuple[int, int]:
+        """(ams index, tray index) of the slot feeding the active nozzle, as in the Active tray attributes."""
+        return self._active_slot()
+
+    @property
     def active_tray(self):
         return self.extruder_tray(self._client._device.extruder.active_nozzle_index)
 
@@ -5235,6 +5352,39 @@ class AMSList:
         data_changed = (old_data != f"{self.__dict__}")
         return data_changed
 
+    def select_default_k_value(
+        self, ams_index: int, tray_index: int, filament_id: str
+    ) -> bool:
+        """Select the filament's default pressure advance (K) value for a slot.
+
+        Bambu Studio sends this after every filament change. Without it the printer keeps
+        the K value of the filament that was in the slot before (#2055). Pass ams_index 255
+        for the main external spool, 254 for the deputy one on dual nozzle printers.
+        """
+        from .commands import EXTRUSION_CALI_SEL_TEMPLATE
+
+        if ams_index in EXTERNAL_SPOOL_AMS_IDS:
+            # Studio uses the virtual slot id as both ams and tray id here, unlike
+            # ams_filament_setting's hardcoded tray_id 254.
+            ams_id, slot_id, tray_id = ams_index, 0, ams_index
+        elif ams_index >= AMS_HT_FIRST_ID:
+            # AMS HT has one slot and Studio uses the AMS id as its tray id.
+            ams_id, slot_id, tray_id = ams_index, tray_index, ams_index
+        else:
+            ams_id, slot_id, tray_id = ams_index, tray_index, ams_index * 4 + tray_index
+
+        diameter = (
+            self._client._device.info.active_nozzle_diameter or DEFAULT_NOZZLE_DIAMETER
+        )
+
+        command = copy.deepcopy(EXTRUSION_CALI_SEL_TEMPLATE)
+        command["print"]["ams_id"] = ams_id
+        command["print"]["slot_id"] = slot_id
+        command["print"]["tray_id"] = tray_id
+        command["print"]["filament_id"] = filament_id
+        command["print"]["nozzle_diameter"] = f"{diameter:.1f}"
+        return self._client.publish(command)
+
     def _store_virtual_slots(self, vir_slots) -> None:
         """Remember the latest payload of each rack AMS virtual slot; deltas merge into it."""
         if not isinstance(vir_slots, list):
@@ -5399,7 +5549,7 @@ class AMSTray:
         if not tray_type or tray_type in ("", "Empty"):
             return UNKNOWN_TRAY_LABEL
         if idx:
-            name = get_filament_name(idx, self._client.slicer_settings.custom_filaments)
+            name = get_filament_name(idx, self._client.slicer_settings.filaments)
             if name not in ("unknown", "Empty"):
                 return name
         return tray_type
@@ -5787,7 +5937,7 @@ class HMSList:
         self._hms_list = []
         self._device_type = None
         self._user_language = None
-        
+
     def print_update(self, data) -> bool:
         # Example payload:
         # "hms": [
@@ -5869,6 +6019,7 @@ class PrintError:
 
     def __init__(self, client):
         self._error = None
+        self._code = 0
         self._client = client
         
     def print_update(self, data) -> bool:
@@ -5881,6 +6032,7 @@ class PrintError:
         if 'print_error' in data.keys():
             errors = None
             code = data.get('print_error')
+            self._code = int(code or 0)
             if code != 0:
                 code = f'0{int(code):x}'
                 code = code[slice(0,4,1)] + "_" + code[slice(4,8,1)]
@@ -5907,6 +6059,13 @@ class PrintError:
     @property
     def on(self) -> int:
         return self._error is not None
+
+    @property
+    def awaiting_filament_load_confirmation(self) -> bool:
+        """The printer is waiting for Retry / Continue after loading an external spool."""
+        from .const import FILAMENT_LOAD_CONFIRMATION_ERRORS
+
+        return self._code in FILAMENT_LOAD_CONFIRMATION_ERRORS
 
 
 @dataclass
@@ -6237,15 +6396,6 @@ class PrintFun:
         return (fun2 & Print_Fun2_Values.REMOTE_DRYING) != 0
 
 
-@dataclass
-class FilamentInfo:
-    name: str
-    filament_vendor: str
-    filament_type: str
-    filament_density: float
-    nozzle_temperature: int
-    nozzle_temperature_range_high: int
-    nozzle_temperature_range_low: int
 
 # Example custom filament;
 # {
@@ -6270,16 +6420,44 @@ class SlicerSettings:
     custom_filaments: dict = field(default_factory=dict)
 
     def __init__(self, client, startup_delay: float = 0):
+        from .learned_filaments import get_learned_filament_store
+
         self._client = client
         self.custom_filaments = {}
         self._startup_delay = max(0, startup_delay)
         self._startup_delay_pending = True
+        # Filaments seen in print files. The only source of custom filament names in LAN mode.
+        self.learned = get_learned_filament_store(
+            getattr(client, "custom_filament_store_path", None)
+        )
+        self.learned.add_listener(self._on_filaments_learned)
+
+    def _on_filaments_learned(self, filament_ids: set):
+        """Rename loaded trays that fell back to their type for a filament just learned.
+
+        Without this a tray keeps showing "PLA" until the printer happens to resend it."""
+        device = getattr(self._client, "_device", None)
+        if device is None:
+            return
+        trays = list(device.external_spool)
+        for ams in list(device.ams.data.values()):
+            trays.extend(tray for tray in ams.tray if tray is not None)
+        renamed = False
+        for tray in trays:
+            if tray.idx in filament_ids and tray.name == tray.type:
+                tray.name = tray._resolve_tray_name(tray.idx, tray.type)
+                renamed = renamed or tray.name != tray.type
+        if renamed:
+            self._client.callback("event_printer_data_update")
 
     @property
     def filaments(self):
-        return self.custom_filaments
+        """Custom filaments by id. Cloud presets win over ones learned from print files."""
+        return {**self.learned.filaments, **self.custom_filaments}
 
     def _load_custom_filaments(self, slicer_settings: dict):
+        from .learned_filaments import FilamentInfo
+
         filaments = slicer_settings.get("filament")
         if filaments is not None:
             # Build the new set aside and swap it in whole, so readers on other threads
@@ -6309,8 +6487,8 @@ class SlicerSettings:
     # Slicer settings are account-level, so every printer on one account requests them
     # within seconds of a restart and the cloud answers some with 429. Spread the
     # initial requests out and retry transient failures with backoff and jitter (#2304).
-    MAX_ATTEMPTS = 4
-    RETRY_DELAY_S = (15, 45)
+    MAX_ATTEMPTS = 5
+    RETRY_DELAY_S = (30, 60)
 
     def update(self):
         """Load slicer settings. Runs on its own thread, so sleeping here is safe.

@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "Chyba HMS vyřešena",
       "event_printer_missing_sdcard": "Chybí SD karta",
       "event_timelapse_downloaded": "Timelapse stažen",
-      "event_print_layer_changed": "Vrstva tisku změněna"
+      "event_print_layer_changed": "Vrstva tisku změněna",
+      "event_active_tray_changed": "Aktivní zásobník změněn"
     }
   },
   "config": {
@@ -24,7 +25,8 @@
       "reconfigure_not_supported": "Tímto způsobem lze překonfigurovat pouze položky účtu MakerWorld.",
       "reconfigure_successful": "Přihlašovací údaje MakerWorld byly aktualizovány.",
       "device_not_found": "Tato tiskárna není v účtu Bambu Cloud. Zkuste to znovu a přihlaste se pomocí účtu, ke kterému je tiskárna vázána.",
-      "device_list_failed": "Nepodařilo se získat seznam tiskáren z Bambu Cloud. Zkontrolujte protokol Home Assistant a zkuste to znovu."
+      "device_list_failed": "Nepodařilo se získat seznam tiskáren z Bambu Cloud. Zkontrolujte protokol Home Assistant a zkuste to znovu.",
+      "already_configured_updated": "Tato tiskárna je již nastavena. Jeho adresa a přístupový kód byly aktualizovány."
     },
     "error": {
       "cannot_connect": "Nepodařilo se připojit. Zkontrolujte přihlašovací údaje.",
@@ -353,6 +355,12 @@
       },
       "hotend_rack_lower": {
         "name": "Spodní stojan"
+      },
+      "retry_load_filament": {
+        "name": "Zkuste načíst vlákno znovu"
+      },
+      "done_load_filament": {
+        "name": "Vlákno nabité"
       }
     },
     "fan": {
@@ -403,6 +411,9 @@
       },
       "pick_image": {
         "name": "Vybrat obrázek"
+      },
+      "print_snapshot": {
+        "name": "Tisk snímku"
       }
     },
     "light": {
@@ -437,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "Maximální doba chodu ohřívače"
+      },
+      "print_snapshot_interval": {
+        "name": "Interval tisku snímku"
       }
     },
     "select": {
@@ -1329,6 +1343,48 @@
         "state": {
           "none": "Žádný"
         }
+      },
+      "makerworld_badges": {
+        "name": "Odznaky"
+      },
+      "makerworld_featured_designs": {
+        "name": "Doporučené modely"
+      },
+      "makerworld_contest_wins": {
+        "name": "Soutěž vyhrává"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Úrovně členství pro tvůrce"
+      },
+      "makerworld_commercial_license": {
+        "name": "Stav komerční licence"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Splatná hotovost"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Zůstatek v peněžence"
+      },
+      "makerworld_wallet_income": {
+        "name": "Celkový příjem peněženky"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Peněženka čekající na příjem"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Peněženka převedena"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Výběr peněženky"
+      },
+      "makerworld_commission_income": {
+        "name": "Příjem z provize"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Exkluzivní bodový příjem"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Modelový příjem z prodeje"
       }
     },
     "camera": {
@@ -1342,9 +1398,6 @@
       },
       "imagecamera": {
         "name": "Použít kameru obrazového senzoru"
-      },
-      "ftp": {
-        "name": "Načíst data modelu z tiskárny"
       },
       "prompt_sound": {
         "name": "Povolit zvukové upozornění"

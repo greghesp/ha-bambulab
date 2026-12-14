@@ -66,6 +66,7 @@ class CloudTaskIdentityTest(unittest.TestCase):
         self.client._test_mode = False
         self.client._serial = SERIAL
         self.client.ftp_enabled = False
+        self.client.model_download_enabled = False
         self.client.bambu_cloud = self.cloud
         self.client._device.supports_feature.return_value = False
         self.client._device.external_spool[0].active = False
@@ -257,6 +258,7 @@ class CloudTaskIdentityTest(unittest.TestCase):
     def test_weight_is_filled_in_when_the_printer_has_the_cover_but_no_matching_3mf(self):
         """The P2S case: the active cover loads over TCP 6000, so model loading isn't retried."""
         self.client.ftp_enabled = True
+        self.client.model_download_enabled = True
         self.client._device.supports_feature.return_value = True
         self.job._remote_media_sources = MagicMock(return_value=[])
         self.job._try_active_cover_from_printer = MagicMock(return_value=True)

@@ -11,7 +11,8 @@
       "event_printer_error": "HMS hatası",
       "event_printer_error_cleared": "HMS hatası giderildi",
       "event_printer_missing_sdcard": "SD kart takılı değil",
-      "event_timelapse_downloaded": "Hızlandırılmış çekim indirildi"
+      "event_timelapse_downloaded": "Hızlandırılmış çekim indirildi",
+      "event_active_tray_changed": "Etkin tepsi değiştirildi"
     }
   },
   "config": {
@@ -24,7 +25,8 @@
       "reconfigure_not_supported": "Bu yöntemle yalnızca MakerWorld hesap kayıtları yeniden yapılandırılabilir.",
       "reconfigure_successful": "MakerWorld kimlik bilgileri güncellendi.",
       "cloudflare": "Cloudflare bağlantı girişimini engelledi.",
-      "curl_unavailable": "curl_cffi kütüphanesi kullanılamıyor."
+      "curl_unavailable": "curl_cffi kütüphanesi kullanılamıyor.",
+      "already_configured_updated": "Bu yazıcı zaten kurulmuş. Adresi ve erişim kodu güncellendi."
     },
     "error": {
       "cannot_connect": "Bağlantı kurulamadı. Kimlik bilgilerini kontrol edin.",
@@ -353,6 +355,12 @@
       },
       "buzzer_beeping": {
         "name": "Sesli uyarı - Bip sesi"
+      },
+      "retry_load_filament": {
+        "name": "Filament yüklemeyi yeniden deneyin"
+      },
+      "done_load_filament": {
+        "name": "Filament yüklü"
       }
     },
     "fan": {
@@ -403,6 +411,9 @@
       },
       "pick_image": {
         "name": "Seçim görseli"
+      },
+      "print_snapshot": {
+        "name": "Anlık görüntüyü yazdır"
       }
     },
     "light": {
@@ -437,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "Isıtıcı azami çalışma süresi"
+      },
+      "print_snapshot_interval": {
+        "name": "Anlık görüntü aralığını yazdır"
       }
     },
     "select": {
@@ -1329,6 +1343,48 @@
         "state": {
           "none": "Hiçbiri"
         }
+      },
+      "makerworld_badges": {
+        "name": "Rozetler"
+      },
+      "makerworld_featured_designs": {
+        "name": "Öne çıkan modeller"
+      },
+      "makerworld_contest_wins": {
+        "name": "Yarışma galibiyetleri"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "İçerik oluşturucu üyelik seviyeleri"
+      },
+      "makerworld_commercial_license": {
+        "name": "Ticari lisans durumu"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Kullanılabilir nakit"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Cüzdan bakiyesi"
+      },
+      "makerworld_wallet_income": {
+        "name": "Cüzdanın toplam geliri"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Cüzdan bekleyen gelir"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Cüzdan aktarıldı"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Cüzdandan para çekme"
+      },
+      "makerworld_commission_income": {
+        "name": "Komisyon geliri"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Özel puan geliri"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Model satış geliri"
       }
     },
     "camera": {
@@ -1342,9 +1398,6 @@
       },
       "imagecamera": {
         "name": "Görüntü sensörü kamerası"
-      },
-      "ftp": {
-        "name": "Model verileri yükleniyor"
       },
       "prompt_sound": {
         "name": "Bildirim sesi"

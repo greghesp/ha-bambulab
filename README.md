@@ -131,6 +131,22 @@ A short tour. The complete list, with per-model notes, is in the
 A **chamber camera** entity on every model. On P1/A1 printers it needs the
 printer's IP; on X1 enable *LAN Mode Liveview*; on X2, P3, H2, and H3 series printers
 enable *LAN Only Liveview* ([details](https://docs.page/greghesp/ha-bambulab/setup)).
+A **Print snapshot** image entity keeps a still from that camera, refreshed while
+a print is active. Set **Print snapshot interval** (seconds) to turn it on
+([details](https://docs.page/greghesp/ha-bambulab/entities#print-snapshot)).
+
+### BIQU Panda devices
+Link a **Panda Breath** chamber heater, **Panda PWR** smart power switch or
+**Panda Status / Aura** light to a printer from the integration's
+**Configure** dialog. Each appears as a device under the printer: the Panda
+Breath's heater, mode, target temperature and filament drying; the Panda
+PWR's outlets, voltage, current, power and energy; and the Panda Status
+light ([details](https://docs.page/greghesp/ha-bambulab/entities#biqu-panda-devices)).
+The Print Status card shows them as a row of chips: the chamber temperature
+(glowing while heating), drying time left, the PWR's power draw, and the
+light, which you can tap to switch.
+
+![Print Status card chips for a Panda Breath, Panda PWR and Panda Status](docs/images/readme/print-status-panda.png)
 
 ### Diagnostics
 HMS errors (with codes, descriptions and wiki links), print errors, online
@@ -363,15 +379,16 @@ More detail in the [overview](https://docs.page/greghesp/ha-bambulab).
 The printer device offers **device triggers**, so common automations are
 point-and-click: *Print started*, *Print finished*, *Print canceled*,
 *Print failed*, *Printer error detected* (HMS), *Print error detected*, the
-matching *error cleared* triggers, *Print layer changed*, *SD card missing* and
-*Timelapse downloaded*.
+matching *error cleared* triggers, *Print layer changed*, *Active tray changed*,
+*SD card missing* and *Timelapse downloaded*.
 
 <img src="docs/images/AddDeviceTriggerAutomation5.png" alt="Bambu Lab device triggers in the automation editor" width="420">
 
 Behind them is one event, `bambu_lab_event`. Its data carries the
 `device_id`, the printer `name` and the trigger `type`, plus `code`, `error`
-and `url` (wiki link) for errors, and `layer` and `total_layers` for layer
-changes. `event_timelapse_downloaded` fires once the
+and `url` (wiki link) for errors, `layer` and `total_layers` for layer
+changes, and `ams_index`, `tray_index`, `previous_ams_index`,
+`previous_tray_index` and `filament` for tray changes. `event_timelapse_downloaded` fires once the
 timelapse of a finished print is in the local cache (FTP access and a timelapse
 cache count above 0 are required) and carries the video's local `path` and,
 when it is under `www`, its `/local/` `url`.

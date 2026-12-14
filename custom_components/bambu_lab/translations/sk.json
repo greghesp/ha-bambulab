@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "Chyba HMS odstránená",
       "event_printer_missing_sdcard": "Chýba SD karta",
       "event_timelapse_downloaded": "Časozber bol stiahnutý",
-      "event_print_layer_changed": "Vrstva tlače zmenená"
+      "event_print_layer_changed": "Vrstva tlače zmenená",
+      "event_active_tray_changed": "Aktívny zásobník zmenený"
     }
   },
   "config": {
@@ -24,7 +25,8 @@
       "reconfigure_not_supported": "Týmto spôsobom je možné prekonfigurovať iba položky účtu MakerWorld.",
       "reconfigure_successful": "Poverenia MakerWorld boli aktualizované.",
       "device_not_found": "Táto tlačiareň nie je v účte Bambu Cloud. Skúste to znova a prihláste sa pomocou účtu, ku ktorému je tlačiareň viazaná.",
-      "device_list_failed": "Nepodarilo sa získať zoznam tlačiarní z Bambu Cloud. Skontrolujte denník Home Assistant a skúste to znova."
+      "device_list_failed": "Nepodarilo sa získať zoznam tlačiarní z Bambu Cloud. Skontrolujte denník Home Assistant a skúste to znova.",
+      "already_configured_updated": "Táto tlačiareň je už nastavená. Jeho adresa a prístupový kód boli aktualizované."
     },
     "error": {
       "cannot_connect": "Nepodarilo sa pripojiť. Skontrolujte poverenia.",
@@ -353,6 +355,12 @@
       },
       "hotend_rack_lower": {
         "name": "Spodný stojan"
+      },
+      "retry_load_filament": {
+        "name": "Skúste znova načítať vlákno"
+      },
+      "done_load_filament": {
+        "name": "Nabité vlákno"
       }
     },
     "fan": {
@@ -403,6 +411,9 @@
       },
       "pick_image": {
         "name": "Vyberať obrázok"
+      },
+      "print_snapshot": {
+        "name": "Vytlačiť snímku"
       }
     },
     "light": {
@@ -437,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "Maximálna doba prevádzky ohrievača"
+      },
+      "print_snapshot_interval": {
+        "name": "Interval tlače snímky"
       }
     },
     "select": {
@@ -1329,6 +1343,48 @@
         "state": {
           "none": "žiadne"
         }
+      },
+      "makerworld_badges": {
+        "name": "Odznaky"
+      },
+      "makerworld_featured_designs": {
+        "name": "Odporúčané modely"
+      },
+      "makerworld_contest_wins": {
+        "name": "Súťaž vyhráva"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Úrovne členstva pre tvorcov"
+      },
+      "makerworld_commercial_license": {
+        "name": "Stav obchodnej licencie"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Vyplatiteľná hotovosť"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Zostatok v peňaženke"
+      },
+      "makerworld_wallet_income": {
+        "name": "Celkový príjem peňaženky"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Peňaženka čakajúci príjem"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Peňaženka prevedená"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Výber z peňaženky"
+      },
+      "makerworld_commission_income": {
+        "name": "Príjem z provízií"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Exkluzívny bodový príjem"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Modelový príjem z predaja"
       }
     },
     "camera": {
@@ -1345,9 +1401,6 @@
       },
       "prompt_sound": {
         "name": "Povoliť zvuk výzvy"
-      },
-      "ftp": {
-        "name": "Načítať údaje o modeli z tlačiarne"
       },
       "ams_heater_drying": {
         "name": "Režim sušenia ohrievača"

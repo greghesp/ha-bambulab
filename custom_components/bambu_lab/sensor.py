@@ -91,6 +91,12 @@ async def async_setup_entry(
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
 
+    from . import panda_entities
+
+    # Panda devices are on the network in their own right, so their
+    # entities don't wait for the printer to report in.
+    async_add_entities(panda_entities.platform_entities("sensor", coordinator))
+
     if not coordinator.get_model().has_full_printer_data:
         return
 
@@ -402,6 +408,15 @@ class BambuLabMakerWorldSensor(MakerWorldEntity, SensorEntity):
         if self.profile is None:
             return None
         return self.entity_description.value_fn(self)
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        """Return the unit, which for money follows the account's currency."""
+        if self.entity_description.unit_fn is None:
+            return self.entity_description.native_unit_of_measurement
+        if self.profile is None:
+            return None
+        return self.entity_description.unit_fn(self) or None
 
     @property
     def available(self) -> bool:

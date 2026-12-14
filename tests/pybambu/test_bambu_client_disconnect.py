@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 from pybambu.bambu_client import BambuClient, ChamberImageThread, MqttThread
 from pybambu.const import LOGGER
+from pybambu.mock_mqtt_client import MockMQTTClient
 
 
 class TestAccessDeniedDisconnect(unittest.TestCase):
@@ -92,6 +93,33 @@ class TestRefusedConnection(unittest.TestCase):
 
         self.assertEqual(self.events.count("event_printer_access_denied"), 1)
         self.client.client.disconnect.assert_called_once()
+
+
+class TestMockPrinterConnection(unittest.TestCase):
+    def test_p3c_mock_connection_sets_online_and_ready(self):
+        client = BambuClient(
+            {
+                "host": "",
+                "serial": "MOCK-P3C",
+                "device_type": "P3C",
+                "auth_token": "",
+            }
+        )
+        events = []
+        client._callback = events.append
+        mock = MockMQTTClient("MOCK-P3C")
+        client.client = mock
+        mock.on_connect = client.on_connect
+        mock.on_disconnect = client.on_disconnect
+        mock.on_message = client.on_message
+
+        mock.connect("mock-broker")
+
+        self.assertTrue(client.connected)
+        self.assertTrue(client.get_device().info.online)
+        self.assertTrue(client.get_device().has_full_printer_data)
+        self.assertIn("event_printer_ready", events)
+        client.disconnect()
 
 
 class _StubBroker:
