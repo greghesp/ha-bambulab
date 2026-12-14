@@ -731,13 +731,34 @@ class Temperature:
         self.target_nozzle_temps = { 0:0, 1: 0, 15: 0}
         self._temp_reported_at = {}
 
+    def _mounted_printtool(self):
+        """The PrintTool on a Swaptek carriage once its temperature is known, else None.
+
+        After a tool change the P3C's extruder block can describe the PrintTool that was
+        just parked for a while, as it cools to standby (#2490). The rack reports every
+        tool's own temperature, so the mounted tool's entry is the reliable source.
+        """
+        rack = self._client._device.hotend_rack
+        if not rack.is_swaptek or rack.mounted_slot_id is None:
+            return None
+        tool = rack.hotends.get(rack.mounted_slot_id)
+        if tool is None or tool.temperature is None:
+            return None
+        return tool
+
     @property
     def active_nozzle_temperature(self):
+        tool = self._mounted_printtool()
+        if tool is not None:
+            return tool.temperature
         active_nozzle = self._client._device.extruder.active_nozzle_index
         return self.nozzle_temps[active_nozzle]
 
     @property
     def active_nozzle_target_temperature(self):
+        tool = self._mounted_printtool()
+        if tool is not None:
+            return tool.target_temperature
         active_nozzle = self._client._device.extruder.active_nozzle_index
         return self.target_nozzle_temps[active_nozzle]
 
