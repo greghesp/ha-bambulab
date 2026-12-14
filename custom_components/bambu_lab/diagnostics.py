@@ -23,6 +23,8 @@ TO_REDACT = [
     "access_code",
     "auth_token",
     "email",
+    "ip",
+    "mac",
     "serial",
     "sn",
     "title",
@@ -31,6 +33,36 @@ TO_REDACT = [
     "deviceId",
     "modelId"
 ]
+
+PARTIAL_REDACTION = {
+    "tag_uid": (4, 4),
+    "tray_uuid": (6, 6),
+}
+
+
+def redact_diagnostics(data: Any) -> Any:
+    """Apply full and partial redaction to diagnostic data."""
+    def mask_partial(value: Any) -> Any:
+        if isinstance(value, list):
+            return [mask_partial(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+
+        result = {}
+        for key, item in value.items():
+            if key not in PARTIAL_REDACTION:
+                result[key] = mask_partial(item)
+            elif isinstance(item, str):
+                prefix, suffix = PARTIAL_REDACTION[key]
+                if len(item) <= prefix + suffix:
+                    result[key] = "*" * len(item)
+                else:
+                    result[key] = item[:prefix] + "*" * (len(item) - prefix - suffix) + item[-suffix:]
+            else:
+                result[key] = async_redact_data({key: item}, (key,))[key]
+        return result
+
+    return mask_partial(async_redact_data(data, TO_REDACT))
 
 
 def serialize_pybambu_object(obj: Any) -> Any:
@@ -136,14 +168,14 @@ async def async_get_config_entry_diagnostics(
             except Exception as e:
                 pass
 
-    return {
-        "config_entry": async_redact_data(entry, TO_REDACT),
+    return redact_diagnostics({
+        "config_entry": entry,
         "pushall": {
-            "print": async_redact_data(coordinator.data.push_all_data, TO_REDACT)
+            "print": coordinator.data.push_all_data
         },
         "get_version": {
-            "info": async_redact_data(coordinator.data.get_version_data, TO_REDACT)
+            "info": coordinator.data.get_version_data
         },
-        "device_state": async_redact_data(device_state, TO_REDACT),
+        "device_state": device_state,
         "feature_support": feature_support,
-    }
+    })
