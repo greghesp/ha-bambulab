@@ -119,6 +119,8 @@ def test_shutdown_disconnects_off_the_event_loop():
     coordinator = BambuDataUpdateCoordinator.__new__(BambuDataUpdateCoordinator)
     coordinator._shutdown = False
     coordinator._disconnected = False
+    coordinator._listening_for_printer = False
+    coordinator._announcement_listener = None
     coordinator._service_call_listener = MagicMock()
     coordinator.client = MagicMock()
     coordinator.client.disconnect.side_effect = lambda: seen.setdefault(

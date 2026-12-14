@@ -26,6 +26,9 @@ def coordinator(monkeypatch):
     coordinator = object.__new__(BambuDataUpdateCoordinator)
     coordinator._shutdown = False
     coordinator._controls_set_up = False
+    # event_printer_ready stops listening for the printer's address announcements.
+    coordinator._listening_for_printer = False
+    coordinator._announcement_listener = None
     coordinator._hass = coordinator.hass = MagicMock()
     coordinator.config_entry = SimpleNamespace(
         entry_id="entry", data={"serial": "TESTSERIAL", "device_type": "A1MINI"}, options={})
