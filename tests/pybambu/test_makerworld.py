@@ -3,8 +3,7 @@ from unittest.mock import MagicMock, patch
 
 from pybambu.bambu_cloud import BambuCloud
 from pybambu.const import BambuUrl
-from pybambu.makerworld import MakerWorldProfile, as_int
-
+from pybambu.makerworld import MakerWorldProfile, as_float, as_int
 
 # A real response from
 # GET https://api.bambulab.com/v1/user-service/user/profile/<uid>,
@@ -63,6 +62,22 @@ POINTS_RESPONSE = {
     ],
 }
 
+# A real response from GET /v1/point-service/cash-redeem/progress. The
+# account redeems exclusive points for money here, which is how creator
+# incentive earnings are paid out.
+CASH_RESPONSE = {
+    "exclusivePointThresholdMin": 1515.152,
+    "exclusivePointThresholdMax": 15151.516,
+    "exclusivePoint": 7000,
+    "canRedeemAmount": 462,
+    "currency": "USD",
+    "redeemMinAmount": 100,
+    "redeemMaxAmount": 1000,
+    "reviewDays": 5,
+    "oneExclusivePointAmount": 0.066,
+    "exclusivePointForRedeem": 7000,
+}
+
 # A real response from GET /v1/point-service/boost/boostingright.
 BOOSTS_RESPONSE = {
     "availableTotal": 2,
@@ -70,6 +85,47 @@ BOOSTS_RESPONSE = {
     "expiredTotal": 1,
     "total": 0,
     "hits": [],
+}
+
+
+# Every key of a real GET /v1/wallet-service/summary response, amounts replaced.
+# 'myAcountInfo' holds the account holder's legal name. It is not present on
+# every account - one earning creator's response omits it entirely - but it is
+# kept here precisely so the tests can prove it is ignored where it does appear.
+# The monthly limits are the one place real figures are informative: an earning
+# account reports a 5000 ceiling against a threshold of 10, which is what tells
+# us the two are different rules and not the same number twice.
+WALLET_RESPONSE = {
+    "currency": "USD",
+    "totalIncome": 250.5,
+    "pendingIncome": 40,
+    "remainingToTransfer": 110.25,
+    "transferred": 100,
+    "withdrawing": 0,
+    "withdrawalThreshold": 10,
+    "withdrawalLimitMonthly": 5000,
+    "withdrawalLimitMonthlyRest": 4000,
+    "withdrawalStatus": 0,
+    "couponSubsidy": 0,
+    "showCouponSubsidy": False,
+    "myAcountInfo": {
+        "id": 1,
+        "accountType": 0,
+        "companyName": "",
+        "firstName": "Example",
+        "lastName": "Creator",
+        "username": "",
+    },
+    "fundBags": [],
+}
+
+# A real response from GET /v1/wallet-service/income/details, amounts replaced.
+INCOME_RESPONSE = {
+    "total": 250.5,
+    "exclusivePointsRedemption": 66,
+    "makersSupplyIncentive": 150.5,
+    "modelSale": 34,
+    "hits": None,
 }
 
 
@@ -82,6 +138,15 @@ MY_PROFILE_RESPONSE = dict(
     pointExclusive=0,
     boost=2,
     boostGained=210,
+    badges=[
+        {"id": 9, "title": "MakerWorld Guardian", "status": 1},
+        {"id": 2, "title": "Popular Model", "status": 1},
+    ],
+    featuredDesignCnt=3,
+    winContestTimes=1,
+    availableCreatorMembershipLevelCnt=2,
+    membershipCommercialLicenseStatus=0,
+    canSubscribeCommercialLicense=False,
 )
 
 
@@ -189,6 +254,25 @@ class TestMakerWorldPoints(unittest.TestCase):
         self.assertEqual(profile.points_exclusive, 300)
         self.assertEqual(profile.points, 8400 + 300)
 
+    def test_earned_and_spent_cover_exclusive_points_too(self):
+        # Reported from the field: earned/spent showed roughly half the figure
+        # MakerWorld gives. The ledger splits the lifetime totals into a regular
+        # and an exclusive half, and reading only the regular one drops every
+        # point earned on exclusive models.
+        points = dict(
+            POINTS_RESPONSE,
+            totalIncome=15000 + 9000,
+            totalExpense=6600 + 2000,
+            totalExclusiveIncome=9000,
+            totalExclusiveExpense=2000,
+        )
+        profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, points=points)
+        self.assertEqual(profile.points_earned, 24000)
+        self.assertEqual(profile.points_spent, 8600)
+        # The per-type balances still come from their own halves.
+        self.assertEqual(profile.points_regular, 15000 - 6600)
+        self.assertEqual(profile.points_exclusive, 9000 - 2000)
+
     def test_boost_tokens(self):
         profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, boosts=BOOSTS_RESPONSE)
         self.assertEqual(profile.boost_tokens, 2)
@@ -237,6 +321,194 @@ class TestMakerWorldOwnProfile(unittest.TestCase):
         self.assertIsNone(profile.boosts_received)
 
 
+class TestMakerWorldCreatorStanding(unittest.TestCase):
+    """Badges, featured models, contests and the commercial licence."""
+
+    def test_parses_the_standing_fields(self):
+        profile = MakerWorldProfile.from_json(MY_PROFILE_RESPONSE)
+        self.assertEqual(profile.badges, ("MakerWorld Guardian", "Popular Model"))
+        self.assertEqual(profile.badge_count, 2)
+        self.assertEqual(profile.featured_designs, 3)
+        self.assertEqual(profile.contest_wins, 1)
+        self.assertEqual(profile.creator_membership_levels, 2)
+        self.assertEqual(profile.commercial_license_status, 0)
+        self.assertIs(profile.can_subscribe_commercial_license, False)
+
+    def test_none_of_it_is_on_the_public_profile(self):
+        # The fallback profile carries none of these. Report them as unknown
+        # rather than as a zero that reads like a real figure.
+        profile = MakerWorldProfile.from_json(PROFILE_RESPONSE)
+        self.assertIsNone(profile.badges)
+        self.assertIsNone(profile.badge_count)
+        self.assertIsNone(profile.featured_designs)
+        self.assertIsNone(profile.contest_wins)
+        self.assertIsNone(profile.creator_membership_levels)
+        self.assertIsNone(profile.commercial_license_status)
+        self.assertIsNone(profile.can_subscribe_commercial_license)
+
+    def test_an_account_without_badges_counts_zero(self):
+        # An empty list is a real zero, unlike a missing field.
+        profile = MakerWorldProfile.from_json(dict(MY_PROFILE_RESPONSE, badges=[]))
+        self.assertEqual(profile.badges, ())
+        self.assertEqual(profile.badge_count, 0)
+
+    def test_malformed_badges_are_skipped(self):
+        profile = MakerWorldProfile.from_json(
+            dict(
+                MY_PROFILE_RESPONSE,
+                badges=[
+                    {"id": 1},
+                    "not a badge",
+                    None,
+                    {"id": 2, "title": "Pioneer Maker"},
+                ],
+            )
+        )
+        self.assertEqual(profile.badges, ("Pioneer Maker",))
+
+    def test_a_badge_object_instead_of_a_list_is_treated_as_missing(self):
+        profile = MakerWorldProfile.from_json(
+            dict(MY_PROFILE_RESPONSE, badges={"id": 1})
+        )
+        self.assertIsNone(profile.badges)
+        self.assertIsNone(profile.badge_count)
+
+    def test_a_non_boolean_subscribe_flag_is_treated_as_missing(self):
+        profile = MakerWorldProfile.from_json(
+            dict(MY_PROFILE_RESPONSE, canSubscribeCommercialLicense="yes")
+        )
+        self.assertIsNone(profile.can_subscribe_commercial_license)
+
+
+class TestMakerWorldCash(unittest.TestCase):
+    """What the account can currently redeem for money."""
+
+    def test_parses_the_cash_response(self):
+        profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, cash=CASH_RESPONSE)
+        self.assertEqual(profile.cash_redeemable, 462)
+        self.assertEqual(profile.cash_currency, "USD")
+        self.assertEqual(profile.cash_rate_per_point, 0.066)
+        self.assertEqual(profile.cash_minimum, 100)
+        self.assertEqual(profile.cash_maximum, 1000)
+        self.assertEqual(profile.cash_review_days, 5)
+
+    def test_fractional_amounts_survive(self):
+        # The rate is fractional, so money must not be rounded to int.
+        profile = MakerWorldProfile.from_json(
+            PROFILE_RESPONSE, cash=dict(CASH_RESPONSE, canRedeemAmount=462.75)
+        )
+        self.assertEqual(profile.cash_redeemable, 462.75)
+
+    def test_no_cash_response_reports_nothing(self):
+        # The endpoint needs an authenticated token. If it did not answer, say
+        # unknown rather than zero - zero is a real balance.
+        profile = MakerWorldProfile.from_json(PROFILE_RESPONSE)
+        self.assertIsNone(profile.cash_redeemable)
+        self.assertEqual(profile.cash_currency, "")
+        self.assertIsNone(profile.cash_rate_per_point)
+        self.assertIsNone(profile.cash_review_days)
+
+    def test_unexpected_types_are_treated_as_missing(self):
+        profile = MakerWorldProfile.from_json(
+            PROFILE_RESPONSE,
+            cash={"canRedeemAmount": "lots", "currency": None, "reviewDays": True},
+        )
+        self.assertIsNone(profile.cash_redeemable)
+        self.assertEqual(profile.cash_currency, "")
+        self.assertIsNone(profile.cash_review_days)
+
+    def test_a_zero_balance_is_still_a_balance(self):
+        profile = MakerWorldProfile.from_json(
+            PROFILE_RESPONSE,
+            cash=dict(CASH_RESPONSE, canRedeemAmount=0, exclusivePoint=0),
+        )
+        self.assertEqual(profile.cash_redeemable, 0)
+        self.assertEqual(profile.cash_currency, "USD")
+
+
+class TestMakerWorldWallet(unittest.TestCase):
+    """The wallet is money, and one of its fields is personal data."""
+
+    def setUp(self):
+        self.profile = MakerWorldProfile.from_json(
+            PROFILE_RESPONSE, wallet=WALLET_RESPONSE, income=INCOME_RESPONSE
+        )
+
+    def test_balance_and_currency(self):
+        self.assertEqual(self.profile.wallet_balance, 110.25)
+        self.assertEqual(self.profile.wallet_currency, "USD")
+
+    def test_the_other_balances(self):
+        self.assertEqual(self.profile.wallet_total_income, 250.5)
+        self.assertEqual(self.profile.wallet_pending, 40)
+        self.assertEqual(self.profile.wallet_transferred, 100)
+        self.assertEqual(self.profile.wallet_withdrawing, 0)
+        self.assertEqual(self.profile.wallet_threshold, 10)
+
+    def test_income_is_split_by_source(self):
+        # The point of the split: commission income is not the same thing as
+        # cashed in exclusive points, and both feed the one wallet.
+        self.assertEqual(self.profile.income_commission, 150.5)
+        self.assertEqual(self.profile.income_exclusive_points, 66)
+        self.assertEqual(self.profile.income_model_sales, 34)
+        self.assertEqual(self.profile.income_total, 250.5)
+
+    def test_the_payout_rules_are_read(self):
+        # Three different rules, not one number repeated: a floor you must
+        # reach, a monthly ceiling, and what is left of that ceiling.
+        self.assertEqual(self.profile.wallet_threshold, 10)
+        self.assertEqual(self.profile.wallet_limit_monthly, 5000)
+        self.assertEqual(self.profile.wallet_limit_monthly_rest, 4000)
+
+    def test_a_wallet_without_the_name_block_still_parses(self):
+        # Not every account gets 'myAcountInfo': an earning creator's response
+        # omits it altogether. Its absence must read as nothing to ignore
+        # rather than as a broken response.
+        wallet = {
+            key: value
+            for key, value in WALLET_RESPONSE.items()
+            if key != "myAcountInfo"
+        }
+        profile = MakerWorldProfile.from_json(
+            PROFILE_RESPONSE, wallet=wallet, income=INCOME_RESPONSE
+        )
+        self.assertEqual(profile.wallet_balance, 110.25)
+        self.assertEqual(profile.wallet_currency, "USD")
+        self.assertEqual(profile.wallet_limit_monthly, 5000)
+
+    def test_the_account_holders_name_is_not_carried_over(self):
+        # A legal name has no business in an entity state, an attribute, or a
+        # diagnostics download. Nothing on the profile may hold it.
+        values = [str(value) for value in vars(self.profile).values()]
+        self.assertNotIn("Example", values)
+        self.assertNotIn("Creator", values)
+
+    def test_a_missing_wallet_leaves_the_rest_working(self):
+        # The wallet needs an authenticated token; a refusal must not void the
+        # public profile figures.
+        profile = MakerWorldProfile.from_json(PROFILE_RESPONSE)
+        self.assertIsNone(profile.wallet_balance)
+        self.assertIsNone(profile.income_commission)
+        self.assertEqual(profile.wallet_currency, "")
+        self.assertEqual(profile.followers, PROFILE_RESPONSE["fanCount"])
+
+    def test_junk_amounts_read_as_missing(self):
+        for junk in (
+            {"remainingToTransfer": "lots"},
+            {"remainingToTransfer": None},
+            {"remainingToTransfer": True},
+            {"remainingToTransfer": {}},
+        ):
+            with self.subTest(junk=junk):
+                profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, wallet=junk)
+                self.assertIsNone(profile.wallet_balance)
+
+    def test_as_float_accepts_what_an_api_plausibly_sends(self):
+        self.assertEqual(as_float(7), 7.0)
+        self.assertEqual(as_float("7.5"), 7.5)
+        self.assertIsNone(as_float(False))
+
+
 class TestMakerWorldCloudCalls(unittest.TestCase):
 
     def setUp(self):
@@ -282,16 +554,35 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
         mock_get.assert_called_once_with(BambuUrl.POINT_BILL)
 
         response.json.return_value = BOOSTS_RESPONSE
-        with patch.object(BambuCloud, '_get', return_value=response) as mock_get:
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
             self.assertEqual(self.cloud.get_makerworld_boosts(), BOOSTS_RESPONSE)
         mock_get.assert_called_once_with(BambuUrl.BOOST_RIGHT)
 
+        response.json.return_value = CASH_RESPONSE
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
+            self.assertEqual(self.cloud.get_makerworld_cash(), CASH_RESPONSE)
+        mock_get.assert_called_once_with(BambuUrl.CASH_REDEEM)
+
+        response.json.return_value = WALLET_RESPONSE
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
+            self.assertEqual(self.cloud.get_makerworld_wallet(), WALLET_RESPONSE)
+        mock_get.assert_called_once_with(BambuUrl.WALLET_SUMMARY)
+
+        response.json.return_value = INCOME_RESPONSE
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
+            self.assertEqual(self.cloud.get_makerworld_income(), INCOME_RESPONSE)
+        mock_get.assert_called_once_with(BambuUrl.WALLET_INCOME)
+
     def test_points_and_boosts_swallow_failures(self):
-        # These two need an authenticated token; a rejection must not take the
+        # These need an authenticated token; a rejection must not take the
         # whole update down.
         with patch.object(BambuCloud, '_get', side_effect=PermissionError(401, "nope")):
             self.assertIsNone(self.cloud.get_makerworld_points())
             self.assertIsNone(self.cloud.get_makerworld_boosts())
+            self.assertIsNone(self.cloud.get_makerworld_cash())
+
+            self.assertIsNone(self.cloud.get_makerworld_wallet())
+            self.assertIsNone(self.cloud.get_makerworld_income())
 
     def test_rejected_points_and_boosts_are_not_polled_again(self):
         # Bambu reported these endpoints for abnormal traffic (#2270): once the

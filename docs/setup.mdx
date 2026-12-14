@@ -56,7 +56,7 @@ Both connection types ask for these, and you can change them later from the prin
 
 | Option | Default | Notes |
 |---|---|---|
-| Number of models to cache | 100 | How many printed models (3MF files and cover images) to keep in Home Assistant for the print history. -1 for unlimited. |
+| Number of models to cache | 100 | How many printed models (3MF files and cover images) to keep in Home Assistant for the print history. -1 for unlimited. 0 to not download models from the printer at all: the cover image and print weight then come only from Bambu Cloud, for cloud prints, and the pick image, skip objects and print history get nothing new. |
 | Maximum total size of cached models | 2048 MB | The oldest models are removed once the cache is bigger than this. 0 for no size limit. |
 | Number of timelapse videos to cache | 1 | -1 for unlimited, 0 to not download timelapses. The *Timelapse downloaded* trigger needs this above 0. |
 | Current usage hours | | Optional. Starts the [Total Usage](/entities) count from the hours shown on the printer's screen. |

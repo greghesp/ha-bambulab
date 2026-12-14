@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "HMS-fout gewist",
       "event_printer_missing_sdcard": "Ontbrekende SD-kaart",
       "event_timelapse_downloaded": "Time-lapse gedownload",
-      "event_print_layer_changed": "Printlaag gewijzigd"
+      "event_print_layer_changed": "Printlaag gewijzigd",
+      "event_active_tray_changed": "Actieve lade gewijzigd"
     }
   },
   "config": {
@@ -24,7 +25,8 @@
       "reconfigure_not_supported": "Alleen MakerWorld-accountgegevens kunnen op deze manier opnieuw worden geconfigureerd.",
       "reconfigure_successful": "MakerWorld-inloggegevens bijgewerkt.",
       "device_not_found": "Deze printer staat niet in het Bambu Cloud-account. Probeer het opnieuw en log in met het account waaraan de printer is gekoppeld.",
-      "device_list_failed": "Kan de printerlijst niet ophalen van Bambu Cloud. Controleer het Home Assistant-logboek en probeer het opnieuw."
+      "device_list_failed": "Kan de printerlijst niet ophalen van Bambu Cloud. Controleer het Home Assistant-logboek en probeer het opnieuw.",
+      "already_configured_updated": "Deze printer is al ingesteld. Het adres en de toegangscode zijn bijgewerkt."
     },
     "error": {
       "cannot_connect": "Verbinding mislukt. Controleer de logingegevens.",
@@ -353,6 +355,12 @@
       },
       "hotend_rack_lower": {
         "name": "Onderste rek"
+      },
+      "retry_load_filament": {
+        "name": "Probeer het filament opnieuw te laden"
+      },
+      "done_load_filament": {
+        "name": "Filament geladen"
       }
     },
     "fan": {
@@ -403,6 +411,9 @@
       },
       "pick_image": {
         "name": "Kies afbeelding"
+      },
+      "print_snapshot": {
+        "name": "Momentopname afdrukken"
       }
     },
     "light": {
@@ -437,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "Maximale looptijd verwarming"
+      },
+      "print_snapshot_interval": {
+        "name": "Momentopname-interval afdrukken"
       }
     },
     "select": {
@@ -1329,6 +1343,48 @@
         "state": {
           "none": "Geen"
         }
+      },
+      "makerworld_badges": {
+        "name": "Insignes"
+      },
+      "makerworld_featured_designs": {
+        "name": "Uitgelichte modellen"
+      },
+      "makerworld_contest_wins": {
+        "name": "Wedstrijd wint"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Lidmaatschapsniveaus voor makers"
+      },
+      "makerworld_commercial_license": {
+        "name": "Commerciële licentiestatus"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Inwisselbaar contant geld"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Wallet-saldo"
+      },
+      "makerworld_wallet_income": {
+        "name": "Totale inkomsten van portemonnee"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Portemonnee in afwachting van inkomsten"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Portemonnee overgedragen"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Portemonnee terugtrekken"
+      },
+      "makerworld_commission_income": {
+        "name": "Commissie-inkomsten"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Exclusief punteninkomen"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Model verkoopinkomsten"
       }
     },
     "camera": {
@@ -1342,9 +1398,6 @@
       },
       "imagecamera": {
         "name": "Camera als afbeeldingssensor ontsluiten"
-      },
-      "ftp": {
-        "name": "Model-data vanuit printer inladen"
       },
       "prompt_sound": {
         "name": "Toestaan van bevestigingsgeluiden"

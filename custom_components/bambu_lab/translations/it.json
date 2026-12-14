@@ -11,7 +11,8 @@
       "event_printer_error_cleared": "Errore HMS cancellato",
       "event_printer_missing_sdcard": "Scheda SD mancante",
       "event_timelapse_downloaded": "Timelapse scaricato",
-      "event_print_layer_changed": "Il livello di stampa è cambiato"
+      "event_print_layer_changed": "Il livello di stampa è cambiato",
+      "event_active_tray_changed": "Il vassoio attivo è stato modificato"
     }
   },
   "config": {
@@ -24,7 +25,8 @@
       "reconfigure_not_supported": "Solo le voci dell'account MakerWorld possono essere riconfigurate in questo modo.",
       "reconfigure_successful": "Credenziali MakerWorld aggiornate.",
       "device_not_found": "Questa stampante non è nell'account Bambu Cloud. Riprova e accedi con l'account a cui è associata la stampante.",
-      "device_list_failed": "Impossibile ottenere l'elenco delle stampanti da Bambu Cloud. Controlla il registro di Home Assistant e riprova."
+      "device_list_failed": "Impossibile ottenere l'elenco delle stampanti da Bambu Cloud. Controlla il registro di Home Assistant e riprova.",
+      "already_configured_updated": "Questa stampante è già configurata. Il suo indirizzo e il codice di accesso sono stati aggiornati."
     },
     "error": {
       "cannot_connect": "Impossibile connettersi. Controlla le credenziali.",
@@ -353,6 +355,12 @@
       },
       "hotend_rack_lower": {
         "name": "Cestello inferiore"
+      },
+      "retry_load_filament": {
+        "name": "Riprovare a caricare il filamento"
+      },
+      "done_load_filament": {
+        "name": "Filamento caricato"
       }
     },
     "fan": {
@@ -403,6 +411,9 @@
       },
       "pick_image": {
         "name": "Scegli l'immagine"
+      },
+      "print_snapshot": {
+        "name": "Stampa istantanea"
       }
     },
     "light": {
@@ -437,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "Autonomia massima del riscaldatore"
+      },
+      "print_snapshot_interval": {
+        "name": "Intervallo di stampa dell'istantanea"
       }
     },
     "select": {
@@ -1329,6 +1343,48 @@
         "state": {
           "none": "Nessuno"
         }
+      },
+      "makerworld_badges": {
+        "name": "Distintivi"
+      },
+      "makerworld_featured_designs": {
+        "name": "Modelli in evidenza"
+      },
+      "makerworld_contest_wins": {
+        "name": "Il concorso vince"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Livelli di abbonamento creatore"
+      },
+      "makerworld_commercial_license": {
+        "name": "Stato della licenza commerciale"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Contanti riscattabili"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Saldo del portafoglio"
+      },
+      "makerworld_wallet_income": {
+        "name": "Reddito totale del portafoglio"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Portafoglio in attesa di reddito"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Portafoglio trasferito"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Ritiro del portafoglio"
+      },
+      "makerworld_commission_income": {
+        "name": "Proventi da commissioni"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Guadagno in punti esclusivi"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Reddito delle vendite del modello"
       }
     },
     "camera": {
@@ -1345,9 +1401,6 @@
       },
       "prompt_sound": {
         "name": "Consenti suono rapido"
-      },
-      "ftp": {
-        "name": "Carica i dati del modello dalla stampante"
       },
       "ams_heater_drying": {
         "name": "Modalità di asciugatura del riscaldatore"

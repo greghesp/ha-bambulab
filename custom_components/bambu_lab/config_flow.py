@@ -50,6 +50,8 @@ from .pybambu.bambu_cloud import (
 
 CONFIG_VERSION = 2
 
+# Options-flow menu choice for linking BIQU Panda devices (Breath, Status, PWR).
+PANDA_DEVICES_MODE = "panda_devices"
 # Options-flow menu choice for linking a smart plug that powers an external AMS heater.
 AMS_HEATER_MODE = "ams_heater"
 # Options-flow menu choice for linking Orca Cloud as a source of custom filament presets.
@@ -755,6 +757,30 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             result = await bambu.try_connection()
 
             if result == 0:
+                force_ip = user_input["host"] != bambu.get_device().info.ip_address
+
+                # A second entry for the same printer would clash with the first one's
+                # entities, so update the existing entry's connection details instead.
+                existing_entry = self._existing_printer_entry(user_input["serial"])
+                if existing_entry is not None:
+                    LOGGER.debug(
+                        f"Config Flow: Updating existing entry {existing_entry.entry_id}"
+                    )
+                    return self.async_update_reload_and_abort(
+                        existing_entry,
+                        options={
+                            **existing_entry.options,
+                            "host": user_input["host"],
+                            "local_mqtt": True,
+                            "access_code": user_input["access_code"],
+                            "disable_ssl_verify": user_input["advanced"][
+                                "disable_ssl_verify"
+                            ],
+                            "force_ip": force_ip,
+                        },
+                        reason="already_configured_updated",
+                    )
+
                 printer_name = (
                     f"{bambu.get_device().info.device_type}-{user_input['serial']}"
                 )
@@ -787,9 +813,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                     "register_cards": user_input["advanced"].get(
                         "register_cards", True
                     ),
-                    "force_ip": (
-                        user_input["host"] != bambu.get_device().info.ip_address
-                    ),
+                    "force_ip": force_ip,
                 }
 
                 title = user_input['serial']
@@ -860,6 +884,13 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             last_step=True,
         )
 
+    def _existing_printer_entry(self, serial: str) -> config_entries.ConfigEntry | None:
+        """Return this integration's entry for the printer with this serial, if any."""
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if entry.data.get("serial") == serial:
+                return entry
+        return None
+
     async def async_step_ssdp(
             self, discovery_info: ssdp.SsdpServiceInfo
     ) -> FlowResult:
@@ -906,7 +937,9 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         errors = {}
 
         if user_input is not None:
-            if user_input['printer_mode'] == AMS_HEATER_MODE:
+            if user_input["printer_mode"] == PANDA_DEVICES_MODE:
+                return await self.async_step_panda_devices(None)
+            elif user_input["printer_mode"] == AMS_HEATER_MODE:
                 return await self.async_step_ams_heater(None)
             elif user_input["printer_mode"] == ORCA_CLOUD_MODE:
                 return await self.async_step_orca_cloud(None)
@@ -971,6 +1004,7 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                 SelectOptionDict(value="bambu", label=""),
                 SelectOptionDict(value="lan", label="")
             ]
+        modes.append(SelectOptionDict(value=PANDA_DEVICES_MODE, label=""))
         if self._ams_heater_choices():
             modes.append(SelectOptionDict(value=AMS_HEATER_MODE, label=""))
         modes.append(SelectOptionDict(value=ORCA_CLOUD_MODE, label=""))
@@ -1440,6 +1474,59 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
             data_schema=vol.Schema(fields),
             errors=errors or {},
             last_step=True,
+        )
+
+    async def async_step_panda_devices(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Link (or unlink, with an empty field) BIQU Panda devices by IP address or host name."""
+        from .panda_devices import PANDA_KINDS, async_test_panda_connection
+
+        errors = {}
+        hosts = {
+            spec.option: self._config_entry.options.get(spec.option, "")
+            for spec in PANDA_KINDS.values()
+        }
+
+        if user_input is not None:
+            saved = dict(hosts)
+            hosts = {
+                option: str(user_input.get(option, "") or "").strip()
+                for option in hosts
+            }
+            in_use = [host.lower() for host in hosts.values() if host]
+            for kind, spec in PANDA_KINDS.items():
+                host = hosts[spec.option]
+                if not host:
+                    continue
+                if "/" in host or " " in host:
+                    errors[spec.option] = "panda_invalid_host"
+                elif in_use.count(host.lower()) > 1:
+                    errors[spec.option] = "panda_duplicate_host"
+                elif host != saved[
+                    spec.option
+                ] and not await async_test_panda_connection(self.hass, kind, host):
+                    # Only new or changed addresses are tested, so one device being
+                    # offline doesn't block changes to the others.
+                    errors[spec.option] = "panda_cannot_connect"
+            if not errors:
+                options = dict(self._config_entry.options)
+                options.update(hosts)
+                self.hass.config_entries.async_update_entry(
+                    entry=self._config_entry, options=options
+                )
+                await self.hass.config_entries.async_reload(self._config_entry.entry_id)
+                return self.async_create_entry(title="", data=None)
+
+        fields: OrderedDict[vol.Marker, Any] = OrderedDict()
+        for option, host in hosts.items():
+            fields[vol.Optional(option, description={"suggested_value": host})] = (
+                TEXT_SELECTOR
+            )
+        return self.async_show_form(
+            step_id="panda_devices",
+            data_schema=vol.Schema(fields),
+            errors=errors,
         )
 
     def _ams_heater_choices(self) -> dict[str, str]:
