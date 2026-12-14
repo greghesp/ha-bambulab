@@ -91,6 +91,12 @@ async def async_setup_entry(
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
 
+    from . import panda_entities
+
+    # Panda devices are on the network in their own right, so their
+    # entities don't wait for the printer to report in.
+    async_add_entities(panda_entities.platform_entities("sensor", coordinator))
+
     if not coordinator.get_model().has_full_printer_data:
         return
 

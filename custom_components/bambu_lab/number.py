@@ -98,6 +98,9 @@ async def async_setup_entry(
 ) -> None:
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    from . import panda_entities
+
+    async_add_entities(panda_entities.platform_entities("number", coordinator))
     if not coordinator.get_model().has_full_printer_data:
         return
         
