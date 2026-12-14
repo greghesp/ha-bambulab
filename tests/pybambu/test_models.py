@@ -1068,6 +1068,57 @@ class TestPrintJob(unittest.TestCase):
         self.assertEqual("/cache/prints/dragon.gcode.3mf", result)
         self.assertEqual(2, self.print_job._download_model_file_from_remote.call_count)
 
+    def test_remote_model_progress_is_throttled_and_logs_completion(self):
+        """Progress updates are throttled without suppressing the final 100%."""
+        remote_file = RemoteMediaFile(
+            name="dragon.gcode.3mf",
+            path="/dragon.gcode.3mf",
+            size=1000,
+            media_type="model",
+            source=Ftps990MediaSource.name,
+            storage="external",
+            modified=datetime(2026, 9, 21, 22, 40, tzinfo=timezone.utc),  # noqa: UP017
+        )
+        source = MagicMock()
+        progress_updates = []
+
+        def download(*args, progress_callback=None, **kwargs):
+            for percentage in (0, 20, 50, 60, 100):
+                progress_callback(percentage)
+            return remote_file.size
+
+        with tempfile.TemporaryDirectory() as cache_dir:
+            self.client.cache_path = cache_dir
+            self.print_job._download_remote_file_atomic = MagicMock(
+                side_effect=download
+            )
+            with (
+                patch(
+                    "pybambu.models.time.monotonic",
+                    side_effect=[0.0, 1.0, 9.0, 10.0, 10.1],
+                ),
+                patch("pybambu.models.LOGGER.debug") as debug,
+            ):
+                result = self.print_job._download_model_file_from_remote(
+                    source, remote_file, progress_callback=progress_updates.append
+                )
+
+        self.assertIsNotNone(result)
+        self.assertEqual([0, 60, 100], progress_updates)
+        progress_messages = [
+            call.args[0]
+            for call in debug.call_args_list
+            if call.args and call.args[0].startswith("Remote model download progress:")
+        ]
+        self.assertEqual(
+            [
+                "Remote model download progress: 0%",
+                "Remote model download progress: 60%",
+                "Remote model download progress: 100%",
+            ],
+            progress_messages,
+        )
+
     def test_failed_remote_download_does_not_leave_download_percentage_at_zero(self):
         """A failed download must not leave the sensor stuck below 100 (issue #2233)."""
         remote_file = RemoteMediaFile(

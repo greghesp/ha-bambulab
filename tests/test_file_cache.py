@@ -216,6 +216,19 @@ def test_move_cache_dir_to_itself_is_a_no_op(tmp_path):
     assert (cache / "prints" / "a.3mf").read_bytes() == b"a"
 
 
+def test_move_cache_dir_to_mount_alias_is_a_no_op(tmp_path):
+    cache = tmp_path / "config" / "media" / "ha-bambulab" / SERIAL
+    _write(cache / "timelapse" / "video.mp4", b"video")
+    alias_root = tmp_path / "media"
+    alias_root.parent.mkdir(parents=True, exist_ok=True)
+    alias_root.symlink_to(tmp_path / "config" / "media", target_is_directory=True)
+    alias = alias_root / "ha-bambulab" / SERIAL
+
+    file_cache.move_cache_dir(cache, alias)
+
+    assert (cache / "timelapse" / "video.mp4").read_bytes() == b"video"
+
+
 def test_migrate_other_moves_caches_of_printers_not_set_up(tmp_path):
     # A printer removed or disabled before the upgrade never moves its own cache (#2432).
     root = file_cache.legacy_cache_root(str(tmp_path / "config"))

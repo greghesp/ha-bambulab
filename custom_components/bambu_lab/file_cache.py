@@ -108,6 +108,16 @@ def legacy_cache_dir(config_dir: str, serial: str) -> Path:
     return legacy_cache_root(config_dir) / serial
 
 
+def _same_directory(left: Path, right: Path) -> bool:
+    """Return whether two paths refer to the same directory, including mounts."""
+    if left == right:
+        return True
+    try:
+        return left.samefile(right)
+    except OSError:
+        return False
+
+
 def migrate_legacy_cache(legacy_dir: Path, new_dir: Path) -> None:
     """Move a printer's cache out of www/ and delete the public copy.
 
@@ -116,7 +126,7 @@ def migrate_legacy_cache(legacy_dir: Path, new_dir: Path) -> None:
     still removed from www/, since leaving it there keeps it publicly readable
     and the integration re-downloads what it needs.
     """
-    if not legacy_dir.is_dir() or legacy_dir == new_dir:
+    if not legacy_dir.is_dir() or _same_directory(legacy_dir, new_dir):
         return
 
     _move_cache(legacy_dir, new_dir)
@@ -133,7 +143,7 @@ def move_cache_dir(old_dir: Path, new_dir: Path) -> None:
 
     Same rules as migrate_legacy_cache: files already at the destination win.
     """
-    if not old_dir.is_dir() or old_dir == new_dir:
+    if not old_dir.is_dir() or _same_directory(old_dir, new_dir):
         return
 
     _move_cache(old_dir, new_dir)
