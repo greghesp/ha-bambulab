@@ -90,10 +90,9 @@ class PrintHistoryAPIView(HomeAssistantView):
                     # Get the device ID from the device registry
                     hadevice = coordinator.get_ha_printer_device()
                     device_id = hadevice.id if hadevice else None
-                    
-                    # Get printer name from device registry or use device_type as fallback
-                    printer_name = hadevice.name if hadevice and hadevice.name else printer_info.device_type
-                    
+
+                    printer_name = coordinator.printer_display_name()
+
                     # Add printer information to each file entry
                     for file_info in files:
                         total_size_bytes = total_size_bytes + file_info['size']
@@ -175,10 +174,9 @@ class VideoAPIView(HomeAssistantView):
                     # Get the device ID from the device registry
                     hadevice = coordinator.get_ha_printer_device()
                     device_id = hadevice.id if hadevice else None
-                    
-                    # Get printer name from device registry or use device_type as fallback
-                    printer_name = hadevice.name if hadevice and hadevice.name else printer_info.device_type
-                    
+
+                    printer_name = coordinator.printer_display_name()
+
                     # Add printer information to each video entry
                     for file_info in files:
                         total_size_bytes = total_size_bytes + file_info['size']
