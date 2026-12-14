@@ -1730,6 +1730,9 @@ class PrintJob:
             self.gcode_state = "unknown"
         if previous_gcode_state != self.gcode_state:
             LOGGER.debug(f"GCODE_STATE: {previous_gcode_state} -> {self.gcode_state}")
+        if self.gcode_state in ("PREPARE", "SLICING"):
+            # The printer keeps reporting the previous print's mc_percent until the new one is running.
+            self.print_percentage = 0
         old_gcode_file = self.gcode_file
         self.gcode_file = data.get("gcode_file", self.gcode_file)
         if old_gcode_file != self.gcode_file:
