@@ -20,11 +20,11 @@ from homeassistant.const import (
     PERCENTAGE,
     REVOLUTIONS_PER_MINUTE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
-    UnitOfTemperature,
-    UnitOfMass,
-    UnitOfLength,
-    UnitOfTime,
     UnitOfInformation,
+    UnitOfLength,
+    UnitOfMass,
+    UnitOfTemperature,
+    UnitOfTime,
 )
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.util import dt as dt_util
@@ -46,19 +46,19 @@ from .const import (
 )
 from .coordinator import BambuDataUpdateCoordinator
 from .pybambu.const import (
-    PRINT_TYPE_OPTIONS,
-    SPEED_PROFILE,
-    CURRENT_STAGE_OPTIONS,
-    AMS_STATUS_OPTIONS,
-    GCODE_STATE_OPTIONS,
-    SDCARD_STATUS,
     AIRDUCT_MODES,
     AMS_CONNECTED_NOZZLES,
+    AMS_STATUS_OPTIONS,
+    CURRENT_STAGE_OPTIONS,
+    GCODE_STATE_OPTIONS,
+    PRINT_TYPE_OPTIONS,
+    RACK_AMS_SLOT_COUNT,
+    SDCARD_STATUS,
+    SPEED_PROFILE,
+    SWAPTEK_TOOL_COUNT,
     FansEnum,
     Features,
     Printers,
-    RACK_AMS_SLOT_COUNT,
-    SWAPTEK_TOOL_COUNT,
 )
 from .pybambu.utils import get_filament_name
 
