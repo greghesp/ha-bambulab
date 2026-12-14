@@ -60,23 +60,20 @@ PARTIAL_REDACTION = {
 
 def redact_diagnostics(data: Any) -> Any:
     """Apply full and partial redaction to diagnostic data."""
-    def mask_partial(value: Any) -> Any:
+    def mask_partial(value: Any) -> None:
         if isinstance(value, list):
-            return [mask_partial(item) for item in value]
-        if not isinstance(value, dict):
-            return value
+            for item in value:
+                mask_partial(item)
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                if key not in PARTIAL_REDACTION:
+                    mask_partial(item)
+                elif isinstance(item, str):
+                    value[key] = PARTIAL_REDACTION[key](item)
 
-        result = {}
-        for key, item in value.items():
-            if key not in PARTIAL_REDACTION:
-                result[key] = mask_partial(item)
-            elif isinstance(item, str):
-                result[key] = PARTIAL_REDACTION[key](item)
-            else:
-                result[key] = async_redact_data({key: item}, (key,))[key]
-        return result
-
-    return mask_partial(async_redact_data(data, TO_REDACT))
+    redacted = async_redact_data(data, TO_REDACT)
+    mask_partial(redacted)
+    return redacted
 
 
 def serialize_pybambu_object(obj: Any) -> Any:

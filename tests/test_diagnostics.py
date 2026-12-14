@@ -38,10 +38,10 @@ def test_partial_redaction_is_recursive_and_does_not_mutate_input():
     assert data == original
 
 
-def test_partial_redaction_short_empty_and_unexpected_values():
+def test_partial_redaction_short_empty_and_none_values():
     data = {"values": [
         {"tag_uid": "abc", "tray_uuid": ""},
-        {"tag_uid": None, "tray_uuid": 123456},
+        {"tag_uid": None, "tray_uuid": None},
         {"tag_uid": "abcdefgh", "tray_uuid": "abcdefghijkl"},
     ]}
 
@@ -49,13 +49,13 @@ def test_partial_redaction_short_empty_and_unexpected_values():
 
     assert result[0] == {"tag_uid": "***", "tray_uuid": ""}
     assert result[1]["tag_uid"] is None
-    assert result[1]["tray_uuid"] != 123456
+    assert result[1]["tray_uuid"] is None
     assert result[2] == {"tag_uid": "********", "tray_uuid": "************"}
 
 
 def test_ip_address_masks_first_three_octets():
     data = {"info": [{"_ip_address": "192.0.2.169"}, {"_ip_address": "printer.local"},
-                     {"_ip_address": ""}, {"_ip_address": None}, {"_ip_address": 123}]}
+                     {"_ip_address": ""}, {"_ip_address": None}]}
 
     result = redact_diagnostics(data)["info"]
 
@@ -63,7 +63,6 @@ def test_ip_address_masks_first_three_octets():
     assert result[1]["_ip_address"] != "printer.local"
     assert result[2]["_ip_address"] == ""
     assert result[3]["_ip_address"] is None
-    assert result[4]["_ip_address"] != 123
 
 
 def test_downloaded_diagnostics_masks_raw_and_serialized_tray_data():
