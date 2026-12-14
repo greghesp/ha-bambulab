@@ -177,7 +177,10 @@
       "cannot_connect_local_unknown": "Falha ao conectar. Verifique as configurações fornecidas.",
       "tfa_csrf_fallback": "O endpoint de autenticação de dois fatores do Bambu Lab está atualmente rejeitando solicitações. Um código de verificação foi enviado para seu e-mail ou telefone. Insira-o abaixo.",
       "incorrect_password": "Bambu Lab rejeitou a senha. Esta deve ser a senha da sua conta Bambu Lab, que é separada da sua senha do Google, Apple ou Facebook. Se você não tiver uma, deixe a senha em branco para fazer login com um código de verificação.",
-      "saved_login_failed": "Bambu Cloud não aceitou o login salvo para esta impressora. Escolha a nuvem Bambu Lab para fazer login novamente ou Modo Lan para manter a impressora apenas em uma conexão local."
+      "saved_login_failed": "Bambu Cloud não aceitou o login salvo para esta impressora. Escolha a nuvem Bambu Lab para fazer login novamente ou Modo Lan para manter a impressora apenas em uma conexão local.",
+      "panda_cannot_connect": "Nenhum dispositivo deste tipo atendeu naquele endereço. Verifique o endereço IP ou nome do host e se está na mesma rede.",
+      "panda_invalid_host": "Insira apenas o endereço IP ou nome do host, por exemplo 192.168.1.50.",
+      "panda_duplicate_host": "Cada dispositivo Panda precisa do seu próprio endereço."
     },
     "step": {
       "init": {
@@ -270,6 +273,19 @@
           "username": "Conta Bambu:",
           "credential_source": "Fonte da credencial:",
           "filament_inventory_interval": "Intervalo de atualização do inventário de filamentos (minutos):"
+        }
+      },
+      "panda_devices": {
+        "title": "Dispositivos BIQU Panda",
+        "description": "Insira o endereço IP ou nome do host de cada dispositivo BIQU Panda para exibi-lo e controlá-lo com esta impressora. Deixe um campo vazio para desvincular esse dispositivo.\n\nEsses dispositivos não possuem senha em sua conexão local, portanto, use-a apenas em uma rede de sua confiança. O Panda Sense Pro não está listado porque se reporta ao próprio Home Assistant por meio do MQTT.",
+        "data": {
+          "panda_breath_host": "Aquecedor de câmara de respiração Panda",
+          "panda_status_host": "Panda Status ou luz Panda Aura",
+          "panda_pwr_host": "Interruptor liga / desliga Panda PWR"
+        },
+        "data_description": {
+          "panda_breath_host": "Por exemplo 192.168.1.50 ou PandaBreath.local",
+          "panda_pwr_host": "Geralmente é o switch ao qual a impressora está conectada. Desligar a saída de energia desliga a impressora."
         }
       }
     }
@@ -451,6 +467,18 @@
       },
       "print_snapshot_interval": {
         "name": "Imprimir intervalo de instantâneo"
+      },
+      "panda_breath_target_temperature": {
+        "name": "Temperatura alvo"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "Gatilho de temperatura da cama em modo automático"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "Temperatura de secagem"
+      },
+      "panda_breath_drying_time": {
+        "name": "Tempo de secagem"
       }
     },
     "select": {
@@ -475,6 +503,21 @@
         "state": {
           "main": "Câmera principal",
           "birdseye": "Câmera BirdsEye"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "Efeito de luz",
+        "state": {
+          "music": "Música",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "Modo",
+        "state": {
+          "auto": "Auto",
+          "always_on": "Sempre ligado",
+          "filament_drying": "Secagem de filamento"
         }
       }
     },
@@ -1385,6 +1428,38 @@
       },
       "makerworld_model_sales_income": {
         "name": "Receita de vendas do modelo"
+      },
+      "panda_pwr_voltage": {
+        "name": "Tensão"
+      },
+      "panda_pwr_current": {
+        "name": "Atual"
+      },
+      "panda_pwr_power": {
+        "name": "Poder"
+      },
+      "panda_pwr_energy": {
+        "name": "Energia"
+      },
+      "panda_status_printer_state": {
+        "name": "Estado da impressora"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "Temperatura da câmara"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "Temperatura do elemento aquecedor"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "Tempo de secagem restante"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "Status do sensor do aquecedor",
+        "state": {
+          "ok": "OK",
+          "open_circuit": "Circuito aberto",
+          "short_circuit": "Curto-circuito"
+        }
       }
     },
     "camera": {
@@ -1407,6 +1482,21 @@
       },
       "ams_heater_power": {
         "name": "Potência do aquecedor"
+      },
+      "panda_pwr_power_output": {
+        "name": "Saída de energia"
+      },
+      "panda_pwr_usb_output": {
+        "name": "Saída USB"
+      },
+      "panda_status_idle_light": {
+        "name": "Luz inativa"
+      },
+      "panda_breath_power": {
+        "name": "Aquecedor"
+      },
+      "panda_breath_drying": {
+        "name": "Secagem de filamento"
       }
     },
     "update": {
@@ -1422,7 +1512,8 @@
         "lan": "Modo LAN",
         "makerworld": "Conta MakerWorld",
         "ams_heater": "Aquecedor ou secador AMS externo (plugue inteligente)",
-        "filament_inventory": "Inventário de Filamentos"
+        "filament_inventory": "Inventário de Filamentos",
+        "panda_devices": "Dispositivos BIQU Panda (respiração, status, PWR)"
       }
     }
   },

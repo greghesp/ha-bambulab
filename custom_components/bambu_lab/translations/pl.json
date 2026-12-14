@@ -177,7 +177,10 @@
       "cannot_connect_local_unknown": "Nie udało się połączyć. Sprawdź podane ustawienia.",
       "tfa_csrf_fallback": "Punkt końcowy uwierzytelniania dwuskładnikowego Bambu Lab aktualnie odrzuca żądania. Zamiast tego na Twój adres e-mail lub telefon został wysłany kod weryfikacyjny – wpisz go poniżej.",
       "incorrect_password": "Bambu Lab odrzucił hasło. Musi to być hasło do konta Bambu Lab, które jest odrębne od hasła do Google, Apple lub Facebooka. Jeśli go nie masz, pozostaw hasło puste, aby zalogować się przy użyciu kodu weryfikacyjnego.",
-      "saved_login_failed": "Bambu Cloud nie zaakceptował zapisanego loginu dla tej drukarki. Wybierz chmurę Bambu Lab, aby zalogować się ponownie, lub tryb LAN, aby drukarka pozostawała tylko w połączeniu lokalnym."
+      "saved_login_failed": "Bambu Cloud nie zaakceptował zapisanego loginu dla tej drukarki. Wybierz chmurę Bambu Lab, aby zalogować się ponownie, lub tryb LAN, aby drukarka pozostawała tylko w połączeniu lokalnym.",
+      "panda_cannot_connect": "Żadne urządzenie tego typu nie odpowiedziało pod tym adresem. Sprawdź adres IP lub nazwę hosta i czy znajduje się w tej samej sieci.",
+      "panda_invalid_host": "Wpisz tylko adres IP lub nazwę hosta, na przykład 192.168.1.50.",
+      "panda_duplicate_host": "Każde urządzenie Panda potrzebuje własnego adresu."
     },
     "step": {
       "init": {
@@ -270,6 +273,19 @@
           "username": "Konto Bambu:",
           "credential_source": "Źródło uwierzytelnienia:",
           "filament_inventory_interval": "Interwał odświeżania zapasów żarnika (w minutach):"
+        }
+      },
+      "panda_devices": {
+        "title": "Urządzenia BIQU Panda",
+        "description": "Wprowadź adres IP lub nazwę hosta każdego urządzenia BIQU Panda, aby wyświetlać je i sterować nimi za pomocą tej drukarki. Pozostaw pole puste, aby odłączyć to urządzenie.\n\nTe urządzenia nie mają hasła do połączenia lokalnego, więc używaj go tylko w zaufanej sieci. Panda Sense Pro nie znajduje się na liście, ponieważ raportuje do samego Home Assistant poprzez MQTT.",
+        "data": {
+          "panda_breath_host": "Ogrzewacz komory Panda Breath",
+          "panda_status_host": "Lampka statusu Pandy lub Aury Pandy",
+          "panda_pwr_host": "Przełącznik zasilania Panda PWR"
+        },
+        "data_description": {
+          "panda_breath_host": "Na przykład 192.168.1.50 lub PandaBreath.local",
+          "panda_pwr_host": "Zwykle jest to przełącznik, do którego podłączona jest drukarka. Wyłączenie wyjścia zasilania powoduje wyłączenie drukarki."
         }
       }
     }
@@ -451,6 +467,18 @@
       },
       "print_snapshot_interval": {
         "name": "Drukuj interwał migawki"
+      },
+      "panda_breath_target_temperature": {
+        "name": "Temperatura docelowa"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "Wyzwalacz temperatury łóżka w trybie automatycznym"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "Temperatura suszenia"
+      },
+      "panda_breath_drying_time": {
+        "name": "Czas suszenia"
       }
     },
     "select": {
@@ -475,6 +503,21 @@
         "state": {
           "main": "Główny aparat",
           "birdseye": "Kamera BirdsEye"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "Efekt świetlny",
+        "state": {
+          "music": "Muzyka",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "Tryb",
+        "state": {
+          "auto": "Automatyczny",
+          "always_on": "Zawsze włączone",
+          "filament_drying": "Suszenie włókien"
         }
       }
     },
@@ -1385,6 +1428,38 @@
       },
       "makerworld_model_sales_income": {
         "name": "Modelowy dochód ze sprzedaży"
+      },
+      "panda_pwr_voltage": {
+        "name": "Woltaż"
+      },
+      "panda_pwr_current": {
+        "name": "Aktualny"
+      },
+      "panda_pwr_power": {
+        "name": "Moc"
+      },
+      "panda_pwr_energy": {
+        "name": "Energia"
+      },
+      "panda_status_printer_state": {
+        "name": "Stan drukarki"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "Temperatura komory"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "Temperatura elementu grzejnego"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "Pozostały czas suszenia"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "Stan czujnika nagrzewnicy",
+        "state": {
+          "ok": "OK",
+          "open_circuit": "Obwód otwarty",
+          "short_circuit": "Zwarcie"
+        }
       }
     },
     "camera": {
@@ -1407,6 +1482,21 @@
       },
       "ams_heater_power": {
         "name": "Moc grzejnika"
+      },
+      "panda_pwr_power_output": {
+        "name": "Moc wyjściowa"
+      },
+      "panda_pwr_usb_output": {
+        "name": "Wyjście USB"
+      },
+      "panda_status_idle_light": {
+        "name": "Światło bezczynności"
+      },
+      "panda_breath_power": {
+        "name": "Podgrzewacz"
+      },
+      "panda_breath_drying": {
+        "name": "Suszenie włókien"
       }
     },
     "update": {
@@ -1422,7 +1512,8 @@
         "lan": "Tryb Lan",
         "makerworld": "Konto MakerWorld",
         "ams_heater": "Zewnętrzny grzejnik lub suszarka AMS (inteligentna wtyczka)",
-        "filament_inventory": "Inwentarz włókien"
+        "filament_inventory": "Inwentarz włókien",
+        "panda_devices": "Urządzenia BIQU Panda (Breath, Status, PWR)"
       }
     }
   },

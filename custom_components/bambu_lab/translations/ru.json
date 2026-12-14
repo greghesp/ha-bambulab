@@ -177,7 +177,10 @@
       "tfaCode": "Требуется код двухфакторной аутентификации. Введите его.",
       "tfa_csrf_fallback": "Сервер двухфакторной аутентификации Bambu Lab сейчас отклоняет запросы. Вместо этого код подтверждения отправлен на вашу почту или телефон - введите его ниже.",
       "incorrect_password": "Bambu Lab отклонила пароль. Это должен быть пароль вашей учетной записи Bambu Lab, который отличается от вашего пароля Google, Apple или Facebook. Если у вас его нет, оставьте пароль пустым, чтобы войти с кодом подтверждения.",
-      "saved_login_failed": "Bambu Cloud не принял сохраненный логин для этого принтера. Выберите облако Bambu Lab, чтобы снова войти в систему, или режим локальной сети, чтобы принтер оставался подключенным только к локальному соединению."
+      "saved_login_failed": "Bambu Cloud не принял сохраненный логин для этого принтера. Выберите облако Bambu Lab, чтобы снова войти в систему, или режим локальной сети, чтобы принтер оставался подключенным только к локальному соединению.",
+      "panda_cannot_connect": "Ни одно устройство этого типа не ответило по этому адресу. Проверьте IP-адрес или имя хоста и убедитесь, что он находится в той же сети.",
+      "panda_invalid_host": "Введите только IP-адрес или имя хоста, например 192.168.1.50.",
+      "panda_duplicate_host": "Каждому устройству Panda нужен свой адрес."
     },
     "step": {
       "ams_heater": {
@@ -270,6 +273,19 @@
           "username": "Аккаунт Бамбу:",
           "credential_source": "Источник учетных данных:",
           "filament_inventory_interval": "Интервал обновления запасов нитей (минуты):"
+        }
+      },
+      "panda_devices": {
+        "title": "Устройства BIQU Panda",
+        "description": "Введите IP-адрес или имя хоста каждого устройства BIQU Panda, чтобы отображать его и управлять им с помощью этого принтера. Оставьте поле пустым, чтобы отключить это устройство.\n\nЭти устройства не имеют пароля для локального подключения, поэтому используйте его только в сети, которой вы доверяете. Panda Sense Pro не указан в списке, поскольку он сообщает самому Home Assistant через MQTT.",
+        "data": {
+          "panda_breath_host": "Обогреватель дыхательной камеры Panda",
+          "panda_status_host": "Световой индикатор «Статус панды» или «Аура панды»",
+          "panda_pwr_host": "Выключатель питания Panda PWR"
+        },
+        "data_description": {
+          "panda_breath_host": "Например 192.168.1.50 или PandaBreath.local.",
+          "panda_pwr_host": "Обычно это переключатель, к которому подключен принтер. При отключении выходной мощности принтер выключается."
         }
       }
     }
@@ -451,6 +467,18 @@
       },
       "print_snapshot_interval": {
         "name": "Интервал печати снимков"
+      },
+      "panda_breath_target_temperature": {
+        "name": "Целевая температура"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "Триггер температуры кровати в автоматическом режиме"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "Температура сушки"
+      },
+      "panda_breath_drying_time": {
+        "name": "Время высыхания"
       }
     },
     "select": {
@@ -475,6 +503,21 @@
         "state": {
           "main": "Основная камера",
           "birdseye": "Камера BirdsEye"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "Световой эффект",
+        "state": {
+          "music": "Музыка",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "Режим",
+        "state": {
+          "auto": "Авто",
+          "always_on": "Всегда включен",
+          "filament_drying": "Сушка нити"
         }
       }
     },
@@ -1385,6 +1428,38 @@
       },
       "makerworld_model_sales_income": {
         "name": "Доход от продаж модели"
+      },
+      "panda_pwr_voltage": {
+        "name": "Напряжение"
+      },
+      "panda_pwr_current": {
+        "name": "Текущий"
+      },
+      "panda_pwr_power": {
+        "name": "Власть"
+      },
+      "panda_pwr_energy": {
+        "name": "Энергия"
+      },
+      "panda_status_printer_state": {
+        "name": "Состояние принтера"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "Температура камеры"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "Температура нагревательного элемента"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "Оставшееся время высыхания"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "Статус датчика нагревателя",
+        "state": {
+          "ok": "ХОРОШО",
+          "open_circuit": "Открытая цепь",
+          "short_circuit": "Короткое замыкание"
+        }
       }
     },
     "camera": {
@@ -1407,6 +1482,21 @@
       },
       "ams_heater_power": {
         "name": "Питание нагревателя"
+      },
+      "panda_pwr_power_output": {
+        "name": "Выходная мощность"
+      },
+      "panda_pwr_usb_output": {
+        "name": "USB-выход"
+      },
+      "panda_status_idle_light": {
+        "name": "Холостой свет"
+      },
+      "panda_breath_power": {
+        "name": "Обогреватель"
+      },
+      "panda_breath_drying": {
+        "name": "Сушка нити"
       }
     },
     "update": {
@@ -1422,7 +1512,8 @@
         "lan": "Режим LAN",
         "ams_heater": "Внешний нагреватель или сушилка AMS (умная розетка)",
         "makerworld": "Аккаунт MakerWorld",
-        "filament_inventory": "Инвентаризация нитей"
+        "filament_inventory": "Инвентаризация нитей",
+        "panda_devices": "Устройства BIQU Panda (Дыхание, Статус, PWR)"
       }
     }
   },

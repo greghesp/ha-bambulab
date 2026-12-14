@@ -177,7 +177,10 @@
       "cannot_connect_local_unknown": "연결하지 못했습니다. 제공된 설정을 확인하세요.",
       "tfa_csrf_fallback": "Bambu Lab의 2단계 인증 엔드포인트는 현재 요청을 거부하고 있습니다. 대신 이메일이나 휴대폰으로 인증코드가 전송되었습니다. 아래에 입력해주세요.",
       "incorrect_password": "Bambu Lab은 비밀번호를 거부했습니다. 이는 Google, Apple 또는 Facebook 비밀번호와 별개인 Bambu Lab 계정 비밀번호여야 합니다. 비밀번호가 없는 경우 인증 코드로 로그인하려면 비밀번호를 비워두세요.",
-      "saved_login_failed": "Bambu Cloud가 이 프린터에 대해 저장된 로그인을 수락하지 않았습니다. 다시 로그인하려면 Bambu Lab 클라우드를 선택하고, 프린터를 로컬 연결로만 유지하려면 Lan 모드를 선택하세요."
+      "saved_login_failed": "Bambu Cloud가 이 프린터에 대해 저장된 로그인을 수락하지 않았습니다. 다시 로그인하려면 Bambu Lab 클라우드를 선택하고, 프린터를 로컬 연결로만 유지하려면 Lan 모드를 선택하세요.",
+      "panda_cannot_connect": "이 유형의 장치는 해당 주소에서 응답하지 않습니다. IP 주소나 호스트 이름이 동일한 네트워크에 있는지 확인하세요.",
+      "panda_invalid_host": "IP 주소나 호스트 이름만 입력하세요(예: 192.168.1.50).",
+      "panda_duplicate_host": "각 Panda 장치에는 자체 주소가 필요합니다."
     },
     "step": {
       "init": {
@@ -270,6 +273,19 @@
           "username": "밤부 계정:",
           "credential_source": "자격 증명 소스:",
           "filament_inventory_interval": "필라멘트 인벤토리 새로 고침 간격(분):"
+        }
+      },
+      "panda_devices": {
+        "title": "BIQU 팬더 장치",
+        "description": "각 BIQU Panda 장치의 IP 주소 또는 호스트 이름을 입력하면 이 프린터로 장치를 표시하고 제어할 수 있습니다. 해당 장치의 연결을 해제하려면 필드를 비워 두세요.\n\n이러한 장치에는 로컬 연결에 비밀번호가 없으므로 신뢰할 수 있는 네트워크에서만 사용하세요. Panda Sense Pro는 MQTT를 통해 Home Assistant 자체에 보고하기 때문에 나열되지 않습니다.",
+        "data": {
+          "panda_breath_host": "팬더 브레스 챔버 히터",
+          "panda_status_host": "Panda Status 또는 Panda Aura 표시등",
+          "panda_pwr_host": "팬더 PWR 전원 스위치"
+        },
+        "data_description": {
+          "panda_breath_host": "예를 들어 192.168.1.50 또는 PandaBreath.local",
+          "panda_pwr_host": "일반적으로 프린터가 연결되는 스위치입니다. 전원 출력을 끄면 프린터도 꺼집니다."
         }
       }
     }
@@ -451,6 +467,18 @@
       },
       "print_snapshot_interval": {
         "name": "스냅샷 간격 인쇄"
+      },
+      "panda_breath_target_temperature": {
+        "name": "목표온도"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "자동 모드 침대 온도 트리거"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "건조 온도"
+      },
+      "panda_breath_drying_time": {
+        "name": "건조시간"
       }
     },
     "select": {
@@ -475,6 +503,21 @@
         "state": {
           "main": "메인 카메라",
           "birdseye": "BirdsEye 카메라"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "조명 효과",
+        "state": {
+          "music": "음악",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "방법",
+        "state": {
+          "auto": "자동",
+          "always_on": "항상 켜짐",
+          "filament_drying": "필라멘트 건조"
         }
       }
     },
@@ -1385,6 +1428,38 @@
       },
       "makerworld_model_sales_income": {
         "name": "모델판매수익"
+      },
+      "panda_pwr_voltage": {
+        "name": "전압"
+      },
+      "panda_pwr_current": {
+        "name": "현재의"
+      },
+      "panda_pwr_power": {
+        "name": "힘"
+      },
+      "panda_pwr_energy": {
+        "name": "에너지"
+      },
+      "panda_status_printer_state": {
+        "name": "프린터 상태"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "챔버 온도"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "히터 요소 온도"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "남은 건조 시간"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "히터 센서 상태",
+        "state": {
+          "ok": "좋아요",
+          "open_circuit": "개방 회로",
+          "short_circuit": "단락"
+        }
       }
     },
     "camera": {
@@ -1407,6 +1482,21 @@
       },
       "ams_heater_power": {
         "name": "히터 전력"
+      },
+      "panda_pwr_power_output": {
+        "name": "전원 출력"
+      },
+      "panda_pwr_usb_output": {
+        "name": "USB 출력"
+      },
+      "panda_status_idle_light": {
+        "name": "유휴 표시등"
+      },
+      "panda_breath_power": {
+        "name": "히터"
+      },
+      "panda_breath_drying": {
+        "name": "필라멘트 건조"
       }
     },
     "update": {
@@ -1422,7 +1512,8 @@
         "lan": "랜 모드",
         "makerworld": "메이커월드 계정",
         "ams_heater": "외부 AMS 히터 또는 건조기(스마트 플러그)",
-        "filament_inventory": "필라멘트 재고"
+        "filament_inventory": "필라멘트 재고",
+        "panda_devices": "BIQU Panda 장치(브레스, 상태, PWR)"
       }
     }
   },
