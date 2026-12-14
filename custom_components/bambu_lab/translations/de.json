@@ -1361,6 +1361,30 @@
       },
       "makerworld_cash_redeemable": {
         "name": "Einlösbares Bargeld"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Wallet-Guthaben"
+      },
+      "makerworld_wallet_income": {
+        "name": "Gesamteinkommen der Brieftasche"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Brieftasche mit ausstehendem Einkommen"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Wallet übertragen"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Abheben der Brieftasche"
+      },
+      "makerworld_commission_income": {
+        "name": "Provisionseinnahmen"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Exklusives Punkteeinkommen"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Einnahmen aus Modellverkäufen"
       }
     },
     "camera": {

@@ -1361,6 +1361,30 @@
       },
       "makerworld_cash_redeemable": {
         "name": "เงินสดที่สามารถแลกได้"
+      },
+      "makerworld_wallet_balance": {
+        "name": "ยอดคงเหลือในกระเป๋าสตางค์"
+      },
+      "makerworld_wallet_income": {
+        "name": "รายได้รวมกระเป๋าเงิน"
+      },
+      "makerworld_wallet_pending": {
+        "name": "กระเป๋าเงินรอรับรายได้"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "โอนกระเป๋าสตางค์แล้ว"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "การถอนกระเป๋าสตางค์"
+      },
+      "makerworld_commission_income": {
+        "name": "รายได้ค่าคอมมิชชั่น"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "รายได้คะแนนพิเศษ"
+      },
+      "makerworld_model_sales_income": {
+        "name": "รายได้จากการขายโมเดล"
       }
     },
     "camera": {

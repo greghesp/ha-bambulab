@@ -1361,6 +1361,30 @@
       },
       "makerworld_cash_redeemable": {
         "name": "Splatná hotovost"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Zůstatek v peněžence"
+      },
+      "makerworld_wallet_income": {
+        "name": "Celkový příjem peněženky"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Peněženka čekající na příjem"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Peněženka převedena"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Výběr peněženky"
+      },
+      "makerworld_commission_income": {
+        "name": "Příjem z provize"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Exkluzivní bodový příjem"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Modelový příjem z prodeje"
       }
     },
     "camera": {

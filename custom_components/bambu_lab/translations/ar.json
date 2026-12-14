@@ -1361,6 +1361,30 @@
       },
       "makerworld_cash_redeemable": {
         "name": "النقدية القابلة للاسترداد"
+      },
+      "makerworld_wallet_balance": {
+        "name": "رصيد المحفظة"
+      },
+      "makerworld_wallet_income": {
+        "name": "إجمالي دخل المحفظة"
+      },
+      "makerworld_wallet_pending": {
+        "name": "المحفظة في انتظار الدخل"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "تم نقل المحفظة"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "سحب المحفظة"
+      },
+      "makerworld_commission_income": {
+        "name": "دخل العمولة"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "دخل النقاط الحصرية"
+      },
+      "makerworld_model_sales_income": {
+        "name": "نموذج دخل المبيعات"
       }
     },
     "camera": {

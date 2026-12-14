@@ -1361,6 +1361,30 @@
       },
       "makerworld_cash_redeemable": {
         "name": "Efectivo canjeable"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Saldo de billetera"
+      },
+      "makerworld_wallet_income": {
+        "name": "Ingresos totales de la billetera"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Billetera pendiente de ingreso"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Cartera transferida"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Retiro de billetera"
+      },
+      "makerworld_commission_income": {
+        "name": "Ingresos por comisiones"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Ingreso de puntos exclusivo"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Ingresos por ventas del modelo"
       }
     },
     "camera": {

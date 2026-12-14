@@ -1361,6 +1361,30 @@
       },
       "makerworld_cash_redeemable": {
         "name": "Dinheiro resgatável"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Saldo da carteira"
+      },
+      "makerworld_wallet_income": {
+        "name": "Renda total da carteira"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Renda pendente da carteira"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Carteira transferida"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Retirada de carteira"
+      },
+      "makerworld_commission_income": {
+        "name": "Receita de comissão"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Renda de pontos exclusiva"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Receita de vendas do modelo"
       }
     },
     "camera": {

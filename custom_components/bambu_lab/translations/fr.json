@@ -1361,6 +1361,30 @@
       },
       "makerworld_cash_redeemable": {
         "name": "Espèces remboursables"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Solde du portefeuille"
+      },
+      "makerworld_wallet_income": {
+        "name": "Revenu total du portefeuille"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Portefeuille en attente de revenus"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Portefeuille transféré"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Retrait du portefeuille"
+      },
+      "makerworld_commission_income": {
+        "name": "Revenus de commissions"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Revenu de points exclusifs"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Modèle de revenus des ventes"
       }
     },
     "camera": {

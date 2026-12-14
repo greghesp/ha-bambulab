@@ -1361,6 +1361,30 @@
       },
       "makerworld_cash_redeemable": {
         "name": "可兑换现金"
+      },
+      "makerworld_wallet_balance": {
+        "name": "钱包余额"
+      },
+      "makerworld_wallet_income": {
+        "name": "钱包总收入"
+      },
+      "makerworld_wallet_pending": {
+        "name": "钱包待定收入"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "钱包已转移"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "钱包提现"
+      },
+      "makerworld_commission_income": {
+        "name": "佣金收入"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "专属积分收入"
+      },
+      "makerworld_model_sales_income": {
+        "name": "模型销售收入"
       }
     },
     "camera": {

@@ -1361,6 +1361,30 @@
       },
       "makerworld_cash_redeemable": {
         "name": "Gotówka do wykorzystania"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Saldo portfela"
+      },
+      "makerworld_wallet_income": {
+        "name": "Całkowity dochód portfela"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Portfel oczekuje na dochód"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Portfel przeniesiony"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Wycofanie portfela"
+      },
+      "makerworld_commission_income": {
+        "name": "Dochód z prowizji"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Ekskluzywny dochód punktowy"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Modelowy dochód ze sprzedaży"
       }
     },
     "camera": {
