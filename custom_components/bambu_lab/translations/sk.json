@@ -177,7 +177,10 @@
       "cannot_connect_local_unknown": "Nepodarilo sa pripojiť. Skontrolujte poskytnuté nastavenia.",
       "tfa_csrf_fallback": "Koncový bod dvojfaktorovej autentifikácie Bambu Lab momentálne odmieta žiadosti. Namiesto toho bol na váš e-mail alebo telefón odoslaný overovací kód – zadajte ho nižšie.",
       "incorrect_password": "Bambu Lab odmietlo heslo. Toto musí byť heslo vášho účtu Bambu Lab, ktoré je oddelené od vášho hesla Google, Apple alebo Facebook. Ak ho nemáte, nechajte heslo prázdne, aby ste sa mohli prihlásiť pomocou overovacieho kódu.",
-      "saved_login_failed": "Bambu Cloud neprijal uložené prihlasovacie údaje pre túto tlačiareň. Ak sa chcete znova prihlásiť, vyberte cloud Bambu Lab alebo režim LAN, ak chcete tlačiareň ponechať iba na lokálnom pripojení."
+      "saved_login_failed": "Bambu Cloud neprijal uložené prihlasovacie údaje pre túto tlačiareň. Ak sa chcete znova prihlásiť, vyberte cloud Bambu Lab alebo režim LAN, ak chcete tlačiareň ponechať iba na lokálnom pripojení.",
+      "panda_cannot_connect": "Na tejto adrese neodpovedalo žiadne zariadenie tohto typu. Skontrolujte IP adresu alebo názov hostiteľa a či je v rovnakej sieti.",
+      "panda_invalid_host": "Zadajte iba IP adresu alebo názov hostiteľa, napríklad 192.168.1.50.",
+      "panda_duplicate_host": "Každé zariadenie Panda potrebuje svoju vlastnú adresu."
     },
     "step": {
       "init": {
@@ -270,6 +273,19 @@
           "username": "Účet Bambu:",
           "credential_source": "Zdroj poverení:",
           "filament_inventory_interval": "Interval obnovy zásob vlákna (minúty):"
+        }
+      },
+      "panda_devices": {
+        "title": "Zariadenia BIQU Panda",
+        "description": "Zadajte IP adresu alebo názov hostiteľa každého zariadenia BIQU Panda na zobrazenie a ovládanie pomocou tejto tlačiarne. Ak chcete toto zariadenie odpojiť, nechajte pole prázdne.\n\nTieto zariadenia nemajú na svojom lokálnom pripojení žiadne heslo, takže ho používajte iba v sieti, ktorej dôverujete. Panda Sense Pro nie je v zozname, pretože sa hlási domácemu asistentovi cez MQTT.",
+        "data": {
+          "panda_breath_host": "Ohrievač dychovej komory Panda",
+          "panda_status_host": "Panda Status alebo Panda Aura light",
+          "panda_pwr_host": "Vypínač Panda PWR"
+        },
+        "data_description": {
+          "panda_breath_host": "Napríklad 192.168.1.50 alebo PandaBreath.local",
+          "panda_pwr_host": "Zvyčajne je to prepínač, do ktorého je tlačiareň zapojená. Vypnutím výstupného napájania sa tlačiareň vypne."
         }
       }
     }
@@ -451,6 +467,18 @@
       },
       "print_snapshot_interval": {
         "name": "Interval tlače snímky"
+      },
+      "panda_breath_target_temperature": {
+        "name": "Cieľová teplota"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "Spúšťač teploty lôžka v automatickom režime"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "Teplota sušenia"
+      },
+      "panda_breath_drying_time": {
+        "name": "Doba schnutia"
       }
     },
     "select": {
@@ -475,6 +503,21 @@
         "state": {
           "main": "Hlavný fotoaparát",
           "birdseye": "Kamera BirdsEye"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "Svetelný efekt",
+        "state": {
+          "music": "Hudba",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "Režim",
+        "state": {
+          "auto": "Auto",
+          "always_on": "Vždy zapnuté",
+          "filament_drying": "Sušenie vlákna"
         }
       }
     },
@@ -1385,6 +1428,38 @@
       },
       "makerworld_model_sales_income": {
         "name": "Modelový príjem z predaja"
+      },
+      "panda_pwr_voltage": {
+        "name": "Napätie"
+      },
+      "panda_pwr_current": {
+        "name": "Aktuálne"
+      },
+      "panda_pwr_power": {
+        "name": "Sila"
+      },
+      "panda_pwr_energy": {
+        "name": "Energia"
+      },
+      "panda_status_printer_state": {
+        "name": "Stav tlačiarne"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "Teplota v komore"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "Teplota vykurovacieho telesa"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "Zostávajúci čas sušenia"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "Stav snímača ohrievača",
+        "state": {
+          "ok": "OK",
+          "open_circuit": "Otvorený okruh",
+          "short_circuit": "Skrat"
+        }
       }
     },
     "camera": {
@@ -1407,6 +1482,21 @@
       },
       "ams_heater_power": {
         "name": "Výkon ohrievača"
+      },
+      "panda_pwr_power_output": {
+        "name": "Výstupný výkon"
+      },
+      "panda_pwr_usb_output": {
+        "name": "USB výstup"
+      },
+      "panda_status_idle_light": {
+        "name": "Nečinné svetlo"
+      },
+      "panda_breath_power": {
+        "name": "Ohrievač"
+      },
+      "panda_breath_drying": {
+        "name": "Sušenie vlákna"
       }
     },
     "update": {
@@ -1422,7 +1512,8 @@
         "lan": "Režim LAN",
         "makerworld": "Účet MakerWorld",
         "ams_heater": "Externý ohrievač alebo sušička AMS (inteligentná zástrčka)",
-        "filament_inventory": "Inventár vlákien"
+        "filament_inventory": "Inventár vlákien",
+        "panda_devices": "Zariadenia BIQU Panda (Breath, Status, PWR)"
       }
     }
   },
