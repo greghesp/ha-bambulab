@@ -1575,11 +1575,11 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             is_fixable=False,
             severity=severity,
             translation_key=issue,
-            translation_placeholders={"device": f"'{self._printer_display_name()}'"},
+            translation_placeholders={"device": f"'{self.printer_display_name()}'"},
         )
 
-    def _printer_display_name(self) -> str:
-        """Name of the printer for repair text.
+    def printer_display_name(self) -> str:
+        """Name of the printer for repair text and the print history.
 
         LAN setups made before v2.2.17 saved an empty name (#2429), so fall back to
         the name shown for the printer's device, then to the name a LAN setup gives it now.
