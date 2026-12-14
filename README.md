@@ -93,8 +93,16 @@ A short tour. The complete list, with per-model notes, is in the
 | Task Name | The job being printed, with the AMS mapping per slicer filament as an attribute |
 | Print Weight / Print Length | Filament the job needs (with Bambu credentials, or loaded from the printer) |
 | Print Bed Type | Plate chosen in the job |
-| Cover Image | The slicer's preview of the plate |
+| Cover Image / Pick Image | The slicer's preview of the plate, and the object map used to skip objects |
+| Printable Objects / Skipped Objects | Objects on the plate and the ones skipped so far |
 | Total Usage Hours | Running estimate of printer hours |
+
+The models and timelapses behind the print history are cached in Home
+Assistant. The printer's **Configure** dialog sets how many models and
+timelapses to keep and a total size limit (a model count of 0 stops
+downloading models). Delete single files from the print history popup in the
+Print Status card, or empty the cache with `bambu_lab.clear_file_cache`
+([details](https://docs.page/greghesp/ha-bambulab/setup)).
 
 ### Temperatures and fans
 | Entity | Description |
@@ -102,7 +110,7 @@ A short tour. The complete list, with per-model notes, is in the
 | Nozzle / Target Nozzle | Per nozzle on dual-nozzle printers (left, right and active) |
 | Bed / Target Bed | Heated bed |
 | Chamber / Target Chamber | Chamber temperature (P2, X1 and H2); target on X1E and H2 |
-| Aux, Chamber, Cooling fans | Speed in %, as `fan` entities you can control |
+| Aux, Chamber, Cooling fans | Speed in %, as `fan` entities you can control. Some models name them Part and Exhaust fan; dual-nozzle printers have left and right aux fans, and the air purifier shows where fitted |
 
 ### Filament
 | Entity | Description |
@@ -112,9 +120,10 @@ A short tour. The complete list, with per-model notes, is in the
 | AMS 3H Zone Temperature / Humidity / Remaining Drying Time | Per drying zone of the H3C's AMS 3H, which has no unit-wide reading. The trays in each zone are an attribute |
 | AMS 3P Zone Temperature / Humidity | Per zone the P3C's AMS 3P reports. Its optional drying module is not supported yet |
 | AMS Drying | Drying state, time left, temperature and filament (AMS 2 Pro / AMS HT) |
-| Active Tray | The slot feeding the nozzle right now |
+| Active Tray | The slot feeding the nozzle right now, with the grams left (`remaining_weight_g`) on printers that report it |
+| Left / Right Extruder Tray | Dual-nozzle printers: the tray or external spool loaded into each extruder |
 | External Spool | Filament on the external spool holder, same attributes as a tray |
-| Hotend Rack | Mounted/docked hotends, wear and usage time (H2C Vortek) |
+| Hotend Rack | Mounted/docked hotends, wear and usage time (H2C Vortek), PrintTools and their temperatures (Swaptek), with buttons to raise and lower the rack |
 | External AMS heater | Runs a SUNLU AMS Heater or EIBOS Series X from the smart plug it's powered by, switching on and off at the AMS humidity you set, with a temperature cutoff and maximum runtime ([details](https://docs.page/greghesp/ha-bambulab/entities#external-ams-heater-or-dryer-sunlu-ams-heater-eibos-series-x)) |
 
 ### Controls
@@ -126,11 +135,29 @@ A short tour. The complete list, with per-model notes, is in the
 | Printing speed | Silent / Standard / Sport / Ludicrous |
 | Airduct Mode | Cooling or heating (P2S, H2, H3C, X2D) |
 | Buzzer, Prompt Sound | Model-specific extras: the buzzer on the H2 series, prompt sound on A1, A2L, H2, H3C, P2S and X2D |
+| Retry loading filament / Filament loaded | Answer the printer's prompt while loading the external spool |
+
+The H2D laser and cutter module adds **Tool Module**, **Laser/cutter
+material** and **Laser check-in remaining** (seconds until the printer pauses
+for a check-in).
+
+### Filament Inventory
+Add a **Filament Inventory** entry (it reuses a printer entry's Bambu
+credentials) to bring in the spools from Bambu's Filament Manager: a
+**Filament Inventory** sensor (spool count, every spool as an attribute) and
+**Filament Inventory Remaining** (grams across all spools), refreshed every
+60 minutes ([details](https://docs.page/greghesp/ha-bambulab/entities#filament-inventory)).
 
 ### Camera
 A **chamber camera** entity on every model. On P1/A1 printers it needs the
 printer's IP; on X1 enable *LAN Mode Liveview*; on X2, P3, H2, and H3 series printers
 enable *LAN Only Liveview* ([details](https://docs.page/greghesp/ha-bambulab/setup)).
+A **Camera** switch turns the camera on or off, and the camera is
+unavailable while the printer is offline. On P1/A1/A2L, the **Image sensor
+camera** switch shows the chamber image as an image entity instead. On H3C
+printers with a BirdsEye camera, the **Live view camera** select switches the
+stream between the Main and BirdsEye cameras (one at a time); it works even
+on firmware that restricts other controls.
 A **Print snapshot** image entity keeps a still from that camera, refreshed while
 a print is active. Set **Print snapshot interval** (seconds) to turn it on
 ([details](https://docs.page/greghesp/ha-bambulab/entities#print-snapshot)).
@@ -150,14 +177,20 @@ light, which you can tap to switch.
 
 ### Diagnostics
 HMS errors (with codes, descriptions and wiki links), print errors, online
-state, Wi-Fi signal, SD card status, enclosure door, firmware update
-available, MQTT connection mode and a **Force Refresh** button.
+state, Wi-Fi signal, SD card and external storage status, enclosure door,
+firmware update available, MQTT connection mode, Developer LAN mode, MQTT
+encryption, P1S upgrade kit installed (P1P) and a **Force Refresh** button.
+Turn on **Enable firmware update support** in the advanced options for a
+Firmware update entity that can install new firmware.
 
 ### MakerWorld
 Add a **MakerWorld Account Statistics** entry (it reuses a printer entry's
 Bambu credentials) and your account's MakerWorld profile appears as its own
-device: points, boosts, downloads, prints, likes, collects,
-followers and level, refreshed every 4 hours.
+device: points (earned, spent, exclusive), boosts and boost tokens,
+downloads, prints, published and featured models, likes, collects,
+followers, level, badges and contest wins, plus creator income: wallet
+balance, pending and total income, model sales and redeemable cash.
+Refreshed every 4 hours ([details](https://docs.page/greghesp/ha-bambulab/entities#makerworld)).
 
 ---
 
@@ -240,6 +273,14 @@ show_info_bar: true
 - **Skip Objects card** (`custom:ha-bambulab-skip_objects-card`): just the
   skip objects button, as a small card for your own layouts.
 
+### AMS Gauge and Filament Inventory cards
+
+- **AMS Gauge card** (`custom:ha-bambulab-ams-gauge-card`): a circular
+  gauge per spool, for the AMS, AMS 2 Pro, AMS HT, AMS 3H and AMS 3P.
+- **Filament Inventory card** (`custom:ha-bambulab-filament-inventory-card`):
+  browse your Filament Manager spools and filter them by search, printer,
+  brand and type. Needs a [Filament Inventory](#filament-inventory) entry.
+
 Each card's options are in the [card docs](https://docs.page/greghesp/ha-bambulab/frontend).
 
 ### YAML-mode dashboards
@@ -300,7 +341,9 @@ ha-bambulab is in the default HACS store. Click the button, or search for
 
 A manual install doesn't get update notifications.
 
-Requires Home Assistant 2025.1.1 or later.
+Requires Home Assistant 2026.6.0 or later. The integration supports the
+Home Assistant releases of the last six months, so this minimum moves up over
+time.
 <!-- ha-marketplace:exclude-end -->
 
 ### Updating
@@ -466,7 +509,11 @@ More in [Device Triggers](https://docs.page/greghesp/ha-bambulab/device-triggers
 | `bambu_lab.set_filament` | Set a tray's filament type, colour and temperatures |
 | `bambu_lab.get_filament_data` | JSON with every known filament profile |
 | `bambu_lab.read_rfid` | Re-read the RFID tag of a Bambu spool |
-| `bambu_lab.start_filament_drying` / `stop_filament_drying` | AMS 2 Pro / AMS HT drying |
+| `bambu_lab.start_filament_drying` / `stop_filament_drying` | AMS 2 Pro / AMS HT / AMS 3H drying |
+| `bambu_lab.get_filament_inventory` | JSON with your Filament Manager spools |
+| `bambu_lab.force_filament_sync` | Refresh the Filament Inventory now |
+| `bambu_lab.delete_cached_file` | Delete one cached model or timelapse |
+| `bambu_lab.clear_file_cache` | Empty a printer's cached models, cover images and timelapses |
 
 Parameters and examples: [Actions](https://docs.page/greghesp/ha-bambulab/actions).
 
@@ -504,7 +551,3 @@ If this integration is useful to you, you can
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
-
-### H3C BirdsEye liveview selection
-
-On supported printers with both Main and BirdsEye cameras, the **Live view camera** select switches which camera feeds the existing live stream. Only one view is streamed at a time. This select is available even when `mqtt_signature_required=True`; speed and airduct controls remain restricted.
