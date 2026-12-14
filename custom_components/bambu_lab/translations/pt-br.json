@@ -25,7 +25,8 @@
       "reconfigure_not_supported": "Somente as entradas da conta MakerWorld podem ser reconfiguradas desta forma.",
       "reconfigure_successful": "Credenciais do MakerWorld atualizadas.",
       "device_not_found": "Esta impressora não está na conta Bambu Cloud. Tente novamente e faça login com a conta à qual a impressora está vinculada.",
-      "device_list_failed": "Falha ao obter a lista de impressoras do Bambu Cloud. Verifique o registro do Home Assistant e tente novamente."
+      "device_list_failed": "Falha ao obter a lista de impressoras do Bambu Cloud. Verifique o registro do Home Assistant e tente novamente.",
+      "already_configured_updated": "Esta impressora já está configurada. Seu endereço e código de acesso foram atualizados."
     },
     "error": {
       "cannot_connect": "Falha ao conectar. Verifique as credenciais.",
@@ -354,6 +355,12 @@
       },
       "hotend_rack_lower": {
         "name": "Rack inferior"
+      },
+      "retry_load_filament": {
+        "name": "Tente carregar novamente o filamento"
+      },
+      "done_load_filament": {
+        "name": "Filamento carregado"
       }
     },
     "fan": {
@@ -404,6 +411,9 @@
       },
       "pick_image": {
         "name": "Escolha a imagem"
+      },
+      "print_snapshot": {
+        "name": "Imprimir instantâneo"
       }
     },
     "light": {
@@ -438,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "Tempo máximo de funcionamento do aquecedor"
+      },
+      "print_snapshot_interval": {
+        "name": "Imprimir intervalo de instantâneo"
       }
     },
     "select": {
@@ -1330,6 +1343,48 @@
         "state": {
           "none": "Nenhum"
         }
+      },
+      "makerworld_badges": {
+        "name": "Emblemas"
+      },
+      "makerworld_featured_designs": {
+        "name": "Modelos em destaque"
+      },
+      "makerworld_contest_wins": {
+        "name": "Vitórias no concurso"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Níveis de associação de criadores"
+      },
+      "makerworld_commercial_license": {
+        "name": "Status da licença comercial"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Dinheiro resgatável"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Saldo da carteira"
+      },
+      "makerworld_wallet_income": {
+        "name": "Renda total da carteira"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Renda pendente da carteira"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Carteira transferida"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Retirada de carteira"
+      },
+      "makerworld_commission_income": {
+        "name": "Receita de comissão"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Renda de pontos exclusiva"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Receita de vendas do modelo"
       }
     },
     "camera": {

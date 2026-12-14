@@ -1320,6 +1320,15 @@ def model_name_pattern(name: str) -> re.Pattern:
     return re.compile("".join(parts), re.IGNORECASE)
 
 
+def is_same_reported_name(title: str, reported_name: str) -> bool:
+    """Whether a printer's reported name is this title. P1 and A1 printers report "/" as "_"."""
+
+    def normalize(name: str) -> str:
+        return "".join("_" if c in FILENAME_ILLEGAL_CHARS else c for c in name).strip()
+
+    return normalize(title) == normalize(reported_name)
+
+
 def strip_model_extension(filename: str) -> str:
     lowered = filename.lower()
     for extension in ('.gcode.3mf', '.3mf'):
@@ -1639,7 +1648,32 @@ class PrintJob:
     @property
     def subtask_name(self) -> str:
         return None if self._subtask_name == "" else self._subtask_name
-    
+
+    @property
+    def task_name(self) -> str | None:
+        """The name of the print to show to the user.
+
+        For a MakerWorld print the printer reports the print profile's title as the subtask name. The
+        job's cloud task has the model's name too. Use subtask_name to find the print's files.
+        """
+        # Read once, a new print clears it on another thread.
+        task = self._task_data
+        if (
+            self._subtask_name != ""
+            and task is not None
+            and self._is_own_cloud_task(task)
+        ):
+            model_title = task.get("designTitle")
+            profile_title = task.get("instanceTitle")
+            # A name the user gave the print is not the profile title and is kept.
+            if (
+                model_title
+                and profile_title
+                and is_same_reported_name(profile_title, self._subtask_name)
+            ):
+                return model_title
+        return self.subtask_name
+
     @property
     def print_type(self) -> str:
         return "unknown" if self._print_type == "" else self._print_type
@@ -3059,7 +3093,9 @@ class PrintJob:
         if self._ftpThread is None:
             # Only start a new thread if there
             LOGGER.debug("Starting remote media thread.")
-            self._ftpThread = threading.Thread(target=self._async_download_task_data_from_printer)
+            self._ftpThread = threading.Thread(
+                target=self._async_download_task_data_from_printer
+            )
             self._ftpThread.start()
         else:
             LOGGER.debug("Remote media thread already running.")
@@ -3068,6 +3104,7 @@ class PrintJob:
     def _clear_model_data(self):
         LOGGER.debug("Clearing model data")
         self._loaded_model_data = False
+        self._task_data = None
         self._model_metadata_loaded = False
         self._cloud_task_retries = 0
         self._next_cloud_task_retry_at = None
@@ -3194,6 +3231,18 @@ class PrintJob:
 
             slice_info_bytes = self._read_active_metadata_file(source, f"{metadata_dir}/slice_info.config")
             if slice_info_bytes:
+                project_settings_bytes = self._read_active_metadata_file(
+                    source, f"{metadata_dir}/project_settings.config"
+                )
+                if project_settings_bytes:
+                    try:
+                        self._client.slicer_settings.learned.learn_from_project_settings(
+                            project_settings_bytes
+                        )
+                    except Exception as e:
+                        LOGGER.debug(
+                            f"Failed to learn custom filaments from project_settings.config: {e}"
+                        )
                 plate_json_bytes = self._read_active_metadata_file(
                     source, f"{metadata_dir}/plate_{self.plate_idx}.json"
                 )
@@ -3439,6 +3488,18 @@ class PrintJob:
                 except Exception as e:
                     LOGGER.debug(f"Failed to download {target_plate_json}: {e}")
 
+            if "project_settings.config" in files:
+                try:
+                    settings_buf = io.BytesIO()
+                    ftp.retrbinary("RETR project_settings.config", settings_buf.write)
+                    self._client.slicer_settings.learned.learn_from_project_settings(
+                        settings_buf.getvalue()
+                    )
+                except Exception as e:
+                    LOGGER.debug(
+                        f"Failed to learn custom filaments from project_settings.config: {e}"
+                    )
+
             pick_image_bytes = None
             # Like the cover, single-plate exports can name the pick image pick_1.png
             # whatever the plate index is.
@@ -3531,6 +3592,10 @@ class PrintJob:
 
             # Open the 3mf zip archive
             with ZipFile(model_file_path) as archive:
+                try:
+                    self._client.slicer_settings.learned.learn_from_3mf(archive)
+                except Exception as e:
+                    LOGGER.error(f"Failed to learn custom filaments from 3mf: {e}")
                 slice_info_bytes = archive.read('Metadata/slice_info.config')
                 slice_info = ElementTree.fromstring(slice_info_bytes)
                 plate = slice_info.find('plate')
@@ -5461,7 +5526,7 @@ class AMSTray:
         if not tray_type or tray_type in ("", "Empty"):
             return UNKNOWN_TRAY_LABEL
         if idx:
-            name = get_filament_name(idx, self._client.slicer_settings.custom_filaments)
+            name = get_filament_name(idx, self._client.slicer_settings.filaments)
             if name not in ("unknown", "Empty"):
                 return name
         return tray_type
@@ -6308,15 +6373,6 @@ class PrintFun:
         return (fun2 & Print_Fun2_Values.REMOTE_DRYING) != 0
 
 
-@dataclass
-class FilamentInfo:
-    name: str
-    filament_vendor: str
-    filament_type: str
-    filament_density: float
-    nozzle_temperature: int
-    nozzle_temperature_range_high: int
-    nozzle_temperature_range_low: int
 
 # Example custom filament;
 # {
@@ -6341,16 +6397,44 @@ class SlicerSettings:
     custom_filaments: dict = field(default_factory=dict)
 
     def __init__(self, client, startup_delay: float = 0):
+        from .learned_filaments import get_learned_filament_store
+
         self._client = client
         self.custom_filaments = {}
         self._startup_delay = max(0, startup_delay)
         self._startup_delay_pending = True
+        # Filaments seen in print files. The only source of custom filament names in LAN mode.
+        self.learned = get_learned_filament_store(
+            getattr(client, "custom_filament_store_path", None)
+        )
+        self.learned.add_listener(self._on_filaments_learned)
+
+    def _on_filaments_learned(self, filament_ids: set):
+        """Rename loaded trays that fell back to their type for a filament just learned.
+
+        Without this a tray keeps showing "PLA" until the printer happens to resend it."""
+        device = getattr(self._client, "_device", None)
+        if device is None:
+            return
+        trays = list(device.external_spool)
+        for ams in list(device.ams.data.values()):
+            trays.extend(tray for tray in ams.tray if tray is not None)
+        renamed = False
+        for tray in trays:
+            if tray.idx in filament_ids and tray.name == tray.type:
+                tray.name = tray._resolve_tray_name(tray.idx, tray.type)
+                renamed = renamed or tray.name != tray.type
+        if renamed:
+            self._client.callback("event_printer_data_update")
 
     @property
     def filaments(self):
-        return self.custom_filaments
+        """Custom filaments by id. Cloud presets win over ones learned from print files."""
+        return {**self.learned.filaments, **self.custom_filaments}
 
     def _load_custom_filaments(self, slicer_settings: dict):
+        from .learned_filaments import FilamentInfo
+
         filaments = slicer_settings.get("filament")
         if filaments is not None:
             # Build the new set aside and swap it in whole, so readers on other threads

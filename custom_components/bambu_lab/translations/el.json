@@ -25,7 +25,8 @@
       "reconfigure_not_supported": "Μόνο οι καταχωρίσεις λογαριασμού MakerWorld μπορούν να διαμορφωθούν εκ νέου με αυτόν τον τρόπο.",
       "reconfigure_successful": "Τα διαπιστευτήρια MakerWorld ενημερώθηκαν.",
       "device_not_found": "Αυτός ο εκτυπωτής δεν βρίσκεται στον λογαριασμό Bambu Cloud. Δοκιμάστε ξανά και συνδεθείτε με τον λογαριασμό στον οποίο είναι δεσμευμένος ο εκτυπωτής.",
-      "device_list_failed": "Αποτυχία λήψης της λίστας εκτυπωτών από το Bambu Cloud. Ελέγξτε το αρχείο καταγραφής του Home Assistant και δοκιμάστε ξανά."
+      "device_list_failed": "Αποτυχία λήψης της λίστας εκτυπωτών από το Bambu Cloud. Ελέγξτε το αρχείο καταγραφής του Home Assistant και δοκιμάστε ξανά.",
+      "already_configured_updated": "Αυτός ο εκτυπωτής έχει ήδη ρυθμιστεί. Η διεύθυνση και ο κωδικός πρόσβασής του έχουν ενημερωθεί."
     },
     "error": {
       "cannot_connect": "Αποτυχία σύνδεσης. Ελέγξτε τα στοιχεία σύνδεσης.",
@@ -354,6 +355,12 @@
       },
       "hotend_rack_lower": {
         "name": "Κάτω ράφι"
+      },
+      "retry_load_filament": {
+        "name": "Δοκιμάστε ξανά να φορτώσετε το νήμα"
+      },
+      "done_load_filament": {
+        "name": "Το νήμα έχει φορτωθεί"
       }
     },
     "fan": {
@@ -404,6 +411,9 @@
       },
       "pick_image": {
         "name": "Διαλέξτε την εικόνα"
+      },
+      "print_snapshot": {
+        "name": "Εκτύπωση στιγμιότυπου"
       }
     },
     "light": {
@@ -438,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "Μέγιστος χρόνος λειτουργίας θερμαντήρα"
+      },
+      "print_snapshot_interval": {
+        "name": "Εκτύπωση διαστήματος στιγμιότυπου"
       }
     },
     "select": {
@@ -1330,6 +1343,48 @@
         "state": {
           "none": "Κανένας"
         }
+      },
+      "makerworld_badges": {
+        "name": "Σήματα"
+      },
+      "makerworld_featured_designs": {
+        "name": "Επιλεγμένα μοντέλα"
+      },
+      "makerworld_contest_wins": {
+        "name": "Ο διαγωνισμός κερδίζει"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Επίπεδα συνδρομής δημιουργών"
+      },
+      "makerworld_commercial_license": {
+        "name": "Κατάσταση εμπορικής άδειας"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Εξαγοράσιμα μετρητά"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Υπόλοιπο πορτοφολιού"
+      },
+      "makerworld_wallet_income": {
+        "name": "Συνολικά έσοδα από πορτοφόλι"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Πορτοφόλι σε εκκρεμότητα εισοδήματος"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Το πορτοφόλι μεταφέρθηκε"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Απόσυρση πορτοφολιού"
+      },
+      "makerworld_commission_income": {
+        "name": "Έσοδα προμήθειας"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Αποκλειστικό εισόδημα πόντων"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Έσοδα από πωλήσεις μοντέλου"
       }
     },
     "camera": {

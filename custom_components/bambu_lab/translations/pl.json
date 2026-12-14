@@ -25,7 +25,8 @@
       "reconfigure_not_supported": "W ten sposób można ponownie skonfigurować tylko wpisy konta MakerWorld.",
       "reconfigure_successful": "Zaktualizowano dane uwierzytelniające MakerWorld.",
       "device_not_found": "Ta drukarka nie znajduje się na koncie Bambu Cloud. Spróbuj ponownie i zaloguj się na konto, z którym powiązana jest drukarka.",
-      "device_list_failed": "Nie udało się pobrać listy drukarek z Bambu Cloud. Sprawdź dziennik Home Assistant i spróbuj ponownie."
+      "device_list_failed": "Nie udało się pobrać listy drukarek z Bambu Cloud. Sprawdź dziennik Home Assistant i spróbuj ponownie.",
+      "already_configured_updated": "Ta drukarka jest już skonfigurowana. Zaktualizowano jego adres i kod dostępu."
     },
     "error": {
       "cannot_connect": "Nie udało się połączyć. Sprawdź dane logowania.",
@@ -354,6 +355,12 @@
       },
       "hotend_rack_lower": {
         "name": "Dolny stojak"
+      },
+      "retry_load_filament": {
+        "name": "Spróbuj ponownie załadować żarnik"
+      },
+      "done_load_filament": {
+        "name": "Załadowano żarnik"
       }
     },
     "fan": {
@@ -404,6 +411,9 @@
       },
       "pick_image": {
         "name": "Obraz wyboru"
+      },
+      "print_snapshot": {
+        "name": "Wydrukuj migawkę"
       }
     },
     "light": {
@@ -438,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "Maksymalny czas pracy nagrzewnicy"
+      },
+      "print_snapshot_interval": {
+        "name": "Drukuj interwał migawki"
       }
     },
     "select": {
@@ -1330,6 +1343,48 @@
         "state": {
           "none": "Nic"
         }
+      },
+      "makerworld_badges": {
+        "name": "Odznaki"
+      },
+      "makerworld_featured_designs": {
+        "name": "Polecane modele"
+      },
+      "makerworld_contest_wins": {
+        "name": "Konkurs wygrywa"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Poziomy członkostwa twórców"
+      },
+      "makerworld_commercial_license": {
+        "name": "Stan licencji komercyjnej"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Gotówka do wykorzystania"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Saldo portfela"
+      },
+      "makerworld_wallet_income": {
+        "name": "Całkowity dochód portfela"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Portfel oczekuje na dochód"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Portfel przeniesiony"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Wycofanie portfela"
+      },
+      "makerworld_commission_income": {
+        "name": "Dochód z prowizji"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Ekskluzywny dochód punktowy"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Modelowy dochód ze sprzedaży"
       }
     },
     "camera": {

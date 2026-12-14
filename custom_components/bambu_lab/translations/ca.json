@@ -25,7 +25,8 @@
       "reconfigure_not_supported": "Només es poden reconfigurar d'aquesta manera les entrades del compte MakerWorld.",
       "reconfigure_successful": "S'han actualitzat les credencials de MakerWorld.",
       "device_not_found": "Aquesta impressora no es troba al compte de Bambu Cloud. Torneu-ho a provar i inicieu la sessió amb el compte al qual està vinculada la impressora.",
-      "device_list_failed": "No s'ha pogut obtenir la llista d'impressores de Bambu Cloud. Comproveu el registre de Home Assistant i torneu-ho a provar."
+      "device_list_failed": "No s'ha pogut obtenir la llista d'impressores de Bambu Cloud. Comproveu el registre de Home Assistant i torneu-ho a provar.",
+      "already_configured_updated": "Aquesta impressora ja està configurada. S'han actualitzat la seva adreça i codi d'accés."
     },
     "error": {
       "cannot_connect": "Error de connexió. Revisa les credencials.",
@@ -354,6 +355,12 @@
       },
       "hotend_rack_lower": {
         "name": "Bastidor inferior"
+      },
+      "retry_load_filament": {
+        "name": "Torna a provar de carregar el filament"
+      },
+      "done_load_filament": {
+        "name": "Filament carregat"
       }
     },
     "fan": {
@@ -404,6 +411,9 @@
       },
       "pick_image": {
         "name": "Trieu la imatge"
+      },
+      "print_snapshot": {
+        "name": "Imprimeix una instantània"
       }
     },
     "light": {
@@ -438,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "Temps de funcionament màxim de l'escalfador"
+      },
+      "print_snapshot_interval": {
+        "name": "Interval d'impressió de la instantània"
       }
     },
     "select": {
@@ -1330,6 +1343,48 @@
         "state": {
           "none": "Cap"
         }
+      },
+      "makerworld_badges": {
+        "name": "Insígnies"
+      },
+      "makerworld_featured_designs": {
+        "name": "Models destacats"
+      },
+      "makerworld_contest_wins": {
+        "name": "Concurs guanya"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Nivells de membres del creador"
+      },
+      "makerworld_commercial_license": {
+        "name": "Estat de la llicència comercial"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Efectiu bescanviable"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Saldo de la cartera"
+      },
+      "makerworld_wallet_income": {
+        "name": "Ingressos totals de la cartera"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Cartera pendent d'ingressos"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Cartera transferida"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Retirada de cartera"
+      },
+      "makerworld_commission_income": {
+        "name": "Ingressos per comissions"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Punt d'ingressos exclusius"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Model d'ingressos per vendes"
       }
     },
     "camera": {

@@ -25,7 +25,8 @@
       "reconfigure_not_supported": "Kun MakerWorld-kontoposter kan omkonfigureres på denne måde.",
       "reconfigure_successful": "MakerWorld legitimationsoplysninger opdateret.",
       "device_not_found": "Denne printer er ikke på Bambu Cloud-kontoen. Prøv igen og log ind med den konto, som printeren er bundet til.",
-      "device_list_failed": "Kunne ikke hente printerlisten fra Bambu Cloud. Tjek Home Assistant-loggen, og prøv igen."
+      "device_list_failed": "Kunne ikke hente printerlisten fra Bambu Cloud. Tjek Home Assistant-loggen, og prøv igen.",
+      "already_configured_updated": "Denne printer er allerede konfigureret. Dens adresse og adgangskode er blevet opdateret."
     },
     "error": {
       "cannot_connect": "Forbindelse mislykkedes. Tjek legitimationsoplysninger.",
@@ -354,6 +355,12 @@
       },
       "hotend_rack_lower": {
         "name": "Nederste stativ"
+      },
+      "retry_load_filament": {
+        "name": "Prøv at indlæse filament igen"
+      },
+      "done_load_filament": {
+        "name": "Filament ladet"
       }
     },
     "fan": {
@@ -404,6 +411,9 @@
       },
       "pick_image": {
         "name": "Vælg billede"
+      },
+      "print_snapshot": {
+        "name": "Udskriv snapshot"
       }
     },
     "light": {
@@ -438,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "Varmeapparat maksimal driftstid"
+      },
+      "print_snapshot_interval": {
+        "name": "Udskriv snapshot-interval"
       }
     },
     "select": {
@@ -1330,6 +1343,48 @@
         "state": {
           "none": "Ingen"
         }
+      },
+      "makerworld_badges": {
+        "name": "Badges"
+      },
+      "makerworld_featured_designs": {
+        "name": "Udvalgte modeller"
+      },
+      "makerworld_contest_wins": {
+        "name": "Konkurrencen vinder"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Skabermedlemsniveauer"
+      },
+      "makerworld_commercial_license": {
+        "name": "Status for kommerciel licens"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Indløselige kontanter"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Pung-saldo"
+      },
+      "makerworld_wallet_income": {
+        "name": "Tegnebogs samlede indkomst"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Tegnebog afventer indkomst"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Tegnebog overført"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Tegnebog hævning"
+      },
+      "makerworld_commission_income": {
+        "name": "Provisionsindtægter"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Eksklusiv pointindtægt"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Model salgsindtægt"
       }
     },
     "camera": {

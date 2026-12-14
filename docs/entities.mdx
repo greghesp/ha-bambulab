@@ -58,7 +58,7 @@ Each fan has a fan entity you can switch and set the speed of, and a fan speed s
 | End Time          | Timestamp. \*\* See Note                           |
 | Current Stage     | `planned_stages`, `step`, `total_steps` attributes: the start-up stages the printer plans to run and the 1-based position of the current one |
 | Print Status      |                                                    |
-| Task Name         | `ams_mapping` attribute: AMS unit id and tray per slicer filament |
+| Task Name         | The model name instead of the print profile name for MakerWorld prints, with Bambu credentials. `ams_mapping` attribute: AMS unit id and tray per slicer filament |
 | Cover Image       | Image entity. With Bambu credentials or when loaded from printer |
 | Pick Image        | Image entity. The plate's object map from the 3MF, used to pick objects to skip |
 | Last Timelapse    | Name of the most recent timelapse the integration saved. `path` attribute: where it was saved |
@@ -336,6 +336,63 @@ When a slot is empty, all attributes are set to `None`.
 | Holder position    | Unknown, Position A, Position B, Centre                                  |
 | Holder state       | Idle, Centering hotend, Centering toolhead, Calibrating rack, Cutting material, Unlocking hotend, Lifting rack, Placing hotend, Picking hotend, Locking hotend |
 
+## BIQU Panda devices
+
+Networked BIQU (BIGTREETECH) Panda accessories can be linked to a printer. Open the integration's **Configure** dialog, pick **BIQU Panda devices (Breath, Status, PWR)**, and enter the IP address or host name of each one you have. Leave a field empty to unlink that device. Each linked device appears as its own device under the printer, and its entities are unavailable while it can't be reached.
+
+These devices have no password on their local connection, so only use them on a network you trust. BIQU doesn't document these protocols. The support here follows community projects, as noted for each device.
+
+Other Panda products aren't linked here:
+
+- **Panda Sense Pro**: it reports to Home Assistant itself over MQTT.
+- **Panda Touch** and **Panda Knomi**: they're screens that control the printer, with no API of their own.
+- **Panda Branch**, **Panda Revo** and other hardware parts: they have nothing on the network.
+
+### Panda Breath
+
+The integration talks to the Panda Breath chamber heater over its local WebSocket (`ws://<host>/ws`). It follows the [community reverse-engineered protocol](https://justinh-rahb.github.io/pandabreath-klipper/protocol/) for firmware V1.0.1 to V1.0.4.
+
+| Entity                            | Notes |
+| --------------------------------- | ----- |
+| Chamber temperature               | Calibrated chamber reading when the device sends one. |
+| Heater element temperature        | Diagnostic. |
+| Heater sensor status              | Diagnostic: OK, open circuit or short circuit. |
+| Drying time remaining             | While filament drying runs. |
+| Heater                            | Turns the Panda Breath on or off. |
+| Mode                              | Auto (heats once the bed passes the trigger temperature), Always on, or Filament drying. Switching away from Filament drying stops a running dry. |
+| Target temperature                | 20–60 °C. Only in Auto or Always on mode. Drying uses the drying temperature. |
+| Auto mode bed temperature trigger | Bed temperature at which Auto mode starts heating. |
+| Filament drying                   | Starts or stops drying with the drying temperature and time below. |
+| Drying temperature                | 40–60 °C. |
+| Drying time                       | 1–12 hours. The firmware stops drying after 12 hours. |
+
+<Info>
+The Panda Breath doesn't report changes made with its own buttons or web page, and has no way to ask for its full state. Values show as unknown until the device reports them, and after a change made on the device itself they can be out of date until it next reports.
+</Info>
+
+### Panda PWR
+
+The Panda PWR smart power switch is read every 30 seconds over its local HTTP interface, using the fields of the community [HA-Panda-PWR](https://github.com/juanillo62gm/HA-Panda-PWR) integration.
+
+| Entity       | Notes |
+| ------------ | ----- |
+| Power output | The mains outlet. This is usually the printer itself, so turning it off turns the printer off. |
+| USB output   | The USB port. |
+| Voltage      | V |
+| Current      | A |
+| Power        | W |
+| Energy       | kWh. Works with the Energy dashboard. |
+
+### Panda Status / Panda Aura
+
+The Panda Status and Panda Aura status lights use the same kind of local WebSocket as the Panda Breath. The fields follow the community [panda-status](https://github.com/ping-localhost/panda-status) integration.
+
+| Entity        | Notes |
+| ------------- | ----- |
+| Idle light    | Turns the light shown while the printer is idle on (full brightness) or off. |
+| Light effect  | Music or H2D. |
+| Printer state | Diagnostic: the printer state as the light sees it, useful for checking its link to the printer. |
+
 ## E1 Air Purifier
 
 When an E1 is connected, it appears as a separate device linked to the printer.
@@ -386,6 +443,29 @@ when the print status becomes `running` and off again when it is `finish` or
 `failed`. The state is not persisted, so after a restart the camera follows the
 "Enable camera" option of the integration.
 
+### Print snapshot
+
+The **Print snapshot** image entity holds a still from the printer's camera that is
+refreshed on a timer while a print is active (`prepare`, `running` or `pause`). It
+suits dashboards that rotate or only need to show progress at a glance, without
+waiting for the live stream to start.
+
+It is off until you set **Print snapshot interval** (a configuration entity on the
+printer device) to the number of seconds between stills, for example 30. Set it
+back to 0 to turn it off.
+
+- A still is taken when a print starts, then at every interval until the print ends.
+  Captures pause while the printer is offline and resume if it comes back during
+  the print.
+- If a capture fails, the last good still stays. The entity's state is the time the
+  still was taken, so a card can show how recent it is.
+- It uses the camera entity, so the camera must work: the camera option must be on
+  and X1/P2S/P3C/X2D/H2/H3 printers need "LAN Only Liveview". On those printers each
+  still comes from Home Assistant's camera stream (or go2rtc), so with a short
+  interval the stream may stay open for much of the print.
+- The still is kept in memory only. After a restart the entity is unavailable until
+  the next still is taken.
+
 ## MakerWorld
 
 A MakerWorld profile belongs to the same Bambu Lab account the cloud connection
@@ -416,7 +496,8 @@ The following are disabled by default - enable them in Home Assistant if you
 want them: Points spent, Exclusive points, Boosts used, Boosts expired, Print
 profile downloads, Print profile prints, Downloads incl. print profiles, Prints
 incl. print profiles, Following, Featured models, Contest wins, Creator
-membership levels, Commercial license status.
+membership levels, Commercial license status, Redeemable cash, and the eight
+creator wallet sensors below.
 
 <Info>
 MakerWorld counts a print profile - which may sit on someone else's model -
@@ -437,6 +518,36 @@ only `0` - no commercial license - has been seen on a live account. Other
 values are not documented anywhere, so the sensor passes the number through
 unchanged rather than inventing names for states nobody has confirmed. Its
 `can_subscribe` attribute says whether the account is eligible to subscribe.
+</Info>
+
+<Info>
+**Redeemable cash** is what MakerWorld's "Redeem cash" page offers the account
+right now, in whatever currency that account redeems in. Creator incentive
+earnings arrive as exclusive points and are cashed out there, so this is what
+that programme is currently worth to you - it stays at zero on an account that
+earns no exclusive points, which is why it is off by default. Its attributes
+carry the conversion rate per exclusive point, the payout limits and how many
+days a payout is reviewed for.
+</Info>
+
+<Info>
+The creator wallet sensors report money rather than points, and all read zero
+unless your account takes part in one of MakerWorld's creator programmes. They
+all follow whichever currency the wallet settles in.
+
+| Sensor                | Notes                                                          |
+| --------------------- | -------------------------------------------------------------- |
+| Wallet balance        | Available to transfer out now. Attributes carry the payout rules: the threshold you must reach, the monthly ceiling, and what is left of it |
+| Wallet total income   | Everything the wallet has ever taken in                         |
+| Wallet pending income | Earned but not yet released                                     |
+| Wallet transferred    | Already paid out to you                                         |
+| Wallet withdrawing    | A payout currently in flight                                    |
+| Commission income     | Makers' Supply commission on BOM purchases through your models  |
+| Exclusive point income| Exclusive points you have cashed in for money                   |
+| Model sales income    | Paid model sales                                                |
+
+The last three are the separate streams that feed the wallet, which is why they
+are kept apart: commission is not the same thing as cashing in exclusive points.
 </Info>
 
 <Info>

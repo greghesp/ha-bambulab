@@ -1,8 +1,8 @@
 """Parsing of the MakerWorld account responses.
 
-Three endpoints feed one picture of the account - see BambuCloud for each one's
-response shape: the public creator profile, the points ledger and the boost
-token counts.
+Several endpoints feed one picture of the account - see BambuCloud for each
+one's response shape: the public creator profile, the points ledger, the boost
+token counts and the creator wallet.
 """
 from __future__ import annotations
 
@@ -38,6 +38,20 @@ def badge_titles(value) -> tuple[str, ...] | None:
     )
 
 
+def as_float(value) -> float | None:
+    """Coerce an API value to float, treating anything unexpected as missing.
+
+    The type guard does the work `except TypeError` would. A tuple of exception
+    types is avoided on purpose: ruff's configured target version rewrites it
+    to syntax that the Python versions this runs on cannot parse."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return None
+
+
 @dataclass
 class MakerWorldProfile:
     """The subset of the MakerWorld profile response we surface as sensors."""
@@ -55,8 +69,13 @@ class MakerWorldProfile:
     instance_downloads: int | None = None
     design_prints: int | None = None
     instance_prints: int | None = None
+    # Lifetime totals, exclusive points included - this is what the sensors
+    # report, matching the figure MakerWorld shows for the account.
     points_earned: int | None = None
     points_spent: int | None = None
+    # The regular-only halves, kept for the balance fallback further down.
+    points_earned_regular: int | None = None
+    points_spent_regular: int | None = None
     points_earned_exclusive: int | None = None
     points_spent_exclusive: int | None = None
     boost_tokens: int | None = None
@@ -78,19 +97,60 @@ class MakerWorldProfile:
     creator_membership_levels: int | None = None
     commercial_license_status: int | None = None
     can_subscribe_commercial_license: bool | None = None
+    # The payout side. Creator incentive earnings arrive as exclusive points
+    # and are redeemed for money, so this is what that programme is worth to
+    # the account right now. The currency is whatever the account redeems in.
+    cash_redeemable: float | None = None
+    cash_currency: str = ""
+    cash_rate_per_point: float | None = None
+    cash_minimum: float | None = None
+    cash_maximum: float | None = None
+    cash_review_days: int | None = None
+    # The creator wallet, which is money rather than points. Its income has
+    # three sources and the commission programme is only one of them, so they
+    # are kept apart rather than rolled into a single figure.
+    wallet_currency: str = ""
+    wallet_balance: float | None = None
+    wallet_total_income: float | None = None
+    wallet_pending: float | None = None
+    wallet_transferred: float | None = None
+    wallet_withdrawing: float | None = None
+    wallet_threshold: float | None = None
+    wallet_limit_monthly: float | None = None
+    wallet_limit_monthly_rest: float | None = None
+    income_commission: float | None = None
+    income_exclusive_points: float | None = None
+    income_model_sales: float | None = None
+    income_total: float | None = None
 
     @classmethod
-    def from_json(cls, data: dict, points: dict | None = None, boosts: dict | None = None) -> MakerWorldProfile:
+    def from_json(
+        cls,
+        data: dict,
+        points: dict | None = None,
+        boosts: dict | None = None,
+        cash: dict | None = None,
+        wallet: dict | None = None,
+        income: dict | None = None,
+    ) -> MakerWorldProfile:
         """Build the account picture.
 
-        Only the profile is required. The points and boost calls need an
+        Only the profile is required. The points, boost and wallet calls need an
         authenticated token, so they are allowed to be missing - those sensors
-        then report unavailable while the profile ones keep working."""
-        counts = data.get('MWCount') or {}
+        then report unavailable while the profile ones keep working.
+
+        The wallet response also carries a 'myAcountInfo' block holding the
+        account holder's legal name. It is read past on purpose: a name has no
+        business in an entity state, an attribute, or the diagnostics download
+        a user later attaches to an issue."""
+        counts = data.get("MWCount") or {}
         personal = data.get('personal') or {}
         user_level = personal.get('userLevel') or {}
         points = points or {}
         boosts = boosts or {}
+        cash = cash or {}
+        wallet = wallet or {}
+        income = income or {}
         return cls(
             uid=as_int(data.get("uid")),
             name=data.get("name") or "",
@@ -105,8 +165,10 @@ class MakerWorldProfile:
             instance_downloads=as_int(counts.get("myInstanceDownloadCount")),
             design_prints=as_int(counts.get("myDesignPrintCount")),
             instance_prints=as_int(counts.get("myInstancePrintCount")),
-            points_earned=as_int(points.get("totalRegularIncome")),
-            points_spent=as_int(points.get("totalRegularExpense")),
+            points_earned=as_int(points.get("totalIncome")),
+            points_spent=as_int(points.get("totalExpense")),
+            points_earned_regular=as_int(points.get("totalRegularIncome")),
+            points_spent_regular=as_int(points.get("totalRegularExpense")),
             points_earned_exclusive=as_int(points.get("totalExclusiveIncome")),
             points_spent_exclusive=as_int(points.get("totalExclusiveExpense")),
             boosts_received=as_int(data.get("boostGained")),
@@ -131,6 +193,27 @@ class MakerWorldProfile:
             can_subscribe_commercial_license=as_bool(
                 data.get("canSubscribeCommercialLicense")
             ),
+            cash_redeemable=as_float(cash.get("canRedeemAmount")),
+            cash_currency=cash.get("currency") or "",
+            cash_rate_per_point=as_float(cash.get("oneExclusivePointAmount")),
+            cash_minimum=as_float(cash.get("redeemMinAmount")),
+            cash_maximum=as_float(cash.get("redeemMaxAmount")),
+            cash_review_days=as_int(cash.get("reviewDays")),
+            wallet_currency=wallet.get("currency") or "",
+            wallet_balance=as_float(wallet.get("remainingToTransfer")),
+            wallet_total_income=as_float(wallet.get("totalIncome")),
+            wallet_pending=as_float(wallet.get("pendingIncome")),
+            wallet_transferred=as_float(wallet.get("transferred")),
+            wallet_withdrawing=as_float(wallet.get("withdrawing")),
+            wallet_threshold=as_float(wallet.get("withdrawalThreshold")),
+            wallet_limit_monthly=as_float(wallet.get("withdrawalLimitMonthly")),
+            wallet_limit_monthly_rest=as_float(
+                wallet.get("withdrawalLimitMonthlyRest")
+            ),
+            income_commission=as_float(income.get("makersSupplyIncentive")),
+            income_exclusive_points=as_float(income.get("exclusivePointsRedemption")),
+            income_model_sales=as_float(income.get("modelSale")),
+            income_total=as_float(income.get("total")),
         )
 
     @property
@@ -186,7 +269,7 @@ class MakerWorldProfile:
     def points_regular(self) -> int | None:
         if self.points_reported is not None:
             return self.points_reported
-        return self._balance(self.points_earned, self.points_spent)
+        return self._balance(self.points_earned_regular, self.points_spent_regular)
 
     @property
     def points_exclusive(self) -> int | None:

@@ -775,6 +775,13 @@ class BambuCloud:
         LOGGER.debug("Getting MakerWorld points from Bambu Cloud")
         return self._get_makerworld_private(BambuUrl.POINT_BILL, "MakerWorld points")
 
+    def get_makerworld_cash(self) -> dict:
+        """Retrieve what the account can currently redeem for money."""
+        LOGGER.debug("Getting MakerWorld cash redemption progress from Bambu Cloud")
+        return self._get_makerworld_private(
+            BambuUrl.CASH_REDEEM, "MakerWorld cash redemption"
+        )
+
     def _get_makerworld_private(self, urlenum: BambuUrl, what: str) -> dict | None:
         """Best effort GET of an account private MakerWorld endpoint.
 
@@ -811,6 +818,44 @@ class BambuCloud:
         """Retrieve the account's boost token counts."""
         LOGGER.debug("Getting MakerWorld boost tokens from Bambu Cloud")
         return self._get_makerworld_private(BambuUrl.BOOST_RIGHT, "MakerWorld boost tokens")
+
+    # The creator wallet. Verified shape, amounts replaced:
+    #
+    # {
+    #     "currency": "USD",
+    #     "totalIncome": 0,
+    #     "pendingIncome": 0,
+    #     "remainingToTransfer": 0,
+    #     "transferred": 0,
+    #     "withdrawing": 0,
+    #     "withdrawalThreshold": 10,
+    #     "myAcountInfo": { ... },   # deliberately not parsed - see makerworld.py
+    #     "fundBags": []
+    # }
+
+    def get_makerworld_wallet(self) -> dict:
+        """Retrieve the creator wallet balances."""
+        LOGGER.debug("Getting MakerWorld wallet summary from Bambu Cloud")
+        return self._get_makerworld_private(
+            BambuUrl.WALLET_SUMMARY, "MakerWorld wallet"
+        )
+
+    # Where the wallet's money came from. Verified shape, amounts replaced:
+    #
+    # {
+    #     "total": 0,
+    #     "exclusivePointsRedemption": 0,
+    #     "makersSupplyIncentive": 0,
+    #     "modelSale": 0,
+    #     "hits": null               # per transaction rows, deliberately not parsed
+    # }
+
+    def get_makerworld_income(self) -> dict:
+        """Retrieve how the wallet income splits across its sources."""
+        LOGGER.debug("Getting MakerWorld wallet income breakdown from Bambu Cloud")
+        return self._get_makerworld_private(
+            BambuUrl.WALLET_INCOME, "MakerWorld wallet income"
+        )
 
     def get_uid(self) -> str | None:
         """The numeric account id, which doubles as the MakerWorld profile id."""

@@ -25,7 +25,14 @@ LOGGERFORHA = logging.getLogger(f"{__package__}_HA")
 SERVICE_CALL_EVENT = "bambu_lab_service_call"
 # hass.data[DOMAIN] key holding the pending service calls, by the id sent in the event data.
 SERVICE_CALL_FUTURES = "service_call_futures"
+# Custom filaments learned from print files, shared by all printers. Lives in HA's .storage dir.
+LEARNED_FILAMENTS_STORAGE_FILE = "bambu_lab.learned_filaments.json"
 SERVICE_CALL_ID = "service_call_id"
+
+# Options keys holding the host name or IP of BIQU Panda devices linked to this printer.
+CONF_PANDA_BREATH_HOST = "panda_breath_host"
+CONF_PANDA_STATUS_HOST = "panda_status_host"
+CONF_PANDA_PWR_HOST = "panda_pwr_host"
 
 # file_type values accepted by the clear_file_cache service.
 CLEAR_FILE_CACHE_PRINTS = "prints"
@@ -62,7 +69,7 @@ BAMBU_LAB_CARDS = [
     {
         'name': 'Bambu Lab Cards',
         'filename': 'ha-bambulab-cards.js',
-        'version': '1.0.3'
+        'version': '1.0.4'
     }
 ]
 # fmt: on
@@ -78,6 +85,10 @@ OPTION_NAME = {
     Options.IMAGECAMERA:    "camera_as_image_sensor",
     Options.FIRMWAREUPDATE: "enable_firmware_update",
 }
+
+# Print snapshot: seconds between camera stills while a print is active, 0 = off
+# (issue #2355).
+OPTION_PRINT_SNAPSHOT_INTERVAL = "print_snapshot_interval"
 
 # Filament inventory ("Filament Manager") options.
 OPTION_FILAMENT_INVENTORY_INTERVAL = "filament_inventory_interval"

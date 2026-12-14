@@ -25,7 +25,8 @@
       "reconfigure_not_supported": "只有 MakerWorld 帳戶條目可以透過這種方式重新配置。",
       "reconfigure_successful": "MakerWorld 憑證已更新。",
       "device_not_found": "該印表機不在 Bambu 雲端帳戶中。重試並使用印表機綁定的帳戶登入。",
-      "device_list_failed": "無法從Bambu雲端取得印表機清單。檢查 Home Assistant 日誌並重試。"
+      "device_list_failed": "無法從Bambu雲端取得印表機清單。檢查 Home Assistant 日誌並重試。",
+      "already_configured_updated": "此印表機已設定。其地址和存取代碼已更新。"
     },
     "error": {
       "cannot_connect": "連線失敗，請檢查憑證。",
@@ -354,6 +355,12 @@
       },
       "hotend_rack_lower": {
         "name": "下機架"
+      },
+      "retry_load_filament": {
+        "name": "重試加載燈絲"
+      },
+      "done_load_filament": {
+        "name": "燈絲加載"
       }
     },
     "fan": {
@@ -404,6 +411,9 @@
       },
       "pick_image": {
         "name": "挑選圖片"
+      },
+      "print_snapshot": {
+        "name": "列印快照"
       }
     },
     "light": {
@@ -438,6 +448,9 @@
       },
       "ams_heater_max_runtime": {
         "name": "加熱器最大運轉時間"
+      },
+      "print_snapshot_interval": {
+        "name": "列印快照間隔"
       }
     },
     "select": {
@@ -1330,6 +1343,48 @@
           "none": "沒有任何"
         },
         "name": "右擠出機托盤"
+      },
+      "makerworld_badges": {
+        "name": "徽章"
+      },
+      "makerworld_featured_designs": {
+        "name": "特色型號"
+      },
+      "makerworld_contest_wins": {
+        "name": "比賽獲勝"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "創作者會員級別"
+      },
+      "makerworld_commercial_license": {
+        "name": "商業許可狀態"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "可兌換現金"
+      },
+      "makerworld_wallet_balance": {
+        "name": "錢包餘額"
+      },
+      "makerworld_wallet_income": {
+        "name": "錢包總收入"
+      },
+      "makerworld_wallet_pending": {
+        "name": "錢包待定收入"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "錢包已轉移"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "錢包提現"
+      },
+      "makerworld_commission_income": {
+        "name": "佣金收入"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "專屬積分收入"
+      },
+      "makerworld_model_sales_income": {
+        "name": "模型銷售收入"
       }
     },
     "camera": {

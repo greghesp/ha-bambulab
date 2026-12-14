@@ -172,8 +172,14 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         entry: ConfigEntry,
         slicer_settings_startup_delay: float = 0,
     ) -> None:
+        from homeassistant.helpers.storage import STORAGE_DIR
+
+        from .const import LEARNED_FILAMENTS_STORAGE_FILE
+
         self._hass = hass
         self._entry = entry
+        # Clients for BIQU Panda devices linked in the options, by kind (see panda_devices.py).
+        self.panda_devices = {}
         LOGGER.debug(f"ConfigEntry.Id: {entry.entry_id}")
 
         self.latest_usage_hours = float(entry.options.get('usage_hours', 0))
@@ -181,6 +187,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         config.update(entry.options.items())
         config['user_language'] = hass.config.language
         config['file_cache_path'] = self.get_file_cache_directory(config['serial'])
+        config["custom_filament_store_path"] = hass.config.path(
+            STORAGE_DIR, LEARNED_FILAMENTS_STORAGE_FILE
+        )
         config["slicer_settings_startup_delay"] = slicer_settings_startup_delay
         self.client = BambuClient(config)
         remove_legacy_makerworld_device(hass, entry)
@@ -1415,6 +1424,26 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         )
         return device_info
 
+    def get_panda_device(self, kind: str):
+        """DeviceInfo for a BIQU Panda device linked to this printer (see panda_devices.py)."""
+        from .panda_devices import PANDA_KINDS, device_identifier, firmware_version
+
+        printer_serial = self.config_entry.data["serial"]
+        device_type = self.config_entry.data["device_type"]
+        spec = PANDA_KINDS[kind]
+        client = self.panda_devices.get(kind)
+
+        device_info = DeviceInfo(
+            identifiers={device_identifier(self, kind)},
+            name=f"{device_type}_{printer_serial}_{spec.identifier_suffix}",
+            model=spec.model,
+            manufacturer="BIQU",
+            sw_version=(firmware_version(kind, client) if client else None) or "",
+            configuration_url=f"http://{client.host}/" if client else None,
+        )
+        self._set_via_device(device_info)
+        return device_info
+
     def get_hotend_rack_device(self):
         printer_serial = self.config_entry.data["serial"]
         device_type = self.config_entry.data["device_type"]
@@ -1479,6 +1508,28 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             if option == Options.CAMERA:
                 # Camera option changed, need to poke bambu client to update its camera state:
                 self.client.set_camera_enabled(enable)
+
+    def get_print_snapshot_interval(self) -> int:
+        """Seconds between print snapshots, 0 when they are turned off."""
+        from .const import OPTION_PRINT_SNAPSHOT_INTERVAL
+
+        value = self.config_entry.options.get(OPTION_PRINT_SNAPSHOT_INTERVAL) or 0
+        try:
+            return max(0, int(value))
+        except ValueError:
+            return 0
+
+    def set_print_snapshot_interval(self, seconds: int) -> None:
+        """Store the print snapshot interval without reloading the integration."""
+        from .const import OPTION_PRINT_SNAPSHOT_INTERVAL
+
+        if seconds == self.get_print_snapshot_interval():
+            return
+        options = dict(self.config_entry.options)
+        options[OPTION_PRINT_SNAPSHOT_INTERVAL] = seconds
+        self._hass.config_entries.async_update_entry(self.config_entry, options=options)
+        # Let the snapshot image entity pick up the new interval straight away.
+        self.async_update_listeners()
 
     def get_option_value(self, option: Options) -> int:
         options = dict(self.config_entry.options)
