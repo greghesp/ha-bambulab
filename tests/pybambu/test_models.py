@@ -2703,20 +2703,26 @@ from pybambu.models import model_has_plate, model_title  # noqa: E402
 
 
 class TestModelTitleMatching(unittest.TestCase):
-    """A print started from the printer's file list reports the 3mf Title as its task name."""
+    """A print started from the printer's file list reports the 3mf Title as its task name.
+    The Title search only reads 3mf files already in the print cache."""
 
     def setUp(self):
-        self.client = MagicMock()
-        self.print_job = PrintJob(self.client)
         self.tmp = tempfile.TemporaryDirectory()
+        self.client = MagicMock()
+        self.client.cache_path = self.tmp.name
+        self.client.model_download_enabled = True
+        self.print_job = PrintJob(self.client)
         self.source = MagicMock()
         self.source.name = Ftps990MediaSource.name
+        self.print_job._download_model_file_from_remote = MagicMock(
+            side_effect=AssertionError("the Title search must not download")
+        )
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def make_3mf(self, name, title, plates=(1,)):
-        path = os.path.join(self.tmp.name, name)
+    def write_3mf(self, path, title, plates=(1,)):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         with ZipFile(path, "w") as archive:
             archive.writestr(
                 "3D/3dmodel.model",
@@ -2727,71 +2733,84 @@ class TestModelTitleMatching(unittest.TestCase):
                 archive.writestr(f"Metadata/plate_{plate}.gcode", "; gcode")
         return path
 
-    def remote(self, path, modified_hour):
-        return RemoteMediaFile(
+    def remote(self, path, modified_hour, title=None, plates=(1,)):
+        """A printer file; with a title, its 3mf is also put in the print cache."""
+        size = 0
+        local = None
+        if title is not None:
+            local = self.write_3mf(
+                os.path.join(self.tmp.name, "staging", path.lstrip("/")), title, plates
+            )
+            size = os.path.getsize(local)
+        remote_file = RemoteMediaFile(
             name=path.rsplit("/", 1)[-1],
             path=path,
-            size=1000,
+            size=size or 1000,
             media_type="model",
             source=Ftps990MediaSource.name,
             storage="external",
             modified=datetime(2026, 11, 30, modified_hour, 0, tzinfo=UTC),
         )
+        if local is None:
+            return remote_file, None
+        cached = self.print_job._model_cache_paths(remote_file)[0]
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(local, cached)
+        return remote_file, str(cached)
 
     def test_model_title_reads_and_decodes_the_title(self):
-        path = self.make_3mf("a.3mf", "Tom &amp; Jerry")
+        path = self.write_3mf(os.path.join(self.tmp.name, "a.3mf"), "Tom &amp; Jerry")
         self.assertEqual(model_title(path), "Tom & Jerry")
         self.assertTrue(model_has_plate(path, "1"))
         self.assertFalse(model_has_plate(path, "2"))
         self.assertTrue(model_has_plate(path, ""))
 
-    def test_finds_the_model_by_title_when_no_file_name_matches(self):
-        other = self.remote("/Other.gcode.3mf", 14)
-        wanted = self.remote("/BaumNapf_-_Normal_-_11cm.gcode.3mf", 12)
-        local = {
-            other.path: self.make_3mf("other.3mf", "Something else"),
-            wanted.path: self.make_3mf("baum.3mf", "Eck Baumnapf"),
-        }
+    def test_finds_the_cached_model_by_title_when_no_file_name_matches(self):
+        other, _ = self.remote("/Other.gcode.3mf", 14, title="Something else")
+        wanted, wanted_path = self.remote(
+            "/BaumNapf_-_Normal_-_11cm.gcode.3mf", 12, title="Eck Baumnapf"
+        )
         self.print_job._subtask_name = "Eck Baumnapf"
         self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
         self.print_job._collect_remote_files = MagicMock(return_value=[other, wanted])
-        self.print_job._download_model_file_from_remote = MagicMock(
-            side_effect=lambda source, remote_file, progress_callback=None: local[
-                remote_file.path
-            ]
-        )
 
         result = self.print_job._attempt_remote_model_download([self.source])
 
-        self.assertEqual(local[wanted.path], result)
+        self.assertEqual(wanted_path, result)
+        self.print_job._download_model_file_from_remote.assert_not_called()
 
     def test_prefers_the_file_that_holds_the_printing_plate(self):
-        newer = self.remote("/Drawer_A.gcode.3mf", 14)
-        older = self.remote("/Drawer_B.gcode.3mf", 12)
-        local = {
-            newer.path: self.make_3mf("a.3mf", "Storage unit", plates=(1,)),
-            older.path: self.make_3mf("b.3mf", "Storage unit", plates=(1, 3)),
-        }
+        newer, _ = self.remote(
+            "/Drawer_A.gcode.3mf", 14, title="Storage unit", plates=(1,)
+        )
+        older, older_path = self.remote(
+            "/Drawer_B.gcode.3mf", 12, title="Storage unit", plates=(1, 3)
+        )
         self.print_job._subtask_name = "Storage unit"
         self.print_job.gcode_file = "/data/Metadata/plate_3.gcode"
-        self.print_job._download_model_file_from_remote = MagicMock(
-            side_effect=lambda source, remote_file, progress_callback=None: local[
-                remote_file.path
-            ]
-        )
 
         self.assertEqual(
-            local[older.path],
-            self.print_job._find_model_by_title([self.source], [newer, older]),
+            older_path, self.print_job._find_model_by_title([newer, older])
         )
 
-    def test_returns_none_when_no_title_matches(self):
-        remote_file = self.remote("/Other.gcode.3mf", 14)
-        path = self.make_3mf("other.3mf", "Something else")
+    def test_skips_printer_files_that_are_not_cached(self):
+        uncached, _ = self.remote("/Eck.gcode.3mf", 14)
         self.print_job._subtask_name = "Eck Baumnapf"
         self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
-        self.print_job._download_model_file_from_remote = MagicMock(return_value=path)
 
-        self.assertIsNone(
-            self.print_job._find_model_by_title([self.source], [remote_file])
-        )
+        self.assertIsNone(self.print_job._find_model_by_title([uncached]))
+        self.print_job._download_model_file_from_remote.assert_not_called()
+
+    def test_does_nothing_when_the_print_cache_is_off(self):
+        remote_file, _ = self.remote("/Eck.gcode.3mf", 14, title="Eck Baumnapf")
+        self.client.model_download_enabled = False
+        self.print_job._subtask_name = "Eck Baumnapf"
+
+        self.assertIsNone(self.print_job._find_model_by_title([remote_file]))
+
+    def test_returns_none_when_no_title_matches(self):
+        remote_file, _ = self.remote("/Other.gcode.3mf", 14, title="Something else")
+        self.print_job._subtask_name = "Eck Baumnapf"
+        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
+
+        self.assertIsNone(self.print_job._find_model_by_title([remote_file]))
