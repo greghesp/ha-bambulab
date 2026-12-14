@@ -1361,6 +1361,30 @@
       },
       "makerworld_cash_redeemable": {
         "name": "Inwisselbaar contant geld"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Wallet-saldo"
+      },
+      "makerworld_wallet_income": {
+        "name": "Totale inkomsten van portemonnee"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Portemonnee in afwachting van inkomsten"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Portemonnee overgedragen"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Portemonnee terugtrekken"
+      },
+      "makerworld_commission_income": {
+        "name": "Commissie-inkomsten"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Exclusief punteninkomen"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Model verkoopinkomsten"
       }
     },
     "camera": {

@@ -1361,6 +1361,30 @@
       },
       "makerworld_cash_redeemable": {
         "name": "Εξαγοράσιμα μετρητά"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Υπόλοιπο πορτοφολιού"
+      },
+      "makerworld_wallet_income": {
+        "name": "Συνολικά έσοδα από πορτοφόλι"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Πορτοφόλι σε εκκρεμότητα εισοδήματος"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Το πορτοφόλι μεταφέρθηκε"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Απόσυρση πορτοφολιού"
+      },
+      "makerworld_commission_income": {
+        "name": "Έσοδα προμήθειας"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Αποκλειστικό εισόδημα πόντων"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Έσοδα από πωλήσεις μοντέλου"
       }
     },
     "camera": {

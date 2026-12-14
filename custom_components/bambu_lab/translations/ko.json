@@ -1361,6 +1361,30 @@
       },
       "makerworld_cash_redeemable": {
         "name": "상환 가능한 현금"
+      },
+      "makerworld_wallet_balance": {
+        "name": "지갑 잔액"
+      },
+      "makerworld_wallet_income": {
+        "name": "지갑 총 수입"
+      },
+      "makerworld_wallet_pending": {
+        "name": "지갑 보류 수입"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "지갑이 이전됨"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "지갑 출금"
+      },
+      "makerworld_commission_income": {
+        "name": "수수료 수입"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "독점 포인트 수익"
+      },
+      "makerworld_model_sales_income": {
+        "name": "모델판매수익"
       }
     },
     "camera": {

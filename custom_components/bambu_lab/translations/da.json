@@ -1361,6 +1361,30 @@
       },
       "makerworld_cash_redeemable": {
         "name": "Indløselige kontanter"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Pung-saldo"
+      },
+      "makerworld_wallet_income": {
+        "name": "Tegnebogs samlede indkomst"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Tegnebog afventer indkomst"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Tegnebog overført"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Tegnebog hævning"
+      },
+      "makerworld_commission_income": {
+        "name": "Provisionsindtægter"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Eksklusiv pointindtægt"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Model salgsindtægt"
       }
     },
     "camera": {
