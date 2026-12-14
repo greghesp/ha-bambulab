@@ -2520,6 +2520,11 @@ class PrintJob:
             if last_percentage == percentage:
                 return
 
+            self._ftp_download_percentage = int(percentage)
+            self._client.callback("event_printer_data_update")
+            if progress_callback:
+                progress_callback(percentage)
+
             current_time = time.monotonic()
             if (
                 percentage < 100
@@ -2529,12 +2534,8 @@ class PrintJob:
                 return
 
             LOGGER.debug(f"Remote model download progress: {percentage:.0f}%")
-            self._ftp_download_percentage = int(percentage)
             last_percentage = percentage
             last_progress_time = current_time
-            self._client.callback("event_printer_data_update")
-            if progress_callback:
-                progress_callback(percentage)
 
         try:
             downloaded_size = self._download_remote_file_atomic(

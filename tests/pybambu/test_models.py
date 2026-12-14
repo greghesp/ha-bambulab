@@ -1104,7 +1104,7 @@ class TestPrintJob(unittest.TestCase):
                 )
 
         self.assertIsNotNone(result)
-        self.assertEqual([0, 60, 100], progress_updates)
+        self.assertEqual([0, 20, 50, 60, 100], progress_updates)
         progress_messages = [
             call.args[0]
             for call in debug.call_args_list
