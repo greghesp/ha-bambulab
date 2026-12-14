@@ -6475,6 +6475,7 @@ class SlicerSettings:
     def _fetch_orca_filaments(self) -> dict | None:
         """Return the Orca Cloud filaments, {} when Orca Cloud isn't linked, or None when
         the fetch failed and the ones already loaded should be kept."""
+        from .learned_filaments import FilamentInfo
         from .orca_cloud import OrcaCloudAuthError, OrcaCloudError
 
         orca_cloud = getattr(self._client, "orca_cloud", None)
