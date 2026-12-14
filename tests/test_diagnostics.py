@@ -14,13 +14,20 @@ from custom_components.bambu_lab.diagnostics import (
 
 def test_partial_redaction_is_recursive_and_does_not_mutate_input():
     data = {
-        "trays": [{
-            "tag_uid": "ABCD123456007890",
-            "tray_uuid": "ABCDEF0123456789ABCDEF0123456789",
-            "tray_type": "PLA",
-        }],
+        "trays": [
+            {
+                "tag_uid": "ABCD123456007890",
+                "tray_uuid": "ABCDEF0123456789ABCDEF0123456789",
+                "tray_type": "PLA",
+            }
+        ],
         "access_code": "secret",
-        "network": {"info": [{"ip": 3232235777, "mac": "02:00:00:00:00:01"}, {"ip": "192.0.2.1"}]},
+        "network": {
+            "info": [
+                {"ip": 3232235777, "mac": "02:00:00:00:00:01"},
+                {"ip": "192.0.2.1"},
+            ]
+        },
     }
     original = copy.deepcopy(data)
 
@@ -39,11 +46,13 @@ def test_partial_redaction_is_recursive_and_does_not_mutate_input():
 
 
 def test_partial_redaction_short_empty_and_none_values():
-    data = {"values": [
-        {"tag_uid": "abc", "tray_uuid": ""},
-        {"tag_uid": None, "tray_uuid": None},
-        {"tag_uid": "abcdefgh", "tray_uuid": "abcdefghijkl"},
-    ]}
+    data = {
+        "values": [
+            {"tag_uid": "abc", "tray_uuid": ""},
+            {"tag_uid": None, "tray_uuid": None},
+            {"tag_uid": "abcdefgh", "tray_uuid": "abcdefghijkl"},
+        ]
+    }
 
     result = redact_diagnostics(data)["values"]
 
@@ -54,8 +63,14 @@ def test_partial_redaction_short_empty_and_none_values():
 
 
 def test_ip_address_masks_first_three_octets():
-    data = {"info": [{"_ip_address": "192.0.2.169"}, {"_ip_address": "printer.local"},
-                     {"_ip_address": ""}, {"_ip_address": None}]}
+    data = {
+        "info": [
+            {"_ip_address": "192.0.2.169"},
+            {"_ip_address": "printer.local"},
+            {"_ip_address": ""},
+            {"_ip_address": None},
+        ]
+    }
 
     result = redact_diagnostics(data)["info"]
 
@@ -85,7 +100,10 @@ def test_downloaded_diagnostics_masks_raw_and_serialized_tray_data():
 
     result = asyncio.run(async_get_config_entry_diagnostics(hass, entry))
 
-    for masked in (result["pushall"]["print"]["ams"]["tray"][0], result["device_state"]["tray"]):
+    for masked in (
+        result["pushall"]["print"]["ams"]["tray"][0],
+        result["device_state"]["tray"],
+    ):
         assert masked["tag_uid"] == "ABCD********7890"
         assert masked["tray_uuid"] == "ABCDEF********************456789"
     assert result["get_version"]["info"]["serial"] != "test-serial"
@@ -93,4 +111,3 @@ def test_downloaded_diagnostics_masks_raw_and_serialized_tray_data():
     assert result["device_state"]["info"]["_ip_address"] == "*.*.*.169"
     assert device.push_all_data["ams"]["tray"][0] == tray
     assert device.tray.tag_uid == tag_uid
-

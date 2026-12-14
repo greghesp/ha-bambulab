@@ -13,10 +13,9 @@ from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
 from .coordinator import BambuDataUpdateCoordinator
-from .pybambu.commands import PUSH_ALL, GET_VERSION
+from .pybambu.commands import GET_VERSION, PUSH_ALL
 from .pybambu.const import Features
 from .pybambu.utils import async_wait_until
-
 
 # How long to wait for the printer to answer the refresh requested when diagnostics are downloaded.
 DIAGNOSTICS_REFRESH_TIMEOUT = 5
@@ -33,7 +32,7 @@ TO_REDACT = [
     "username",
     "cover",
     "deviceId",
-    "modelId"
+    "modelId",
 ]
 
 def _mask_middle(value: str, prefix: int, suffix: int) -> str:
@@ -60,6 +59,7 @@ PARTIAL_REDACTION = {
 
 def redact_diagnostics(data: Any) -> Any:
     """Apply full and partial redaction to diagnostic data."""
+
     def mask_partial(value: Any) -> None:
         if isinstance(value, list):
             for item in value:
@@ -179,14 +179,12 @@ async def async_get_config_entry_diagnostics(
             except Exception as e:
                 pass
 
-    return redact_diagnostics({
-        "config_entry": entry,
-        "pushall": {
-            "print": coordinator.data.push_all_data
-        },
-        "get_version": {
-            "info": coordinator.data.get_version_data
-        },
-        "device_state": device_state,
-        "feature_support": feature_support,
-    })
+    return redact_diagnostics(
+        {
+            "config_entry": entry,
+            "pushall": {"print": coordinator.data.push_all_data},
+            "get_version": {"info": coordinator.data.get_version_data},
+            "device_state": device_state,
+            "feature_support": feature_support,
+        }
+    )
