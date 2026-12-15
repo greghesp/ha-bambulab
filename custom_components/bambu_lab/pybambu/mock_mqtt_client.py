@@ -8,7 +8,7 @@ printer. See BambuClient.connect() in bambu_client.py.
 """
 import json
 import os
-from typing import Dict, Any, Callable, Optional
+from typing import Any, Callable, Dict, Optional
 
 from .const import LOGGER
 from .utils import safe_json_loads

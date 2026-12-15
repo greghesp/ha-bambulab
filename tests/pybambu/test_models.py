@@ -1,18 +1,22 @@
-import logging
-import unittest
-from unittest.mock import call, MagicMock, patch
-from datetime import datetime, timezone
-import os
 import io
 import json
+import logging
+import os
 import tempfile
 import time
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import MagicMock, call, patch
 from zipfile import ZipFile
 
-from pathlib import Path
-
 from PIL import Image
-
+from pybambu.const import FansEnum, Features, Printers
+from pybambu.media_sources import (
+    Ftps990MediaSource,
+    RemoteMediaFile,
+    Tcp6000MediaSource,
+)
 from pybambu.models import (
     AMSList,
     Camera,
@@ -29,18 +33,10 @@ from pybambu.models import (
     StageAction,
     Temperature,
     ams_slot_name,
+    encode_illegal_filename_chars,
     normalize_ams_slot,
 )
 
-from pybambu.media_sources import (
-    Ftps990MediaSource,
-    RemoteMediaFile,
-    Tcp6000MediaSource,
-)
-from pybambu.const import FansEnum, Features, Printers
-from pybambu.media_sources import Ftps990MediaSource, RemoteMediaFile
-from pybambu.models import encode_illegal_filename_chars
-from datetime import timezone
 
 class TestPrintJob(unittest.TestCase):
     def setUp(self):
@@ -1373,8 +1369,9 @@ class TestPrintJob(unittest.TestCase):
 
     def test_usage_hours_count_whole_days_of_a_long_print(self):
         """timedelta.seconds drops the days, so a 26 hour print used to add 2 hours."""
-        from pybambu.utils import get_end_time
         from datetime import timedelta
+
+        from pybambu.utils import get_end_time
         self.client._device.info.usage_hours = 0.0
         self.print_job.gcode_state = "RUNNING"
         self.print_job.start_time = get_end_time(0) - timedelta(hours=26)

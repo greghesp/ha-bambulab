@@ -1,23 +1,20 @@
 from typing import Any
 
+from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     DOMAIN,
     LOGGER,
-    Options,
     OPTION_NAME,
+    Options,
 )
-
-from .models import BambuLabEntity
-from .definitions import BambuLabUpdateEntityDescription
-
-from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
-
 from .coordinator import BambuDataUpdateCoordinator
+from .definitions import BambuLabUpdateEntityDescription
+from .models import BambuLabEntity
 from .pybambu.models import FirmwareUpdateError
 
 FIRMWARE_UPDATE_DESCRIPTION = BambuLabUpdateEntityDescription(

@@ -15,25 +15,25 @@ import struct
 import threading
 import time
 import uuid
-
 from dataclasses import dataclass
 from typing import Any
 
 import paho.mqtt.client as mqtt
 
 from .bambu_cloud import BambuCloud
-from .const import (
-    LOGGER,
-    Features,
-)
-from .models import Device, SlicerSettings
 from .commands import (
     GET_VERSION,
     PUSH_ALL,
     START_PUSH,
 )
+from .const import (
+    LOGGER,
+    Features,
+)
 from .mock_mqtt_client import MockMQTTClient
+from .models import Device, SlicerSettings
 from .utils import safe_json_loads
+
 
 class WatchdogThread(threading.Thread):
 

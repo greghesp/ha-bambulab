@@ -11,8 +11,9 @@ import pytest
 pytest.importorskip("homeassistant")
 
 from homeassistant.exceptions import HomeAssistantError
-from custom_components.bambu_lab.fan import BambuLabFan, FANS
+
 from custom_components.bambu_lab.definitions import PRINTER_SENSORS
+from custom_components.bambu_lab.fan import FANS, BambuLabFan
 from custom_components.bambu_lab.pybambu.const import FansEnum, Printers
 from custom_components.bambu_lab.sensor import BambuLabSensor
 

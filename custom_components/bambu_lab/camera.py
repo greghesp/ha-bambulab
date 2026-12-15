@@ -1,22 +1,20 @@
 import os
-
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.core import HomeAssistant, callback
 from io import BytesIO
-from PIL import Image, ImageDraw
-
-from .const import DOMAIN, LOGGER, Options
-from .models import BambuLabEntity
-from .pybambu.const import Features
-from .pybambu.utils import async_resolve_ipv4, get_authenticated_rtsp_url
-from .definitions import BambuLabSensorEntityDescription
 
 from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.components.stream import Stream
 from homeassistant.components.stream.const import CONF_USE_WALLCLOCK_AS_TIMESTAMPS
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from PIL import Image, ImageDraw
 
+from .const import DOMAIN, LOGGER, Options
 from .coordinator import BambuDataUpdateCoordinator
+from .definitions import BambuLabSensorEntityDescription
+from .models import BambuLabEntity
+from .pybambu.const import Features
+from .pybambu.utils import async_resolve_ipv4, get_authenticated_rtsp_url
 
 CHAMBER_CAMERA_SENSOR = BambuLabSensorEntityDescription(
         key="p1p_camera",

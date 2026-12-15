@@ -12,7 +12,11 @@ pytest.importorskip("homeassistant")
 
 from custom_components.bambu_lab.const import DOMAIN
 from custom_components.bambu_lab.coordinator import BambuDataUpdateCoordinator
-from custom_components.bambu_lab.device_trigger import TRIGGER_SCHEMA, TRIGGER_TYPES, async_get_triggers
+from custom_components.bambu_lab.device_trigger import (
+    TRIGGER_SCHEMA,
+    TRIGGER_TYPES,
+    async_get_triggers,
+)
 
 EVENT = "event_print_layer_changed"
 TRANSLATIONS = Path(__file__).parents[1] / "custom_components" / "bambu_lab" / "translations" / "en.json"

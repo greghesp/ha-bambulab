@@ -1,13 +1,13 @@
 """Update the HMS error texts from the Bambu servers."""
 
 from __future__ import annotations
-from collections import defaultdict, Counter
 
 import gzip
 import json
 import logging
 import re
 import urllib.request
+from collections import Counter, defaultdict
 from html.parser import HTMLParser
 from pathlib import Path
 

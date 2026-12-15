@@ -49,7 +49,6 @@
 
 import json
 import os
-
 from collections import OrderedDict
 
 # Get the directory where the script is located

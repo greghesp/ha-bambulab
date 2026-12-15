@@ -3,7 +3,6 @@
 from unittest.mock import MagicMock
 
 import pytest
-
 from p3c_payload import AMS_3P_INFO, AMS_INDEX, TOOL_COUNT, p3c_payload
 from pybambu.const import AMS_DRYING_MODELS, AMS_MODELS, Features, Printers
 from pybambu.models import AMSInstance, AMSTray, Device

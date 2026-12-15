@@ -13,8 +13,13 @@ from homeassistant.const import UnitOfMass
 from homeassistant.core import SupportsResponse
 
 from custom_components.bambu_lab import async_setup_entry, async_unload_entry
+from custom_components.bambu_lab.const import (
+    DOMAIN,
+    ENTRY_TYPE,
+    ENTRY_TYPE_FILAMENT_INVENTORY,
+    FILAMENT_INVENTORY_DATA,
+)
 from custom_components.bambu_lab.definitions import FILAMENT_INVENTORY_SENSORS
-from custom_components.bambu_lab.const import DOMAIN, ENTRY_TYPE, ENTRY_TYPE_FILAMENT_INVENTORY, FILAMENT_INVENTORY_DATA
 from custom_components.bambu_lab.filamentinventory import async_get_filament_inventory
 from custom_components.bambu_lab.pybambu.models import FilamentInventory
 from custom_components.bambu_lab.sensor import BambuLabFilamentInventorySensor

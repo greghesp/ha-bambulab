@@ -4,7 +4,6 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 import requests
-
 from pybambu.const import Printers
 from pybambu.models import FirmwareUpdateError, Upgrade
 from pybambu.utils import get_upgrade_url

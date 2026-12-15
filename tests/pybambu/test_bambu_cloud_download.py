@@ -2,9 +2,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 import requests
-
 from pybambu.bambu_cloud import BambuCloud
-
 
 COVER_URL = "https://example-bucket.s3.amazonaws.com/plate_1.png"
 

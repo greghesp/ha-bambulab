@@ -11,9 +11,9 @@ pytest.importorskip("homeassistant")
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.bambu_lab.button import (
-    BambuLabHotendRackButton,
     RACK_LOWER_BUTTON_DESCRIPTION,
     RACK_RAISE_BUTTON_DESCRIPTION,
+    BambuLabHotendRackButton,
     async_setup_entry,
 )
 from custom_components.bambu_lab.const import DOMAIN

@@ -26,9 +26,9 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .ams_heater import (
+    REASON_MAX_RUNTIME,
     HeaterReading,
     HeaterSettings,
-    REASON_MAX_RUNTIME,
     decide,
     normalize_humidity,
     normalize_temperature,

@@ -10,6 +10,7 @@ from unittest.mock import patch
 from pybambu.const import Printers
 from pybambu.utils import get_HMS_error_text, get_print_error_text
 
+
 class TestErrorLookup(unittest.TestCase):
     def test_exact_hms_error_lookup(self):
         """When the specific HMS error code is known, the correct message is returned."""

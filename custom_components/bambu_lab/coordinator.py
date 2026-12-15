@@ -6,74 +6,69 @@ import functools
 import os
 import re
 import time
-from pathlib import Path
 from datetime import datetime, timedelta
-from typing import Any, Optional, List, Dict
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers import (
-    device_registry,
-    entity_registry
-)
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import device_registry, entity_registry, issue_registry
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.const import (
-    EVENT_HOMEASSISTANT_STOP,
-    Platform
-)
-from homeassistant.helpers import issue_registry
-from homeassistant.helpers import entity_registry as er
 
 from .const import (
     BRAND,
+    CLEAR_FILE_CACHE_ALL,
+    CLEAR_FILE_CACHE_PRINTS,
+    CLEAR_FILE_CACHE_TIMELAPSE,
+    CLEAR_FILE_CACHE_TYPES,
+    DEFAULT_FILAMENT_INVENTORY_INTERVAL,
     DOMAIN,
+    FILAMENT_DATA,
+    FILAMENT_INVENTORY_DATA,
     LOGGER,
     LOGGERFORHA,
-    Options,
+    OPTION_FILAMENT_INVENTORY_INTERVAL,
     OPTION_NAME,
     PLATFORMS,
     SERVICE_CALL_EVENT,
     SERVICE_CALL_FUTURES,
     SERVICE_CALL_ID,
-    CLEAR_FILE_CACHE_ALL,
-    CLEAR_FILE_CACHE_PRINTS,
-    CLEAR_FILE_CACHE_TIMELAPSE,
-    CLEAR_FILE_CACHE_TYPES,
-    FILAMENT_DATA,
-    OPTION_FILAMENT_INVENTORY_INTERVAL,
-    DEFAULT_FILAMENT_INVENTORY_INTERVAL,
-    FILAMENT_INVENTORY_DATA,
+    Options,
 )
-
 from .file_cache import cache_root, legacy_cache_dir, migrate_legacy_cache
+from .makerworld import remove_legacy_makerworld_device
 from .pybambu import BambuClient
 from .pybambu.bambu_cloud import BambuCloud
-from .makerworld import remove_legacy_makerworld_device
-from .pybambu.utils import ams_tray_number_from_unique_id, build_print_project_file_command
-from .pybambu.models import FilamentInventory
+from .pybambu.commands import (
+    AMS_FILAMENT_DRYING_TEMPLATE,
+    AMS_FILAMENT_SETTING_TEMPLATE,
+    AMS_READ_RFID_GCODE,
+    AMS_READ_RFID_TEMPLATE,
+    DONE_LOAD_FILAMENT_TEMPLATE,
+    EXTRUDER_GCODE,
+    HOME_GCODE,
+    MOVE_AXIS_GCODE,
+    RETRY_LOAD_FILAMENT_TEMPLATE,
+    SEND_GCODE_TEMPLATE,
+    SKIP_OBJECTS_TEMPLATE,
+    SWITCH_AMS_TEMPLATE,
+)
 from .pybambu.const import (
-    AMS_MODELS,
     AMS_DRYING_MODELS,
+    AMS_MODELS,
     AMS_MODELS_AND_EXTERNAL_SPOOL,
     AMS_PLACEHOLDER_SERIALS,
     Features,
 )
-from .pybambu.commands import (
-    SEND_GCODE_TEMPLATE,
-    SKIP_OBJECTS_TEMPLATE,
-    MOVE_AXIS_GCODE,
-    HOME_GCODE,
-    EXTRUDER_GCODE,
-    SWITCH_AMS_TEMPLATE,
-    AMS_FILAMENT_SETTING_TEMPLATE,
-    AMS_READ_RFID_TEMPLATE,
-    AMS_READ_RFID_GCODE,
-    AMS_FILAMENT_DRYING_TEMPLATE,
-    RETRY_LOAD_FILAMENT_TEMPLATE,
-    DONE_LOAD_FILAMENT_TEMPLATE
+from .pybambu.models import FilamentInventory
+from .pybambu.utils import (
+    ams_tray_number_from_unique_id,
+    build_print_project_file_command,
 )
 
 # Seconds before a new address the printer announced, but that didn't answer, is tried again.

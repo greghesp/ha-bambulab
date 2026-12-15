@@ -1,24 +1,24 @@
-from dataclasses import dataclass
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 
 from homeassistant.components.number import (
+    NumberDeviceClass,
     NumberEntity,
-    NumberEntityDescription, NumberDeviceClass, NumberMode,
+    NumberEntityDescription,
+    NumberMode,
     RestoreNumber,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature, UnitOfTime
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfTemperature,
+    UnitOfTime,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import (
-    DOMAIN,
-    LOGGER,
-    Options,
-)
-
-from .coordinator import BambuDataUpdateCoordinator
 from .ams_heater import (
     DEFAULT_HUMIDITY_OFF,
     DEFAULT_HUMIDITY_ON,
@@ -30,6 +30,12 @@ from .ams_heater import (
     MIN_HUMIDITY,
     MIN_TEMPERATURE,
 )
+from .const import (
+    DOMAIN,
+    LOGGER,
+    Options,
+)
+from .coordinator import BambuDataUpdateCoordinator
 from .models import AMSEntity, BambuLabEntity
 from .pybambu.const import Features, Printers, TempEnum
 

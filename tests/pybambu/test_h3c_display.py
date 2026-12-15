@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from pybambu.const import Home_Flag_Values, Printers, SDCARD_STATUS
+from pybambu.const import SDCARD_STATUS, Home_Flag_Values, Printers
 from pybambu.models import AMSInstance, HomeFlag
 
 

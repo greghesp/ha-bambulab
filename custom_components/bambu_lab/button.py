@@ -1,20 +1,25 @@
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.entity import EntityCategory
-
-from .const import DOMAIN, LOGGER
-from .models import BambuLabEntity, HotendRackEntity
-from .pybambu.commands import PAUSE, RESUME, STOP, BUZZER_SET_SILENT, BUZZER_SET_ALARM, BUZZER_SET_BEEPING
-from .pybambu.const import Features, SWAPTEK_TOOL_COUNT
-
 from homeassistant.components.button import (
     ButtonEntity,
     ButtonEntityDescription,
 )
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .const import DOMAIN, LOGGER
 from .coordinator import BambuDataUpdateCoordinator
+from .models import BambuLabEntity, HotendRackEntity
+from .pybambu.commands import (
+    BUZZER_SET_ALARM,
+    BUZZER_SET_BEEPING,
+    BUZZER_SET_SILENT,
+    PAUSE,
+    RESUME,
+    STOP,
+)
+from .pybambu.const import SWAPTEK_TOOL_COUNT, Features
 
 PAUSE_BUTTON_DESCRIPTION = ButtonEntityDescription(
     key="pause",

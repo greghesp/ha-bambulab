@@ -2,7 +2,7 @@ from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, LOGGER, BRAND
+from .const import BRAND, DOMAIN, LOGGER
 from .coordinator import BambuDataUpdateCoordinator
 from .filamentinventory import BambuFilamentCoordinator
 

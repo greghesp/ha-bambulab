@@ -4,9 +4,11 @@ python3 scripts/fetch_filaments.py > custom_components/bambu_lab/pybambu/filamen
 
 from __future__ import annotations
 
-import cloudscraper
 import json
 import os
+
+import cloudscraper
+
 
 def get_filaments() -> dict:
     url = 'https://api.bambulab.com/v1/iot-service/api/slicer/setting?version=1.10.0.89'

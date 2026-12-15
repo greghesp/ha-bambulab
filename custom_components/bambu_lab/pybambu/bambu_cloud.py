@@ -1,11 +1,12 @@
 from __future__ import annotations
-from enum import (
-    Enum,
-)
 
 import base64
 import json
 import time
+from enum import (
+    Enum,
+)
+
 import requests
 
 cloudscraper_available = False
@@ -34,13 +35,7 @@ else:
 
 from dataclasses import dataclass
 
-from .const import (
-     LOGGER,
-     USER_AGENT,
-     BambuUrl,
-     Printers
-)
-
+from .const import LOGGER, USER_AGENT, BambuUrl, Printers
 from .utils import get_Url
 
 IMPERSONATE_BROWSER='chrome'

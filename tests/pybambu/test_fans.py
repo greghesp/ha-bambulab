@@ -3,10 +3,8 @@ from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
-
 from pybambu.const import FansEnum
 from pybambu.models import Fans
-
 
 CONTROLLABLE = (
     FansEnum.PART_COOLING,

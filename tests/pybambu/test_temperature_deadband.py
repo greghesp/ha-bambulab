@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 
-from pybambu.models import Temperature, IDLE_TEMP_REFRESH
+from pybambu.models import IDLE_TEMP_REFRESH, Temperature
 
 
 def make_temperature() -> Temperature:
