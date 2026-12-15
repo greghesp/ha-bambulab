@@ -6,6 +6,7 @@ tests skip when it is absent.
 The cloud's device list has three distinct outcomes the flow has to keep apart:
 printers, an empty list (nothing bound to the account) and a failed request.
 """
+
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -147,7 +148,10 @@ def test_device_list_failing_after_printer_choice_aborts(make_flow):
 def test_saved_account_survives_a_later_entry_with_an_expired_token(make_flow):
     flow = make_flow(
         {"good": [PRINTER], "expired": None},
-        entries=[_entry("good@example.com", "good"), _entry("old@example.com", "expired")],
+        entries=[
+            _entry("good@example.com", "good"),
+            _entry("old@example.com", "expired"),
+        ],
     )
 
     _, result = _choose_saved_account(flow)
@@ -160,7 +164,10 @@ def test_saved_account_survives_a_later_entry_with_an_expired_token(make_flow):
 def test_saved_account_is_used_when_an_earlier_entry_has_an_expired_token(make_flow):
     flow = make_flow(
         {"good": [PRINTER], "expired": None},
-        entries=[_entry("old@example.com", "expired"), _entry("good@example.com", "good")],
+        entries=[
+            _entry("old@example.com", "expired"),
+            _entry("good@example.com", "good"),
+        ],
     )
 
     _, result = _choose_saved_account(flow)
@@ -169,7 +176,9 @@ def test_saved_account_is_used_when_an_earlier_entry_has_an_expired_token(make_f
     assert _serials(result) == ["SERIAL1"]
 
 
-def test_first_working_account_is_offered_and_every_account_reaches_makerworld(make_flow):
+def test_first_working_account_is_offered_and_every_account_reaches_makerworld(
+    make_flow,
+):
     flow = make_flow(
         {"one": [PRINTER], "two": []},
         entries=[_entry("one@example.com", "one"), _entry("two@example.com", "two")],

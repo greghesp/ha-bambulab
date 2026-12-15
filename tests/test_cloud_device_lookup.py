@@ -6,6 +6,7 @@ tests skip when it is absent.
 The account in use may not own the printer being set up, for example when
 another printer's account is the saved one. Its other printers must not be used.
 """
+
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -53,7 +54,11 @@ def _options_flow():
     entry = SimpleNamespace(
         entry_id="printer",
         data={"serial": "WANTED", "device_type": "X1C"},
-        options={"region": "Europe", "email": "user@example.com", "auth_token": "token"},
+        options={
+            "region": "Europe",
+            "email": "user@example.com",
+            "auth_token": "token",
+        },
     )
     return BambuOptionsFlowHandler(entry)
 

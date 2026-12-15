@@ -246,10 +246,12 @@ class TestMakerWorldPoints(unittest.TestCase):
 
     def test_transaction_count_is_not_mistaken_for_points(self):
         profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, points=POINTS_RESPONSE)
-        self.assertNotEqual(profile.points, POINTS_RESPONSE['total'])
+        self.assertNotEqual(profile.points, POINTS_RESPONSE["total"])
 
     def test_exclusive_points_add_to_the_balance(self):
-        points = dict(POINTS_RESPONSE, totalExclusiveIncome=500, totalExclusiveExpense=200)
+        points = dict(
+            POINTS_RESPONSE, totalExclusiveIncome=500, totalExclusiveExpense=200
+        )
         profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, points=points)
         self.assertEqual(profile.points_exclusive, 300)
         self.assertEqual(profile.points, 8400 + 300)
@@ -282,7 +284,9 @@ class TestMakerWorldPoints(unittest.TestCase):
     def test_profile_survives_without_points_or_boosts(self):
         # The points call needs an authenticated token; if it fails, the public
         # profile figures must still be reported.
-        profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, points=None, boosts=None)
+        profile = MakerWorldProfile.from_json(
+            PROFILE_RESPONSE, points=None, boosts=None
+        )
         self.assertEqual(profile.total_downloads, 4200 + 5100)
         self.assertIsNone(profile.points)
         self.assertIsNone(profile.boost_tokens)
@@ -510,14 +514,13 @@ class TestMakerWorldWallet(unittest.TestCase):
 
 
 class TestMakerWorldCloudCalls(unittest.TestCase):
-
     def setUp(self):
         self.cloud = BambuCloud("", "", "u_1234567890", "token")
 
     def test_get_makerworld_profile_asks_for_the_own_profile_first(self):
         response = MagicMock()
         response.json.return_value = MY_PROFILE_RESPONSE
-        with patch.object(BambuCloud, '_get', return_value=response) as mock_get:
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
             data = self.cloud.get_makerworld_profile("1234567890")
         mock_get.assert_called_once_with(BambuUrl.MY_PROFILE)
         self.assertEqual(data, MY_PROFILE_RESPONSE)
@@ -531,25 +534,27 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
                 raise PermissionError(401, "nope")
             return public
 
-        with patch.object(BambuCloud, '_get', side_effect=answer) as mock_get:
+        with patch.object(BambuCloud, "_get", side_effect=answer) as mock_get:
             data = self.cloud.get_makerworld_profile("1234567890")
         self.assertEqual(data, PROFILE_RESPONSE)
         mock_get.assert_called_with(BambuUrl.USER_PROFILE, suffix="/1234567890")
 
     def test_get_makerworld_profile_swallows_connection_failures(self):
         # A failed poll must never take the printer's coordinator down with it.
-        with patch.object(BambuCloud, '_get', side_effect=PermissionError(403, "nope")):
+        with patch.object(BambuCloud, "_get", side_effect=PermissionError(403, "nope")):
             self.assertIsNone(self.cloud.get_makerworld_profile("1"))
 
     def test_get_makerworld_profile_without_a_uid_cannot_fall_back(self):
-        with patch.object(BambuCloud, '_get', side_effect=PermissionError(401, "nope")) as mock_get:
+        with patch.object(
+            BambuCloud, "_get", side_effect=PermissionError(401, "nope")
+        ) as mock_get:
             self.assertIsNone(self.cloud.get_makerworld_profile(None))
         self.assertEqual(mock_get.call_count, 1)
 
     def test_get_points_and_boosts_use_their_endpoints(self):
         response = MagicMock()
         response.json.return_value = POINTS_RESPONSE
-        with patch.object(BambuCloud, '_get', return_value=response) as mock_get:
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
             self.assertEqual(self.cloud.get_makerworld_points(), POINTS_RESPONSE)
         mock_get.assert_called_once_with(BambuUrl.POINT_BILL)
 
@@ -576,7 +581,7 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
     def test_points_and_boosts_swallow_failures(self):
         # These need an authenticated token; a rejection must not take the
         # whole update down.
-        with patch.object(BambuCloud, '_get', side_effect=PermissionError(401, "nope")):
+        with patch.object(BambuCloud, "_get", side_effect=PermissionError(401, "nope")):
             self.assertIsNone(self.cloud.get_makerworld_points())
             self.assertIsNone(self.cloud.get_makerworld_boosts())
             self.assertIsNone(self.cloud.get_makerworld_cash())
@@ -587,7 +592,9 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
     def test_rejected_points_and_boosts_are_not_polled_again(self):
         # Bambu reported these endpoints for abnormal traffic (#2270): once the
         # token is refused, retrying it every poll only produces more 401s.
-        with patch.object(BambuCloud, '_get', side_effect=PermissionError(401, "nope")) as mock_get:
+        with patch.object(
+            BambuCloud, "_get", side_effect=PermissionError(401, "nope")
+        ) as mock_get:
             self.assertIsNone(self.cloud.get_makerworld_points())
             self.assertIsNone(self.cloud.get_makerworld_boosts())
             self.assertIsNone(self.cloud.get_makerworld_points())
@@ -595,19 +602,21 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
         self.assertEqual(mock_get.call_count, 2)
 
     def test_rejected_points_are_retried_with_a_new_token(self):
-        with patch.object(BambuCloud, '_get', side_effect=PermissionError(401, "nope")):
+        with patch.object(BambuCloud, "_get", side_effect=PermissionError(401, "nope")):
             self.assertIsNone(self.cloud.get_makerworld_points())
 
         self.cloud._auth_token = "new-token"
         response = MagicMock()
         response.json.return_value = POINTS_RESPONSE
-        with patch.object(BambuCloud, '_get', return_value=response) as mock_get:
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
             self.assertEqual(self.cloud.get_makerworld_points(), POINTS_RESPONSE)
         mock_get.assert_called_once_with(BambuUrl.POINT_BILL)
 
     def test_transient_failures_are_retried(self):
         # Only an authorization rejection stops polling; a timeout must not.
-        with patch.object(BambuCloud, '_get', side_effect=TimeoutError("slow")) as mock_get:
+        with patch.object(
+            BambuCloud, "_get", side_effect=TimeoutError("slow")
+        ) as mock_get:
             self.assertIsNone(self.cloud.get_makerworld_points())
             self.assertIsNone(self.cloud.get_makerworld_points())
         self.assertEqual(mock_get.call_count, 2)
@@ -615,12 +624,13 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
     def test_slicer_settings_url_only_asks_for_private_settings(self):
         # Only the private section is used; Bambu asked for public=false (#2270).
         from pybambu.const import BAMBU_URL
+
         self.assertIn("public=false", BAMBU_URL[BambuUrl.SLICER_SETTINGS])
 
     def test_get_uid_reads_the_mqtt_username(self):
         # The cloud login already stores the account id as 'u_<uid>', so no
         # extra request is needed.
-        with patch.object(BambuCloud, '_get') as mock_get:
+        with patch.object(BambuCloud, "_get") as mock_get:
             self.assertEqual(self.cloud.get_uid(), "1234567890")
         mock_get.assert_not_called()
 
@@ -628,15 +638,15 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
         cloud = BambuCloud("", "", "not-a-uid", "token")
         response = MagicMock()
         response.json.return_value = {"uid": 55, "name": "Some Creator"}
-        with patch.object(BambuCloud, '_get', return_value=response) as mock_get:
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
             self.assertEqual(cloud.get_uid(), "55")
         mock_get.assert_called_once_with(BambuUrl.PREFERENCE)
 
     def test_get_uid_returns_none_when_unavailable(self):
         cloud = BambuCloud("", "", "", "token")
-        with patch.object(BambuCloud, '_get', side_effect=PermissionError(403, "nope")):
+        with patch.object(BambuCloud, "_get", side_effect=PermissionError(403, "nope")):
             self.assertIsNone(cloud.get_uid())
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

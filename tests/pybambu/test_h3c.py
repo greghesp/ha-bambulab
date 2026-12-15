@@ -13,7 +13,9 @@ from pybambu.utils import get_printer_type
 
 class TestH3C(unittest.TestCase):
     def setUp(self):
-        self.payload = json.loads(Path(__file__).with_name("H3C_AMS3H.json").read_text())
+        self.payload = json.loads(
+            Path(__file__).with_name("H3C_AMS3H.json").read_text()
+        )
         self.client = MagicMock()
         self.client._device_type = Printers.H3C
         self.client.slicer_settings.custom_filaments = {}
@@ -32,8 +34,13 @@ class TestH3C(unittest.TestCase):
     def test_product_name_takes_priority_over_reused_ap05_board(self):
         modules = self.payload["get_version"]["module"]
         self.assertEqual(get_printer_type(modules, Printers.X1C), Printers.H3C)
-        self.assertEqual(get_printer_type(list(reversed(modules)), Printers.X1C), Printers.H3C)
-        self.assertEqual(get_printer_type([{"name": "ap2", "hw_ver": "AP05"}], Printers.H3C), Printers.H3C)
+        self.assertEqual(
+            get_printer_type(list(reversed(modules)), Printers.X1C), Printers.H3C
+        )
+        self.assertEqual(
+            get_printer_type([{"name": "ap2", "hw_ver": "AP05"}], Printers.H3C),
+            Printers.H3C,
+        )
 
     def test_partial_product_metadata_preserves_identity(self):
         self.load()
@@ -71,13 +78,15 @@ class TestH3C(unittest.TestCase):
 
         # H3C firmware reports failure even though these commands change the light.
         for mode, expected in (("off", False), ("on", True)):
-            self.device.observe_system_command({
-                "command": "ledctrl",
-                "led_node": "heatbed_light",
-                "led_mode": mode,
-                "result": "fail",
-                "reason": "did not find the valid led: heatbed_light",
-            })
+            self.device.observe_system_command(
+                {
+                    "command": "ledctrl",
+                    "led_node": "heatbed_light",
+                    "led_mode": mode,
+                    "result": "fail",
+                    "reason": "did not find the valid led: heatbed_light",
+                }
+            )
             self.assertEqual(self.device.lights.is_heatbed_light_on, expected)
 
     def test_zone_only_ams_telemetry_does_not_crash_in_either_order(self):
@@ -96,7 +105,17 @@ class TestH3C(unittest.TestCase):
 
     def test_zone_delta_preserves_other_measurements(self):
         self.load()
-        self.assertTrue(self.device.ams.print_update({"ams": {"ams": [{"id": "32", "zone_info": [{"zone_id": 1, "temp": "29.5"}]}]}}))
+        self.assertTrue(
+            self.device.ams.print_update(
+                {
+                    "ams": {
+                        "ams": [
+                            {"id": "32", "zone_info": [{"zone_id": 1, "temp": "29.5"}]}
+                        ]
+                    }
+                }
+            )
+        )
         ams = self.device.ams.data[32]
         self.assertEqual(ams.zones[1]["temp"], "29.5")
         self.assertEqual(ams.zones[1]["humidity_raw"], "33")
@@ -109,14 +128,24 @@ class TestH3C(unittest.TestCase):
         self.assertEqual(ams.drying_time, 0)
 
         def update_zones(zone_info):
-            self.device.ams.print_update({"ams": {"ams": [{"id": "32", "zone_info": zone_info}]}})
+            self.device.ams.print_update(
+                {"ams": {"ams": [{"id": "32", "zone_info": zone_info}]}}
+            )
 
-        update_zones([
-            {"zone_id": 0, "dry_time": 719, "dry_setting": {
-                "dry_duration": 12, "dry_filament": "PLA", "dry_temperature": 55,
-            }},
-            {"zone_id": 1, "dry_time": 719},
-        ])
+        update_zones(
+            [
+                {
+                    "zone_id": 0,
+                    "dry_time": 719,
+                    "dry_setting": {
+                        "dry_duration": 12,
+                        "dry_filament": "PLA",
+                        "dry_temperature": 55,
+                    },
+                },
+                {"zone_id": 1, "dry_time": 719},
+            ]
+        )
         self.assertTrue(ams.is_drying)
         self.assertEqual(ams.drying_time, 719)
         update_zones([{"zone_id": 0, "temp": "45.0"}])
@@ -158,7 +187,9 @@ class TestH3C(unittest.TestCase):
         rack = self.device.hotend_rack
         self.assertEqual(list(rack.hotends), list(range(16, 25)))
         self.assertEqual(rack.mounted_slot_id, 16)
-        self.assertEqual([sid for sid, tool in rack.hotends.items() if tool.active], [16])
+        self.assertEqual(
+            [sid for sid, tool in rack.hotends.items() if tool.active], [16]
+        )
         self.assertEqual(rack.hotends[16].temperature, 220)
         self.assertEqual(rack.hotends[16].target_temperature, 220)
         self.assertEqual(rack.hotends[17].temperature, 31)
@@ -184,18 +215,32 @@ class TestH3C(unittest.TestCase):
     def test_tool_return_and_pickup_in_delta_messages(self):
         self.load()
         rack = self.device.hotend_rack
-        self.assertTrue(rack.print_update({"device": {"nozzle": {"info": [{"id": 16, "addr_id": 0}]}}}))
+        self.assertTrue(
+            rack.print_update(
+                {"device": {"nozzle": {"info": [{"id": 16, "addr_id": 0}]}}}
+            )
+        )
         self.assertIsNone(rack.mounted_slot_id)
         self.assertFalse(any(tool.active for tool in rack.hotends.values()))
-        self.assertTrue(rack.print_update({"device": {"nozzle": {"info": [{"id": 0, "addr_id": 8}]}}}))
+        self.assertTrue(
+            rack.print_update(
+                {"device": {"nozzle": {"info": [{"id": 0, "addr_id": 8}]}}}
+            )
+        )
         self.assertEqual(rack.mounted_slot_id, 24)
-        self.assertEqual([sid for sid, tool in rack.hotends.items() if tool.active], [24])
-        self.assertFalse(rack.print_update({"device": {"nozzle": {"state": rack.state}}}))
+        self.assertEqual(
+            [sid for sid, tool in rack.hotends.items() if tool.active], [24]
+        )
+        self.assertFalse(
+            rack.print_update({"device": {"nozzle": {"state": rack.state}}})
+        )
         self.assertEqual(rack.mounted_slot_id, 24)
 
     def test_repeated_payload_does_not_signal_rack_change(self):
         self.load()
-        self.assertFalse(self.device.hotend_rack.print_update(self.payload["push_status"]))
+        self.assertFalse(
+            self.device.hotend_rack.print_update(self.payload["push_status"])
+        )
 
     def test_h2c_keeps_six_slot_rack(self):
         self.device.info.device_type = Printers.H2C
@@ -207,11 +252,30 @@ class TestH3C(unittest.TestCase):
         self.assertEqual(len(AMSInstance(self.client, "AMS HT", 128).tray), 1)
 
     def test_missing_or_invalid_legacy_measurements_keep_previous_values(self):
-        self.device.ams.print_update({"ams": {"ams": [{"id": "0", "humidity": "4", "humidity_raw": "42", "temp": "25.5", "tray": []}]}})
-        for fields in ({}, {"humidity": None, "humidity_raw": "invalid", "temp": "nan"}):
+        self.device.ams.print_update(
+            {
+                "ams": {
+                    "ams": [
+                        {
+                            "id": "0",
+                            "humidity": "4",
+                            "humidity_raw": "42",
+                            "temp": "25.5",
+                            "tray": [],
+                        }
+                    ]
+                }
+            }
+        )
+        for fields in (
+            {},
+            {"humidity": None, "humidity_raw": "invalid", "temp": "nan"},
+        ):
             self.device.ams.print_update({"ams": {"ams": [dict(fields, id="0")]}})
             ams = self.device.ams.data[0]
-            self.assertEqual((ams.humidity_index, ams.humidity, ams.temperature), (4, 42, 25.5))
+            self.assertEqual(
+                (ams.humidity_index, ams.humidity, ams.temperature), (4, 42, 25.5)
+            )
 
     def test_late_version_expands_placeholder_without_losing_filament(self):
         status = copy.deepcopy(self.payload["push_status"])

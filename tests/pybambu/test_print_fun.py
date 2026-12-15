@@ -35,7 +35,9 @@ class TestPrintFunSignatureDetection(unittest.TestCase):
 
     # Values from a P1S in issue #2255: developer mode off -> on clears only bit 4.
     def test_flag3_bit4_clearing_turns_signature_requirement_off(self):
-        self.fun.print_update({"fun": "", "flag3": 90783})  # 0x1629F, developer mode off
+        self.fun.print_update(
+            {"fun": "", "flag3": 90783}
+        )  # 0x1629F, developer mode off
         self.assertTrue(self.fun.mqtt_signature_required)
         self.fun.print_update({"fun": "", "flag3": 90767})  # 0x1628F, developer mode on
         self.assertFalse(self.fun.mqtt_signature_required)
@@ -49,13 +51,17 @@ class TestPrintFunSignatureDetection(unittest.TestCase):
         self.fun.print_update({"fun": "", "flag3": 90783})
         self.client.callback.reset_mock()
         self.fun.print_update({"fun": "", "flag3": 90767})
-        self.client.callback.assert_called_once_with("event_printer_mqtt_encryption_disabled")
+        self.client.callback.assert_called_once_with(
+            "event_printer_mqtt_encryption_disabled"
+        )
 
     def test_disabled_event_fired_when_fun_bit29_clears(self):
         self.fun.print_update({"fun": "20000000"})
         self.client.callback.reset_mock()
         self.fun.print_update({"fun": "10000000"})
-        self.client.callback.assert_called_once_with("event_printer_mqtt_encryption_disabled")
+        self.client.callback.assert_called_once_with(
+            "event_printer_mqtt_encryption_disabled"
+        )
 
     def test_no_disabled_event_when_never_secured(self):
         self.fun.print_update({"fun": "", "flag3": 90767})
@@ -67,7 +73,9 @@ class TestPrintFunSignatureDetection(unittest.TestCase):
         self.fun.print_update({"fun": "", "flag3": 90767})
         self.client.callback.reset_mock()
         self.fun.print_update({"fun": "", "flag3": 90783})
-        self.client.callback.assert_called_once_with("event_printer_mqtt_encryption_enabled")
+        self.client.callback.assert_called_once_with(
+            "event_printer_mqtt_encryption_enabled"
+        )
 
     def test_flag3_bit4_clear_stays_unsecured(self):
         self.fun.print_update({"fun": "", "flag3": 65536})  # P1P mock value
@@ -84,7 +92,9 @@ class TestPrintFunSignatureDetection(unittest.TestCase):
     def test_encryption_event_fired_once_for_flag3_fallback(self):
         self.fun.print_update({"fun": "", "flag3": 65552})
         self.fun.print_update({"fun": "", "flag3": 65552})
-        self.client.callback.assert_called_once_with("event_printer_mqtt_encryption_enabled")
+        self.client.callback.assert_called_once_with(
+            "event_printer_mqtt_encryption_enabled"
+        )
 
     def test_no_data_means_not_secured(self):
         self.fun.print_update({})

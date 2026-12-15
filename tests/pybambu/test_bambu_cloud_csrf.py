@@ -39,7 +39,7 @@ class TestCsrfDetection(unittest.TestCase):
     def test_cloudflare_403_still_raises_cloudflare_error(self):
         # The pre-existing Cloudflare branch must keep winning for challenge
         # pages, which are HTML and mention cloudflare rather than a cookie.
-        body = '<!DOCTYPE html><title>Just a moment...</title>cloudflare'
+        body = "<!DOCTYPE html><title>Just a moment...</title>cloudflare"
         with self.assertRaises(CloudflareError):
             self.cloud._test_response(_response(403, body))
 
@@ -61,7 +61,9 @@ class TestCsrfTokenFetch(unittest.TestCase):
         self.cloud._post = MagicMock()
 
     def test_csrf_endpoint_404_raises_csrf_obtain_error(self):
-        self.cloud._get = MagicMock(side_effect=PermissionError(404, "<title>404 | Bambu Lab</title>"))
+        self.cloud._get = MagicMock(
+            side_effect=PermissionError(404, "<title>404 | Bambu Lab</title>")
+        )
 
         with self.assertRaises(CsrfObtainError):
             self.cloud._get_authentication_token_with_2fa_code("123456")
@@ -82,5 +84,5 @@ class TestCsrfTokenFetch(unittest.TestCase):
             self.cloud._get_authentication_token_with_2fa_code("123456")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

@@ -47,34 +47,40 @@ class TestAMSTrayState(unittest.TestCase):
         self.assertTrue(self.tray.empty)
 
     def test_legacy_state_3_uses_metadata(self):
-        self.tray.print_update({
-            "id": "0",
-            "state": 3,
-            "tray_type": "PLA",
-            "tray_info_idx": "GFA00",
-        })
+        self.tray.print_update(
+            {
+                "id": "0",
+                "state": 3,
+                "tray_type": "PLA",
+                "tray_info_idx": "GFA00",
+            }
+        )
         self.assertFalse(self.tray.empty)
         self.assertFalse(self.tray.unknown)
         self.assertNotEqual(self.tray.name, "?")
         self.assertEqual(self.tray.type, "PLA")
 
     def test_legacy_state_3_bad_metadata_unknown(self):
-        self.tray.print_update({
-            "id": "0",
-            "state": 3,
-            "tray_type": "",
-            "tray_info_idx": "",
-        })
+        self.tray.print_update(
+            {
+                "id": "0",
+                "state": 3,
+                "tray_type": "",
+                "tray_info_idx": "",
+            }
+        )
         self.assertFalse(self.tray.empty)
         self.assertTrue(self.tray.unknown)
 
     def test_legacy_state_3_type_only(self):
-        self.tray.print_update({
-            "id": "0",
-            "state": 3,
-            "tray_type": "PLA",
-            "tray_info_idx": "",
-        })
+        self.tray.print_update(
+            {
+                "id": "0",
+                "state": 3,
+                "tray_type": "PLA",
+                "tray_info_idx": "",
+            }
+        )
         self.assertFalse(self.tray.empty)
         self.assertFalse(self.tray.unknown)
         self.assertEqual(self.tray.name, "PLA")
@@ -94,21 +100,25 @@ class TestAMSTrayState(unittest.TestCase):
         self.assertTrue(self.tray.empty)
 
     def test_motion_state_21_empty_despite_type(self):
-        self.tray.print_update({
-            "id": "0",
-            "state": 21,
-            "tray_type": "PETG",
-        })
+        self.tray.print_update(
+            {
+                "id": "0",
+                "state": 21,
+                "tray_type": "PETG",
+            }
+        )
         self.assertTrue(self.tray.empty)
 
     def test_state_11_full_payload(self):
-        self.tray.print_update({
-            "id": "1",
-            "state": 11,
-            "tray_info_idx": "P3507b3f",
-            "tray_type": "PETG",
-            "tray_color": "E1E1E1FF",
-        })
+        self.tray.print_update(
+            {
+                "id": "1",
+                "state": 11,
+                "tray_info_idx": "P3507b3f",
+                "tray_type": "PETG",
+                "tray_color": "E1E1E1FF",
+            }
+        )
         self.assertFalse(self.tray.empty)
         self.assertFalse(self.tray.unknown)
         self.assertEqual(self.tray.name, "PETG")
@@ -121,25 +131,29 @@ class TestAMSTrayState(unittest.TestCase):
         self.assertEqual(self.tray.name, "Empty")
 
     def test_state_11_clear_profile_keeps_slot_loaded(self):
-        self.tray.print_update({
-            "id": "1",
-            "state": 11,
-            "tray_info_idx": "",
-            "tray_type": "PETG",
-            "tray_color": "E1E1E1FF",
-            "tray_sub_brands": "",
-        })
+        self.tray.print_update(
+            {
+                "id": "1",
+                "state": 11,
+                "tray_info_idx": "",
+                "tray_type": "PETG",
+                "tray_color": "E1E1E1FF",
+                "tray_sub_brands": "",
+            }
+        )
         self.assertFalse(self.tray.empty)
         self.assertEqual(self.tray.name, "PETG")
 
     def test_state_11_clear_all_metadata_unknown(self):
-        self.tray.print_update({
-            "id": "1",
-            "state": 11,
-            "tray_info_idx": "",
-            "tray_type": "",
-            "tray_sub_brands": "",
-        })
+        self.tray.print_update(
+            {
+                "id": "1",
+                "state": 11,
+                "tray_info_idx": "",
+                "tray_type": "",
+                "tray_sub_brands": "",
+            }
+        )
         self.assertFalse(self.tray.empty)
         self.assertTrue(self.tray.unknown)
 
@@ -176,39 +190,47 @@ class TestAMSTrayNoStateFirmware(unittest.TestCase):
         self.tray = AMSTray(self.client)
 
     def test_full_payload_without_state_is_loaded(self):
-        self.tray.print_update({
-            "id": "0",
-            "remain": 43,
-            "tag_uid": "0000000000000000",
-            "tray_info_idx": "GFA01",
-            "tray_type": "PLA",
-            "tray_sub_brands": "PLA Matte",
-            "tray_color": "FFFFFFFF",
-        })
+        self.tray.print_update(
+            {
+                "id": "0",
+                "remain": 43,
+                "tag_uid": "0000000000000000",
+                "tray_info_idx": "GFA01",
+                "tray_type": "PLA",
+                "tray_sub_brands": "PLA Matte",
+                "tray_color": "FFFFFFFF",
+            }
+        )
         self.assertFalse(self.tray.empty)
         self.assertEqual(self.tray.type, "PLA")
 
     def test_empty_slot_without_state_is_empty(self):
-        self.tray.print_update({
-            "id": "1",
-            "tray_info_idx": "",
-            "tray_type": "",
-            "tray_color": "00000000",
-        })
+        self.tray.print_update(
+            {
+                "id": "1",
+                "tray_info_idx": "",
+                "tray_type": "",
+                "tray_color": "00000000",
+            }
+        )
         self.assertTrue(self.tray.empty)
 
     def test_type_only_without_state_is_loaded(self):
-        self.tray.print_update({
-            "id": "0",
-            "tray_info_idx": "",
-            "tray_type": "PETG",
-        })
+        self.tray.print_update(
+            {
+                "id": "0",
+                "tray_info_idx": "",
+                "tray_type": "PETG",
+            }
+        )
         self.assertFalse(self.tray.empty)
         self.assertEqual(self.tray.name, "PETG")
 
     def test_state_takes_over_once_reported(self):
         # Loaded via metadata fallback first...
-        self.tray.print_update({"id": "0", "tray_type": "PLA", "tray_info_idx": "GFA01"})
+        self.tray.print_update(
+            {"id": "0", "tray_type": "PLA", "tray_info_idx": "GFA01"}
+        )
         self.assertFalse(self.tray.empty)
         # ...then firmware starts reporting state: an empty state must win.
         self.tray.print_update({"id": "0", "state": 8})
@@ -258,5 +280,5 @@ class TestAMSTrayWithoutStateField(unittest.TestCase):
         self.assertEqual(self.tray.type, "PLA")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

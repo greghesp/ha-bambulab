@@ -6,6 +6,7 @@ tests skip when it is absent.
 Reconfiguring offers a saved account only while its login works. The cloud can
 still refuse the device list after that, so that path must abort cleanly.
 """
+
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock

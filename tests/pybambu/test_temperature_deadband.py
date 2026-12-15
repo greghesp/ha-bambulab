@@ -1,4 +1,5 @@
 """Idle temperature noise must not flood Home Assistant with state changes (#2228)."""
+
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 
@@ -32,7 +33,12 @@ def test_idle_one_degree_jitter_is_suppressed():
     temp = make_temperature()
     temp.print_update(idle_payload(24, bed=22, chamber=23))
 
-    for nozzle, bed, chamber in [(25, 23, 24), (24, 22, 23), (23, 21, 22), (24, 22, 23)]:
+    for nozzle, bed, chamber in [
+        (25, 23, 24),
+        (24, 22, 23),
+        (23, 21, 22),
+        (24, 22, 23),
+    ]:
         assert temp.print_update(idle_payload(nozzle, bed, chamber)) is False
 
     assert temp.nozzle_temps[0] == 24
@@ -51,7 +57,9 @@ def test_idle_change_of_two_degrees_is_reported():
 def test_idle_small_drift_is_reported_after_refresh_interval():
     temp = make_temperature()
     temp.print_update(idle_payload(24))
-    temp._temp_reported_at["nozzle_0"] = datetime.now() - IDLE_TEMP_REFRESH - timedelta(seconds=1)
+    temp._temp_reported_at["nozzle_0"] = (
+        datetime.now() - IDLE_TEMP_REFRESH - timedelta(seconds=1)
+    )
 
     assert temp.print_update(idle_payload(25)) is True
     assert temp.nozzle_temps[0] == 25
@@ -73,11 +81,23 @@ def test_full_resolution_while_heating():
 
 def test_packed_device_payload_is_also_debounced():
     temp = make_temperature()
-    temp.print_update({"device": {"extruder": {"info": [{"id": 0, "temp": 24}]},
-                                  "ctc": {"info": {"temp": 23}}}})
+    temp.print_update(
+        {
+            "device": {
+                "extruder": {"info": [{"id": 0, "temp": 24}]},
+                "ctc": {"info": {"temp": 23}},
+            }
+        }
+    )
 
-    changed = temp.print_update({"device": {"extruder": {"info": [{"id": 0, "temp": 25}]},
-                                            "ctc": {"info": {"temp": 22}}}})
+    changed = temp.print_update(
+        {
+            "device": {
+                "extruder": {"info": [{"id": 0, "temp": 25}]},
+                "ctc": {"info": {"temp": 22}},
+            }
+        }
+    )
 
     assert changed is False
     assert temp.nozzle_temps[0] == 24

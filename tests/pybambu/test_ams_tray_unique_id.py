@@ -11,7 +11,9 @@ class TestAmsTrayNumberFromUniqueId(unittest.TestCase):
         for number in range(1, 5):
             with self.subTest(number=number):
                 self.assertEqual(
-                    ams_tray_number_from_unique_id(f"X1C_SERIAL_AMS_AMSSERIAL_tray_{number}"),
+                    ams_tray_number_from_unique_id(
+                        f"X1C_SERIAL_AMS_AMSSERIAL_tray_{number}"
+                    ),
                     number,
                 )
 
@@ -19,7 +21,9 @@ class TestAmsTrayNumberFromUniqueId(unittest.TestCase):
         for number in range(5, 10):
             with self.subTest(number=number):
                 self.assertEqual(
-                    ams_tray_number_from_unique_id(f"H3C_SERIAL_AMS_AMSSERIAL_tray_{number}"),
+                    ams_tray_number_from_unique_id(
+                        f"H3C_SERIAL_AMS_AMSSERIAL_tray_{number}"
+                    ),
                     number,
                 )
 

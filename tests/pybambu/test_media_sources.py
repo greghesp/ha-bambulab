@@ -1,7 +1,7 @@
 """Tests for remote media source helper behavior."""
 
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from pybambu.media_sources import (
     Ftps990MediaSource,
@@ -28,7 +28,7 @@ class TestRemoteMediaSources(unittest.TestCase):
                 media_type="timelapse",
                 source=Tcp6000MediaSource.name,
                 storage="internal",
-                modified=datetime(2026, 8, 5, 1, 0, tzinfo=timezone.utc),
+                modified=datetime(2026, 8, 5, 1, 0, tzinfo=UTC),
             ),
             RemoteMediaFile(
                 name="video_2026-08-05_09-00-00.mp4",
@@ -37,14 +37,17 @@ class TestRemoteMediaSources(unittest.TestCase):
                 media_type="timelapse",
                 source=Tcp6000MediaSource.name,
                 storage="udisk",
-                modified=datetime(2026, 8, 5, 2, 0, tzinfo=timezone.utc),
+                modified=datetime(2026, 8, 5, 2, 0, tzinfo=UTC),
             ),
         ]
 
         result = dedupe_remote_files(files)
 
         self.assertEqual(2, len(result))
-        self.assertEqual({"internal", "external"}, {canonical_storage(file.storage) for file in result})
+        self.assertEqual(
+            {"internal", "external"},
+            {canonical_storage(file.storage) for file in result},
+        )
 
     def test_dedupe_prefers_tcp6000_for_same_external_file_alias(self):
         files = [
@@ -55,7 +58,7 @@ class TestRemoteMediaSources(unittest.TestCase):
                 media_type="model",
                 source=Tcp6000MediaSource.name,
                 storage="udisk",
-                modified=datetime(2026, 8, 5, 1, 0, tzinfo=timezone.utc),
+                modified=datetime(2026, 8, 5, 1, 0, tzinfo=UTC),
             ),
             RemoteMediaFile(
                 name="model.3mf",
@@ -64,7 +67,7 @@ class TestRemoteMediaSources(unittest.TestCase):
                 media_type="model",
                 source=Ftps990MediaSource.name,
                 storage="external",
-                modified=datetime(2026, 8, 5, 2, 0, tzinfo=timezone.utc),
+                modified=datetime(2026, 8, 5, 2, 0, tzinfo=UTC),
             ),
         ]
 

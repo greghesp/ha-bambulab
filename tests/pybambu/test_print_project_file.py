@@ -8,17 +8,23 @@ from pybambu.utils import build_print_project_file_command
 class TestPrintProjectFileUrl(unittest.TestCase):
     def test_p2s_uses_ftp_url(self):
         """The P2S rejects file:///sdcard with 0500_4002 (#2207)."""
-        command = build_print_project_file_command(Printers.P2S, {"filepath": "cache/a.3mf"})
+        command = build_print_project_file_command(
+            Printers.P2S, {"filepath": "cache/a.3mf"}
+        )
         self.assertEqual(command["print"]["url"], "ftp:///cache/a.3mf")
 
     def test_h2d_uses_ftp_url(self):
-        command = build_print_project_file_command(Printers.H2D, {"filepath": "cache/a.3mf"})
+        command = build_print_project_file_command(
+            Printers.H2D, {"filepath": "cache/a.3mf"}
+        )
         self.assertEqual(command["print"]["url"], "ftp:///cache/a.3mf")
 
     def test_legacy_printers_use_sdcard_url(self):
         for printer in LEGACY_SDCARD_PRINTERS:
             with self.subTest(printer=printer):
-                command = build_print_project_file_command(printer, {"filepath": "cache/a.3mf"})
+                command = build_print_project_file_command(
+                    printer, {"filepath": "cache/a.3mf"}
+                )
                 self.assertEqual(command["print"]["url"], "file:///sdcard/cache/a.3mf")
 
     def test_full_url_is_passed_through(self):

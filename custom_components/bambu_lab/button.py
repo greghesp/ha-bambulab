@@ -93,16 +93,14 @@ BUZZER_BEEPING_BUTTON_DESCRIPTION = ButtonEntityDescription(
 
 
 async def async_setup_entry(
-        hass: HomeAssistant,
-        entry: ConfigEntry,
-        async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     if not coordinator.get_model().has_full_printer_data:
         return
 
-    LOGGER.debug(f"BUTTON::async_setup_entry")
+    LOGGER.debug("BUTTON::async_setup_entry")
 
     # Unsure if hybrid model blocks this control.
     if not coordinator.get_model().print_fun.mqtt_signature_required:
@@ -119,14 +117,20 @@ async def async_setup_entry(
             buttons += [
                 BambuLabBuzzerSilenceButton(coordinator, entry),
                 BambuLabBuzzerFireAlarmButton(coordinator, entry),
-                BambuLabBuzzerBeepingButton(coordinator, entry)
+                BambuLabBuzzerBeepingButton(coordinator, entry),
             ]
 
-        if (coordinator.get_model().info.device_type in SWAPTEK_TOOL_COUNT and
-                coordinator.get_model().supports_feature(Features.HOTEND_RACK)):
+        if (
+            coordinator.get_model().info.device_type in SWAPTEK_TOOL_COUNT
+            and coordinator.get_model().supports_feature(Features.HOTEND_RACK)
+        ):
             buttons += [
-                BambuLabHotendRackButton(coordinator, entry, RACK_RAISE_BUTTON_DESCRIPTION, "up"),
-                BambuLabHotendRackButton(coordinator, entry, RACK_LOWER_BUTTON_DESCRIPTION, "down"),
+                BambuLabHotendRackButton(
+                    coordinator, entry, RACK_RAISE_BUTTON_DESCRIPTION, "up"
+                ),
+                BambuLabHotendRackButton(
+                    coordinator, entry, RACK_LOWER_BUTTON_DESCRIPTION, "down"
+                ),
             ]
 
         async_add_entities(buttons)
@@ -136,9 +140,7 @@ class BambuLabButton(BambuLabEntity, ButtonEntity):
     """Base BambuLab Button"""
 
     def __init__(
-            self,
-            coordinator: BambuDataUpdateCoordinator,
-            config_entry: ConfigEntry
+        self, coordinator: BambuDataUpdateCoordinator, config_entry: ConfigEntry
     ) -> None:
         """Initialise a button."""
         super().__init__(coordinator)
@@ -161,8 +163,12 @@ class BambuLabHotendRackButton(HotendRackEntity, ButtonEntity):
         return super().available and self.coordinator.get_model().hotend_rack.can_move
 
     async def async_press(self) -> None:
-        if not self.available or not self.coordinator.get_model().hotend_rack.move(self._direction):
-            raise HomeAssistantError("Hotend rack is not ready to move or the command could not be published")
+        if not self.available or not self.coordinator.get_model().hotend_rack.move(
+            self._direction
+        ):
+            raise HomeAssistantError(
+                "Hotend rack is not ready to move or the command could not be published"
+            )
         self.coordinator.async_update_listeners()
 
 
@@ -179,7 +185,7 @@ class BambuLabPauseButton(BambuLabButton):
         return False
 
     async def async_press(self) -> None:
-        """ Pause the Print on button press"""
+        """Pause the Print on button press"""
         self.coordinator.client.publish(PAUSE)
 
 
@@ -196,7 +202,7 @@ class BambuLabResumeButton(BambuLabButton):
         return False
 
     async def async_press(self) -> None:
-        """ Resume the Print on button press"""
+        """Resume the Print on button press"""
         self.coordinator.client.publish(RESUME)
 
 
@@ -208,12 +214,15 @@ class BambuLabStopButton(BambuLabButton):
     @property
     def available(self) -> bool:
         """Return if the button is available"""
-        if self.coordinator.data.print_job.gcode_state == "RUNNING" or self.coordinator.data.print_job.gcode_state == "PAUSE":
+        if (
+            self.coordinator.data.print_job.gcode_state == "RUNNING"
+            or self.coordinator.data.print_job.gcode_state == "PAUSE"
+        ):
             return True
         return False
 
     async def async_press(self) -> None:
-        """ Stop the Print on button press"""
+        """Stop the Print on button press"""
         self.coordinator.client.publish(STOP)
 
 
@@ -266,8 +275,9 @@ class BambuLabRefreshButton(BambuLabButton):
         return True
 
     async def async_press(self) -> None:
-        """ Force refresh MQTT info"""
+        """Force refresh MQTT info"""
         await self.coordinator.client.refresh()
+
 
 class BambuLabBuzzerSilenceButton(BambuLabButton):
     """BambuLab Buzzer Silence Button"""
@@ -275,8 +285,9 @@ class BambuLabBuzzerSilenceButton(BambuLabButton):
     entity_description = BUZZER_SILENCE_BUTTON_DESCRIPTION
 
     async def async_press(self) -> None:
-        """ Pause the Print on button press"""
+        """Pause the Print on button press"""
         self.coordinator.client.publish(BUZZER_SET_SILENT)
+
 
 class BambuLabBuzzerFireAlarmButton(BambuLabButton):
     """BambuLab Buzzer Fire Alarm Button"""
@@ -284,8 +295,9 @@ class BambuLabBuzzerFireAlarmButton(BambuLabButton):
     entity_description = BUZZER_FIRE_ALARM_BUTTON_DESCRIPTION
 
     async def async_press(self) -> None:
-        """ Pause the Print on button press"""
+        """Pause the Print on button press"""
         self.coordinator.client.publish(BUZZER_SET_ALARM)
+
 
 class BambuLabBuzzerBeepingButton(BambuLabButton):
     """BambuLab Buzzer Beeping Button"""
@@ -293,5 +305,5 @@ class BambuLabBuzzerBeepingButton(BambuLabButton):
     entity_description = BUZZER_BEEPING_BUTTON_DESCRIPTION
 
     async def async_press(self) -> None:
-        """ Pause the Print on button press"""
+        """Pause the Print on button press"""
         self.coordinator.client.publish(BUZZER_SET_BEEPING)

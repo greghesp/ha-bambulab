@@ -6,6 +6,7 @@ tests skip when it is absent.
 Re-adding a registered printer replaces its config entry. Before HA 2026.9 a
 device can also belong to other integrations' entries, which must be kept.
 """
+
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -80,7 +81,9 @@ def _readd(monkeypatch, entries, show_existing=True, remove_error=None):
     flow.async_create_entry = lambda **kwargs: kwargs
 
     created = asyncio.run(flow.async_step_Bambu_Lan(dict(USER_INPUT)))
-    removed = [call.args[0] for call in flow.hass.config_entries.async_remove.await_args_list]
+    removed = [
+        call.args[0] for call in flow.hass.config_entries.async_remove.await_args_list
+    ]
     return removed, created
 
 
@@ -104,7 +107,9 @@ def test_adding_a_new_printer_removes_nothing(monkeypatch):
 
 
 def test_failed_removal_still_creates_the_entry(monkeypatch):
-    removed, created = _readd(monkeypatch, ALL_ENTRIES, remove_error=RuntimeError("boom"))
+    removed, created = _readd(
+        monkeypatch, ALL_ENTRIES, remove_error=RuntimeError("boom")
+    )
 
     assert removed == ["printer"]
     assert created["title"] == "SERIAL1"

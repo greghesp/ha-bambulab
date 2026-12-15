@@ -7,6 +7,7 @@ user doesn't use `default_config:`), the camera fails with "does not support
 play stream service" and never shows an image. Declaring `stream` as a
 dependency makes HA load it before this integration. See issue #221.
 """
+
 import json
 import os
 

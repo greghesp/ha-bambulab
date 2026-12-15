@@ -5,6 +5,7 @@ powered from) to an AMS in the integration options. While drying mode is on,
 this controller re-evaluates on every printer update and switches the plug
 using the decision logic in ams_heater.py.
 """
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -51,7 +52,9 @@ EVALUATE_INTERVAL = timedelta(seconds=60)
 class AmsHeaterController:
     """Controls the smart plug powering an external heater on one AMS."""
 
-    def __init__(self, hass: HomeAssistant, coordinator, ams_serial: str, plug_entity_id: str) -> None:
+    def __init__(
+        self, hass: HomeAssistant, coordinator, ams_serial: str, plug_entity_id: str
+    ) -> None:
         self.hass = hass
         self.coordinator = coordinator
         self.ams_serial = ams_serial
@@ -79,7 +82,10 @@ class AmsHeaterController:
     @property
     def plug_available(self) -> bool:
         state = self.hass.states.get(self.plug_entity_id)
-        return state is not None and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+        return state is not None and state.state not in (
+            STATE_UNAVAILABLE,
+            STATE_UNKNOWN,
+        )
 
     @property
     def plug_is_on(self) -> bool:
@@ -111,7 +117,11 @@ class AmsHeaterController:
             unsub()
         self._unsubs = []
         if self._settings.drying_enabled and self.plug_available and self.plug_is_on:
-            LOGGER.info("AMS heater %s: switching %s off on unload", self.ams_serial, self.plug_entity_id)
+            LOGGER.info(
+                "AMS heater %s: switching %s off on unload",
+                self.ams_serial,
+                self.plug_entity_id,
+            )
             self.hass.async_create_task(self._async_call_plug(False))
 
     @callback
@@ -143,10 +153,18 @@ class AmsHeaterController:
         service = SERVICE_TURN_ON if on else SERVICE_TURN_OFF
         try:
             await self.hass.services.async_call(
-                SWITCH_DOMAIN, service, {ATTR_ENTITY_ID: self.plug_entity_id}, blocking=True
+                SWITCH_DOMAIN,
+                service,
+                {ATTR_ENTITY_ID: self.plug_entity_id},
+                blocking=True,
             )
         except HomeAssistantError as err:
-            LOGGER.warning("AMS heater %s: could not switch %s: %s", self.ams_serial, self.plug_entity_id, err)
+            LOGGER.warning(
+                "AMS heater %s: could not switch %s: %s",
+                self.ams_serial,
+                self.plug_entity_id,
+                err,
+            )
 
     def _ams_instance(self):
         for ams in self.coordinator.get_model().ams.data.values():
@@ -158,12 +176,22 @@ class AmsHeaterController:
         model = self.coordinator.get_model()
         ams = self._ams_instance()
         if ams is None:
-            return HeaterReading(humidity=None, temperature=None, printer_online=model.info.online)
-        humidity = normalize_humidity(ams.humidity) if model.supports_feature(Features.AMS_HUMIDITY) else None
-        temperature = (
-            normalize_temperature(ams.temperature) if model.supports_feature(Features.AMS_TEMPERATURE) else None
+            return HeaterReading(
+                humidity=None, temperature=None, printer_online=model.info.online
+            )
+        humidity = (
+            normalize_humidity(ams.humidity)
+            if model.supports_feature(Features.AMS_HUMIDITY)
+            else None
         )
-        return HeaterReading(humidity=humidity, temperature=temperature, printer_online=model.info.online)
+        temperature = (
+            normalize_temperature(ams.temperature)
+            if model.supports_feature(Features.AMS_TEMPERATURE)
+            else None
+        )
+        return HeaterReading(
+            humidity=humidity, temperature=temperature, printer_online=model.info.online
+        )
 
     def _on_for_hours(self) -> float:
         state = self.hass.states.get(self.plug_entity_id)
@@ -191,7 +219,13 @@ class AmsHeaterController:
         if should_clear_lockout(self._settings, reading, self._locked_out):
             self._locked_out = False
 
-        decision = decide(self._settings, reading, self.plug_is_on, self._on_for_hours(), self._locked_out)
+        decision = decide(
+            self._settings,
+            reading,
+            self.plug_is_on,
+            self._on_for_hours(),
+            self._locked_out,
+        )
         if decision is None:
             self._last_reason = None
             return
@@ -199,17 +233,26 @@ class AmsHeaterController:
             self._locked_out = True
         self._last_reason = decision.reason
 
-        if not self.plug_available or decision.on == self.plug_is_on or self._recently_sent(decision.on):
+        if (
+            not self.plug_available
+            or decision.on == self.plug_is_on
+            or self._recently_sent(decision.on)
+        ):
             return
         LOGGER.info(
             "AMS heater %s: switching %s %s (%s)",
-            self.ams_serial, self.plug_entity_id, "on" if decision.on else "off", decision.reason,
+            self.ams_serial,
+            self.plug_entity_id,
+            "on" if decision.on else "off",
+            decision.reason,
         )
         await self.async_set_plug(decision.on)
 
 
 @callback
-def async_setup_ams_heaters(hass: HomeAssistant, entry: ConfigEntry, coordinator) -> dict[str, AmsHeaterController]:
+def async_setup_ams_heaters(
+    hass: HomeAssistant, entry: ConfigEntry, coordinator
+) -> dict[str, AmsHeaterController]:
     """Create and start a controller for each AMS that has a heater plug linked."""
     controllers: dict[str, AmsHeaterController] = {}
     for ams_serial, plug_entity_id in entry.options.get(CONF_AMS_HEATERS, {}).items():

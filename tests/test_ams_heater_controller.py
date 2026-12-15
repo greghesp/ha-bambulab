@@ -3,6 +3,7 @@
 Like test_fan_entity.py, these need Home Assistant installed and skip without it.
 They make no real service call or MQTT connection.
 """
+
 import asyncio
 from datetime import timedelta
 from types import SimpleNamespace
@@ -25,7 +26,9 @@ PLUG = "switch.sunlu_plug"
 SERIAL = "AMS0001"
 
 
-def make_controller(humidity=50, temperature=35, plug_state="off", on_since_hours=0.0, online=True):
+def make_controller(
+    humidity=50, temperature=35, plug_state="off", on_since_hours=0.0, online=True
+):
     ams = SimpleNamespace(serial=SERIAL, humidity=humidity, temperature=temperature)
     coordinator = MagicMock()
     model = coordinator.get_model.return_value
@@ -47,7 +50,10 @@ def make_controller(humidity=50, temperature=35, plug_state="off", on_since_hour
 
 
 def service_calls(hass):
-    return [(c.args[0], c.args[1], c.args[2]) for c in hass.services.async_call.await_args_list]
+    return [
+        (c.args[0], c.args[1], c.args[2])
+        for c in hass.services.async_call.await_args_list
+    ]
 
 
 def run(coro):
@@ -110,7 +116,9 @@ def test_unavailable_plug_is_not_called():
 
 
 def test_max_runtime_locks_out_until_drying_mode_is_reenabled():
-    controller, hass, state = make_controller(humidity=55, plug_state="on", on_since_hours=13)
+    controller, hass, state = make_controller(
+        humidity=55, plug_state="on", on_since_hours=13
+    )
     run(controller.async_update_settings(drying_enabled=True))
     assert controller.locked_out
     assert service_calls(hass) == [("switch", "turn_off", {"entity_id": PLUG})]

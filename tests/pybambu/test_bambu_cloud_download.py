@@ -13,7 +13,9 @@ def _response(status_code, content=b"", chunks=None):
     response.status_code = status_code
     response.__enter__.return_value = response
     # read1 returns whatever bytes are available, then b"" at end of body.
-    response.raw.read1.side_effect = list(chunks if chunks is not None else [content]) + [b""]
+    response.raw.read1.side_effect = list(
+        chunks if chunks is not None else [content]
+    ) + [b""]
     return response
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import datetime
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
@@ -27,6 +28,7 @@ from homeassistant.const import (
     UnitOfTime,
 )
 from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
 try:
@@ -41,7 +43,6 @@ else:
 
 from .const import (
     FILAMENT_DATA,
-    LOGGER,
     Options,
 )
 from .coordinator import BambuDataUpdateCoordinator

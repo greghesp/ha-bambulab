@@ -6,6 +6,7 @@ connection, replaying canned payloads from mock_data/<serial>.json. This lets
 the integration (and its config flow) be exercised end-to-end without a real
 printer. See BambuClient.connect() in bambu_client.py.
 """
+
 import json
 import os
 from collections.abc import Callable
@@ -17,6 +18,7 @@ from .utils import safe_json_loads
 
 class MqttMessageInfo:
     """Mock MQTT message info object."""
+
     def __init__(self, mid: int = 1):
         self.mid = mid
         self.rc = 0
@@ -25,6 +27,7 @@ class MqttMessageInfo:
 
 class MockMQTTClient:
     """A mock MQTT client for simulating printer communications."""
+
     _connected: bool = False
 
     def __init__(self, mock: str):
@@ -46,7 +49,7 @@ class MockMQTTClient:
         """Load test payload asynchronously."""
         file_path = os.path.join(os.path.dirname(__file__), "mock_data", f"{mock}.json")
         LOGGER.debug(f"Loading test payload from {mock}.json")
-        with open(file_path, 'rb') as f:
+        with open(file_path, "rb") as f:
             raw_bytes = f.read()
             self._test_payload = safe_json_loads(raw_bytes)
 
@@ -79,21 +82,21 @@ class MockMQTTClient:
         command = None
         if isinstance(payload, dict):
             # Check for command in info node
-            if 'info' in payload and isinstance(payload['info'], dict):
-                command = payload['info'].get('command')
+            if "info" in payload and isinstance(payload["info"], dict):
+                command = payload["info"].get("command")
             # Check for command in pushing node
-            elif 'pushing' in payload and isinstance(payload['pushing'], dict):
-                command = payload['pushing'].get('command')
+            elif "pushing" in payload and isinstance(payload["pushing"], dict):
+                command = payload["pushing"].get("command")
             # Check for command at root level
             else:
-                command = payload.get('command')
+                command = payload.get("command")
 
         # If we found a command and have test data for it, simulate a response
         LOGGER.debug(f"MQTTMOCK: Request for command: {command}")
         if command:
             response = self._test_payload.get(command)
             if response is not None and self._on_message:
-                LOGGER.debug(f"MQTTMOCK: Found response.")
+                LOGGER.debug("MQTTMOCK: Found response.")
                 message = _MockMessage(topic, json.dumps(response).encode())
                 self._on_message(None, None, message)
 
@@ -150,8 +153,15 @@ class MockMQTTClient:
         """Mock setting TLS context."""
         pass
 
-    def tls_set(self, ca_certs=None, certfile=None, keyfile=None, cert_reqs=None,
-                tls_version=None, ciphers=None) -> None:
+    def tls_set(
+        self,
+        ca_certs=None,
+        certfile=None,
+        keyfile=None,
+        cert_reqs=None,
+        tls_version=None,
+        ciphers=None,
+    ) -> None:
         """Mock setting TLS parameters."""
         pass
 
@@ -166,17 +176,17 @@ class MockMQTTClient:
 
     def loop_start(self) -> None:
         """Mock starting the network loop in a background thread."""
-        LOGGER.debug(f"MQTTMOCK: Starting network loop")
+        LOGGER.debug("MQTTMOCK: Starting network loop")
         pass
 
     def loop_stop(self) -> None:
         """Mock stopping the network loop."""
-        LOGGER.debug(f"MQTTMOCK: Stopping network loop")
+        LOGGER.debug("MQTTMOCK: Stopping network loop")
         pass
 
     def loop_forever(self, retry_first_connection: bool = True) -> None:
         """Mock running the network loop forever."""
-        LOGGER.debug(f"MQTTMOCK: Running network loop forever - NOT IMPLEMENTED")
+        LOGGER.debug("MQTTMOCK: Running network loop forever - NOT IMPLEMENTED")
         pass
 
     def reconnect_delay_set(self, min_delay: int = 1, max_delay: int = 120) -> None:
@@ -186,6 +196,7 @@ class MockMQTTClient:
 
 class _MockMessage:
     """Minimal stand-in for paho's MQTTMessage, enough for on_message callbacks."""
+
     def __init__(self, topic: str, payload: bytes):
         self.topic = topic
         self.payload = payload

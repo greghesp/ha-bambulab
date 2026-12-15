@@ -3,6 +3,7 @@
 Run in a Home Assistant Python environment; they skip when it is absent. No MQTT
 connection is made.
 """
+
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -48,11 +49,15 @@ class _Bus:
 def test_concurrent_calls_each_get_their_own_result():
     async def run():
         hass = SimpleNamespace(data={DOMAIN: {}}, bus=_Bus())
-        hass.bus.coordinator = _coordinator(hass, lambda data: {"entity": data["entity_id"]})
+        hass.bus.coordinator = _coordinator(
+            hass, lambda data: {"entity": data["entity_id"]}
+        )
 
         results = await asyncio.gather(
             *(
-                async_call_service(hass, "get_filament_data", {"entity_id": f"sensor.tray_{i}"})
+                async_call_service(
+                    hass, "get_filament_data", {"entity_id": f"sensor.tray_{i}"}
+                )
                 for i in range(5)
             )
         )
@@ -68,10 +73,15 @@ def test_event_resolves_only_the_future_of_its_own_call():
     async def run():
         loop = asyncio.get_running_loop()
         mine, other = loop.create_future(), loop.create_future()
-        hass = SimpleNamespace(data={DOMAIN: {SERVICE_CALL_FUTURES: {"a": mine, "b": other}}})
+        hass = SimpleNamespace(
+            data={DOMAIN: {SERVICE_CALL_FUTURES: {"a": mine, "b": other}}}
+        )
         coordinator = _coordinator(hass, lambda data: {"ok": True})
         await coordinator._handle_service_call_event(
-            Event(SERVICE_CALL_EVENT, {"service": "get_filament_data", SERVICE_CALL_ID: "a"})
+            Event(
+                SERVICE_CALL_EVENT,
+                {"service": "get_filament_data", SERVICE_CALL_ID: "a"},
+            )
         )
         return mine, other
 
@@ -84,7 +94,9 @@ def test_event_resolves_only_the_future_of_its_own_call():
 def test_timed_out_call_is_removed_and_returns_none():
     async def run():
         hass = SimpleNamespace(data={DOMAIN: {}}, bus=MagicMock())
-        result = await async_call_service(hass, "get_filament_data", {"entity_id": "x"}, timeout=0.01)
+        result = await async_call_service(
+            hass, "get_filament_data", {"entity_id": "x"}, timeout=0.01
+        )
         return hass, result
 
     hass, result = asyncio.run(run())

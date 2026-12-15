@@ -14,6 +14,7 @@ lost whenever the container is recreated, so the cache then stays under
 This module deliberately has no Home Assistant imports so it can be unit
 tested without an HA install.
 """
+
 from __future__ import annotations
 
 import logging

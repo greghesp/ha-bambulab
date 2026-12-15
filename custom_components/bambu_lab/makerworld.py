@@ -5,6 +5,7 @@ authenticates against, so the stats shown on a creator's profile page can be
 polled without a second login. The profile endpoint is public data keyed off
 the account's numeric uid - see BambuCloud.get_makerworld_profile().
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -34,21 +35,26 @@ def account_key(entry: ConfigEntry) -> str:
     options = entry.data
     if options.get(ENTRY_TYPE) != ENTRY_TYPE_MAKERWORLD:
         return ""
-    if not options.get('auth_token', ''):
+    if not options.get("auth_token", ""):
         return ""
-    return options.get('username', '') or ""
+    return options.get("username", "") or ""
 
 
 def remove_legacy_makerworld_device(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Remove the former printer-owned MakerWorld device during upgrade."""
     devices = device_registry.async_get(hass)
     entities = entity_registry.async_get(hass)
-    for device in device_registry.async_entries_for_config_entry(devices, entry.entry_id):
+    for device in device_registry.async_entries_for_config_entry(
+        devices, entry.entry_id
+    ):
         if device.manufacturer != "MakerWorld" or device.model != "Creator profile":
             continue
 
         for entity in tuple(entities.entities.values()):
-            if entity.config_entry_id == entry.entry_id and entity.device_id == device.id:
+            if (
+                entity.config_entry_id == entry.entry_id
+                and entity.device_id == device.id
+            ):
                 entities.async_remove(entity.entity_id)
         devices.async_remove_device(device.id)
 
@@ -91,7 +97,7 @@ class MakerWorldDataUpdateCoordinator(DataUpdateCoordinator[MakerWorldProfile]):
         )
         if not data:
             raise UpdateFailed("No response from the MakerWorld profile endpoint")
-        if not as_int(data.get('uid')):
+        if not as_int(data.get("uid")):
             # A deleted or unknown uid answers 200 with an all zero profile rather
             # than a 404, so treat a missing uid as no profile instead of
             # publishing a wall of zeroes.
@@ -101,8 +107,12 @@ class MakerWorldDataUpdateCoordinator(DataUpdateCoordinator[MakerWorldProfile]):
         # unlike the profile above. They are fetched best effort: if the token
         # isn't accepted for them, those sensors go unavailable while the
         # profile ones carry on.
-        points = await self.hass.async_add_executor_job(self._cloud.get_makerworld_points)
-        boosts = await self.hass.async_add_executor_job(self._cloud.get_makerworld_boosts)
+        points = await self.hass.async_add_executor_job(
+            self._cloud.get_makerworld_points
+        )
+        boosts = await self.hass.async_add_executor_job(
+            self._cloud.get_makerworld_boosts
+        )
         cash = await self.hass.async_add_executor_job(self._cloud.get_makerworld_cash)
         wallet = await self.hass.async_add_executor_job(
             self._cloud.get_makerworld_wallet
