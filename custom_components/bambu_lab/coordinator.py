@@ -227,7 +227,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         if self._shutdown:
             # Handle race conditions when the integration is being deleted by re-registering and existing device.
             return
-
+        
         # The callback comes in on the MQTT thread. Need to jump to the HA main thread to guarantee thread safety.
         self._eventloop.call_soon_threadsafe(self.event_handler_internal, event)
 
@@ -235,7 +235,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         if self._shutdown:
             # Handle race conditions when the integration is being deleted by re-registering and existing device.
             return
-
+        
         if event == "event_printer_bambu_authentication_failed":
             self._report_authentication_issue()
 
@@ -263,7 +263,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             # The image thread keeps retrying while live view is off. This only matters if it
             # isn't running at all, and is a no-op for RTSP printers.
             self.client.start_camera()
-
+        
         elif event == "event_printer_mqtt_encryption_enabled":
             self._handle_encryption_enabled()
 
@@ -407,12 +407,12 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 return False
             if entity_device.id == hadevice.id:
                 return True
-
+            
             # Next test if a via_device_id is specified and if so, check if it matches
             via_device_id = entity_device.via_device_id
             if via_device_id == hadevice.id:
                 return True
-
+            
         return False
 
     def _get_device_from_entity(self, entity_id):
@@ -598,7 +598,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         if axis not in ['X', 'Y', 'Z', 'HOME'] or abs(distance) > 100:
             LOGGER.error(f"Invalid axis '{axis}' or distance out of range '{distance}'")
             return False
-
+        
         command = copy.deepcopy(SEND_GCODE_TEMPLATE)
         gcode = HOME_GCODE if axis == 'HOME' else MOVE_AXIS_GCODE
         speed = 900 if axis == 'Z' else 3000
@@ -607,7 +607,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 LOGGER.debug(f"Non-core XY, reversing '{axis}' axis distance")
                 distance = -1 * distance
             gcode = gcode.format(axis=axis, distance=distance, speed=speed)
-
+        
         command['print']['param'] = gcode
         self.client.publish(command)
 
@@ -636,7 +636,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         self.client.publish(command)
 
         return { "Success": True }
-
+    
     def _get_ams_index_from_device(self, ams_device):
         ams_serial = next(iter(ams_device.identifiers))[1]
         ams_index = None
@@ -670,7 +670,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         if model not in AMS_MODELS_AND_EXTERNAL_SPOOL:
             LOGGER.error("Passed device is not an AMS or external spool.")
             return None
-
+        
         return device_id
 
     def _get_ams_device_and_tray(self, data: dict):
@@ -684,7 +684,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         if ams_device is None:
             LOGGER.error("Unable to find AMS or external spool from entity")
             return None
-
+        
         # Get the device the AMS is connected to.
         ams_parent_device_id = ams_device.via_device_id
 
@@ -695,7 +695,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             return None
 
         return ams_device, entity_id        
-
+    
     def _service_call_filament_drying(self, data:dict):
         from homeassistant.exceptions import ServiceValidationError
 
@@ -731,7 +731,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             )
         command = copy.deepcopy(AMS_FILAMENT_DRYING_TEMPLATE)
         command['print']['ams_id'] = ams_index
-
+        
         start_command = data['service'] == 'start_filament_drying'
         if start_command:
             temp = data.get('temp')
@@ -771,7 +771,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         if ams_index is None:
             LOGGER.error("Unable to locate AMS.")
             return
-
+        
         if self.get_model().supports_feature(Features.AMS_READ_RFID_COMMAND):
             command = copy.deepcopy(AMS_READ_RFID_TEMPLATE)
             command['print']['ams_id'] = ams_index
@@ -806,12 +806,12 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         ams_device, entity_id = self._get_ams_device_and_tray(data)
         if entity_id is None:
             return False
-
+        
         # Get the entity details.
         er = entity_registry.async_get(self._hass)
         entity_entry = er.async_get(entity_id)
         entity_unique_id = entity_entry.unique_id
-
+        
         # entity_entry.unique_id is of the form:
         #   X1C_<PRINTERSERIAL>_AMS_<AMSSERIAL>_tray_1
         # or
@@ -847,7 +847,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         else:
             LOGGER.error(f"An AMS tray or external spool is required")
             return False
-
+        
         tray_color = data.get('tray_color', '')
         # Allow them to include the preceding # in the provided color string.
         tray_color = tray_color.replace('#', '')
@@ -1014,7 +1014,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         LOGGER.debug(f"_async_update_data() called")
         device = self.get_model()
         return device
-
+    
     def _update_data(self):
         device = self.get_model()
         try:
@@ -1220,7 +1220,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                     continue
                 LOGGER.debug(f"{entity.entity_id} is DEAD. Removing it.")
                 entity_registry.async_remove(entity.entity_id)
-
+        
     def _printer_ready(self):
         LOGGER.debug(f"_printer_ready: {self.config_entry.data['serial']}")
 
@@ -1476,7 +1476,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 default = True
 
         return options.get(OPTION_NAME[option], default)
-
+        
     async def set_option_enabled(self, option: Options, enable: bool):
         LOGGER.debug(f"Setting {OPTION_NAME[option]} to {enable}")
         options = dict(self.config_entry.options)
@@ -1527,7 +1527,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         options = dict(self.config_entry.options)
         default = 0
         return options.get(OPTION_NAME[option], default)
-
+        
     async def set_option_value(self, option: Options, value: int):
         LOGGER.debug(f"Setting {OPTION_NAME[option]} to {value}")
         options = dict(self.config_entry.options)
@@ -1907,12 +1907,12 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                         'modified': datetime.fromtimestamp(stat.st_mtime).isoformat(),
                         'thumbnail_path': api_thumbnail_path
                     }
-
+                    
                     files.append(file_info)
-
+        
         # Sort by modification time (newest first)
         files.sort(key=lambda x: x['modified'], reverse=True)
-
+        
         return files
 
     @staticmethod
@@ -1990,7 +1990,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         cache_dir = self.get_file_cache_directory()
         if not cache_dir or not os.path.exists(cache_dir):
             return {"success": False, "error": "File cache not enabled or directory not found"}
-
+        
         try:
             cache_path = Path(cache_dir)
             deleted_count = 0
@@ -2004,7 +2004,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 file_path.unlink()
                 deleted_paths.add(file_path)
                 return 1
-
+            
             if file_type == 'all':
                 # Delete all files in cache directory
                 for file_path in cache_path.rglob('*'):
@@ -2016,7 +2016,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                     'gcode': ['*.gcode'],
                     'timelapse': ['*.mp4', '*.avi', '*.mov'],
                 }
-
+                
                 patterns = type_patterns.get(file_type, [])
                 for pattern in patterns:
                     for file_path in cache_path.rglob(pattern):
@@ -2028,13 +2028,13 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 for pattern in self._cache_part_patterns(file_type):
                     for file_path in cache_path.rglob(pattern):
                         deleted_count += delete_path(file_path)
-
+            
             return {
                 "success": True,
                 "deleted_count": deleted_count,
                 "file_type": file_type
             }
-
+            
         except Exception as e:
             LOGGER.error(f"Error clearing file cache: {e}")
             return {"success": False, "error": str(e)}

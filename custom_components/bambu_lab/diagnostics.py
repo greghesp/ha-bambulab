@@ -78,34 +78,34 @@ def redact_diagnostics(data: Any) -> Any:
 
 def serialize_pybambu_object(obj: Any) -> Any:
     """Recursively serialize pybambu objects to JSON-serializable format."""
-
+    
     if obj is None:
         return None
-
+    
     # Handle basic types
     if isinstance(obj, (str, int, float, bool)):
         return obj
-
+    
     # Handle datetime objects
     if isinstance(obj, datetime):
         return obj.isoformat()
-
+    
     # Handle lists
     if isinstance(obj, list):
         return [serialize_pybambu_object(item) for item in obj]
-
+    
     # Handle dictionaries
     if isinstance(obj, dict):
         return {str(key): serialize_pybambu_object(value) for key, value in obj.items()}
-
+    
     # Handle binary data types
     if isinstance(obj, (bytes, bytearray)):
         return {"type": "binary_data", "size_bytes": len(obj)}
-
+    
     # Handle pybambu objects (classes with __dict__)
     if hasattr(obj, '__dict__'):
         result = {}
-
+        
         # Include all attributes from __dict__
         for key, value in obj.__dict__.items():
             # Skip client references, binary data, and MQTT data that's captured separately
@@ -120,9 +120,9 @@ def serialize_pybambu_object(obj: Any) -> Any:
                 except Exception as e:
                     # If serialization fails, just skip this attribute
                     pass
-
+        
         return result
-
+    
     # Handle other objects
     try:
         return str(obj)
@@ -134,14 +134,14 @@ async def async_get_config_entry_diagnostics(
         hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
     """Return comprehensive diagnostics for a config entry.
-
+    
     This includes:
     - Configuration entry data (redacted)
     - Raw MQTT data (push_all and get_version) (redacted)
     - Class member state from pybambu objects (redacted)
     - Feature support information
     """
-
+    
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
 
     # Must convert this to a dict for redaction to work correctly. Redaction leaves empty values as empty so we know if a value was present or not.
@@ -163,13 +163,13 @@ async def async_get_config_entry_diagnostics(
             and device.get_version_data is not previous_version,
             timeout=DIAGNOSTICS_REFRESH_TIMEOUT,
         )
-
+    
     # Serialize the entire device state
     try:
         device_state = serialize_pybambu_object(device)
     except Exception as e:
         device_state = {"error": f"Exception during serialization: {str(e)}"}
-
+    
     # Get feature support information
     feature_support = {}
     if device:
