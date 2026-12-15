@@ -39,7 +39,7 @@ from .const import (
 )
 
 
-def search(lst, predicate, default=None):
+def search(lst, predicate, default={}):  # noqa: B006
     """Search an array for a string"""
     if lst is None:
         return default
