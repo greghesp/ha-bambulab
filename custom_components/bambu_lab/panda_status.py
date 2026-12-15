@@ -41,7 +41,7 @@ def _int(value) -> int | None:
         return None
     try:
         return int(float(value))
-    except (TypeError, ValueError, OverflowError):
+    except (TypeError, ValueError, OverflowError):  # fmt: skip
         return None
 
 

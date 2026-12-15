@@ -63,7 +63,7 @@ def parse_message(raw: str) -> dict[str, Any] | None:
     """Decode one WebSocket text frame, or None if it is not a JSON object."""
     try:
         message = json.loads(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # fmt: skip
         return None
     return message if isinstance(message, dict) else None
 
@@ -73,7 +73,7 @@ def _float(value) -> float | None:
         return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # fmt: skip
         return None
     # json.loads accepts NaN and Infinity; never let them reach int() or a sensor.
     return number if math.isfinite(number) else None
