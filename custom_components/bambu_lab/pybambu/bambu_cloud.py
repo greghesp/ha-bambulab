@@ -93,7 +93,7 @@ AUTH_REJECTED_STATUS_CODES = (401, 403)
 
 @dataclass
 class BambuCloud:
-  
+
     def __init__(self, region: str, email: str, username: str, auth_token: str):
         self._region = region
         self._email = email
@@ -155,7 +155,7 @@ class BambuCloud:
                 raise PermissionError(response.status_code, "Too many requests")
             LOGGER.debug(f"Response: '{response.text}'")
             raise PermissionError(response.status_code, response.text)
-        
+
         LOGGER.debug(f"Response: {response.status_code}")
 
     def _get(self, urlenum: BambuUrl, suffix: str = ""):
@@ -164,7 +164,7 @@ class BambuCloud:
             headers=self._get_headers_with_auth_token()
             if CONNECTION_MECHANISM == ConnectionMechanismEnum.CURL_CFFI:
                 if not curl_available:
-                    LOGGER.debug(f"Curl library is unavailable.")
+                    LOGGER.debug("Curl library is unavailable.")
                     raise CurlUnavailableError()
                 response = curl_requests.get(url, headers=headers, timeout=10, impersonate=IMPERSONATE_BROWSER)
             elif CONNECTION_MECHANISM == ConnectionMechanismEnum.CLOUDSCRAPER:
@@ -187,11 +187,12 @@ class BambuCloud:
         return response
 
 
-    def _post(self, urlenum: BambuUrl, json: str, headers={}, return400=False):
+    def _post(self, urlenum: BambuUrl, json: str, headers=None, return400=False):
+        headers = {} if headers is None else headers
         url = get_Url(urlenum, self._region)
         if CONNECTION_MECHANISM == ConnectionMechanismEnum.CURL_CFFI:
             if not curl_available:
-                LOGGER.debug(f"Curl library is unavailable.")
+                LOGGER.debug("Curl library is unavailable.")
                 raise CurlUnavailableError()
             response = curl_requests.post(url, headers=headers, json=json, timeout=10, impersonate=IMPERSONATE_BROWSER)
         elif CONNECTION_MECHANISM == ConnectionMechanismEnum.CLOUDSCRAPER:
@@ -207,7 +208,7 @@ class BambuCloud:
             raise NotImplementedError()
 
         self._test_response(response, return400)
-        
+
         return response
 
     def _get_authentication_token(self) -> str:
@@ -232,31 +233,31 @@ class BambuCloud:
         if accessToken != '':
             # We were provided the accessToken directly.
             return accessToken
-        
+
         loginType = auth_json.get("loginType", None)
         if loginType is None:
-            LOGGER.error(f"loginType not present")
+            LOGGER.error("loginType not present")
             LOGGER.error(f"Response not understood: '{response.text}'")
             return ValueError(0) # FIXME
         elif loginType == 'verifyCode':
-            LOGGER.debug(f"Received verifyCode response")
+            LOGGER.debug("Received verifyCode response")
             raise CodeRequiredError()
         elif loginType == 'tfa':
             # Store the tfaKey for later use
-            LOGGER.debug(f"Received tfa response")
+            LOGGER.debug("Received tfa response")
             self._tfaKey = auth_json.get("tfaKey")
             raise TfaCodeRequiredError()
         else:
             LOGGER.debug(f"Did not understand json. loginType = '{loginType}'")
             LOGGER.error(f"Response not understood: '{response.text}'")
             return ValueError(1) # FIXME
-        
+
     def _get_new_code(self):
         if '@' in self._email:
             self._get_email_verification_code()
         else:
             self._get_sms_verification_code()
-    
+
     def _get_email_verification_code(self):
         # Send the verification code request
         data = {
@@ -292,7 +293,7 @@ class BambuCloud:
         if status_code == 200:
             LOGGER.debug("Authentication successful.")
         elif status_code == 400:
-            LOGGER.debug(f"Received response: {response.json()}")           
+            LOGGER.debug(f"Received response: {response.json()}")
             if response.json()['code'] == 1:
                 # Code has expired. Request a new one.
                 self._get_new_code()
@@ -305,7 +306,7 @@ class BambuCloud:
                 raise ValueError(response.json()['code'])
 
         return response.json()['accessToken']
-    
+
     def _get_authentication_token_with_2fa_code(self, code: str) -> dict:
         LOGGER.debug("Attempting to connect with provided 2FA code.")
 
@@ -346,7 +347,7 @@ class BambuCloud:
         #LOGGER.debug(f"token_from_tfa: {token_from_tfa}")
 
         return token_from_tfa
-    
+
     def _get_username_from_authentication_token(self) -> str:
         LOGGER.debug("Trying to get username from authentication token.")
         # User name is in 2nd portion of the auth token (delimited with periods)
@@ -370,14 +371,14 @@ class BambuCloud:
                 jsonAuthToken = json.loads(base64.b64decode(b64_string))
                 # Gives json payload with "username":"u_<digits>" within it
                 username = jsonAuthToken.get('username', None)
-            except:
+            except Exception:
                 LOGGER.debug("Unable to decode authToken to json to retrieve username.")
 
         if username is None:
             LOGGER.debug(f"Unable to decode authToken to retrieve username. AuthToken = {self._auth_token[:10]}xxxxx")
 
         return username
-    
+
     # Retrieves json description of devices in the form:
     # {
     #     'message': 'success',
@@ -416,7 +417,7 @@ class BambuCloud:
     #         }
     #     ]
     # }
-    
+
     def test_authentication(self, region: str, email: str, username: str, auth_token: str) -> bool:
         self._region = region
         self._email = email
@@ -439,7 +440,7 @@ class BambuCloud:
         result = self._get_authentication_token()
         self._auth_token = result
         self._username = self._get_username_from_authentication_token()
-        
+
     def login_with_verification_code(self, code: str):
         result = self._get_authentication_token_with_verification_code(code)
         self._auth_token = result
@@ -467,7 +468,7 @@ class BambuCloud:
             if raise_auth_error and status in AUTH_REJECTED_STATUS_CODES:
                 raise CloudAuthError(status) from e
             return None
-        except:
+        except Exception:
             return None
         return response.json()['devices']
 
@@ -591,7 +592,7 @@ class BambuCloud:
         LOGGER.debug("Getting filament inventory from Bambu Cloud")
         try:
             response = self._get(BambuUrl.FILAMENTS)
-        except:
+        except Exception:
             return None
         return response.json()
 
@@ -641,7 +642,7 @@ class BambuCloud:
         LOGGER.debug("Getting full task list from Bambu Cloud")
         try:
             response = self._get(BambuUrl.TASKS)
-        except:
+        except Exception:
             return None
         return response.json()
 
@@ -668,13 +669,13 @@ class BambuCloud:
         LOGGER.debug("Getting projects list from Bambu Cloud")
         try:
             response = self._get(BambuUrl.PROJECTS)
-        except:
+        except Exception:
             return None
         return response.json()
 
     def get_latest_task_for_printer(self, deviceId: str, task_ids: frozenset[str] = frozenset()) -> dict:
         """Return the printer's task that has one of task_ids, or its newest task if none does."""
-        LOGGER.debug(f"Getting latest task for printer from Bambu Cloud")
+        LOGGER.debug("Getting latest task for printer from Bambu Cloud")
         try:
             data = self.get_tasklist_for_printer(deviceId)
             for task in data:
@@ -684,11 +685,11 @@ class BambuCloud:
                 return data[0]
             LOGGER.debug("No tasks found for printer")
             return None
-        except:
+        except Exception:
             return None
 
     def get_tasklist_for_printer(self, deviceId: str) -> dict:
-        LOGGER.debug(f"Getting full task list for printer from Bambu Cloud")
+        LOGGER.debug("Getting full task list for printer from Bambu Cloud")
         tasks = []
         data = self.get_tasklist()
         for task in data['hits']:
@@ -923,15 +924,15 @@ class BambuCloud:
     @property
     def username(self):
         return self._username
-    
+
     @property
     def auth_token(self):
         return self._auth_token
-    
+
     @property
     def bambu_connected(self) -> bool:
-        return self._auth_token != "" and self._auth_token != None
-    
+        return self._auth_token != "" and self._auth_token is not None
+
     @property
     def cloud_mqtt_host(self):
         return "cn.mqtt.bambulab.com" if self._region == "China" else "us.mqtt.bambulab.com"

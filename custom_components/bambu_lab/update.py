@@ -9,7 +9,6 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import (
     DOMAIN,
     LOGGER,
-    OPTION_NAME,
     Options,
 )
 from .coordinator import BambuDataUpdateCoordinator
@@ -34,7 +33,7 @@ async def async_setup_entry(
     if not coordinator.get_model().has_full_printer_data:
         return
 
-    LOGGER.debug(f"UPDATE::async_setup_entry")
+    LOGGER.debug("UPDATE::async_setup_entry")
 
     if coordinator.get_option_enabled(Options.FIRMWAREUPDATE):
         async_add_entities([BambuLabUpdate(coordinator, FIRMWARE_UPDATE_DESCRIPTION, entry)])
@@ -42,7 +41,7 @@ async def async_setup_entry(
 
 class BambuLabUpdate(BambuLabEntity, UpdateEntity):
     """ Defined the Update """
-    
+
     _attr_supported_features = (
         UpdateEntityFeature.INSTALL |
         UpdateEntityFeature.PROGRESS
@@ -60,32 +59,32 @@ class BambuLabUpdate(BambuLabEntity, UpdateEntity):
         self.entity_description = description
         printer = self.coordinator.get_model().info
         self._attr_unique_id = f"{printer.serial}_{description.key}"
-    
+
     @property
     def latest_version(self) -> str:
         """Return the latest version of the software available."""
         return self.entity_description.latest_ver_fn(self)
-    
+
     @property
     def installed_version(self) -> str:
         """Return the version of the software installed."""
         return self.entity_description.installed_ver_fn(self)
-    
+
     @property
     def release_url(self) -> str:
         """Return the release URL."""
         return self.coordinator.get_model().upgrade.release_url()
-    
+
     @property
     def in_progress(self) -> bool:
         """Return True if update is in progress."""
         return self.coordinator.get_model().upgrade.upgrade_progress > 0
-    
+
     @property
     def update_percentage(self) -> int | None:
         """Return the update progress percentage."""
         return self.coordinator.get_model().upgrade.upgrade_progress
-    
+
     def install(
         self, version: str | None, backup: bool, **kwargs: Any
     ) -> None:

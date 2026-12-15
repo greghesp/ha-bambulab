@@ -9,7 +9,7 @@ class TestFilamentInventory(unittest.TestCase):
     def setUp(self):
         # MUST open UTF-8: the fixture contains emoji in a note field, and the
         # default encoding on Windows (cp1252) would raise UnicodeDecodeError.
-        with open(os.path.join(os.path.dirname(__file__), 'filament_v2.json'), 'r', encoding='utf-8') as f:
+        with open(os.path.join(os.path.dirname(__file__), 'filament_v2.json'), encoding='utf-8') as f:
             self.data = json.load(f)
         self.inventory = FilamentInventory()
 

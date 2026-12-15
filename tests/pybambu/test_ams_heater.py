@@ -2,7 +2,7 @@
 
 ams_heater.py has no Home Assistant imports, so it runs in the lightweight suite.
 """
-from dataclasses import replace
+from dataclasses import FrozenInstanceError, replace
 
 import pytest
 from ams_heater import (
@@ -120,5 +120,5 @@ def test_normalize_temperature(raw, expected):
 
 
 def test_settings_are_immutable():
-    with pytest.raises(Exception):
+    with pytest.raises(FrozenInstanceError):
         ENABLED.humidity_on = 10

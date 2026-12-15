@@ -327,7 +327,7 @@ AMS_MODELS_AND_EXTERNAL_SPOOL = [
 
 def load_dict(filename: str) -> dict:
     with open(filename) as f:
-        return json.load(f);
+        return json.load(f)
 
 
 FILAMENT_NAMES = load_dict(Path(__file__).with_name('filaments.json'))

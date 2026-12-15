@@ -4,7 +4,6 @@ The cards find entities by translation_key, so the AMS 3H zone sensors need one 
 than a fixed English name. These tests skip when Home Assistant is absent.
 """
 import json
-import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock

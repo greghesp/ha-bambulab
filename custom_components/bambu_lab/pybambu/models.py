@@ -498,13 +498,13 @@ class Device:
         elif feature == Features.ACTIVE_CHAMBER_HEATER:
             return model in (x1e_printer | h2_printers | h3_printers | x2_printers)
         return False
-    
+
     def supports_sw_version(self, version: str) -> bool:
         if compare_version(self.info.sw_ver, "99.0.0.0") >= 0:
             # This is an X1+ firmware version. Treat it as 01.08.02.00.
             return compare_version("01.08.02.00", version) >= 0
         return compare_version(self.info.sw_ver, version) >= 0
-    
+
     @property
     def is_core_xy(self) -> bool:
         return (self.info.device_type != Printers.A1 and
@@ -821,7 +821,7 @@ class Temperature:
         #       "state": 2
         #     },
         #     "bed_temp": 6553700,
-            
+
         bed_temp = data.get("device", {}).get("bed", {}).get("info", {}).get("temp", None)
         if bed_temp is not None:
             self.bed_temp = bed_temp & 0xFFFF
@@ -1086,7 +1086,7 @@ class Upgrade:
         self.new_ver_list = []
         self.cur_version = None
         self.new_version = None
-    
+
     def release_url(self) -> str:
         """Return the release url"""
         device_mapping = {
@@ -1103,7 +1103,7 @@ class Upgrade:
         if self.printer_name is None:
             return None
         return f"https://bambulab.com/en/support/firmware-download/{self.printer_name}"
-    
+
     def install(self):
         """Install the update. Raises FirmwareUpdateError if it can't be started."""
         if self.printer_name is None:
@@ -1125,11 +1125,11 @@ class Upgrade:
         LOGGER.debug(template)
         self._client.publish(template)
         self._client.callback("event_printer_data_update")
-                
+
     def print_update(self, data) -> bool:
         """Update the upgrade state"""
         old_data = f"{self.__dict__}"
-        
+
         # Example payload for P1 printer
         # "upgrade_state": {
         #   "sequence_id": 0,
@@ -1199,7 +1199,7 @@ class Upgrade:
         #   "sn": "**REDACTED**",
         #   "status": "UPGRADE_SUCCESS"
         # },
-        
+
         # Cross-validation on the remaining series is required. 
         # Data values ​​for the upgrade_state dictionary
         state = data.get("upgrade_state", None)
@@ -1234,7 +1234,7 @@ class Upgrade:
                 elif "new_version_state" in state:
                     # Incremental progress reports need not repeat version metadata.
                     LOGGER.error(f"Unable to interpret {state}")
-            
+
         return (old_data != f"{self.__dict__}")
 
 
@@ -1574,7 +1574,7 @@ class PrintJob:
         if end is None:
             return None
         return max(0, int((end - self.start_time).total_seconds() // 60))
-      
+
     @property
     def last_timelapse_name(self) -> str | None:
         """File name of the most recently downloaded timelapse video."""
@@ -1666,7 +1666,7 @@ class PrintJob:
                 if length != 0 and name is not None:
                     values[name] = length
         return values
-    
+
     @property
     def subtask_name(self) -> str:
         return None if self._subtask_name == "" else self._subtask_name
@@ -2676,7 +2676,7 @@ class PrintJob:
                 try:
                     total_downloaded += len(data)
                     percentage = int((total_downloaded / size) * 100)
-                    
+
                     # Only log every 10 seconds
                     current_time = time.time()
                     if last_log_percentage != percentage:
@@ -2684,7 +2684,7 @@ class PrintJob:
                         self._ftp_download_percentage = int(percentage)
                         last_log_percentage = percentage
                         self._client.callback("event_printer_data_update")
-                    
+
                     if progress_callback:
                         progress_callback(percentage)
                 except Exception as e:
@@ -2696,19 +2696,19 @@ class PrintJob:
                 def write_with_progress(data):
                     f.write(data)
                     download_progress_callback(data)
-                
+
                 ftp.retrbinary(f"RETR {file_path}", write_with_progress)
                 f.flush()
-            
+
             # Calculate download statistics
             self._ftp_download_percentage = 100
             end_time = time.time()
             download_time = end_time - start_time
             download_speed = size / download_time if download_time > 0 else 0
-            
+
             LOGGER.debug(f"Successfully downloaded '{file_path}' to cache. Time: {download_time:.0f}s, Speed: {download_speed/1024:.0f} KB/s")
             return str(cache_file_path)
-                    
+
         except ftplib.error_perm as e:
              if '550' not in str(e.args): # 550 is unavailable.
                  LOGGER.debug(f"Failed to download model at '{file_path}': {e}")
@@ -2763,7 +2763,7 @@ class PrintJob:
                 return model_file_path
 
         return None
-    
+
     def _find_latest_file(self, ftp, search_paths, extensions: list):
         # Look for the newest file with extension in directory.
         from .media_sources import _parse_ftp_list_line
@@ -2798,7 +2798,7 @@ class PrintJob:
     async def async_prune_print_history_files(self):
         loop = asyncio.get_event_loop()
         await loop.run_in_executor(None, self.prune_print_history_files)
-    
+
     def prune_print_history_files(self):
         if self._client._test_mode:
             return
@@ -2875,7 +2875,7 @@ class PrintJob:
         if newest != self.last_timelapse_path:
             self.last_timelapse_path = newest
             self._client.callback("event_printer_data_update")
-            
+
     def _cleanup_stale_part_files(self, dir_path: Path, older_than_seconds: int = 24 * 60 * 60) -> int:
         cutoff_time = time.time() - older_than_seconds
         deleted_count = 0
@@ -2922,13 +2922,13 @@ class PrintJob:
         LOGGER.debug(f"{dir_path}")
 
         extension_set = {extension.lower() for extension in extensions}
-        
+
         # Get list of files matching the provided list of extensions
         matching_files = [
             f for f in dir_path.rglob('*')            
             if f.is_file() and f.suffix.lower() in extension_set
         ]
-        
+
         # Sort files by last modification time, newest first
         matching_files.sort(key=lambda x: os.path.getmtime(x), reverse=True)
 
@@ -3015,7 +3015,7 @@ class PrintJob:
             LOGGER.debug(
                 f"Failed to download timelapse thumbnail {thumbnail_path}: {type(e)} Args: {e}"
             )
-    
+
     def _download_timelapse(self):
         # If we are running in connection test mode, skip updating the last print task data.
         if self._client._test_mode:
@@ -3026,7 +3026,7 @@ class PrintJob:
             return
         thread = threading.Thread(target=self._async_download_timelapse, daemon=True)
         thread.start()
-        
+
     def _async_download_timelapse(self):
         current_thread = threading.current_thread()
         current_thread.setName(f"{self._client._device.info.device_type}-Media-{threading.get_native_id()}")
@@ -3150,7 +3150,7 @@ class PrintJob:
         # If we are running in connection test mode, skip updating the last print task data.
         if self._client._test_mode:
             return
-        
+
         self._download_task_data_from_cloud()
         if self._client.model_download_enabled:
             self._download_task_data_from_printer()
@@ -3651,7 +3651,7 @@ class PrintJob:
             return False
 
         result = False
-        
+
         try:
             LOGGER.debug(f"File size is {os.path.getsize(model_file_path)} bytes")
 
@@ -3934,7 +3934,7 @@ class PrintJob:
                 # If we generate the start time (not X1), then rely more heavily on the cloud task data and
                 # do so uniformly so we always have matched start/end times.
                 # "startTime": "2023-12-21T19:02:16Z"
-                
+
                 cloud_time_str = self._task_data.get('startTime', "")
                 LOGGER.debug(f"CLOUD START TIME1: {self.start_time}")
                 if cloud_time_str != "":
@@ -3953,7 +3953,7 @@ class PrintJob:
         LOGGER.debug(f"Processing the pick image for objects")
         # Open the pick image so we can detect objects present
         image_width, image_height = image.size
-        
+
         seen_colors = set()
         seen_identify_ids = set()
 
@@ -3972,7 +3972,7 @@ class PrintJob:
                 identify_id = int(f"0x{b:02X}{g:02X}{r:02X}", 16)
                 seen_colors.add(current_color)
                 seen_identify_ids.add(str(identify_id))
-        
+
         object_count = len(seen_identify_ids)
         LOGGER.debug(f"Finished proccessing pick image, found {object_count} object{'s'[:object_count^1]}")
         return seen_identify_ids
@@ -3988,14 +3988,14 @@ class PrintJob:
         try:
             # Use the connection helper from bambu_client
             ftp = self._client.ftp_connection()
-            
+
             LOGGER.debug(f"FTP file check: Getting file size for {file_path}")
             # Get file size
             size = ftp.size(file_path)
             LOGGER.debug(f"FTP file check: File size is {size}, expected {expected_size}")
-            
+
             return int(size) == expected_size
-            
+
         except Exception as e:
             LOGGER.debug(f"FTP file check failed for {file_path}: {e}")
             return False
@@ -4104,7 +4104,7 @@ class Info:
     top_cover_open: bool
     airduct_mode: int
     name: str | None
-        
+
     _ip_address: str
     _force_ip: bool
 
@@ -4424,23 +4424,23 @@ class Info:
     @property
     def has_bambu_cloud_connection(self) -> bool:
         return self._client.bambu_cloud.auth_token != ""
-    
+
     @property
     def ip_address(self) -> str:
         return self._ip_address
-    
+
     def set_prompt_sound(self, enable: bool):
         if enable:
             self._client.publish(PROMPT_SOUND_ENABLE)
         else:
             self._client.publish(PROMPT_SOUND_DISABLE)
-            
+
     def set_airduct_mode(self, option: str):
         mode_id = next((k for k, v in AIRDUCT_MODES.items() if v == option), 0)
         command = AIRDUCT_SET_MODE_TEMPLATE.copy()
         command["print"] = {**command["print"], "modeId": mode_id}
         self._client.publish(command)
-            
+
 
     def buzzer_silence(self):
         self._client.publish(BUZZER_SET_SILENT)
@@ -4451,7 +4451,7 @@ class Info:
     def buzzer_attention_beep(self):
         self._client.publish(BUZZER_SET_SILENT) # need to reset first for it to work properly
         self._client.publish(BUZZER_SET_BEEPING)
-       
+
     @staticmethod
     def _nozzle_type_name(nozzle_type_code: str) -> str:
         if str == "":
@@ -5116,7 +5116,7 @@ class AMSList:
             elif name.startswith("n3s/"):
                 model = "AMS HT"
                 index = int(name[4:])
-            
+
             if index != -1:
                 # Sometimes we get incomplete version data. We have to skip if that occurs since the serial number is
                 # required as part of the home assistant device identity. An AMS the printer cannot currently identify
@@ -5876,7 +5876,7 @@ class Speed:
         self._id = int(data.get("spd_lvl", self._id))
         self.name = get_speed_name(self._id)
         self.modifier = int(data.get("spd_mag", self.modifier))
-        
+
         return (old_data != f"{self.__dict__}")
 
     def SetSpeed(self, option: str):
@@ -5996,7 +5996,7 @@ class HMSList:
 
         if 'hms' not in data.keys():
             return False
-        
+
         hms_list = data.get('hms', [])
         device_type = self._client._device.info.device_type
         user_language = self._client.user_language
@@ -6044,14 +6044,14 @@ class HMSList:
                 LOGGER.debug(f"HMS ERRORS: {errors}")
             self._client.callback("event_printer_error")
             return True
-        
+
         return False
-    
+
     @property
     def errors(self) -> dict:
         #LOGGER.debug(f"PROPERTYCALL: get_hms_errors")
         return self._errors
-    
+
     @property
     def error_count(self) -> int:
         return self._errors["Count"]
@@ -6065,7 +6065,7 @@ class PrintError:
         self._error = None
         self._code = 0
         self._client = client
-        
+
     def print_update(self, data) -> bool:
         # Example payload:
         # "print_error": 117473286 
@@ -6095,11 +6095,11 @@ class PrintError:
 
         # We send the error event directly so always return False for the general data event.
         return False
-    
+
     @property
     def error(self) -> dict:
         return self._error
-    
+
     @property
     def on(self) -> int:
         return self._error is not None
@@ -6137,7 +6137,7 @@ class HMSNotification:
         if self.attr > 0 and self.code > 0:
             return f'{int(self.attr / 0x10000):0>4X}_{self.attr & 0xFFFF:0>4X}_{int(self.code / 0x10000):0>4X}_{self.code & 0xFFFF:0>4X}' # 0300_0100_0001_0007
         return ""
-    
+
     @property
     def hms_error(self) -> str:
         error_text = get_HMS_error_text(self.hms_code, self._device_type, self._user_language)
@@ -6165,11 +6165,11 @@ class ChamberImage:
 
     def get_image(self) -> bytearray:
         return self._bytes.copy()
-    
+
     def get_last_update_time(self) -> datetime:
         return self._image_last_updated
 
-    
+
 @dataclass
 class CoverImage:
     """Returns the cover image from the Bambu API or FTP"""
@@ -6193,7 +6193,7 @@ class CoverImage:
     def get_last_update_time(self) -> datetime:
         return self._image_last_updated
 
-    
+
 @dataclass
 class PickImage:
     """Returns the object pick image from the FTP"""
@@ -6208,7 +6208,7 @@ class PickImage:
         self._bytes = bytes
         self._image_last_updated = datetime.now()
         self._client.callback("event_printer_pick_image_update")
-    
+
     def get_image(self) -> bytearray:
         return self._bytes
 
@@ -6310,7 +6310,7 @@ class HomeFlag:
     @property
     def x_axis_homed(self) -> bool:
         return (self._value & Home_Flag_Values.X_AXIS) != 0
-    
+
     @property
     def y_axis_homed(self) -> bool:
         return (self._value & Home_Flag_Values.Y_AXIS) != 0
@@ -6354,11 +6354,11 @@ class HomeFlag:
     @property
     def supports_motor_noise_calibration(self) -> bool:
         return (self._value & Home_Flag_Values.SUPPORTS_MOTOR_CALIBRATION) != 0
-    
+
     @property
     def p1s_upgrade_supported(self) -> bool:
         return (self._value & Home_Flag_Values.SUPPORTED_PLUS) !=  0
-    
+
     @property
     def p1s_upgrade_installed(self) -> bool:
         return (self._value & Home_Flag_Values.INSTALLED_PLUS) !=  0
@@ -6459,7 +6459,7 @@ class PrintFun:
 #   ],
 #   "nozzle_hrc": 3
 # },
-      
+
 class SlicerSettings:
     custom_filaments: dict = field(default_factory=dict)
 
@@ -6688,7 +6688,7 @@ class ExtruderTool:
                 self.state = "cutter"
             elif mount == 1 and tool_type:
                 self.state = None
-        
+
         return (old_data != f"{self.__dict__}")
 
 
@@ -6759,7 +6759,7 @@ class Extruder:
             # Index is 15 while switching nozzles (#1815), keep the last known side.
             if self._active_nozzle_index in (0, 1):
                 self._active_nozzle = "right" if self._active_nozzle_index == 0 else "left"
-                        
+
         return (old_data != f"{self.__dict__}")
 
     @property

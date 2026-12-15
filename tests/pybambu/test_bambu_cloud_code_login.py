@@ -29,7 +29,7 @@ class FakeBambuCloud(BambuCloud):
         self.answers = answers
         self.requests = []
 
-    def _post(self, urlenum, json, headers={}, return400=False):
+    def _post(self, urlenum, json, headers=None, return400=False):
         self.requests.append((urlenum, json))
         response = self.answers[urlenum]
         self._test_response(response, return400)

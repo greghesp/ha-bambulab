@@ -42,15 +42,15 @@ async def async_setup_entry(
         entry: ConfigEntry,
         async_add_entities: AddEntitiesCallback
 ) -> None:
-    
+
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     from . import panda_entities
 
     async_add_entities(panda_entities.platform_entities("switch", coordinator))
     if not coordinator.get_model().has_full_printer_data:
         return
-    
-    LOGGER.debug(f"SWITCH::async_setup_entry")
+
+    LOGGER.debug("SWITCH::async_setup_entry")
 
     # A camera is always present so the switch to turn it on and off should be always present.
     async_add_entities([BambuLabCameraSwitch(coordinator, entry)])
@@ -70,7 +70,7 @@ async def async_setup_entry(
                 AmsHeaterDryingSwitch(coordinator, controller, index),
                 AmsHeaterPowerSwitch(coordinator, controller, index),
             ])
-    
+
 
 
 class BambuLabSwitch(BambuLabEntity, SwitchEntity):

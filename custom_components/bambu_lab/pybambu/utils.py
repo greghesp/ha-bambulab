@@ -4,13 +4,12 @@ import functools
 import gzip
 import ipaddress
 import json
-import logging
 import math
 import os
 import re
 import socket
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, urlparse, urlunparse
 
@@ -40,7 +39,7 @@ from .const import (
 )
 
 
-def search(lst, predicate, default={}):
+def search(lst, predicate, default=None):
     """Search an array for a string"""
     if lst is None:
         return default
@@ -275,7 +274,7 @@ def get_current_stage(id) -> str:
 def get_HMS_error_text(error_code: str, device_type: Printers | str, preferred_language: str) -> str:
     """
     Return the human-readable description for an HMS error
-    
+
     This returns the best available description for the HMS error. First preference
     is to return a string in the requested language; second preference is to return
     an error string tailored for the printer. An English message is better than
@@ -293,7 +292,7 @@ def get_HMS_error_text(error_code: str, device_type: Printers | str, preferred_l
 def get_print_error_text(error_code: str, device_type: Printers | str, preferred_language: str) -> str:
     """
     Return the human-readable description for a print error
-    
+
     This returns the best available desription for the error. First preference
     is to return a string in the requested language; second preference is to return
     an error string tailored for the printer. An English message is better than
@@ -312,7 +311,7 @@ def get_print_error_text(error_code: str, device_type: Printers | str, preferred
 def _get_error_text(error_type: str, error_code: str, device_type: Printers | str, preferred_language: str) -> str:
     """
     Return the human-readable description for an error
-    
+
     Picks the best available description for the error:
     - First, device-specific message
     - Then, default message (empty list)
@@ -355,7 +354,7 @@ def _load_compressed_json(filename: str) -> dict:
 
 def _load_error_data(language: str) -> dict:
     return _load_compressed_json(f"hms_{language}.json.gz")
-    
+
 def get_HMS_severity(code: int) -> str:
     uint_code = code >> 16
     if code > 0 and uint_code in HMS_SEVERITY_LEVELS:
@@ -372,7 +371,7 @@ def get_HMS_module(attr: int) -> str:
 
 def get_printer_type(modules, default):
     # Known possible values:
-    # 
+    #
     # A1/P1 printers are of the form:
     # {
     #     "name": "esp32",
@@ -407,7 +406,7 @@ def get_printer_type(modules, default):
     #     "product_name": "",
     #     "visible": false,
     #     "flag": 0
-    # },    
+    # },
     #
     # X1C printers are of the form:
     # {
@@ -446,7 +445,7 @@ def get_printer_type(modules, default):
     }
 
     for product_name, code in product_map.items():
-            if search(modules, lambda x: x.get('product_name', "") == product_name):
+            if search(modules, lambda x, name=product_name: x.get("product_name", "") == name):
                     return code
 
     # Keep a known Swaptek printer's identity when a partial reply omits product_name.
@@ -473,7 +472,7 @@ def get_printer_type(modules, default):
                 return 'A1'
             if project_name == '':
                 return 'X1C'
-        
+
     LOGGER.debug(f"UNKNOWN DEVICE: {modules}'")
     return default
 
@@ -517,7 +516,7 @@ def compare_version(version_max, version_min):
 
 def get_end_time(remaining_time):
     """Calculate the end time of a print"""
-    end_time = round_minute(datetime.now(timezone.utc) + timedelta(minutes=remaining_time))
+    end_time = round_minute(datetime.now(UTC) + timedelta(minutes=remaining_time))
     return end_time
 
 

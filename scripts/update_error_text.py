@@ -169,7 +169,7 @@ class HmsWikiParser(HTMLParser):
 def get_wiki_urls(hms_url) -> dict:
     req = urllib.request.Request(hms_url, headers={"User-Agent": "Magic Browser"})
     con = urllib.request.urlopen(req)
-    
+
     parser = HmsWikiParser()
     parser.feed(con.read())
     return parser.get_wiki_urls()
@@ -212,7 +212,7 @@ def process_json(bambu_data: dict, language: str) -> dict[str, dict[str, str]]:
 
 def collect_errors(all_devices, category):
     code_messages = defaultdict(set)
-    for printer_type, device_data in all_devices.items():
+    for _printer_type, device_data in all_devices.items():
         for code, msg in device_data.get(category, {}).items():
             code_messages[code].add(msg)
     return code_messages
@@ -276,10 +276,10 @@ def get_wiki_links() -> dict:
 
 def write_json(data: dict, filename: str)-> None:
     """Writes JSON file.
-    
+
     Write human-readable JSON to SCRIPT_DIR/hms_error_text and gzip files to
     PYBAMBU_DIR/hms_error_text.
-    """    
+    """
     # Write human readable json for PR reviews to a sub-directory alongside the script.
     with open(SCRIPT_DIR / "hms_error_text" / filename, "w", encoding="utf-8") as file:
         json.dump(data, file, sort_keys=True, indent=2, ensure_ascii=False)
@@ -292,8 +292,8 @@ def main():
     """The true main function."""
     logging.basicConfig(level=logging.INFO)
 
-    wiki_links = get_wiki_links()  
-    write_json(wiki_links, "wiki_links.json")  
+    wiki_links = get_wiki_links()
+    write_json(wiki_links, "wiki_links.json")
 
     for lang in get_languages():
         all_devices = {}

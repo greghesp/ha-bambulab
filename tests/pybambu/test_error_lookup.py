@@ -42,7 +42,7 @@ class TestErrorLookup(unittest.TestCase):
             "Die Empfindlichkeit des Kraftsensors 1 ist zu niedrig. Die elektrische Verbindung ist vielleicht kaputt.",
             get_HMS_error_text("03000A0000010003", Printers.H2S, "de-CH"),
             )
-        
+
     def test_english_fallback(self):
         """English is used when the language is not found"""
         self.assertEqual(

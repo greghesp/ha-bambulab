@@ -73,7 +73,7 @@ class BambuLabCardRegistration:
         except Exception:
             _LOGGER.exception("Failed to register the Bambu Lab cards")
 
-    # install card 
+    # install card
     async def async_register_bambu_path(self):
         """Register custom cards path if not already registered"""
         try:
@@ -157,13 +157,13 @@ class BambuLabCardRegistration:
 
     def get_resource_path(self, url: str):
         return url.split("?")[0]
-    
+
     def get_resource_version(self, url: str):
         try:
             return url.split("?")[1].replace("v=", "")
         except Exception:
             return 0
-        
+
 
     async def async_unregister(self):
         # Unload lovelace module resource

@@ -5,7 +5,7 @@ profile name instead of the file name), the cloud task is the only source for th
 newest task can still be the previous job, or have no weight yet, at the moment the print starts.
 """
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 from pybambu.bambu_cloud import BambuCloud
@@ -131,7 +131,7 @@ class CloudTaskIdentityTest(unittest.TestCase):
 
         self.assertEqual(24.0, self.job.print_weight)
         self.assertEqual({"AMS 1 Tray 2": 24.0}, self.job.get_print_weights)
-        self.assertEqual(datetime(2026, 11, 23, 10, 0, tzinfo=timezone.utc), self.job.start_time)
+        self.assertEqual(datetime(2026, 11, 23, 10, 0, tzinfo=UTC), self.job.start_time)
 
     def test_entities_are_refreshed_when_a_retry_fills_in_the_weight(self):
         self._start_print()

@@ -440,7 +440,7 @@ class ImplicitFTP_TLS(ftplib.FTP_TLS):
                                             server_hostname=self.host,
                                             session=session)
         return conn, size
-    
+
     def storbinary_no_unwrap(self, cmd, fp, blocksize=8192, callback=None, rest=None):
         """Version of storbinary that skips conn.unwrap() to avoid SSL timeout."""
         self.voidcmd('TYPE I')
@@ -535,7 +535,7 @@ class BambuClient:
     @property
     def settings(self):
         return self._config
-    
+
     @property
     def cache_path(self):
         return self._cache_path

@@ -76,11 +76,11 @@ async def async_setup_entry(
         entry: ConfigEntry,
         async_add_entities: AddEntitiesCallback
 ) -> None:
-    
+
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     if not coordinator.get_model().has_full_printer_data:
         return
-    
+
     LOGGER.debug("FAN::async_setup_entry")
     if coordinator.get_model().air_purifier.ready:
         async_add_entities([BambuLabAirPurifierFan(coordinator)])
@@ -112,8 +112,8 @@ class BambuLabFan(BambuLabEntity, FanEntity):
         if printer_type == Printers.X2D:
             self._attr_translation_key = X2D_TRANSLATION_KEYS[description.key]
         self._attr_supported_features = (
-            FanEntityFeature.SET_SPEED  
-            | FanEntityFeature.TURN_ON  
+            FanEntityFeature.SET_SPEED
+            | FanEntityFeature.TURN_ON
             | FanEntityFeature.TURN_OFF)
 
         super().__init__(coordinator=coordinator)

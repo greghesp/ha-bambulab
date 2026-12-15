@@ -596,7 +596,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             errors['base'] = "cannot_connect_cloud_address_unreachable"
         else:
             errors['base'] = "cannot_connect_cloud_unknown"
-        
+
         if user_input is not None:
             if result == 0:
                 force_ip = False
@@ -725,7 +725,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             ),
             {"collapsed": True},
         )
-        
+
         return self.async_show_form(
             step_id="Bambu_Lan",
             data_schema=vol.Schema(fields),

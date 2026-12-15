@@ -1,10 +1,10 @@
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 from pybambu.models import PrintJob
 
-START = datetime(2025, 9, 25, 10, 0, tzinfo=timezone.utc)
+START = datetime(2025, 9, 25, 10, 0, tzinfo=UTC)
 
 
 class TestPrintElapsedTime(unittest.TestCase):

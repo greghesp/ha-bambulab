@@ -228,7 +228,7 @@ class TestMissingAmsIdentityRequest(unittest.TestCase):
             if self.request_count > before:
                 times.append(self.now - start)
 
-        gaps = [later - earlier for earlier, later in zip(times, times[1:])]
+        gaps = [later - earlier for earlier, later in zip(times, times[1:], strict=False)]
         self.assertEqual(gaps[:7], [5, 10, 20, 40, 80, 160, 300])
         self.assertTrue(all(gap == 300 for gap in gaps[7:]))
         self.assertGreater(len(gaps), 7)

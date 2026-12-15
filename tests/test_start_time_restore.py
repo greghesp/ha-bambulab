@@ -1,7 +1,7 @@
 """Start Time sensor survives a Home Assistant restart mid-print (issue #972)."""
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -14,7 +14,7 @@ from homeassistant.helpers.restore_state import RestoredExtraData
 from custom_components.bambu_lab.definitions import PRINTER_SENSORS
 from custom_components.bambu_lab.sensor import BambuLabRestoreSensor, BambuLabSensor
 
-START = datetime(2026, 11, 16, 9, 30, tzinfo=timezone.utc)
+START = datetime(2026, 11, 16, 9, 30, tzinfo=UTC)
 DESCRIPTION = next(sensor for sensor in PRINTER_SENSORS if sensor.key == "start_time")
 
 
@@ -89,7 +89,7 @@ def test_restore_works_in_lan_mode_without_end_time():
 
 
 def test_future_start_time_is_rejected():
-    future = datetime.now(timezone.utc) + timedelta(days=1)
+    future = datetime.now(UTC) + timedelta(days=1)
     sensor = restart(make_sensor(make_job(start_time=future)), make_job())
     assert sensor.native_value is None
 

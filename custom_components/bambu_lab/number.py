@@ -105,7 +105,7 @@ async def async_setup_entry(
     async_add_entities(panda_entities.platform_entities("number", coordinator))
     if not coordinator.get_model().has_full_printer_data:
         return
-        
+
     LOGGER.debug("NUMBER::async_setup_entry")
 
     if not coordinator.get_model().info.is_hybrid_mode_blocking and not coordinator.get_model().print_fun.mqtt_signature_required:

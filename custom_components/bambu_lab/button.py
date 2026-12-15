@@ -102,7 +102,7 @@ async def async_setup_entry(
     if not coordinator.get_model().has_full_printer_data:
         return
 
-    LOGGER.debug(f"BUTTON::async_setup_entry")
+    LOGGER.debug("BUTTON::async_setup_entry")
 
     # Unsure if hybrid model blocks this control.
     if not coordinator.get_model().print_fun.mqtt_signature_required:

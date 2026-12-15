@@ -93,7 +93,7 @@ class MockMQTTClient:
         if command:
             response = self._test_payload.get(command)
             if response is not None and self._on_message:
-                LOGGER.debug(f"MQTTMOCK: Found response.")
+                LOGGER.debug("MQTTMOCK: Found response.")
                 message = _MockMessage(topic, json.dumps(response).encode())
                 self._on_message(None, None, message)
 
@@ -166,17 +166,17 @@ class MockMQTTClient:
 
     def loop_start(self) -> None:
         """Mock starting the network loop in a background thread."""
-        LOGGER.debug(f"MQTTMOCK: Starting network loop")
+        LOGGER.debug("MQTTMOCK: Starting network loop")
         pass
 
     def loop_stop(self) -> None:
         """Mock stopping the network loop."""
-        LOGGER.debug(f"MQTTMOCK: Stopping network loop")
+        LOGGER.debug("MQTTMOCK: Stopping network loop")
         pass
 
     def loop_forever(self, retry_first_connection: bool = True) -> None:
         """Mock running the network loop forever."""
-        LOGGER.debug(f"MQTTMOCK: Running network loop forever - NOT IMPLEMENTED")
+        LOGGER.debug("MQTTMOCK: Running network loop forever - NOT IMPLEMENTED")
         pass
 
     def reconnect_delay_set(self, min_delay: int = 1, max_delay: int = 120) -> None:

@@ -147,7 +147,7 @@ class TestChamberImageRecovery(unittest.TestCase):
     def test_retries_slow_down_after_repeated_failures(self):
         self.run_thread([ConnectionRefusedError("refused")] * 30)
 
-        gaps = [b - a for a, b in zip(self.connect_times, self.connect_times[1:])]
+        gaps = [b - a for a, b in zip(self.connect_times, self.connect_times[1:], strict=False)]
         self.assertLess(max(gaps[:10]), 5)
         self.assertGreaterEqual(min(gaps[-10:]), 60)
 

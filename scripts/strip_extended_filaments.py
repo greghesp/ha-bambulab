@@ -1,4 +1,4 @@
-# Example data 
+# Example data
 #{
 #    "success": true,
 #    "data": [
@@ -66,7 +66,7 @@ FIELDS_TO_KEEP = [
 
 def strip_json_file():
     # Read the original JSON file
-    with open(f"{SCRIPT_DIR}/../custom_components/bambu_lab/pybambu/extended_filaments.json", 'r') as f:
+    with open(f"{SCRIPT_DIR}/../custom_components/bambu_lab/pybambu/extended_filaments.json") as f:
         json_data = json.load(f)
 
     # Create new list with only the desired fields
@@ -88,13 +88,13 @@ def strip_json_file():
 
     # Print summary statistics
     print(f"Processed {len(sorted_data)} filaments")
-    
+
     # Print count by material type
     material_counts = {}
     for filament in sorted_data.values():
         material = filament['material']
         material_counts[material] = material_counts.get(material, 0) + 1
-    
+
     print("\nFilaments by material type:")
     for material, count in sorted(material_counts.items()):
         print(f"{material}: \t{count}")

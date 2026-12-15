@@ -109,7 +109,7 @@ class TestIncompleteVersionInfo(unittest.TestCase):
             if self.request_count > before:
                 times.append(self.now)
             self.now += 1
-        gaps = [later - earlier for earlier, later in zip(times, times[1:])]
+        gaps = [later - earlier for earlier, later in zip(times, times[1:], strict=False)]
         self.assertEqual(gaps, [5, 10, 20, 40, 80, 160, 300, 300])
 
         self.device.info_update(version(OTA))

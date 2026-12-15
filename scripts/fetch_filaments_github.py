@@ -6,7 +6,6 @@ import asyncio
 import json
 import os
 from collections import OrderedDict
-from pathlib import Path
 
 import aiohttp
 
@@ -28,31 +27,31 @@ FIELDS_TO_KEEP = [
 def resolve_inherited_value(name: str, field: str, raw_data: dict[str, any]) -> any:
     """
     Recursively resolve a field value by following the inheritance chain.
-    
+
     Args:
         name: Name of the current filament profile
         field: Field to resolve
         raw_data: Dictionary of all filament profiles
-    
+
     Returns:
         The resolved value or None if not found
     """
-    
+
     # Get the current profile
     profile = raw_data.get(name)
     if not profile:
         return None
-    
+
     # Check if the field exists in current profile
     value = profile.get(field)
     if value is not None:
         return value
-    
+
     # If not found, check the inherited profile
     inherits = profile.get('inherits')
     if inherits:
         return resolve_inherited_value(inherits, field, raw_data)
-    
+
     return None
 
 def sanitize_field(field, value):
@@ -64,7 +63,7 @@ def sanitize_field(field, value):
 
     if value is None:
         return None
-        
+
     # Add specific field processing logic
     if field == 'name':
         return value.split(' @')[0]
@@ -85,7 +84,7 @@ async def fetch_filaments():
 
     try:
         print(f"Fetching filament IDs from: {base_url}")
-        
+
         async with aiohttp.ClientSession() as session:
             # First fetch the directory listing
             async with session.get(base_url) as response:
@@ -95,13 +94,13 @@ async def fetch_filaments():
             for file in files:
                 if file['name'].endswith('.json'):
                     # Skip files with '@' that aren't '@base'
-                    if ' @' in file['name'] and not ' @base' in file['name']:
+                    if ' @' in file['name'] and ' @base' not in file['name']:
                         continue
                     print(f"Fetching {file['name']}")
                     async with session.get(file['download_url']) as content_response:
                         content = await content_response.text()
                         content = json.loads(content)
-                        
+
                         # Store by name for easy lookup
                         if 'name' in content:
                             raw_data[content['name']] = content
@@ -116,7 +115,7 @@ async def fetch_filaments():
                         value = sanitize_field(field, value)
                         if isinstance(value, list) and value:
                             value = value[0]  # Take first element if it's a list
-                        stripped_filament[field] = sanitize_field(field, value)                   
+                        stripped_filament[field] = sanitize_field(field, value)
                     stripped_data[content['filament_id']] = stripped_filament
                 elif 'setting_id' in content:
                     # Resolve all required fields through inheritance chain
@@ -126,7 +125,7 @@ async def fetch_filaments():
                         if isinstance(value, list) and value:
                             value = value[0]  # Take first element if it's a list
                         stripped_filament[field] = sanitize_field(field, value)
-                    
+
                     stripped_data[content['setting_id']] = stripped_filament
 
         # Sort the dictionary by manufacturer_id
@@ -139,7 +138,7 @@ async def fetch_filaments():
         # Write the data to filaments_detail.json
         with open(f"{SCRIPT_DIR}/../custom_components/bambu_lab/filaments_detail.json", 'w') as f:
             json.dump(sorted_data, f, indent=2)
-        
+
         print("Successfully wrote filament data to filament.json")
 
     except Exception as error:

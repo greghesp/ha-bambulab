@@ -6,7 +6,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, LOGGER
+from .const import DOMAIN
 from .coordinator import BambuDataUpdateCoordinator
 from .definitions import (
     AMS_BINARY_SENSORS,
@@ -34,7 +34,7 @@ async def async_setup_entry(
     if not coordinator.get_model().has_full_printer_data:
         return
 
-    for sensor in PRINTER_BINARY_SENSORS:    
+    for sensor in PRINTER_BINARY_SENSORS:
         if sensor.exists_fn(coordinator):
             async_add_entities([BambuLabBinarySensor(coordinator, sensor)])
 
@@ -46,7 +46,7 @@ async def async_setup_entry(
             if sensor.exists_fn(coordinator, index):
                 async_add_entities([BambuLabAMSBinarySensor(coordinator, sensor, index)])
 
-    for sensor in VIRTUAL_TRAY_BINARY_SENSORS:    
+    for sensor in VIRTUAL_TRAY_BINARY_SENSORS:
         if sensor.exists_fn(coordinator):
             if coordinator.get_model().supports_feature(Features.DUAL_NOZZLES):
                 async_add_entities([BambuLabExternalSpoolBinarySensor(coordinator, sensor, 1, "")])  # Left
@@ -69,7 +69,7 @@ class BambuLabBinarySensor(BambuLabEntity, BinarySensorEntity):
         self.entity_description = description
         printer = self.coordinator.get_model().info
         self._attr_unique_id = f"{printer.serial}_{description.key}"
-    
+
     @property
     def is_on(self) -> bool:
         """Return if binary sensor is on."""

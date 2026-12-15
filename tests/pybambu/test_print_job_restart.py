@@ -9,19 +9,19 @@ import json
 import os
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 from pybambu.models import PrintJob, tray_mapping_slot_index
 
 SLICE_INFO = (
-    '<config><plate>'
-    '<metadata key="index" value="1" />'
-    '<metadata key="weight" value="30.0" />'
-    '<filament id="1" type="PLA" color="#2850E0" used_m="8.0" used_g="24.0" />'
-    '<filament id="2" type="PLA" color="#161616" used_m="2.0" used_g="6.0" />'
-    '</plate></config>'
-).encode()
+    b'<config><plate>'
+    b'<metadata key="index" value="1" />'
+    b'<metadata key="weight" value="30.0" />'
+    b'<filament id="1" type="PLA" color="#2850E0" used_m="8.0" used_g="24.0" />'
+    b'<filament id="2" type="PLA" color="#161616" used_m="2.0" used_g="6.0" />'
+    b'</plate></config>'
+)
 
 
 def _running_status(**overrides):

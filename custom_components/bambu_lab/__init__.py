@@ -17,7 +17,6 @@ from homeassistant.core import (
     ServiceCall,
     SupportsResponse,
 )
-from homeassistant.helpers import entity_platform
 
 from .ams_heater_controller import async_setup_ams_heaters
 from .config_flow import CONFIG_VERSION
@@ -53,40 +52,40 @@ from .pybambu.utils import normalize_service_target
 
 class PrintHistoryAPIView(HomeAssistantView):
     """API endpoint for print history data from all printers."""
-    
+
     url = "/api/bambu_lab/print_history"
     name = "api:bambu_lab:print_history"
     requires_auth = True
-    
+
     def __init__(self, hass: HomeAssistant):
         """Initialize the view."""
         self.hass = hass
-    
+
     async def get(self, request: web.Request) -> web.Response:
         """Handle GET request for print history from all printers."""
         try:
             # Get query parameters for filtering
             serial_filter = request.query.get('serial')  # Optional filter by serial
-            
+
             all_files = []
             total_size_bytes = 0
-            
+
             # Iterate through all coordinators
             for entry_id in self.hass.data[DOMAIN]:
                 if entry_id == SERVICE_CALL_FUTURES:
                     continue
-                
+
                 coordinator = self.hass.data[DOMAIN][entry_id]
                 printer_info = coordinator.get_model().info
-                
+
                 # Apply serial filter if provided
                 if serial_filter and printer_info.serial != serial_filter:
                     continue
-                
+
                 # Get cached files for this printer
                 try:
                     files = await coordinator.get_cached_files(file_type='prints')
-                    
+
                     # Get the device ID from the device registry
                     hadevice = coordinator.get_ha_printer_device()
                     device_id = hadevice.id if hadevice else None
@@ -103,14 +102,14 @@ class PrintHistoryAPIView(HomeAssistantView):
                             "printer_model": printer_info.device_type,  # Add printer model
                         })
                         all_files.append(file_info)
-                        
+
                 except Exception as e:
                     LOGGER.error(f"Error getting files for printer {printer_info.serial}: {e}")
                     continue
-            
+
             # Sort by modification time (newest first)
             all_files.sort(key=lambda x: x.get('modified', 0), reverse=True)
-            
+
             # Format the response
             response_data = {
                 "files": all_files,
@@ -119,58 +118,58 @@ class PrintHistoryAPIView(HomeAssistantView):
                 "total_printers": len(set(f["printer_serial"] for f in all_files)),
                 "timestamp": datetime.now().isoformat()
             }
-            
+
             if serial_filter:
                 response_data["filtered_by_serial"] = serial_filter
-            
+
             LOGGER.debug(f"Print history response: {len(all_files)} files from {response_data['total_printers']} printers")
-            
+
             return web.json_response(response_data)
-            
+
         except Exception as e:
             LOGGER.error(f"Error in print history API: {e}")
             return web.json_response(
-                {"error": "Internal server error"}, 
+                {"error": "Internal server error"},
                 status=500
             )
 
 
 class VideoAPIView(HomeAssistantView):
     """API endpoint for video data from all printers."""
-    
+
     url = "/api/bambu_lab/videos"
     name = "api:bambu_lab:videos"
     requires_auth = True
-    
+
     def __init__(self, hass: HomeAssistant):
         """Initialize the view."""
         self.hass = hass
-    
+
     async def get(self, request: web.Request) -> web.Response:
         """Handle GET request for videos from all printers."""
         try:
             # Get query parameters for filtering
             serial_filter = request.query.get('serial')  # Optional filter by serial
-            
+
             all_videos = []
             total_size_bytes = 0
-           
+
             # Iterate through all coordinators
             for entry_id in self.hass.data[DOMAIN]:
                 if entry_id == SERVICE_CALL_FUTURES:
                     continue
-                
+
                 coordinator = self.hass.data[DOMAIN][entry_id]
                 printer_info = coordinator.get_model().info
-                
+
                 # Apply serial filter if provided
                 if serial_filter and printer_info.serial != serial_filter:
                     continue
-                
+
                 # Get cached files for this printer (videos)
                 try:
                     files = await coordinator.get_cached_files(file_type='timelapse')
-                    
+
                     # Get the device ID from the device registry
                     hadevice = coordinator.get_ha_printer_device()
                     device_id = hadevice.id if hadevice else None
@@ -187,14 +186,14 @@ class VideoAPIView(HomeAssistantView):
                             "printer_model": printer_info.device_type,  # Add printer model
                         })
                         all_videos.append(file_info)
-                        
+
                 except Exception as e:
                     LOGGER.error(f"Error getting videos for printer {printer_info.serial}: {e}")
                     continue
-            
+
             # Sort by modification time (newest first)
             all_videos.sort(key=lambda x: x.get('modified', 0), reverse=True)
-            
+
             # Format the response
             response_data = {
                 "videos": all_videos,
@@ -203,18 +202,18 @@ class VideoAPIView(HomeAssistantView):
                 "total_printers": len(set(v["printer_serial"] for v in all_videos)),
                 "timestamp": datetime.now().isoformat()
             }
-            
+
             if serial_filter:
                 response_data["filtered_by_serial"] = serial_filter
-            
+
             LOGGER.debug(f"Video response: {len(all_videos)} videos from {response_data['total_printers']} printers")
-            
+
             return web.json_response(response_data)
-            
+
         except Exception as e:
             LOGGER.error(f"Error in video API: {e}")
             return web.json_response(
-                {"error": "Internal server error"}, 
+                {"error": "Internal server error"},
                 status=500
             )
 
@@ -417,7 +416,7 @@ async def async_call_service(hass: HomeAssistant, service: str, data: dict, time
         else:
             LOGGER.debug("Service call complete.")
         return result
-    except asyncio.TimeoutError:
+    except TimeoutError:
         LOGGER.error(f"Service call '{service}' timed out")
         return None
     finally:
@@ -704,7 +703,7 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
     if config_entry.version > CONFIG_VERSION:
         # This means the user has downgraded from a future version
         return False
-    
+
     if config_entry.version == CONFIG_VERSION:
         # This means the major version still matches. We don't currently use minor versions.
         return True
@@ -720,7 +719,7 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
         # "host": "us.mqtt.bambulab.com" / Local IP address
         # "username": username,
         # "access_code": authToken / access_code depending if local mqtt or not
-        
+
         data = {
                 "device_type": old_data['device_type'],
                 "serial": old_data['serial']

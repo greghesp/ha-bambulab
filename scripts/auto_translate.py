@@ -216,7 +216,7 @@ workspace_dir = os.getenv('GITHUB_WORKSPACE', os.path.dirname(os.path.dirname(os
 sourceDir = os.path.normpath(os.path.join(workspace_dir, 'custom_components', 'bambu_lab', 'translations'))
 englishFile = os.path.join(sourceDir, 'en.json')
 
-with open(englishFile, 'r') as file:
+with open(englishFile) as file:
   new_english = json.load(file)
 
 old_english = json.loads(get_last_release_content())
@@ -233,7 +233,7 @@ for filepath in files:
   elif language == 'cz':
     language = 'cs'
 
-  with open(filepath, 'r', encoding='utf-8') as file:
+  with open(filepath, encoding='utf-8') as file:
     other_language = json.load(file)
 
   print(f"\nLanguage: {language}")
