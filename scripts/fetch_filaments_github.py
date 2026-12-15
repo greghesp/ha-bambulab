@@ -94,20 +94,20 @@ async def fetch_filaments():
             for file in files:
                 if file['name'].endswith('.json'):
                     # Skip files with '@' that aren't '@base'
-                    if ' @' in file['name'] and ' @base' not in file['name']:
+                    if " @" in file["name"] and " @base" not in file["name"]:
                         continue
                     print(f"Fetching {file['name']}")
-                    async with session.get(file['download_url']) as content_response:
+                    async with session.get(file["download_url"]) as content_response:
                         content = await content_response.text()
                         content = json.loads(content)
 
                         # Store by name for easy lookup
-                        if 'name' in content:
-                            raw_data[content['name']] = content
+                        if "name" in content:
+                            raw_data[content["name"]] = content
 
             # Second pass: Process and resolve inherited values
             for name, content in raw_data.items():
-                if 'filament_id' in content:
+                if "filament_id" in content:
                     # Resolve all required fields through inheritance chain
                     stripped_filament = {}
                     for field in FIELDS_TO_KEEP:
@@ -116,8 +116,8 @@ async def fetch_filaments():
                         if isinstance(value, list) and value:
                             value = value[0]  # Take first element if it's a list
                         stripped_filament[field] = sanitize_field(field, value)
-                    stripped_data[content['filament_id']] = stripped_filament
-                elif 'setting_id' in content:
+                    stripped_data[content["filament_id"]] = stripped_filament
+                elif "setting_id" in content:
                     # Resolve all required fields through inheritance chain
                     stripped_filament = {}
                     for field in FIELDS_TO_KEEP:
@@ -126,22 +126,27 @@ async def fetch_filaments():
                             value = value[0]  # Take first element if it's a list
                         stripped_filament[field] = sanitize_field(field, value)
 
-                    stripped_data[content['setting_id']] = stripped_filament
+                    stripped_data[content["setting_id"]] = stripped_filament
 
         # Sort the dictionary by manufacturer_id
         sorted_data = OrderedDict(sorted(stripped_data.items()))
 
         # Write the data to filaments_github.json
-        with open(f"{SCRIPT_DIR}/../custom_components/bambu_lab/filaments_github.json", 'w') as f:
+        with open(
+            f"{SCRIPT_DIR}/../custom_components/bambu_lab/filaments_github.json", "w"
+        ) as f:
             json.dump(raw_data, f, indent=2)
 
         # Write the data to filaments_detail.json
-        with open(f"{SCRIPT_DIR}/../custom_components/bambu_lab/filaments_detail.json", 'w') as f:
+        with open(
+            f"{SCRIPT_DIR}/../custom_components/bambu_lab/filaments_detail.json", "w"
+        ) as f:
             json.dump(sorted_data, f, indent=2)
 
         print("Successfully wrote filament data to filament.json")
 
     except Exception as error:
         print(f"Error fetching filament IDs: {error}")
+
 
 asyncio.run(fetch_filaments())

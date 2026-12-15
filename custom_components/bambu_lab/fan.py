@@ -114,7 +114,8 @@ class BambuLabFan(BambuLabEntity, FanEntity):
         self._attr_supported_features = (
             FanEntityFeature.SET_SPEED
             | FanEntityFeature.TURN_ON
-            | FanEntityFeature.TURN_OFF)
+            | FanEntityFeature.TURN_OFF
+        )
 
         super().__init__(coordinator=coordinator)
 
@@ -139,12 +140,22 @@ class BambuLabFan(BambuLabEntity, FanEntity):
             "exhaust_fan": FansEnum.CHAMBER,
             "h3c_chamber_fan": FansEnum.H3C_CHAMBER,
         }[self.entity_description.key]
-        if fan == FansEnum.H3C_CHAMBER and not self.coordinator.get_model().fans.h3c_chamber_fan_controllable:
-            raise HomeAssistantError("Chamber fan is not controllable in the current airduct mode")
+        if (
+            fan == FansEnum.H3C_CHAMBER
+            and not self.coordinator.get_model().fans.h3c_chamber_fan_controllable
+        ):
+            raise HomeAssistantError(
+                "Chamber fan is not controllable in the current airduct mode"
+            )
         # Turning it off stays allowed so automations that switch every fan off keep working.
-        if (fan == FansEnum.SECONDARY_AUXILIARY and percentage > 0
-                and self.coordinator.get_model().fans.secondary_aux_fan_locked_off):
-            raise HomeAssistantError("The printer keeps this fan off in the current airduct mode")
+        if (
+            fan == FansEnum.SECONDARY_AUXILIARY
+            and percentage > 0
+            and self.coordinator.get_model().fans.secondary_aux_fan_locked_off
+        ):
+            raise HomeAssistantError(
+                "The printer keeps this fan off in the current airduct mode"
+            )
         if not self.coordinator.get_model().fans.set_fan_speed(fan, percentage):
             raise HomeAssistantError("Fan command could not be published")
 
@@ -152,7 +163,13 @@ class BambuLabFan(BambuLabEntity, FanEntity):
         """Set the speed percentage of the fan."""
         self._set_percentage(percentage)
 
-    def turn_on(self, speed: str = None, percentage: int = None, preset_mode: str = None, **kwargs: any) -> None:
+    def turn_on(
+        self,
+        speed: str = None,
+        percentage: int = None,
+        preset_mode: str = None,
+        **kwargs: any,
+    ) -> None:
         """Turn the fan on."""
         self._set_percentage(100 if percentage is None else percentage)
 
@@ -177,7 +194,11 @@ class BambuLabAirPurifierFan(AirPurifierEntity, FanEntity):
     def supported_features(self) -> FanEntityFeature:
         if self.coordinator.get_model().print_fun.mqtt_signature_required:
             return FanEntityFeature(0)
-        return FanEntityFeature.PRESET_MODE | FanEntityFeature.TURN_ON | FanEntityFeature.TURN_OFF
+        return (
+            FanEntityFeature.PRESET_MODE
+            | FanEntityFeature.TURN_ON
+            | FanEntityFeature.TURN_OFF
+        )
 
     @property
     def is_on(self) -> bool | None:
@@ -200,8 +221,12 @@ class BambuLabAirPurifierFan(AirPurifierEntity, FanEntity):
 
     def _set_mode(self, mode: str) -> None:
         if self.coordinator.get_model().print_fun.mqtt_signature_required:
-            raise HomeAssistantError("Air purifier control requires unsigned MQTT commands")
-        if not self.available or not self.coordinator.get_model().air_purifier.set_mode(mode):
+            raise HomeAssistantError(
+                "Air purifier control requires unsigned MQTT commands"
+            )
+        if not self.available or not self.coordinator.get_model().air_purifier.set_mode(
+            mode
+        ):
             raise HomeAssistantError("Air purifier command could not be published")
 
     def set_preset_mode(self, preset_mode: str) -> None:
@@ -209,9 +234,13 @@ class BambuLabAirPurifierFan(AirPurifierEntity, FanEntity):
             raise HomeAssistantError(f"Unsupported air purifier mode: {preset_mode}")
         self._set_mode(preset_mode)
 
-    def turn_on(self, percentage: int | None = None, preset_mode: str | None = None, **kwargs) -> None:
+    def turn_on(
+        self, percentage: int | None = None, preset_mode: str | None = None, **kwargs
+    ) -> None:
         if percentage is not None:
-            raise HomeAssistantError("Air purifier does not support percentage-based speed control")
+            raise HomeAssistantError(
+                "Air purifier does not support percentage-based speed control"
+            )
         if preset_mode is not None:
             self.set_preset_mode(preset_mode)
         else:

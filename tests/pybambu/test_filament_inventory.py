@@ -9,7 +9,10 @@ class TestFilamentInventory(unittest.TestCase):
     def setUp(self):
         # MUST open UTF-8: the fixture contains emoji in a note field, and the
         # default encoding on Windows (cp1252) would raise UnicodeDecodeError.
-        with open(os.path.join(os.path.dirname(__file__), 'filament_v2.json'), encoding='utf-8') as f:
+        with open(
+            os.path.join(os.path.dirname(__file__), "filament_v2.json"),
+            encoding="utf-8",
+        ) as f:
             self.data = json.load(f)
         self.inventory = FilamentInventory()
 
@@ -33,7 +36,10 @@ class TestFilamentInventory(unittest.TestCase):
 
     def test_raw_data_preserves_full_payload(self):
         self.assertIsNone(self.inventory.raw_data)
-        payload = {"hits": [{"id": 9, "netWeight": 500, "extra": {"value": 42}}], "extra": "unchanged"}
+        payload = {
+            "hits": [{"id": 9, "netWeight": 500, "extra": {"value": 42}}],
+            "extra": "unchanged",
+        }
         self.inventory.update(payload)
         self.assertEqual(self.inventory.raw_data, payload)
         self.inventory.update({"hits": []})
@@ -71,7 +77,16 @@ class TestFilamentInventory(unittest.TestCase):
 
     def test_remaining_pct_clamped_to_100(self):
         # Corrupt/over-reported data must not exceed 100%.
-        payload = {"hits": [{"id": 7, "filamentName": "PLA", "netWeight": 1500, "totalNetWeight": 1000}]}
+        payload = {
+            "hits": [
+                {
+                    "id": 7,
+                    "filamentName": "PLA",
+                    "netWeight": 1500,
+                    "totalNetWeight": 1000,
+                }
+            ]
+        }
         self.inventory.update(payload)
         self.assertEqual(self.inventory.spools[0]["remaining_pct"], 100)
 
@@ -106,13 +121,26 @@ class TestFilamentInventory(unittest.TestCase):
         # must coerce every field to a sane typed default and never raise or
         # leak None into string/int fields. id is allowed to stay None (it is an
         # opaque identifier, not rendered/aggregated).
-        payload = {"hits": [{
-            "id": None, "RFID": None, "filamentVendor": None,
-            "filamentName": None, "filamentType": None, "filamentId": None,
-            "color": None, "colors": None, "colorType": None,
-            "netWeight": None, "totalNetWeight": None, "trayIdName": None,
-            "note": None, "updatedAt": None,
-        }]}
+        payload = {
+            "hits": [
+                {
+                    "id": None,
+                    "RFID": None,
+                    "filamentVendor": None,
+                    "filamentName": None,
+                    "filamentType": None,
+                    "filamentId": None,
+                    "color": None,
+                    "colors": None,
+                    "colorType": None,
+                    "netWeight": None,
+                    "totalNetWeight": None,
+                    "trayIdName": None,
+                    "note": None,
+                    "updatedAt": None,
+                }
+            ]
+        }
         self.inventory.update(payload)
         self.assertEqual(self.inventory.total_spool_count, 1)
         spool = self.inventory.spools[0]
@@ -136,7 +164,17 @@ class TestFilamentInventory(unittest.TestCase):
     def test_hits_with_non_dict_entry_is_skipped_safely(self):
         # Be tolerant of a malformed entry (e.g. null in the hits array)
         # without aborting the whole inventory.
-        payload = {"hits": [None, {"id": 5, "filamentName": "PLA", "netWeight": 50, "totalNetWeight": 100}]}
+        payload = {
+            "hits": [
+                None,
+                {
+                    "id": 5,
+                    "filamentName": "PLA",
+                    "netWeight": 50,
+                    "totalNetWeight": 100,
+                },
+            ]
+        }
         self.inventory.update(payload)
         self.assertEqual(self.inventory.total_spool_count, 1)
         self.assertEqual(self.inventory.spools[0]["id"], 5)
@@ -145,21 +183,44 @@ class TestFilamentInventory(unittest.TestCase):
         # Forward-compatibility contract: if Bambu adds new fields to the API,
         # the parser must ignore them gracefully (no crash) and the output spool
         # dict must contain exactly our known, fixed set of keys.
-        payload = {"hits": [{
-            "id": 9, "filamentVendor": "Bambu Lab", "filamentName": "PLA Basic",
-            "filamentType": "PLA", "netWeight": 500, "totalNetWeight": 1000,
-            # Hypothetical future additions:
-            "spoolDiameter": 1.75, "purchaseUrl": "https://example.com",
-            "nestedFutureObject": {"a": 1, "b": [2, 3]},
-        }]}
+        payload = {
+            "hits": [
+                {
+                    "id": 9,
+                    "filamentVendor": "Bambu Lab",
+                    "filamentName": "PLA Basic",
+                    "filamentType": "PLA",
+                    "netWeight": 500,
+                    "totalNetWeight": 1000,
+                    # Hypothetical future additions:
+                    "spoolDiameter": 1.75,
+                    "purchaseUrl": "https://example.com",
+                    "nestedFutureObject": {"a": 1, "b": [2, 3]},
+                }
+            ]
+        }
         self.inventory.update(payload)
         self.assertEqual(self.inventory.total_spool_count, 1)
         spool = self.inventory.spools[0]
         self.assertEqual(
             set(spool.keys()),
-            {"id", "rfid", "vendor", "name", "type", "filament_id", "color",
-             "colors", "color_type", "remaining_g", "total_g", "remaining_pct",
-             "tray_id_name", "note", "updated_at"},
+            {
+                "id",
+                "rfid",
+                "vendor",
+                "name",
+                "type",
+                "filament_id",
+                "color",
+                "colors",
+                "color_type",
+                "remaining_g",
+                "total_g",
+                "remaining_pct",
+                "tray_id_name",
+                "note",
+                "updated_at",
+            },
         )
         self.assertNotIn("spoolDiameter", spool)
         self.assertEqual(spool["remaining_g"], 500)
@@ -184,5 +245,5 @@ class TestFilamentInventory(unittest.TestCase):
         self.assertEqual(tpu["total_remaining_g"], 1000)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

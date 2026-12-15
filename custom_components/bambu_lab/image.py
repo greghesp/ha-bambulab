@@ -129,7 +129,10 @@ class CoverImage(DispatchedImageEntity, ImageEntity, BambuLabEntity):
 
     @property
     def available(self) -> bool:
-        return self.coordinator.get_model().cover_image.get_last_update_time() is not None
+        return (
+            self.coordinator.get_model().cover_image.get_last_update_time() is not None
+        )
+
 
 class ChamberImage(DispatchedImageEntity, ImageEntity, BambuLabEntity):
     """Representation of an image entity."""
@@ -140,7 +143,7 @@ class ChamberImage(DispatchedImageEntity, ImageEntity, BambuLabEntity):
         self,
         hass: HomeAssistant,
         coordinator: BambuDataUpdateCoordinator,
-        description: BambuLabSensorEntityDescription
+        description: BambuLabSensorEntityDescription,
     ) -> None:
         """Initialize the image entity."""
         super().__init__(hass=hass)
@@ -180,7 +183,7 @@ class PickImage(DispatchedImageEntity, ImageEntity, BambuLabEntity):
         self,
         hass: HomeAssistant,
         coordinator: BambuDataUpdateCoordinator,
-        description: BambuLabSensorEntityDescription
+        description: BambuLabSensorEntityDescription,
     ) -> None:
         """Initialize the image entity."""
         super().__init__(hass=hass)

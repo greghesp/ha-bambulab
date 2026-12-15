@@ -15,12 +15,12 @@ from unittest.mock import MagicMock, patch
 from pybambu.models import PrintJob, tray_mapping_slot_index
 
 SLICE_INFO = (
-    b'<config><plate>'
+    b"<config><plate>"
     b'<metadata key="index" value="1" />'
     b'<metadata key="weight" value="30.0" />'
     b'<filament id="1" type="PLA" color="#2850E0" used_m="8.0" used_g="24.0" />'
     b'<filament id="2" type="PLA" color="#161616" used_m="2.0" used_g="6.0" />'
-    b'</plate></config>'
+    b"</plate></config>"
 )
 
 
@@ -92,7 +92,9 @@ class TrayMappingFallbackTest(_PrintJobTestCase):
 
         job._parse_and_apply_model_metadata(SLICE_INFO)
 
-        self.assertEqual(job.get_print_weights, {"AMS 1 Tray 1": 24.0, "AMS 1 Tray 2": 6.0})
+        self.assertEqual(
+            job.get_print_weights, {"AMS 1 Tray 1": 24.0, "AMS 1 Tray 2": 6.0}
+        )
 
     def test_unused_and_external_entries_are_skipped(self):
         job = self._new_print_job()
@@ -122,7 +124,9 @@ class PersistedAmsMappingTest(_PrintJobTestCase):
 
         self.assertEqual(job.ams_mapping, [4, 2])
         job._parse_and_apply_model_metadata(SLICE_INFO)
-        self.assertEqual(job.get_print_weights, {"AMS 2 Tray 1": 24.0, "AMS 1 Tray 3": 6.0})
+        self.assertEqual(
+            job.get_print_weights, {"AMS 2 Tray 1": 24.0, "AMS 1 Tray 3": 6.0}
+        )
 
     def test_start_time_is_restored_after_restart(self):
         first = self._new_print_job()
@@ -137,7 +141,11 @@ class PersistedAmsMappingTest(_PrintJobTestCase):
     def test_mapping_from_another_print_is_not_restored(self):
         self._start_print(self._new_print_job())
 
-        for changed in ({"subtask_name": "Other"}, {"task_id": "99999"}, {"plate_idx": 2}):
+        for changed in (
+            {"subtask_name": "Other"},
+            {"task_id": "99999"},
+            {"plate_idx": 2},
+        ):
             with self.subTest(changed=changed):
                 job = self._restart()
                 job.print_update(_running_status(**changed))
@@ -173,7 +181,11 @@ class PersistedAmsMappingTest(_PrintJobTestCase):
         first = self._new_print_job()
         self._start_print(first)
         first.print_update({"gcode_state": "FINISH"})
-        first.print_update(_running_status(gcode_state="PREPARE", subtask_name="Touchscreen", task_id="0"))
+        first.print_update(
+            _running_status(
+                gcode_state="PREPARE", subtask_name="Touchscreen", task_id="0"
+            )
+        )
         first.print_update(_running_status(subtask_name="Touchscreen", task_id="0"))
 
         job = self._restart()
@@ -235,8 +247,16 @@ class PersistedAmsMappingTest(_PrintJobTestCase):
     def test_malformed_mapping_in_record_is_ignored(self):
         os.makedirs(os.path.dirname(self._record_path()), exist_ok=True)
         with open(self._record_path(), "w") as f:
-            json.dump({"subtask_name": "Benchy", "task_id": "12345", "plate_idx": "1",
-                       "ams_mapping": ["x"], "start_time": "not a date"}, f)
+            json.dump(
+                {
+                    "subtask_name": "Benchy",
+                    "task_id": "12345",
+                    "plate_idx": "1",
+                    "ams_mapping": ["x"],
+                    "start_time": "not a date",
+                },
+                f,
+            )
 
         job = self._restart()
         job.print_update(_running_status())
@@ -268,7 +288,9 @@ class PersistedAmsMappingTest(_PrintJobTestCase):
     def test_record_contents(self):
         self._start_print(self._new_print_job())
 
-        with open(os.path.join(self._cache.name, "prints", "active_print_job.json")) as f:
+        with open(
+            os.path.join(self._cache.name, "prints", "active_print_job.json")
+        ) as f:
             record = json.load(f)
 
         self.assertEqual(record["ams_mapping"], [4, 2])

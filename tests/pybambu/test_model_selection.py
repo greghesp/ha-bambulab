@@ -51,18 +51,26 @@ class TestModelSelectionForRepeatedTaskName(unittest.TestCase):
         self.assertEqual(selected.path, "/Kostka.gcode.3mf")
 
     def test_newest_of_identically_named_files_wins(self):
-        older = self.remote("/cache/Kostka.gcode.3mf", datetime(2026, 10, 1, tzinfo=UTC), size=2000)
+        older = self.remote(
+            "/cache/Kostka.gcode.3mf", datetime(2026, 10, 1, tzinfo=UTC), size=2000
+        )
         newer = self.remote("/Kostka.gcode.3mf", datetime(2026, 10, 20, tzinfo=UTC))
 
-        selected = self.print_job._select_model_file([older, newer], ["Kostka.gcode.3mf"])
+        selected = self.print_job._select_model_file(
+            [older, newer], ["Kostka.gcode.3mf"]
+        )
 
         self.assertEqual(selected.path, "/Kostka.gcode.3mf")
 
     def test_a_file_without_a_timestamp_does_not_lose_on_recency(self):
-        dated = self.remote("/Kostka.gcode.3mf", datetime(2026, 10, 20, tzinfo=UTC), size=2000)
+        dated = self.remote(
+            "/Kostka.gcode.3mf", datetime(2026, 10, 20, tzinfo=UTC), size=2000
+        )
         undated = self.remote("/cache/Kostka.gcode.3mf", None)
 
-        selected = self.print_job._select_model_file([dated, undated], ["Kostka.gcode.3mf"])
+        selected = self.print_job._select_model_file(
+            [dated, undated], ["Kostka.gcode.3mf"]
+        )
 
         self.assertEqual(selected.path, "/cache/Kostka.gcode.3mf")
 
@@ -71,6 +79,8 @@ class TestModelSelectionForRepeatedTaskName(unittest.TestCase):
         root = self.remote("/Kostka.gcode.3mf", modified, size=2000)
         cache = self.remote("/cache/Kostka.gcode.3mf", modified)
 
-        selected = self.print_job._select_model_file([root, cache], ["Kostka.gcode.3mf"])
+        selected = self.print_job._select_model_file(
+            [root, cache], ["Kostka.gcode.3mf"]
+        )
 
         self.assertEqual(selected.path, "/cache/Kostka.gcode.3mf")

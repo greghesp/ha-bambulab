@@ -217,29 +217,29 @@ sourceDir = os.path.normpath(os.path.join(workspace_dir, 'custom_components', 'b
 englishFile = os.path.join(sourceDir, 'en.json')
 
 with open(englishFile) as file:
-  new_english = json.load(file)
+    new_english = json.load(file)
 
 old_english = json.loads(get_last_release_content())
 
 files = glob.glob(f"{sourceDir}/*.json")
 for filepath in files:
-  filename = os.path.basename(filepath)
-  language = filename.split('.')[0]
+    filename = os.path.basename(filepath)
+    language = filename.split(".")[0]
 
-  if language == 'en':
-    continue
-  elif language == 'no-NB':
-    language = 'no'
-  elif language == 'cz':
-    language = 'cs'
+    if language == "en":
+        continue
+    elif language == "no-NB":
+        language = "no"
+    elif language == "cz":
+        language = "cs"
 
-  with open(filepath, encoding='utf-8') as file:
-    other_language = json.load(file)
+    with open(filepath, encoding="utf-8") as file:
+        other_language = json.load(file)
 
-  print(f"\nLanguage: {language}")
-  convert(old_english, new_english, other_language, language)
+    print(f"\nLanguage: {language}")
+    convert(old_english, new_english, other_language, language)
 
-  with open(filepath, 'w', encoding='utf-8') as file:
-    json.dump(other_language, file, ensure_ascii=False, indent=2)
+    with open(filepath, "w", encoding="utf-8") as file:
+        json.dump(other_language, file, ensure_ascii=False, indent=2)
 
 print("\n")

@@ -109,7 +109,9 @@ class TestIncompleteVersionInfo(unittest.TestCase):
             if self.request_count > before:
                 times.append(self.now)
             self.now += 1
-        gaps = [later - earlier for earlier, later in zip(times, times[1:], strict=False)]
+        gaps = [
+            later - earlier for earlier, later in zip(times, times[1:], strict=False)
+        ]
         self.assertEqual(gaps, [5, 10, 20, 40, 80, 160, 300, 300])
 
         self.device.info_update(version(OTA))
@@ -136,5 +138,9 @@ class TestIncompleteVersionInfo(unittest.TestCase):
     def test_blank_firmware_version_is_not_a_version(self):
         for blank in ({"sw_ver": ""}, {"sw_ver": None}):
             with self.subTest(**blank):
-                self.assertEqual(get_sw_version([{**OTA, **blank}], "unknown"), "unknown")
-                self.assertEqual(get_sw_version([{**OTA, **blank}], "01.09.00.00"), "01.09.00.00")
+                self.assertEqual(
+                    get_sw_version([{**OTA, **blank}], "unknown"), "unknown"
+                )
+                self.assertEqual(
+                    get_sw_version([{**OTA, **blank}], "01.09.00.00"), "01.09.00.00"
+                )

@@ -164,7 +164,6 @@ class BambuLabCardRegistration:
         except Exception:
             return 0
 
-
     async def async_unregister(self):
         # Unload lovelace module resource
         if self.lovelace_resource_mode == "storage":
@@ -173,7 +172,7 @@ class BambuLabCardRegistration:
                 url = f"{URL_BASE}/{card.get('filename')}"
                 bambu_resources = [
                     resource
-                     for resource in self.lovelace_resources.async_items()
+                    for resource in self.lovelace_resources.async_items()
                     if str(resource["url"]).startswith(url)
                 ]
 
@@ -194,7 +193,9 @@ class BambuLabCardRegistration:
         _LOGGER.debug(gzip_files)
         for file in gzip_files:
             try:
-                if os.path.getmtime(f"{path}/{file}") < os.path.getmtime(f"{path}/{file.replace('.gz','')}"):
+                if os.path.getmtime(f"{path}/{file}") < os.path.getmtime(
+                    f"{path}/{file.replace('.gz', '')}"
+                ):
                     _LOGGER.debug(f"Removing older gzip file - {file}")
                     os.remove(f"{path}/{file}")
             except Exception:

@@ -147,7 +147,10 @@ class TestChamberImageRecovery(unittest.TestCase):
     def test_retries_slow_down_after_repeated_failures(self):
         self.run_thread([ConnectionRefusedError("refused")] * 30)
 
-        gaps = [b - a for a, b in zip(self.connect_times, self.connect_times[1:], strict=False)]
+        gaps = [
+            b - a
+            for a, b in zip(self.connect_times, self.connect_times[1:], strict=False)
+        ]
         self.assertLess(max(gaps[:10]), 5)
         self.assertGreaterEqual(min(gaps[-10:]), 60)
 
@@ -195,8 +198,10 @@ class TestChamberImageRecovery(unittest.TestCase):
             attempts.append(address)
             raise TimeoutError("timed out")
 
-        with patch.object(bambu_client.socket, "create_connection", side_effect=connect), \
-                patch.object(bambu_client, "time", self.clock):
+        with (
+            patch.object(bambu_client.socket, "create_connection", side_effect=connect),
+            patch.object(bambu_client, "time", self.clock),
+        ):
             self.thread.run()
 
         self.assertEqual(len(waits), 1)
