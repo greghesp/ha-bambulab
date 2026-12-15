@@ -1,4 +1,5 @@
 """Image platform."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -28,16 +29,16 @@ CHAMBER_IMAGE_SENSOR = BambuLabSensorEntityDescription(
 )
 
 COVER_IMAGE_SENSOR = BambuLabSensorEntityDescription(
-        key="cover_image",
-        translation_key="cover_image",
-        value_fn=lambda self: self.coordinator.get_model().print_job.get_cover_image()
-    )
+    key="cover_image",
+    translation_key="cover_image",
+    value_fn=lambda self: self.coordinator.get_model().print_job.get_cover_image(),
+)
 
 PICK_IMAGE_SENSOR = BambuLabSensorEntityDescription(
-        key="pick_image",
-        translation_key="pick_image",
-        value_fn=lambda self: self.coordinator.get_model().print_job.get_pick_image()
-    )
+    key="pick_image",
+    translation_key="pick_image",
+    value_fn=lambda self: self.coordinator.get_model().print_job.get_pick_image(),
+)
 
 
 async def async_setup_entry(
@@ -99,7 +100,7 @@ class CoverImage(DispatchedImageEntity, ImageEntity, BambuLabEntity):
         self,
         hass: HomeAssistant,
         coordinator: BambuDataUpdateCoordinator,
-        description: BambuLabSensorEntityDescription
+        description: BambuLabSensorEntityDescription,
     ) -> None:
         """Initialize the image entity."""
         super().__init__(hass=hass)

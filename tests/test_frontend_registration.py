@@ -3,6 +3,7 @@
 The lightweight pybambu CI suite does not install Home Assistant. These tests
 skip when it is absent.
 """
+
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -58,7 +59,9 @@ def _registration(items):
 
 
 def test_skips_and_removes_bundled_when_hacs_copy_present():
-    reg, resources = _registration([{"id": "1", "url": HACS_URL}, {"id": "2", "url": BUNDLED_URL}])
+    reg, resources = _registration(
+        [{"id": "1", "url": HACS_URL}, {"id": "2", "url": BUNDLED_URL}]
+    )
     asyncio.run(reg.async_register_bambu_cards())
     resources.async_create_item.assert_not_called()
     resources.async_update_item.assert_not_called()
@@ -118,7 +121,9 @@ def _lazy_registration(items=(), mode="storage"):
     resources = FakeLazyResources(items)
     hass = MagicMock()
     hass.http.async_register_static_paths = AsyncMock()
-    hass.data = {"lovelace": MagicMock(resource_mode=mode, mode=mode, resources=resources)}
+    hass.data = {
+        "lovelace": MagicMock(resource_mode=mode, mode=mode, resources=resources)
+    }
     return BambuLabCardRegistration(hass), resources
 
 
@@ -134,7 +139,10 @@ def test_registers_without_waiting_for_a_browser_to_load_the_resources():
 
 def test_updates_old_version_without_waiting_for_a_browser():
     reg, resources = _lazy_registration(
-        [{"id": "1", "url": f"{CARDS_URL}?v=0.0.1"}, {"id": "2", "url": "/hacsfiles/x/x.js"}]
+        [
+            {"id": "1", "url": f"{CARDS_URL}?v=0.0.1"},
+            {"id": "2", "url": "/hacsfiles/x/x.js"},
+        ]
     )
     asyncio.run(reg.async_register())
     assert len(_urls(resources)) == 2
@@ -227,7 +235,9 @@ def test_disabling_one_of_two_printers_keeps_the_resource(unregister):
 def test_disabling_the_last_enabled_printer_removes_the_resource(unregister):
     entry = _entry("a", disabled=True)
     asyncio.run(
-        bambu_lab.async_unload_entry(_hass_with(entry, _entry("b", disabled=True)), entry)
+        bambu_lab.async_unload_entry(
+            _hass_with(entry, _entry("b", disabled=True)), entry
+        )
     )
     unregister.assert_awaited_once()
 
@@ -237,17 +247,23 @@ def test_removing_one_of_two_printers_keeps_the_resource(unregister):
     unregister.assert_not_awaited()
 
 
-@pytest.mark.parametrize("entry_type", [ENTRY_TYPE_MAKERWORLD, ENTRY_TYPE_FILAMENT_INVENTORY])
+@pytest.mark.parametrize(
+    "entry_type", [ENTRY_TYPE_MAKERWORLD, ENTRY_TYPE_FILAMENT_INVENTORY]
+)
 def test_removing_the_last_printer_removes_the_resource(unregister, entry_type):
     hass = _hass_with(_entry("cloud", entry_type=entry_type))
     asyncio.run(bambu_lab.async_remove_entry(hass, _entry("a")))
     unregister.assert_awaited_once()
 
 
-@pytest.mark.parametrize("entry_type", [ENTRY_TYPE_MAKERWORLD, ENTRY_TYPE_FILAMENT_INVENTORY])
+@pytest.mark.parametrize(
+    "entry_type", [ENTRY_TYPE_MAKERWORLD, ENTRY_TYPE_FILAMENT_INVENTORY]
+)
 def test_removing_a_cloud_entry_keeps_the_resource(unregister, entry_type):
     asyncio.run(
-        bambu_lab.async_remove_entry(_hass_with(), _entry("cloud", entry_type=entry_type))
+        bambu_lab.async_remove_entry(
+            _hass_with(), _entry("cloud", entry_type=entry_type)
+        )
     )
     unregister.assert_not_awaited()
 

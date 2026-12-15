@@ -65,7 +65,7 @@ class PrintHistoryAPIView(HomeAssistantView):
         """Handle GET request for print history from all printers."""
         try:
             # Get query parameters for filtering
-            serial_filter = request.query.get('serial')  # Optional filter by serial
+            serial_filter = request.query.get("serial")  # Optional filter by serial
 
             all_files = []
             total_size_bytes = 0
@@ -84,7 +84,7 @@ class PrintHistoryAPIView(HomeAssistantView):
 
                 # Get cached files for this printer
                 try:
-                    files = await coordinator.get_cached_files(file_type='prints')
+                    files = await coordinator.get_cached_files(file_type="prints")
 
                     # Get the device ID from the device registry
                     hadevice = coordinator.get_ha_printer_device()
@@ -94,13 +94,15 @@ class PrintHistoryAPIView(HomeAssistantView):
 
                     # Add printer information to each file entry
                     for file_info in files:
-                        total_size_bytes = total_size_bytes + file_info['size']
-                        file_info.update({
-                            "printer_serial": printer_info.serial,
-                            "printer_device_id": device_id,
-                            "printer_name": printer_name,
-                            "printer_model": printer_info.device_type,  # Add printer model
-                        })
+                        total_size_bytes = total_size_bytes + file_info["size"]
+                        file_info.update(
+                            {
+                                "printer_serial": printer_info.serial,
+                                "printer_device_id": device_id,
+                                "printer_name": printer_name,
+                                "printer_model": printer_info.device_type,  # Add printer model
+                            }
+                        )
                         all_files.append(file_info)
 
                 except Exception as e:

@@ -4,6 +4,7 @@ The lightweight pybambu CI suite does not install Home Assistant. These tests
 skip when it is absent and make no MQTT connection: the published command is
 captured from a mocked client.
 """
+
 import asyncio
 import logging
 from types import SimpleNamespace
@@ -70,12 +71,23 @@ def _publish_set_filament(
         coordinator._hass.data = {DOMAIN: {SERVICE_CALL_FUTURES: {"call": future}}}
         event = Event(
             SERVICE_CALL_EVENT,
-            {"service": "set_filament", "entity_id": ENTITY_ID, SERVICE_CALL_ID: "call", **data},
+            {
+                "service": "set_filament",
+                "entity_id": ENTITY_ID,
+                SERVICE_CALL_ID: "call",
+                **data,
+            },
         )
         await coordinator._handle_service_call_event(event)
 
-    with patch.object(coordinator_module.entity_registry, "async_get", return_value=entity_reg), \
-         patch.object(coordinator_module.device_registry, "async_get", return_value=device_reg):
+    with (
+        patch.object(
+            coordinator_module.entity_registry, "async_get", return_value=entity_reg
+        ),
+        patch.object(
+            coordinator_module.device_registry, "async_get", return_value=device_reg
+        ),
+    ):
         asyncio.run(fire())
 
     published = [call.args[0] for call in coordinator.client.publish.call_args_list]
@@ -85,13 +97,13 @@ def _publish_set_filament(
 @pytest.mark.parametrize(
     ("tray_color", "expected"),
     [
-        ("#ff0000", "FF0000FF"),    # '#', lower case and no alpha, all at once
+        ("#ff0000", "FF0000FF"),  # '#', lower case and no alpha, all at once
         ("#FF0000FF", "FF0000FF"),  # leading '#'
-        ("ff0000ff", "FF0000FF"),   # lower case
-        ("FF0000", "FF0000FF"),     # RRGGBB gets an opaque alpha
-        ("FF0000FF", "FF0000FF"),   # already RRGGBBAA: unchanged
-        ("ff000080", "FF000080"),   # a non-opaque alpha is kept, only upper-cased
-        ("FF00FF00", "FF00FF00"),   # the transparent example in docs/actions.mdx
+        ("ff0000ff", "FF0000FF"),  # lower case
+        ("FF0000", "FF0000FF"),  # RRGGBB gets an opaque alpha
+        ("FF0000FF", "FF0000FF"),  # already RRGGBBAA: unchanged
+        ("ff000080", "FF000080"),  # a non-opaque alpha is kept, only upper-cased
+        ("FF00FF00", "FF00FF00"),  # the transparent example in docs/actions.mdx
     ],
 )
 def test_set_filament_publishes_normalized_color(tray_color, expected):

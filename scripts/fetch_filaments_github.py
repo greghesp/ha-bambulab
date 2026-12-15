@@ -14,15 +14,16 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # Fields to keep in the output
 FIELDS_TO_KEEP = [
-    'name',
-    'filament_vendor',
-    'filament_type',
-    'filament_density',
-    'filament_is_support',
-    'nozzle_temperature',
-    'nozzle_temperature_range_high',
-    'nozzle_temperature_range_low',
+    "name",
+    "filament_vendor",
+    "filament_type",
+    "filament_density",
+    "filament_is_support",
+    "nozzle_temperature",
+    "nozzle_temperature_range_high",
+    "nozzle_temperature_range_low",
 ]
+
 
 def resolve_inherited_value(name: str, field: str, raw_data: dict[str, any]) -> any:
     """
@@ -48,31 +49,41 @@ def resolve_inherited_value(name: str, field: str, raw_data: dict[str, any]) -> 
         return value
 
     # If not found, check the inherited profile
-    inherits = profile.get('inherits')
+    inherits = profile.get("inherits")
     if inherits:
         return resolve_inherited_value(inherits, field, raw_data)
 
     return None
 
+
 def sanitize_field(field, value):
     if isinstance(value, list):
         value = value[0]
 
-    if field == 'filament_is_support':
-        return str(value).strip().lower() in ("1", "true", "yes") if value is not None else False
+    if field == "filament_is_support":
+        return (
+            str(value).strip().lower() in ("1", "true", "yes")
+            if value is not None
+            else False
+        )
 
     if value is None:
         return None
 
     # Add specific field processing logic
-    if field == 'name':
-        return value.split(' @')[0]
-    if field in ['filament_cost', 'filament_density']:
+    if field == "name":
+        return value.split(" @")[0]
+    if field in ["filament_cost", "filament_density"]:
         return float(value)
-    elif field in ['nozzle_temperature', 'nozzle_temperature_range_high', 'nozzle_temperature_range_low']:
+    elif field in [
+        "nozzle_temperature",
+        "nozzle_temperature_range_high",
+        "nozzle_temperature_range_low",
+    ]:
         return int(value)
 
     return value
+
 
 async def fetch_filaments():
     """
@@ -92,7 +103,7 @@ async def fetch_filaments():
 
             # First pass: Load all raw data
             for file in files:
-                if file['name'].endswith('.json'):
+                if file["name"].endswith(".json"):
                     # Skip files with '@' that aren't '@base'
                     if " @" in file["name"] and " @base" not in file["name"]:
                         continue

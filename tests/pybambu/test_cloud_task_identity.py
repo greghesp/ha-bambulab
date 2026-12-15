@@ -4,6 +4,7 @@ When a cloud print's 3mf can't be found on the printer (Bambu Handy/MakerWorld p
 profile name instead of the file name), the cloud task is the only source for the print weight. The
 newest task can still be the previous job, or have no weight yet, at the moment the print starts.
 """
+
 import unittest
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
@@ -163,7 +164,9 @@ class CloudTaskIdentityTest(unittest.TestCase):
         self._start_print(task_id=PREVIOUS_ID, subtask_id=PREVIOUS_ID)
         self._set_tasks(CURRENT, PREVIOUS)
 
-        self._wait(CLOUD_TASK_RETRY_DELAYS[0], task_id=CURRENT_ID, subtask_id=CURRENT_ID)
+        self._wait(
+            CLOUD_TASK_RETRY_DELAYS[0], task_id=CURRENT_ID, subtask_id=CURRENT_ID
+        )
 
         self.assertEqual(24.0, self.job.print_weight)
 
@@ -182,7 +185,9 @@ class CloudTaskIdentityTest(unittest.TestCase):
         for _ in range(len(CLOUD_TASK_RETRY_DELAYS) + 5):
             self._wait(max(CLOUD_TASK_RETRY_DELAYS))
 
-        self.assertEqual(calls + len(CLOUD_TASK_RETRY_DELAYS), self.cloud.get_tasklist.call_count)
+        self.assertEqual(
+            calls + len(CLOUD_TASK_RETRY_DELAYS), self.cloud.get_tasklist.call_count
+        )
 
     def test_the_next_print_gets_its_own_retries(self):
         self._start_print()
@@ -226,10 +231,12 @@ class CloudTaskIdentityTest(unittest.TestCase):
 
     def test_retry_does_not_replace_figures_read_from_the_3mf(self):
         self._start_print()
-        self.assertTrue(self.job._parse_and_apply_model_metadata(
-            b'<config><plate><metadata key="index" value="1" />'
-            b'<metadata key="weight" value="30.0" /></plate></config>'
-        ))
+        self.assertTrue(
+            self.job._parse_and_apply_model_metadata(
+                b'<config><plate><metadata key="index" value="1" />'
+                b'<metadata key="weight" value="30.0" /></plate></config>'
+            )
+        )
         calls = self.cloud.get_tasklist.call_count
 
         self._wait(max(CLOUD_TASK_RETRY_DELAYS))
@@ -255,7 +262,9 @@ class CloudTaskIdentityTest(unittest.TestCase):
 
         self.assertEqual(24.0, self.job.print_weight)
 
-    def test_weight_is_filled_in_when_the_printer_has_the_cover_but_no_matching_3mf(self):
+    def test_weight_is_filled_in_when_the_printer_has_the_cover_but_no_matching_3mf(
+        self,
+    ):
         """The P2S case: the active cover loads over TCP 6000, so model loading isn't retried."""
         self.client.ftp_enabled = True
         self.client.model_download_enabled = True

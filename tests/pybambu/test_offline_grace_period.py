@@ -15,11 +15,13 @@ class TestOfflineGracePeriod(unittest.TestCase):
     """A connection that drops and comes straight back must not flip the printer offline (#1871)."""
 
     def setUp(self):
-        self.client = BambuClient({
-            'host': '192.0.2.10',
-            'serial': 'TESTSERIAL123',
-            'enable_camera': False,
-        })
+        self.client = BambuClient(
+            {
+                "host": "192.0.2.10",
+                "serial": "TESTSERIAL123",
+                "enable_camera": False,
+            }
+        )
         self.client.client = MagicMock()
         self.client.client.publish.return_value.rc = 0
         self.client.slicer_settings = MagicMock()

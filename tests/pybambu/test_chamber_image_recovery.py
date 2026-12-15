@@ -5,6 +5,7 @@ the printer going silent without closing the connection (the read loop waited fo
 logging nothing), and repeated connect failures (the thread exited after 12 attempts and
 nothing restarted it).
 """
+
 import ssl
 import struct
 import unittest
@@ -106,8 +107,10 @@ class TestChamberImageRecovery(unittest.TestCase):
             self.client.local_tls_context.wrap_socket.return_value = outcome
             return MagicMock()
 
-        with patch.object(bambu_client.socket, "create_connection", side_effect=connect), \
-                patch.object(bambu_client, "time", self.clock):
+        with (
+            patch.object(bambu_client.socket, "create_connection", side_effect=connect),
+            patch.object(bambu_client, "time", self.clock),
+        ):
             self.thread.run()
         self.assertEqual(remaining, [], "the thread stopped trying to connect")
 

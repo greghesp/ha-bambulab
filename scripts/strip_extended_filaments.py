@@ -1,5 +1,5 @@
 # Example data
-#{
+# {
 #    "success": true,
 #    "data": [
 #        {
@@ -56,13 +56,14 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # Fields to keep in the output
 FIELDS_TO_KEEP = [
-    'name',
-    'material',
-    'sub_material',
-    'base_min_nozzle_temp',
-    'base_max_nozzle_temp',
-    'base_density'
+    "name",
+    "material",
+    "sub_material",
+    "base_min_nozzle_temp",
+    "base_max_nozzle_temp",
+    "base_density",
 ]
+
 
 def strip_json_file():
     # Read the original JSON file

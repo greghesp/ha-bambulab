@@ -25,13 +25,16 @@ class TestAmsIdentitiesResolved(unittest.TestCase):
     def version(self, sn):
         return {
             "command": "get_version",
-            "module": [OTA, {
-                "name": "ams/0",
-                "project_name": "",
-                "sw_ver": "00.00.05.96",
-                "hw_ver": "AMS08",
-                "sn": sn,
-            }],
+            "module": [
+                OTA,
+                {
+                    "name": "ams/0",
+                    "project_name": "",
+                    "sw_ver": "00.00.05.96",
+                    "hw_ver": "AMS08",
+                    "sn": sn,
+                },
+            ],
         }
 
     def setUp(self):
@@ -81,32 +84,48 @@ class TestAmsIdentitiesResolved(unittest.TestCase):
         self.assertTrue(self.device.ams_identities_resolved)
 
     def test_units_reporting_na_do_not_share_a_serial(self):
-        self.device.print_update({
-            "command": "push_status",
-            "msg": 0,
-            "ams": {
-                "ams": [
-                    {"id": "0", "humidity": "4", "temp": "25.0", "tray": []},
-                    {"id": "2", "humidity": "4", "temp": "25.0", "tray": []},
+        self.device.print_update(
+            {
+                "command": "push_status",
+                "msg": 0,
+                "ams": {
+                    "ams": [
+                        {"id": "0", "humidity": "4", "temp": "25.0", "tray": []},
+                        {"id": "2", "humidity": "4", "temp": "25.0", "tray": []},
+                    ],
+                    "tray_now": "255",
+                    "tray_tar": "255",
+                },
+            }
+        )
+        self.device.info_update(
+            {
+                "command": "get_version",
+                "module": [
+                    OTA,
+                    {
+                        "name": "n3f/0",
+                        "sw_ver": "00.00.07.10",
+                        "hw_ver": "N3F05",
+                        "sn": "N/A",
+                    },
+                    {
+                        "name": "n3f/2",
+                        "sw_ver": "00.00.07.10",
+                        "hw_ver": "N3F05",
+                        "sn": "N/A",
+                    },
                 ],
-                "tray_now": "255",
-                "tray_tar": "255",
-            },
-        })
-        self.device.info_update({
-            "command": "get_version",
-            "module": [
-                OTA,
-                {"name": "n3f/0", "sw_ver": "00.00.07.10", "hw_ver": "N3F05", "sn": "N/A"},
-                {"name": "n3f/2", "sw_ver": "00.00.07.10", "hw_ver": "N3F05", "sn": "N/A"},
-            ],
-        })
+            }
+        )
 
         self.assertNotIn("N/A", [ams.serial for ams in self.device.ams.data.values()])
         self.assertFalse(self.device.ams_identities_resolved)
 
     def test_resolved_when_the_printer_reports_no_ams(self):
-        self.device.print_update({"command": "push_status", "msg": 0, "ams": {"ams": []}})
+        self.device.print_update(
+            {"command": "push_status", "msg": 0, "ams": {"ams": []}}
+        )
         self.device.info_update({"command": "get_version", "module": [OTA]})
 
         self.assertTrue(self.device.ams_identities_resolved)
@@ -122,7 +141,10 @@ class TestMissingAmsIdentityRequest(unittest.TestCase):
             "command": "push_status",
             "msg": 0,
             "ams": {
-                "ams": [{"id": str(index), "humidity": "4", "temp": "25.0", "tray": []} for index in indices],
+                "ams": [
+                    {"id": str(index), "humidity": "4", "temp": "25.0", "tray": []}
+                    for index in indices
+                ],
                 "tray_now": "255",
                 "tray_tar": "255",
             },
@@ -132,8 +154,14 @@ class TestMissingAmsIdentityRequest(unittest.TestCase):
     def version(**serials):
         return {
             "command": "get_version",
-            "module": [OTA] + [
-                {"name": name.replace("_", "/"), "sw_ver": "03.00.21.29", "hw_ver": "N3F05", "sn": sn}
+            "module": [OTA]
+            + [
+                {
+                    "name": name.replace("_", "/"),
+                    "sw_ver": "03.00.21.29",
+                    "hw_ver": "N3F05",
+                    "sn": sn,
+                }
                 for name, sn in serials.items()
             ],
         }

@@ -23,7 +23,9 @@ def rack():
 
 
 def ready(rack):
-    rack.print_update({"gcode_state": "IDLE", "device": {"holder": {"stat": 0, "job": 0, "pos": 2}}})
+    rack.print_update(
+        {"gcode_state": "IDLE", "device": {"holder": {"stat": 0, "job": 0, "pos": 2}}}
+    )
 
 
 @pytest.mark.parametrize("direction,action", [("up", 1), ("down", 2)])
@@ -31,9 +33,15 @@ def test_movement_commands_and_pending_guard(rack, direction, action):
     ready(rack)
     assert rack.can_move
     assert rack.move(direction)
-    rack._client.publish.assert_called_once_with({"print": {
-        "command": "nozzle_holder_ctrl", "sequence_id": "0", "action": action,
-    }})
+    rack._client.publish.assert_called_once_with(
+        {
+            "print": {
+                "command": "nozzle_holder_ctrl",
+                "sequence_id": "0",
+                "action": action,
+            }
+        }
+    )
     assert not rack.can_move
     assert not rack.move("up")
     rack.print_update({"device": {"holder": {"stat": 11, "job": 5}}})

@@ -76,7 +76,12 @@ def _rejected(model: str | None, data: dict, **kwargs) -> str:
 def test_start_filament_drying_accepts_ams_3h():
     result, published = _call_filament_drying(
         "AMS 3H",
-        {"service": "start_filament_drying", "temp": 50, "duration": 6, "rotate_tray": False},
+        {
+            "service": "start_filament_drying",
+            "temp": 50,
+            "duration": 6,
+            "rotate_tray": False,
+        },
     )
 
     assert result is True

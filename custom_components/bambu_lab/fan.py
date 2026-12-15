@@ -21,12 +21,16 @@ from .pybambu.const import SWAPTEK_TOOL_COUNT, FansEnum, Features, Printers
 @dataclass
 class BambuLabFanEntityDescriptionMixin:
     """Mixin for required keys."""
+
     value_fn: Callable[..., any]
 
 
 @dataclass
-class BambuLabFanEntityDescription(FanEntityDescription, BambuLabFanEntityDescriptionMixin):
+class BambuLabFanEntityDescription(
+    FanEntityDescription, BambuLabFanEntityDescriptionMixin
+):
     """Fan entity description for Bambu Lab."""
+
     exists_fn: Callable[..., bool] = lambda _: True
     extra_attributes: Callable[..., dict] = lambda _: {}
 
@@ -35,46 +39,54 @@ FANS: tuple[FanEntityDescription, ...] = (
     BambuLabFanEntityDescription(
         key="cooling_fan",
         translation_key="cooling_fan",
-        value_fn=lambda device: device.fans.get_fan_speed(FansEnum.PART_COOLING)
+        value_fn=lambda device: device.fans.get_fan_speed(FansEnum.PART_COOLING),
     ),
     BambuLabFanEntityDescription(
         key="aux_fan",
         translation_key="aux_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.AUXILIARY),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.AUX_FAN)
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.AUX_FAN
+        ),
     ),
     BambuLabFanEntityDescription(
         key="chamber_fan",
         translation_key="chamber_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.CHAMBER),
-        exists_fn=lambda coordinator: coordinator.get_model().info.device_type not in SWAPTEK_TOOL_COUNT
-                                      and coordinator.get_model().supports_feature(Features.CHAMBER_FAN)
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().info.device_type not in SWAPTEK_TOOL_COUNT
+            and coordinator.get_model().supports_feature(Features.CHAMBER_FAN)
+        ),
     ),
     BambuLabFanEntityDescription(
         key="secondary_aux_fan",
         translation_key="secondary_aux_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.SECONDARY_AUXILIARY),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.SECONDARY_AUX_FAN)
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.SECONDARY_AUX_FAN
+        ),
     ),
     BambuLabFanEntityDescription(
         key="exhaust_fan",
         translation_key="exhaust_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.CHAMBER),
-        exists_fn=lambda coordinator: coordinator.get_model().info.device_type in SWAPTEK_TOOL_COUNT,
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().info.device_type in SWAPTEK_TOOL_COUNT
+        ),
     ),
     BambuLabFanEntityDescription(
         key="h3c_chamber_fan",
         translation_key="chamber_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.H3C_CHAMBER),
-        exists_fn=lambda coordinator: coordinator.get_model().info.device_type == Printers.H3C,
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().info.device_type == Printers.H3C
+        ),
     ),
 )
 
 
 async def async_setup_entry(
-        hass: HomeAssistant,
-        entry: ConfigEntry,
-        async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
@@ -92,14 +104,15 @@ async def async_setup_entry(
 
     LOGGER.debug("FAN::async_setup_entry DONE")
 
+
 class BambuLabFan(BambuLabEntity, FanEntity):
-    """ Defined the Fan"""
+    """Defined the Fan"""
 
     def __init__(
-            self,
-            coordinator: BambuDataUpdateCoordinator,
-            description: BambuLabFanEntityDescription,
-            config_entry: ConfigEntry
+        self,
+        coordinator: BambuDataUpdateCoordinator,
+        description: BambuLabFanEntityDescription,
+        config_entry: ConfigEntry,
     ) -> None:
         """Initialize the fan."""
         self.entity_description = description

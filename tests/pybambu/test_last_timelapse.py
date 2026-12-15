@@ -36,8 +36,12 @@ class TestLastTimelapse(unittest.TestCase):
         self.print_job._close_remote_media_sources = MagicMock()
         self.print_job._remote_file_is_stable = MagicMock(return_value=True)
         self.print_job._download_timelapse_thumbnail = MagicMock()
-        self.print_job._remote_file_aliases = MagicMock(side_effect=lambda candidates, selected: [selected])
-        self.print_job._download_remote_file_atomic = MagicMock(side_effect=self._write_local)
+        self.print_job._remote_file_aliases = MagicMock(
+            side_effect=lambda candidates, selected: [selected]
+        )
+        self.print_job._download_remote_file_atomic = MagicMock(
+            side_effect=self._write_local
+        )
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -118,7 +122,9 @@ class TestLastTimelapse(unittest.TestCase):
 
     def test_failed_download_fires_no_event(self):
         self.print_job._collect_remote_files = MagicMock(return_value=[_remote_file()])
-        self.print_job._download_remote_file_atomic = MagicMock(side_effect=OSError("boom"))
+        self.print_job._download_remote_file_atomic = MagicMock(
+            side_effect=OSError("boom")
+        )
 
         self.print_job._async_download_timelapse()
 
@@ -140,7 +146,9 @@ class TestLastTimelapse(unittest.TestCase):
         self.assertEqual(self.print_job.last_timelapse_path, str(newer))
 
     def test_prune_clears_path_when_file_is_gone(self):
-        self.print_job.last_timelapse_path = str(self.cache / "timelapse" / "missing.mp4")
+        self.print_job.last_timelapse_path = str(
+            self.cache / "timelapse" / "missing.mp4"
+        )
 
         self.print_job.prune_timelapse_files()
 

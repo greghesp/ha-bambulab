@@ -18,7 +18,9 @@ class TestLayerChanged(unittest.TestCase):
 
     def _start_printing(self, layer):
         """Put the job mid-print on the given layer, discarding setup events."""
-        self.print_job.print_update({"gcode_state": "RUNNING", "layer_num": layer, "total_layer_num": 70})
+        self.print_job.print_update(
+            {"gcode_state": "RUNNING", "layer_num": layer, "total_layer_num": 70}
+        )
         self.client.callback.reset_mock()
 
     def test_fires_once_per_new_layer(self):
@@ -30,7 +32,9 @@ class TestLayerChanged(unittest.TestCase):
     def test_layer_is_updated_before_event_fires(self):
         self._start_printing(4)
         seen = []
-        self.client.callback.side_effect = lambda event: seen.append((event, self.print_job.current_layer))
+        self.client.callback.side_effect = lambda event: seen.append(
+            (event, self.print_job.current_layer)
+        )
         self.print_job.print_update({"layer_num": 5})
         self.assertIn((EVENT, 5), seen)
 
@@ -60,7 +64,9 @@ class TestLayerChanged(unittest.TestCase):
         self.assertIn(EVENT, self._events())
 
     def test_does_not_fire_for_first_data_after_restart_mid_print(self):
-        self.print_job.print_update({"gcode_state": "RUNNING", "layer_num": 57, "total_layer_num": 70})
+        self.print_job.print_update(
+            {"gcode_state": "RUNNING", "layer_num": 57, "total_layer_num": 70}
+        )
         self.assertNotIn(EVENT, self._events())
 
     def test_fires_after_print_started(self):

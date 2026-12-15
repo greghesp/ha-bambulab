@@ -37,10 +37,9 @@ CAMERA_IMAGE_SENSOR_DESCRIPION = SwitchEntityDescription(
     entity_category=EntityCategory.CONFIG,
 )
 
+
 async def async_setup_entry(
-        hass: HomeAssistant,
-        entry: ConfigEntry,
-        async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
@@ -60,16 +59,18 @@ async def async_setup_entry(
 
     if not coordinator.get_model().print_fun.mqtt_signature_required:
         if coordinator.get_model().supports_feature(Features.PROMPT_SOUND):
-                async_add_entities([BambuLabPromptSoundSwitch(coordinator, entry)])
+            async_add_entities([BambuLabPromptSoundSwitch(coordinator, entry)])
 
     heaters = getattr(coordinator, "ams_heaters", {})
     for index, ams in coordinator.get_model().ams.data.items():
         if ams is not None and ams.serial in heaters:
             controller = heaters[ams.serial]
-            async_add_entities([
-                AmsHeaterDryingSwitch(coordinator, controller, index),
-                AmsHeaterPowerSwitch(coordinator, controller, index),
-            ])
+            async_add_entities(
+                [
+                    AmsHeaterDryingSwitch(coordinator, controller, index),
+                    AmsHeaterPowerSwitch(coordinator, controller, index),
+                ]
+            )
 
 
 class BambuLabSwitch(BambuLabEntity, SwitchEntity):

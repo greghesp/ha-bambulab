@@ -14,6 +14,7 @@ from .utils import get_Url
 cloudscraper_available = False
 try:
     import cloudscraper
+
     cloudscraper_available = True
 except ImportError:
     cloudscraper_available = False
@@ -21,72 +22,87 @@ except ImportError:
 curl_available = False
 try:
     from curl_cffi import requests as curl_requests
+
     curl_available = True
 except ImportError:
     curl_available = False
 
+
 class ConnectionMechanismEnum(Enum):
-    CLOUDSCRAPER = 1,
-    CURL_CFFI = 2,
+    CLOUDSCRAPER = (1,)
+    CURL_CFFI = (2,)
     REQUESTS = 3
+
 
 if cloudscraper_available:
     CONNECTION_MECHANISM = ConnectionMechanismEnum.CLOUDSCRAPER
 else:
     CONNECTION_MECHANISM = ConnectionMechanismEnum.REQUESTS
 
-IMPERSONATE_BROWSER='chrome'
+IMPERSONATE_BROWSER = "chrome"
+
 
 class CloudflareError(Exception):
     def __init__(self):
         super().__init__("Blocked by Cloudflare")
         self.error_code = 403
 
+
 class CodeRequiredError(Exception):
     def __init__(self):
         super().__init__("Email code required")
         self.error_code = 400
+
 
 class CodeExpiredError(Exception):
     def __init__(self):
         super().__init__("Email code expired")
         self.error_code = 400
 
+
 class CodeIncorrectError(Exception):
     def __init__(self):
         super().__init__("Email code incorrect")
         self.error_code = 400
+
 
 class IncorrectPasswordError(Exception):
     def __init__(self):
         super().__init__("Incorrect password")
         self.error_code = 400
 
+
 class TfaCodeRequiredError(Exception):
     def __init__(self):
         super().__init__("Two factor authentication code required")
         self.error_code = 400
+
 
 class CurlUnavailableError(Exception):
     def __init__(self):
         super().__init__("curl library unavailable")
         self.error_code = 400
 
+
 class CsrfError(Exception):
     def __init__(self):
         super().__init__("Blocked by CSRF cookie requirement")
         self.error_code = 403
+
 
 class CsrfObtainError(Exception):
     def __init__(self):
         super().__init__("Not able to obtain CSRF cookie")
         self.error_code = 403
 
+
 class CloudAuthError(Exception):
     """Bambu Cloud rejected the auth token (HTTP 401/403 that isn't a Cloudflare block)."""
+
     def __init__(self, error_code: int):
         super().__init__(f"Bambu Cloud rejected the auth token ({error_code})")
         self.error_code = error_code
+
 
 AUTH_REJECTED_STATUS_CODES = (401, 403)
 

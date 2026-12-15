@@ -5,6 +5,7 @@ the 3MF's per-filament usage couldn't be assigned to trays. These tests cover th
 now recovered: the print.mapping sent in every full status on newer firmware, and a small record
 of the last observed ams_mapping kept in the integration's file cache for older firmware.
 """
+
 import json
 import os
 import tempfile

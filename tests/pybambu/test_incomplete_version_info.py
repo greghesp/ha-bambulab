@@ -6,8 +6,18 @@ from pybambu.models import Device
 from pybambu.utils import get_sw_version
 
 OTA = {"name": "ota", "sw_ver": "01.10.00.00", "hw_ver": "OTA", "sn": "01P00A000000000"}
-ESP32 = {"name": "esp32", "sw_ver": "01.16.38.70", "hw_ver": "AP04", "sn": "01P00A000000000"}
-AMS = {"name": "ams/0", "sw_ver": "01.00.06.83", "hw_ver": "AMS08", "sn": "00600A000000000"}
+ESP32 = {
+    "name": "esp32",
+    "sw_ver": "01.16.38.70",
+    "hw_ver": "AP04",
+    "sn": "01P00A000000000",
+}
+AMS = {
+    "name": "ams/0",
+    "sw_ver": "01.00.06.83",
+    "hw_ver": "AMS08",
+    "sn": "00600A000000000",
+}
 
 
 def version(*modules):
@@ -46,7 +56,9 @@ class TestIncompleteVersionInfo(unittest.TestCase):
     def test_not_ready_until_the_firmware_version_is_known(self):
         for push_first in (True, False):
             for modules in ((), (ESP32,), (ESP32, AMS)):
-                with self.subTest(push_first=push_first, modules=[m["name"] for m in modules]):
+                with self.subTest(
+                    push_first=push_first, modules=[m["name"] for m in modules]
+                ):
                     self.connect_new_device()
                     if push_first:
                         self.push()

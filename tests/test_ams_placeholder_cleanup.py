@@ -6,6 +6,7 @@ after whichever printer registered it last.
 
 Run in a Home Assistant Python environment; skips when Home Assistant is absent.
 """
+
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -22,7 +23,8 @@ ENTRY_ID = "entry_x6"
 
 def _device(device_id, serial, model, name="X1C_X6SERIAL_AMS_1"):
     return SimpleNamespace(
-        id=device_id, identifiers={(DOMAIN, serial)}, model=model, name=name)
+        id=device_id, identifiers={(DOMAIN, serial)}, model=model, name=name
+    )
 
 
 @pytest.fixture
@@ -31,20 +33,27 @@ def removed_devices(monkeypatch):
 
     def run(devices, *, attached=("AMSSERIAL",), resolved=True):
         registry = MagicMock()
-        monkeypatch.setattr(coordinator_module.device_registry, "async_get", lambda hass: registry)
         monkeypatch.setattr(
-            coordinator_module.device_registry, "async_entries_for_config_entry",
-            lambda reg, entry_id: devices if entry_id == ENTRY_ID else [])
+            coordinator_module.device_registry, "async_get", lambda hass: registry
+        )
+        monkeypatch.setattr(
+            coordinator_module.device_registry,
+            "async_entries_for_config_entry",
+            lambda reg, entry_id: devices if entry_id == ENTRY_ID else [],
+        )
 
         model = MagicMock()
-        model.ams.data = {index: SimpleNamespace(serial=serial)
-                          for index, serial in enumerate(attached)}
+        model.ams.data = {
+            index: SimpleNamespace(serial=serial)
+            for index, serial in enumerate(attached)
+        }
         model.ams_identities_resolved = resolved
 
         coordinator = object.__new__(BambuDataUpdateCoordinator)
         coordinator._hass = coordinator.hass = MagicMock()
         coordinator.config_entry = SimpleNamespace(
-            entry_id=ENTRY_ID, data={"serial": "X6SERIAL", "device_type": "X1C"})
+            entry_id=ENTRY_ID, data={"serial": "X6SERIAL", "device_type": "X1C"}
+        )
         coordinator.client = MagicMock()
         coordinator.client.get_device.return_value = model
         coordinator._reinitialize_sensors = MagicMock()

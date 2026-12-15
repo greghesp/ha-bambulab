@@ -39,12 +39,17 @@ from .pybambu.const import Features, Printers, TempEnum
 @dataclass
 class BambuLabNumberEntityDescriptionMixin:
     """Mixin for required keys."""
+
     value_fn: Callable[..., any]
     set_value_fn: Callable[..., Awaitable[None]]
 
+
 @dataclass
-class BambuLabNumberEntityDescription(NumberEntityDescription, BambuLabNumberEntityDescriptionMixin):
+class BambuLabNumberEntityDescription(
+    NumberEntityDescription, BambuLabNumberEntityDescriptionMixin
+):
     """Sensor entity description for Bambu Lab."""
+
     exists_fn: Callable[..., bool] = lambda _: True
     max_value_fn: Callable[..., float | None] = lambda _: None
 
@@ -58,10 +63,16 @@ NUMBERS: tuple[BambuLabNumberEntityDescription, ...] = (
         icon="mdi:printer-3d-nozzle",
         mode=NumberMode.BOX,
         native_min_value=0,
-        native_max_value=320, # TODO: Determine by actual printer model
+        native_max_value=320,  # TODO: Determine by actual printer model
         native_step=1,
-        value_fn=lambda self: self.coordinator.get_model().temperature.active_nozzle_target_temperature,
-        set_value_fn=lambda self, value: self.coordinator.get_model().temperature.set_target_temp(TempEnum.NOZZLE, value),
+        value_fn=lambda self: (
+            self.coordinator.get_model().temperature.active_nozzle_target_temperature
+        ),
+        set_value_fn=lambda self, value: (
+            self.coordinator.get_model().temperature.set_target_temp(
+                TempEnum.NOZZLE, value
+            )
+        ),
     ),
     BambuLabNumberEntityDescription(
         key="target_bed_temperature",
@@ -73,7 +84,11 @@ NUMBERS: tuple[BambuLabNumberEntityDescription, ...] = (
         native_max_value=120,  # TODO: Determine by actual printer model and voltage
         native_step=1,
         value_fn=lambda self: self.coordinator.get_model().temperature.target_bed_temp,
-        set_value_fn=lambda self, value: self.coordinator.get_model().temperature.set_target_temp(TempEnum.HEATBED, value),
+        set_value_fn=lambda self, value: (
+            self.coordinator.get_model().temperature.set_target_temp(
+                TempEnum.HEATBED, value
+            )
+        ),
     ),
     BambuLabNumberEntityDescription(
         key="target_chamber_temperature",
@@ -85,18 +100,26 @@ NUMBERS: tuple[BambuLabNumberEntityDescription, ...] = (
         native_min_value=0,
         native_max_value=60,  # Default to X1E limit; overridden per-model at init
         native_step=1,
-        value_fn=lambda self: self.coordinator.get_model().temperature.target_chamber_temp,
-        set_value_fn=lambda self, value: self.coordinator.get_model().temperature.set_target_temp(TempEnum.CHAMBER, value),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.ACTIVE_CHAMBER_HEATER),
-        max_value_fn=lambda coordinator: 60 if coordinator.get_model().info.device_type == Printers.X1E else 65,
+        value_fn=lambda self: (
+            self.coordinator.get_model().temperature.target_chamber_temp
+        ),
+        set_value_fn=lambda self, value: (
+            self.coordinator.get_model().temperature.set_target_temp(
+                TempEnum.CHAMBER, value
+            )
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.ACTIVE_CHAMBER_HEATER
+        ),
+        max_value_fn=lambda coordinator: (
+            60 if coordinator.get_model().info.device_type == Printers.X1E else 65
+        ),
     ),
 )
 
 
 async def async_setup_entry(
-        hass: HomeAssistant,
-        entry: ConfigEntry,
-        async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
@@ -108,7 +131,10 @@ async def async_setup_entry(
 
     LOGGER.debug("NUMBER::async_setup_entry")
 
-    if not coordinator.get_model().info.is_hybrid_mode_blocking and not coordinator.get_model().print_fun.mqtt_signature_required:
+    if (
+        not coordinator.get_model().info.is_hybrid_mode_blocking
+        and not coordinator.get_model().print_fun.mqtt_signature_required
+    ):
         for description in NUMBERS:
             if description.exists_fn(coordinator):
                 async_add_entities([BambuLabNumber(coordinator, description, entry)])
@@ -122,26 +148,33 @@ async def async_setup_entry(
     heaters = getattr(coordinator, "ams_heaters", {})
     for index, ams in coordinator.get_model().ams.data.items():
         if ams is not None and ams.serial in heaters:
-            has_temperature = coordinator.get_model().supports_feature(Features.AMS_TEMPERATURE)
-            async_add_entities([
-                AmsHeaterNumber(coordinator, heaters[ams.serial], index, description)
-                for description in AMS_HEATER_NUMBERS
-                # The cutoff would do nothing without an AMS temperature reading.
-                if has_temperature or description.setting != "max_temperature"
-            ])
+            has_temperature = coordinator.get_model().supports_feature(
+                Features.AMS_TEMPERATURE
+            )
+            async_add_entities(
+                [
+                    AmsHeaterNumber(
+                        coordinator, heaters[ams.serial], index, description
+                    )
+                    for description in AMS_HEATER_NUMBERS
+                    # The cutoff would do nothing without an AMS temperature reading.
+                    if has_temperature or description.setting != "max_temperature"
+                ]
+            )
 
     LOGGER.debug("NUMBER::async_setup_entry DONE")
 
 
 class BambuLabNumber(BambuLabEntity, NumberEntity):
-    """ Defined the Number"""
+    """Defined the Number"""
+
     entity_description: BambuLabNumberEntityDescription
 
     def __init__(
-            self,
-            coordinator: BambuDataUpdateCoordinator,
-            description: BambuLabNumberEntityDescription,
-            config_entry: ConfigEntry
+        self,
+        coordinator: BambuDataUpdateCoordinator,
+        description: BambuLabNumberEntityDescription,
+        config_entry: ConfigEntry,
     ) -> None:
         """Initialize the number."""
         self.coordinator = coordinator
@@ -167,6 +200,7 @@ class BambuLabNumber(BambuLabEntity, NumberEntity):
 @dataclass
 class AmsHeaterNumberEntityDescription(NumberEntityDescription):
     """Describes a setting of an external AMS heater controller."""
+
     setting: str = ""
     default: float = 0.0
 
@@ -237,11 +271,11 @@ class AmsHeaterNumber(AMSEntity, RestoreNumber):
     entity_description: AmsHeaterNumberEntityDescription
 
     def __init__(
-            self,
-            coordinator: BambuDataUpdateCoordinator,
-            controller,
-            index: int,
-            description: AmsHeaterNumberEntityDescription,
+        self,
+        coordinator: BambuDataUpdateCoordinator,
+        controller,
+        index: int,
+        description: AmsHeaterNumberEntityDescription,
     ) -> None:
         super().__init__(coordinator)
         self.index = index
@@ -254,8 +288,13 @@ class AmsHeaterNumber(AMSEntity, RestoreNumber):
         last = await self.async_get_last_number_data()
         value = self.entity_description.default
         if last is not None and last.native_value is not None:
-            value = min(max(float(last.native_value), self.native_min_value), self.native_max_value)
-        self.controller.async_restore_settings(**{self.entity_description.setting: value})
+            value = min(
+                max(float(last.native_value), self.native_min_value),
+                self.native_max_value,
+            )
+        self.controller.async_restore_settings(
+            **{self.entity_description.setting: value}
+        )
 
     @property
     def native_value(self) -> float:

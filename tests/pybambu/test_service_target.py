@@ -18,7 +18,9 @@ class TestNormalizeServiceTarget(unittest.TestCase):
         )
 
     def test_plain_strings_are_unchanged(self):
-        self.assertEqual(normalize_service_target({"device_id": "abc"}), {"device_id": "abc"})
+        self.assertEqual(
+            normalize_service_target({"device_id": "abc"}), {"device_id": "abc"}
+        )
 
     def test_input_is_not_mutated(self):
         data = {"device_id": ["abc"]}

@@ -2,6 +2,7 @@
 
 ams_heater.py has no Home Assistant imports, so it runs in the lightweight suite.
 """
+
 from dataclasses import FrozenInstanceError, replace
 
 import pytest
@@ -24,7 +25,9 @@ ENABLED = HeaterSettings(
 
 
 def reading(humidity=30.0, temperature=35.0, online=True):
-    return HeaterReading(humidity=humidity, temperature=temperature, printer_online=online)
+    return HeaterReading(
+        humidity=humidity, temperature=temperature, printer_online=online
+    )
 
 
 def run(settings=ENABLED, rd=None, heater_on=False, on_for_hours=0.0, locked_out=False):
@@ -32,7 +35,10 @@ def run(settings=ENABLED, rd=None, heater_on=False, on_for_hours=0.0, locked_out
 
 
 def test_drying_mode_off_leaves_plug_alone():
-    assert run(settings=replace(ENABLED, drying_enabled=False), rd=reading(humidity=90)) is None
+    assert (
+        run(settings=replace(ENABLED, drying_enabled=False), rd=reading(humidity=90))
+        is None
+    )
 
 
 def test_turns_on_at_or_above_on_threshold():
@@ -91,21 +97,41 @@ def test_lockout_keeps_heater_off_while_still_humid():
 
 def test_zero_max_runtime_means_no_limit():
     settings = replace(ENABLED, max_runtime_hours=0)
-    result = run(settings=settings, rd=reading(humidity=80), heater_on=True, on_for_hours=100)
+    result = run(
+        settings=settings, rd=reading(humidity=80), heater_on=True, on_for_hours=100
+    )
     assert result.on is True
 
 
 @pytest.mark.parametrize(
     ("humidity", "locked_out", "expected"),
-    [(25, True, True), (20, True, True), (26, True, False), (20, False, False), (None, True, False)],
+    [
+        (25, True, True),
+        (20, True, True),
+        (26, True, False),
+        (20, False, False),
+        (None, True, False),
+    ],
 )
 def test_should_clear_lockout(humidity, locked_out, expected):
-    assert should_clear_lockout(ENABLED, reading(humidity=humidity), locked_out) is expected
+    assert (
+        should_clear_lockout(ENABLED, reading(humidity=humidity), locked_out)
+        is expected
+    )
 
 
 @pytest.mark.parametrize(
     ("raw", "expected"),
-    [(None, None), (0, None), (-3, None), (101, None), ("x", None), (45, 45.0), ("37", 37.0), (100, 100.0)],
+    [
+        (None, None),
+        (0, None),
+        (-3, None),
+        (101, None),
+        ("x", None),
+        (45, 45.0),
+        ("37", 37.0),
+        (100, 100.0),
+    ],
 )
 def test_normalize_humidity(raw, expected):
     assert normalize_humidity(raw) == expected

@@ -44,7 +44,10 @@ class TestRemoteMediaSources(unittest.TestCase):
         result = dedupe_remote_files(files)
 
         self.assertEqual(2, len(result))
-        self.assertEqual({"internal", "external"}, {canonical_storage(file.storage) for file in result})
+        self.assertEqual(
+            {"internal", "external"},
+            {canonical_storage(file.storage) for file in result},
+        )
 
     def test_dedupe_prefers_tcp6000_for_same_external_file_alias(self):
         files = [

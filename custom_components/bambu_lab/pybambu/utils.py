@@ -62,7 +62,9 @@ def normalize_service_target(data) -> dict:
         if not isinstance(value, (list, tuple)):
             continue
         if len(value) > 1:
-            raise ValueError(f"only one {key} can be targeted at a time, got {len(value)}")
+            raise ValueError(
+                f"only one {key} can be targeted at a time, got {len(value)}"
+            )
         if value:
             normalized[key] = value[0]
         else:
@@ -117,7 +119,9 @@ def build_print_project_file_command(device_type: Printers | str, data: dict) ->
     command["print"]["layer_inspect"] = data.get("layer_inspect", False)
     command["print"]["use_ams"] = use_ams
     if use_ams:
-        command["print"]["ams_mapping"] = [int(x) for x in data.get("ams_mapping").split(',')]
+        command["print"]["ams_mapping"] = [
+            int(x) for x in data.get("ams_mapping").split(",")
+        ]
     command["print"]["subtask_name"] = os.path.basename(filepath)
     return command
 
@@ -213,11 +217,13 @@ def fan_percentage_to_gcode(fan: FansEnum, percentage: int):
     speed = math.ceil(255 * percentage / 100)
     # Deep copy the template - mutating the shared global corrupts concurrent callers.
     command = copy.deepcopy(SEND_GCODE_TEMPLATE)
-    command['print']['param'] = f"M106 {fanString} S{speed}\n"
+    command["print"]["param"] = f"M106 {fanString} S{speed}\n"
     return command
 
 
-def set_temperature_to_gcode(temp: TempEnum, temperature: int, device_type: Printers | str = ""):
+def set_temperature_to_gcode(
+    temp: TempEnum, temperature: int, device_type: Printers | str = ""
+):
     """Converts a temperature to the gcode command to set that"""
     if temp == TempEnum.NOZZLE:
         tempCommand = "M104"
@@ -227,15 +233,15 @@ def set_temperature_to_gcode(temp: TempEnum, temperature: int, device_type: Prin
         command = copy.deepcopy(SEND_GCODE_TEMPLATE)
         if device_type == Printers.X1E:
             # X1E has no airduct; M141 alone controls the chamber heater.
-            command['print']['param'] = f"M141 S{temperature}\n"
+            command["print"]["param"] = f"M141 S{temperature}\n"
         elif temperature > 40:
-            command['print']['param'] = f"M145 P1\nM141 S{temperature}\n"
+            command["print"]["param"] = f"M145 P1\nM141 S{temperature}\n"
         else:
-            command['print']['param'] = f"M141 S{temperature}\nM145 P0\n"
+            command["print"]["param"] = f"M141 S{temperature}\nM145 P0\n"
         return command
 
     command = copy.deepcopy(SEND_GCODE_TEMPLATE)
-    command['print']['param'] = f"{tempCommand} S{temperature}\n"
+    command["print"]["param"] = f"{tempCommand} S{temperature}\n"
     return command
 
 
@@ -258,7 +264,7 @@ def get_filament_name(idx, custom_filaments: dict):
 
 
 def get_ip_address_from_int(ip_int: int):
-    packed_ip = ip_int.to_bytes(4, 'little')
+    packed_ip = ip_int.to_bytes(4, "little")
     return socket.inet_ntoa(packed_ip)
 
 
@@ -271,7 +277,10 @@ def get_current_stage(id) -> str:
     """Return the human-readable description for a stage action"""
     return CURRENT_STAGE_IDS.get(int(id), "unknown")
 
-def get_HMS_error_text(error_code: str, device_type: Printers | str, preferred_language: str) -> str:
+
+def get_HMS_error_text(
+    error_code: str, device_type: Printers | str, preferred_language: str
+) -> str:
     """
     Return the human-readable description for an HMS error
 
@@ -289,7 +298,10 @@ def get_HMS_error_text(error_code: str, device_type: Printers | str, preferred_l
     """
     return _get_error_text("device_hms", error_code, device_type, preferred_language)
 
-def get_print_error_text(error_code: str, device_type: Printers | str, preferred_language: str) -> str:
+
+def get_print_error_text(
+    error_code: str, device_type: Printers | str, preferred_language: str
+) -> str:
     """
     Return the human-readable description for a print error
 
@@ -307,8 +319,14 @@ def get_print_error_text(error_code: str, device_type: Printers | str, preferred
     """
     return _get_error_text("device_error", error_code, device_type, preferred_language)
 
+
 @functools.lru_cache(maxsize=8)
-def _get_error_text(error_type: str, error_code: str, device_type: Printers | str, preferred_language: str) -> str:
+def _get_error_text(
+    error_type: str,
+    error_code: str,
+    device_type: Printers | str,
+    preferred_language: str,
+) -> str:
     """
     Return the human-readable description for an error
 
@@ -317,7 +335,9 @@ def _get_error_text(error_type: str, error_code: str, device_type: Printers | st
     - Then, default message (empty list)
     - Falls back to English if translation missing
     """
-    LOGGER.debug(f"Looking up {error_type=} {error_code=} {device_type=} {preferred_language=}")
+    LOGGER.debug(
+        f"Looking up {error_type=} {error_code=} {device_type=} {preferred_language=}"
+    )
     error_code = error_code.replace("_", "")
 
     # Candidate locale(s) in priority order
@@ -341,7 +361,8 @@ def _get_error_text(error_type: str, error_code: str, device_type: Printers | st
             if not models:
                 return msg
 
-    return 'unknown'
+    return "unknown"
+
 
 def _load_compressed_json(filename: str) -> dict:
     file_path = Path(__file__).parent / "hms_error_text" / filename
@@ -352,8 +373,10 @@ def _load_compressed_json(filename: str) -> dict:
     with gzip.open(file_path, "rt", encoding="utf-8") as f:
         return json.load(f)
 
+
 def _load_error_data(language: str) -> dict:
     return _load_compressed_json(f"hms_{language}.json.gz")
+
 
 def get_HMS_severity(code: int) -> str:
     uint_code = code >> 16
@@ -429,24 +452,26 @@ def get_printer_type(modules, default):
 
     # Data-driven mapping of reported product_name -> internal printer type code.
     product_map = {
-            "Bambu Lab A1": "A1",
-            "Bambu Lab A1 mini": "A1MINI",
-            "Bambu Lab A2L": "A2L",
-            "Bambu Lab P1P": "P1P",
-            "Bambu Lab P1S": "P1S",
-            "Bambu Lab P2S": "P2S",
-            "Bambu Lab P3C": "P3C",
-            "Bambu Lab H2C": "H2C",
-            "Bambu Lab H3C": "H3C",
-            "Bambu Lab H2D": "H2D",
-            "Bambu Lab H2D Pro": "H2DPRO",
-            "Bambu Lab H2S": "H2S",
-            "Bambu Lab X2D": "X2D",
+        "Bambu Lab A1": "A1",
+        "Bambu Lab A1 mini": "A1MINI",
+        "Bambu Lab A2L": "A2L",
+        "Bambu Lab P1P": "P1P",
+        "Bambu Lab P1S": "P1S",
+        "Bambu Lab P2S": "P2S",
+        "Bambu Lab P3C": "P3C",
+        "Bambu Lab H2C": "H2C",
+        "Bambu Lab H3C": "H3C",
+        "Bambu Lab H2D": "H2D",
+        "Bambu Lab H2D Pro": "H2DPRO",
+        "Bambu Lab H2S": "H2S",
+        "Bambu Lab X2D": "X2D",
     }
 
     for product_name, code in product_map.items():
-            if search(modules, lambda x, name=product_name: x.get("product_name", "") == name):
-                    return code
+        if search(
+            modules, lambda x, name=product_name: x.get("product_name", "") == name
+        ):
+            return code
 
     # Keep a known Swaptek printer's identity when a partial reply omits product_name.
     # The H3C's AP05 board would otherwise be mistaken for an X1C.
@@ -454,24 +479,24 @@ def get_printer_type(modules, default):
         return default
 
     # Legacy identification logic that became unreliable as they started to re-use hw_ver for different models.
-    apNode = search(modules, lambda x: x.get('hw_ver', "").find("AP0") == 0)
+    apNode = search(modules, lambda x: x.get("hw_ver", "").find("AP0") == 0)
     if len(apNode.keys()) > 1:
-        hw_ver = apNode['hw_ver']
-        project_name = apNode.get('project_name', '')
-        if hw_ver == 'AP02':
-            return 'X1E'
-        elif project_name == 'N1':
-            return 'A1MINI'
-        elif hw_ver == 'AP04':
-            if project_name == 'C11':
-                return 'P1P'
-            if project_name == 'C12':
-                return 'P1S'
-        elif hw_ver == 'AP05':
-            if project_name == 'N2S':
-                return 'A1'
-            if project_name == '':
-                return 'X1C'
+        hw_ver = apNode["hw_ver"]
+        project_name = apNode.get("project_name", "")
+        if hw_ver == "AP02":
+            return "X1E"
+        elif project_name == "N1":
+            return "A1MINI"
+        elif hw_ver == "AP04":
+            if project_name == "C11":
+                return "P1P"
+            if project_name == "C12":
+                return "P1S"
+        elif hw_ver == "AP05":
+            if project_name == "N2S":
+                return "A1"
+            if project_name == "":
+                return "X1C"
 
     LOGGER.debug(f"UNKNOWN DEVICE: {modules}'")
     return default
@@ -479,7 +504,7 @@ def get_printer_type(modules, default):
 
 def get_hw_version(modules, default):
     """Retrieve hardware version of printer"""
-    apNode = search(modules, lambda x: x.get('hw_ver', "").find("AP0") == 0)
+    apNode = search(modules, lambda x: x.get("hw_ver", "").find("AP0") == 0)
     if len(apNode.keys()) > 1:
         return apNode.get("hw_ver")
     return default
@@ -487,10 +512,11 @@ def get_hw_version(modules, default):
 
 def get_sw_version(modules, default):
     """Retrieve software version of printer"""
-    ota = search(modules, lambda x: x.get('name', "") == "ota")
+    ota = search(modules, lambda x: x.get("name", "") == "ota")
     if len(ota.keys()) > 1:
         return ota.get("sw_ver") or default
     return default
+
 
 def safe_int(part):
     """Safely convert a version string segment to an integer."""
@@ -498,7 +524,7 @@ def safe_int(part):
         return int(part)
     except ValueError:
         # Extract leading digits for version parts like '0b1' or '1a2'
-        match = re.match(r'^\d+', part)
+        match = re.match(r"^\d+", part)
         if match:
             return int(match.group(0))
         return 0
@@ -508,11 +534,12 @@ def compare_version(version_max, version_min):
     if version_max == "unknown":
         # Happens unavoidably during startup when we don't yet know the current printer firmware version.
         return False
-    maxver = list(map(safe_int, version_max.split('.')))
-    minver = list(map(safe_int, version_min.split('.')))
+    maxver = list(map(safe_int, version_max.split(".")))
+    minver = list(map(safe_int, version_min.split(".")))
 
     # Returns 1 if max > min, -1 if max < min, 0 if equal
     return (maxver > minver) - (maxver < minver)
+
 
 def get_end_time(remaining_time):
     """Calculate the end time of a print"""
@@ -521,7 +548,7 @@ def get_end_time(remaining_time):
 
 
 def round_minute(date: datetime, round_to: int = 1):
-    """ Round datetime object to minutes"""
+    """Round datetime object to minutes"""
     date = date.replace(second=0, microsecond=0)
     delta = date.minute % round_to
     return date.replace(minute=date.minute - delta)
@@ -530,7 +557,7 @@ def round_minute(date: datetime, round_to: int = 1):
 def get_Url(url: str, region: str):
     urlstr = BAMBU_URL[url]
     if region == "China":
-        urlstr = urlstr.replace('.com', '.cn')
+        urlstr = urlstr.replace(".com", ".cn")
     return urlstr
 
 
@@ -544,9 +571,11 @@ def get_upgrade_url(name: str):
         return None
     if response.status_code != 200:
         # Typically a 403 when Cloudflare blocks the request.
-        LOGGER.warning(f"Firmware download page {page_url} returned HTTP {response.status_code}")
+        LOGGER.warning(
+            f"Firmware download page {page_url} returned HTTP {response.status_code}"
+        )
         return None
-    soup = BeautifulSoup(response.text, 'html.parser')
+    soup = BeautifulSoup(response.text, "html.parser")
     selector = soup.select_one(
         "#__next > div > div > div > "
         "div.portal-css-npiem8 > "
@@ -560,6 +589,7 @@ def get_upgrade_url(name: str):
     if selector:
         return selector.get("href")
     return None
+
 
 def upgrade_template(url: str) -> dict:
     """Template for firmware upgrade"""
@@ -582,11 +612,12 @@ def upgrade_template(url: str) -> dict:
     template["upgrade"]["version"] = version
     return template
 
+
 def safe_json_loads(raw_bytes):
     # 1. Try proper UTF-8 first (JSON spec default)
     try:
         return json.loads(raw_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except UnicodeDecodeError, json.JSONDecodeError:
         pass
 
     # 2. Latin-1 fallback: preserves bytes exactly
@@ -597,6 +628,7 @@ def safe_json_loads(raw_bytes):
         LOGGER.error(f"Failed to decode JSON payload: '{text}'")
         LOGGER.error(f"Exception. Type: {type(e)} Args: {e}")
         raise
+
 
 @functools.lru_cache(maxsize=8)
 def get_wiki_url_for_hms_error(hms_code: str, device_type: Printers):

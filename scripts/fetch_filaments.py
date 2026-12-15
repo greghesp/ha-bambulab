@@ -11,11 +11,11 @@ import cloudscraper
 
 
 def get_filaments() -> dict:
-    url = 'https://api.bambulab.com/v1/iot-service/api/slicer/setting?version=1.10.0.89'
+    url = "https://api.bambulab.com/v1/iot-service/api/slicer/setting?version=1.10.0.89"
     scraper = cloudscraper.create_scraper()
     response = scraper.get(url, timeout=10)
     if not response.ok:
-        if 'cloudflare' in response.text:
+        if "cloudflare" in response.text:
             print("CLOUDFLARED")
         raise ValueError(response.status_code)
     if response.json()["filament"] is None:
@@ -30,5 +30,7 @@ data = {f["filament_id"]: f["name"].split("@", 1)[0].strip() for f in get_filame
 output = json.dumps(data, indent=4, sort_keys=True)
 
 script_path = os.path.dirname(__file__)
-with open(f'{script_path}/../custom_components/bambu_lab/pybambu/filaments_detail.json', 'w') as file:
+with open(
+    f"{script_path}/../custom_components/bambu_lab/pybambu/filaments_detail.json", "w"
+) as file:
     file.write(output)

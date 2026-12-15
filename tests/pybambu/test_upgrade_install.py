@@ -33,7 +33,10 @@ class TestUpgradeInstall(unittest.TestCase):
         self.client.publish.assert_not_called()
 
     def test_install_raises_when_firmware_url_cannot_be_parsed(self):
-        with patch("pybambu.models.get_upgrade_url", return_value="https://example.com/not-firmware"):
+        with patch(
+            "pybambu.models.get_upgrade_url",
+            return_value="https://example.com/not-firmware",
+        ):
             with self.assertRaises(FirmwareUpdateError):
                 self.upgrade.install()
         self.client.publish.assert_not_called()
@@ -54,7 +57,9 @@ class TestGetUpgradeUrl(unittest.TestCase):
             self.assertIsNone(get_upgrade_url("a1"))
 
     def test_returns_none_on_request_exception(self):
-        with patch("pybambu.utils.requests.get", side_effect=requests.ConnectionError("down")):
+        with patch(
+            "pybambu.utils.requests.get", side_effect=requests.ConnectionError("down")
+        ):
             self.assertIsNone(get_upgrade_url("a1"))
 
     def test_uses_a_timeout(self):

@@ -1,4 +1,5 @@
 """Provides device triggers for NEW_NAME."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -38,6 +39,7 @@ TRIGGER_SCHEMA = DEVICE_TRIGGER_BASE_SCHEMA.extend(
         vol.Required(CONF_TYPE): vol.In(TRIGGER_TYPES),
     }
 )
+
 
 async def async_get_triggers(
     hass: HomeAssistant, device_id: str

@@ -1,4 +1,5 @@
 """Support for Bambu Lab through MQTT."""
+
 from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
@@ -14,9 +15,9 @@ from .pybambu.const import AIRDUCT_MODES, SPEED_PROFILE, Features
 
 
 async def async_setup_entry(
-        hass: HomeAssistant,
-        entry: ConfigEntry,
-        async_add_entities: AddEntitiesCallback,
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up BambuLab sensor based on a config entry."""
 
@@ -30,7 +31,7 @@ async def async_setup_entry(
     LOGGER.debug("SELECT::async_setup_entry")
     # Unsure if hybrid mode also blocks speed control.
     if not coordinator.get_model().print_fun.mqtt_signature_required:
-        async_add_entities( [ BambuLabSpeedSelect(coordinator) ] )
+        async_add_entities([BambuLabSpeedSelect(coordinator)])
 
         if coordinator.get_model().supports_feature(Features.AIRDUCT_MODE):
             async_add_entities([BambuLabAirductModeSelect(coordinator)])
@@ -51,14 +52,12 @@ class BambuLabSpeedSelect(BambuLabEntity, SelectEntity):
         super().__init__(coordinator=coordinator)
         printer = self.coordinator.get_model().info
         self._attr_unique_id = f"{printer.serial}_Speed"
-        self._attr_options = [
-            speed for i, speed in SPEED_PROFILE.items()
-        ]
+        self._attr_options = [speed for i, speed in SPEED_PROFILE.items()]
 
     @property
     def available(self) -> bool:
         """Return True if entity is available."""
-        return self.coordinator.get_model().print_job.gcode_state == 'RUNNING'
+        return self.coordinator.get_model().print_job.gcode_state == "RUNNING"
 
     @property
     def current_option(self) -> str:
@@ -83,7 +82,8 @@ class BambuLabAirductModeSelect(BambuLabEntity, SelectEntity):
         printer = self.coordinator.get_model().info
         self._attr_unique_id = f"{printer.serial}_AirductMode"
         self._attr_options = [
-            mode for mode in self.coordinator.get_model().info.airduct_modes_available
+            mode
+            for mode in self.coordinator.get_model().info.airduct_modes_available
             if mode != "laser"
         ] or ["cooling", "heating"]
 

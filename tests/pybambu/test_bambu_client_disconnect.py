@@ -19,11 +19,13 @@ class TestAccessDeniedDisconnect(unittest.TestCase):
     Cloud, or raise a repair issue)."""
 
     def setUp(self):
-        self.client = BambuClient({
-            'host': '192.0.2.10',
-            'serial': 'TESTSERIAL123',
-            'enable_camera': False,
-        })
+        self.client = BambuClient(
+            {
+                "host": "192.0.2.10",
+                "serial": "TESTSERIAL123",
+                "enable_camera": False,
+            }
+        )
         self.events = []
         self.client._callback = self.events.append
         self.client.client = MagicMock()
@@ -244,11 +246,13 @@ class TestDisconnectNeverBlocks(unittest.TestCase):
     never runs and the printer stays offline with nothing logged (#2129)."""
 
     def setUp(self):
-        self.client = BambuClient({
-            'host': '192.0.2.10',
-            'serial': 'TESTSERIAL123',
-            'enable_camera': False,
-        })
+        self.client = BambuClient(
+            {
+                "host": "192.0.2.10",
+                "serial": "TESTSERIAL123",
+                "enable_camera": False,
+            }
+        )
         self.client._callback = lambda event: None
         self.client.client = MagicMock()
         self.stuck = _StuckThread()
@@ -292,8 +296,10 @@ class TestChamberConnectTimeout(unittest.TestCase):
             thread.stop()
             raise TimeoutError("timed out")
 
-        with patch("pybambu.bambu_client.socket.create_connection", side_effect=connect), \
-                self.assertNoLogs(LOGGER, level="ERROR"):
+        with (
+            patch("pybambu.bambu_client.socket.create_connection", side_effect=connect),
+            self.assertNoLogs(LOGGER, level="ERROR"),
+        ):
             thread.run()
 
         self.assertEqual(len(timeouts), 1)
