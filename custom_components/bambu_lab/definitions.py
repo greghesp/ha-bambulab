@@ -1450,7 +1450,7 @@ def _ams_zone_value(entity, zone_id, field, converter):
     )
     try:
         return converter(value) if value is not None else None
-    except (TypeError, ValueError, OverflowError):  # fmt: skip
+    except TypeError, ValueError, OverflowError:
         return None
 
 

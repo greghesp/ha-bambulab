@@ -54,7 +54,7 @@ def _item(settings: dict, key: str, index: int) -> str:
 def _number(value: str, cast, default=0):
     try:
         return cast(float(value))
-    except (TypeError, ValueError):  # fmt: skip
+    except TypeError, ValueError:
         return default
 
 
@@ -62,7 +62,7 @@ def parse_project_settings(payload: bytes) -> dict[str, FilamentInfo]:
     """Return {filament_id: FilamentInfo} for the custom filaments in a project_settings.config."""
     try:
         settings = json.loads(payload.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):  # fmt: skip
+    except UnicodeDecodeError, ValueError:
         LOGGER.debug("project_settings.config is not valid JSON")
         return {}
     if not isinstance(settings, dict):

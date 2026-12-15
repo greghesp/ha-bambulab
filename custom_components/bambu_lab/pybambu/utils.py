@@ -39,7 +39,7 @@ from .const import (
 )
 
 
-def search(lst, predicate, default={}):  # noqa: B006
+def search(lst, predicate, default={}):
     """Search an array for a string"""
     if lst is None:
         return default
@@ -617,7 +617,7 @@ def safe_json_loads(raw_bytes):
     # 1. Try proper UTF-8 first (JSON spec default)
     try:
         return json.loads(raw_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except UnicodeDecodeError, json.JSONDecodeError:
         pass
 
     # 2. Latin-1 fallback: preserves bytes exactly
