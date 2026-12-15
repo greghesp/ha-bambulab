@@ -1,11 +1,10 @@
 import json
 import logging
-
-from pathlib import Path
 from enum import (
     IntEnum,
     StrEnum,
 )
+from pathlib import Path
 
 LOGGER = logging.getLogger(__package__)
 

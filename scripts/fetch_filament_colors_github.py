@@ -5,7 +5,6 @@ and save them to custom_components/bambu_lab/pybambu/filament_colors.json.
 
 import json
 import urllib.request
-
 from pathlib import Path
 
 SOURCE_URL = (

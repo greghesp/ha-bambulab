@@ -3,7 +3,6 @@
 The table comes from Bambu Studio, see scripts/fetch_filament_colors_github.py.
 """
 import re
-
 from pathlib import Path
 
 from .const import load_dict

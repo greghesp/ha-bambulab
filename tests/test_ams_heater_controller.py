@@ -15,7 +15,10 @@ pytest.importorskip("homeassistant")
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from custom_components.bambu_lab.ams_heater_controller import AmsHeaterController, async_setup_ams_heaters
+from custom_components.bambu_lab.ams_heater_controller import (
+    AmsHeaterController,
+    async_setup_ams_heaters,
+)
 from custom_components.bambu_lab.number import AMS_HEATER_NUMBERS, AmsHeaterNumber
 
 PLUG = "switch.sunlu_plug"

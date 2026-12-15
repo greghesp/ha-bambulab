@@ -1,11 +1,11 @@
 #import curl_cffi
-from curl_cffi import requests as curl_requests
-
 import argparse
+
 import certifi
 import cloudscraper
 import httpx
 import requests
+from curl_cffi import requests as curl_requests
 
 # Prompt the caller for which connection tech to use
 parser = argparse.ArgumentParser()

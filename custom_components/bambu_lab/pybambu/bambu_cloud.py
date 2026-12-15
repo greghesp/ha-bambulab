@@ -1,12 +1,15 @@
 from __future__ import annotations
-from enum import (
-    Enum,
-)
 
 import base64
 import json
 import time
+from dataclasses import dataclass
+from enum import Enum
+
 import requests
+
+from .const import LOGGER, USER_AGENT, BambuUrl, Printers
+from .utils import get_Url
 
 cloudscraper_available = False
 try:
@@ -31,17 +34,6 @@ if cloudscraper_available:
     CONNECTION_MECHANISM = ConnectionMechanismEnum.CLOUDSCRAPER
 else:
     CONNECTION_MECHANISM = ConnectionMechanismEnum.REQUESTS
-
-from dataclasses import dataclass
-
-from .const import (
-     LOGGER,
-     USER_AGENT,
-     BambuUrl,
-     Printers
-)
-
-from .utils import get_Url
 
 IMPERSONATE_BROWSER='chrome'
 

@@ -4,9 +4,9 @@ from __future__ import annotations
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity, RestoredExtraData
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -18,27 +18,34 @@ from .const import (
     LOGGER,
     MAKERWORLD_DATA,
 )
+from .coordinator import BambuDataUpdateCoordinator
 from .definitions import (
     AIR_PURIFIER_SENSORS,
-    PRINTER_SENSORS,
-    VIRTUAL_TRAY_SENSORS,
     AMS_SENSORS,
-    HOTEND_RACK_SENSORS,
-    HOTEND_RACK_HOTEND_SENSORS,
-    SWAPTEK_FAN_ENTITY_KEYS,
-    X2D_TRANSLATION_KEYS,
-    MAKERWORLD_SENSORS,
     FILAMENT_INVENTORY_SENSORS,
+    HOTEND_RACK_HOTEND_SENSORS,
+    HOTEND_RACK_SENSORS,
+    MAKERWORLD_SENSORS,
+    PRINTER_SENSORS,
+    SWAPTEK_FAN_ENTITY_KEYS,
+    VIRTUAL_TRAY_SENSORS,
+    X2D_TRANSLATION_KEYS,
     BambuLabAMSSensorEntityDescription,
     BambuLabHotendRackSensorEntityDescription,
     BambuLabMakerWorldSensorEntityDescription,
     BambuLabSensorEntityDescription,
 )
-from .coordinator import BambuDataUpdateCoordinator
-from .makerworld import MakerWorldDataUpdateCoordinator, MakerWorldEntity
 from .filamentinventory import BambuFilamentCoordinator
-from .models import AirPurifierEntity, BambuLabEntity, AMSEntity, VirtualTrayEntity, HotendRackEntity, FilamentInventoryEntity
-from .pybambu.const import Features, Printers, SWAPTEK_TOOL_COUNT
+from .makerworld import MakerWorldDataUpdateCoordinator, MakerWorldEntity
+from .models import (
+    AirPurifierEntity,
+    AMSEntity,
+    BambuLabEntity,
+    FilamentInventoryEntity,
+    HotendRackEntity,
+    VirtualTrayEntity,
+)
+from .pybambu.const import SWAPTEK_TOOL_COUNT, Features, Printers
 
 
 def _migrate_h3c_storage_entities(registry, entry_id, printer):

@@ -4,7 +4,6 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
-
 from pybambu.const import Printers
 from pybambu.models import HotendRack, Info
 

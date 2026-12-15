@@ -3,8 +3,8 @@
 import unittest
 from unittest.mock import MagicMock
 
-from pybambu.utils import ams_tray_spool_loaded
 from pybambu.models import AMSTray
+from pybambu.utils import ams_tray_spool_loaded
 
 
 class TestAMSTraySpoolLoaded(unittest.TestCase):

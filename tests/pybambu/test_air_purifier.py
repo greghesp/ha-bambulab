@@ -3,10 +3,9 @@
 import unittest
 from unittest.mock import MagicMock
 
-from pybambu.air_purifier import AirPurifier, PURIFIER_GEARS
+from pybambu.air_purifier import PURIFIER_GEARS, AirPurifier
 from pybambu.commands import GET_VERSION
 from pybambu.models import Device
-
 
 OTA = {"name": "ota", "sw_ver": "01.00.00.00", "hw_ver": "OTA"}
 E1_VERSION = {"command": "get_version", "module": [OTA, {

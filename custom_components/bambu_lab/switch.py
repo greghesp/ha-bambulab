@@ -1,23 +1,20 @@
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.helpers.event import async_track_state_change_event
-from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.helpers.entity import EntityCategory
-
-from .const import DOMAIN, LOGGER, Options
-from .models import AMSEntity, BambuLabEntity
-from .pybambu.const import Features
-
 from homeassistant.components.switch import (
     SwitchEntity,
     SwitchEntityDescription,
 )
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.restore_state import RestoreEntity
 
+from .const import DOMAIN, LOGGER, Options
 from .coordinator import BambuDataUpdateCoordinator
-
+from .models import AMSEntity, BambuLabEntity
+from .pybambu.const import Features
 
 PROMPT_SOUND_SWITCH_DESCRIPTION = SwitchEntityDescription(
     key="prompt_sound",

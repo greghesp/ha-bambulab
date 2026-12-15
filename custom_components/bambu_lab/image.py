@@ -11,8 +11,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, LOGGER, Options
 from .coordinator import BambuDataUpdateCoordinator
-from .models import BambuLabEntity
 from .definitions import BambuLabSensorEntityDescription
+from .models import BambuLabEntity
 from .pybambu.const import Features
 
 CHAMBER_IMAGE_SENSOR = BambuLabSensorEntityDescription(

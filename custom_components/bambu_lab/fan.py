@@ -1,10 +1,10 @@
-from dataclasses import dataclass
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from homeassistant.components.fan import (
     FanEntity,
+    FanEntityDescription,
     FanEntityFeature,
-    FanEntityDescription
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -15,7 +15,7 @@ from .const import DOMAIN, LOGGER
 from .coordinator import BambuDataUpdateCoordinator
 from .definitions import SWAPTEK_FAN_ENTITY_KEYS, X2D_TRANSLATION_KEYS
 from .models import AirPurifierEntity, BambuLabEntity
-from .pybambu.const import Features, FansEnum, Printers, SWAPTEK_TOOL_COUNT
+from .pybambu.const import SWAPTEK_TOOL_COUNT, FansEnum, Features, Printers
 
 
 @dataclass

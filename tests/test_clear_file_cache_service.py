@@ -12,6 +12,7 @@ import pytest
 pytest.importorskip("homeassistant")
 
 from homeassistant.core import Event
+
 from custom_components.bambu_lab.const import (
     DOMAIN,
     SERVICE_CALL_EVENT,

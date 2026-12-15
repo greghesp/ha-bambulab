@@ -7,7 +7,6 @@ import json
 from types import SimpleNamespace
 
 import pytest
-
 from pybambu.bambu_client import BambuClient
 
 RENAME_EVENT = "event_printer_name_update"

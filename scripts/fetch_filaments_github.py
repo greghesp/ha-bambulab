@@ -2,13 +2,13 @@
 Script to fetch filament data from Bambu Lab's GitHub repository and save it to a JSON file.
 """
 
-import aiohttp
 import asyncio
 import json
 import os
-
 from collections import OrderedDict
 from pathlib import Path
+
+import aiohttp
 
 # Get the directory where the script is located
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))

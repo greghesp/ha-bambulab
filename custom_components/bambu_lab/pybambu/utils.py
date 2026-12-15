@@ -7,34 +7,38 @@ import json
 import logging
 import math
 import os
-import requests
-import socket
 import re
+import socket
 import time
-
 from datetime import datetime, timedelta, timezone
-from urllib.parse import quote, urlparse, urlunparse
-from urllib3.exceptions import ReadTimeoutError
-from bs4 import BeautifulSoup
 from pathlib import Path
+from urllib.parse import quote, urlparse, urlunparse
 
+import requests
+from bs4 import BeautifulSoup
+
+from .commands import (
+    PRINT_PROJECT_FILE_TEMPLATE,
+    SEND_GCODE_TEMPLATE,
+    UPGRADE_CONFIRM_TEMPLATE,
+)
 from .const import (
-    CURRENT_STAGE_IDS,
-    SPEED_PROFILE,
-    FILAMENT_NAMES,
-    HMS_SEVERITY_LEVELS,
-    HMS_MODULES,
-    LOGGER,
+    AMS_TRAY_STATE_LEGACY_MAX,
     BAMBU_URL,
+    CURRENT_STAGE_IDS,
+    FILAMENT_NAMES,
+    HMS_MODULES,
+    HMS_SEVERITY_LEVELS,
+    LEGACY_SDCARD_PRINTERS,
+    LOGGER,
+    SPEED_PROFILE,
+    SWAPTEK_TOOL_COUNT,
+    AMSTrayStateFlags,
     FansEnum,
     Printers,
     TempEnum,
-    AMSTrayStateFlags,
-    SWAPTEK_TOOL_COUNT,
-    AMS_TRAY_STATE_LEGACY_MAX,
-    LEGACY_SDCARD_PRINTERS,
 )
-from .commands import PRINT_PROJECT_FILE_TEMPLATE, SEND_GCODE_TEMPLATE, UPGRADE_CONFIRM_TEMPLATE
+
 
 def search(lst, predicate, default={}):
     """Search an array for a string"""

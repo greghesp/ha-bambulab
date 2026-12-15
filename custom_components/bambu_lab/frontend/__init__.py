@@ -5,17 +5,14 @@ import logging
 import os
 import pathlib
 
-from packaging.version import parse
-
-from homeassistant.core import HomeAssistant
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import __version__
+from homeassistant.core import HomeAssistant
 
+from ..const import BAMBU_LAB_CARDS, URL_BASE
 from ..pybambu.utils import (
     compare_version,
 )
-
-from ..const import BAMBU_LAB_CARDS, URL_BASE, LOGGER
 
 _LOGGER = logging.getLogger(__name__)
 

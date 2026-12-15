@@ -8,7 +8,8 @@ printer. See BambuClient.connect() in bambu_client.py.
 """
 import json
 import os
-from typing import Dict, Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 
 from .const import LOGGER
 from .utils import safe_json_loads
@@ -29,8 +30,8 @@ class MockMQTTClient:
     def __init__(self, mock: str):
         LOGGER.debug(f"********************** RUNNING IN MOCK MODE '{mock}'")
         self.connected = False
-        self.subscribed_topics: Dict[str, Callable] = {}
-        self.published_messages: Dict[str, list] = {}
+        self.subscribed_topics: dict[str, Callable] = {}
+        self.published_messages: dict[str, list] = {}
         self._on_connect = None
         self._on_message = None
         self._on_disconnect = None
@@ -61,7 +62,7 @@ class MockMQTTClient:
         if self._on_disconnect:
             self._on_disconnect(None, None, 0)
 
-    def subscribe(self, topic: str, callback: Optional[Callable] = None) -> None:
+    def subscribe(self, topic: str, callback: Callable | None = None) -> None:
         """Subscribe to a topic and store the callback."""
         self.subscribed_topics[topic] = callback
 
@@ -127,7 +128,7 @@ class MockMQTTClient:
         """Set the on_disconnect callback."""
         self._on_disconnect = callback
 
-    def simulate_message(self, topic: str, payload: Dict[str, Any]) -> None:
+    def simulate_message(self, topic: str, payload: dict[str, Any]) -> None:
         """Simulate receiving a message on a topic."""
         if topic in self.subscribed_topics:
             callback = self.subscribed_topics[topic]

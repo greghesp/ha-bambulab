@@ -5,7 +5,6 @@ ams_heater.py has no Home Assistant imports, so it runs in the lightweight suite
 from dataclasses import replace
 
 import pytest
-
 from ams_heater import (
     HeaterReading,
     HeaterSettings,

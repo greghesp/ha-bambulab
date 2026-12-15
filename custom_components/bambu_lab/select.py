@@ -1,16 +1,16 @@
 """Support for Bambu Lab through MQTT."""
 from __future__ import annotations
 
+from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.components.select import SelectEntity
 
 from .const import DOMAIN, LOGGER
-from .pybambu.const import Features, SPEED_PROFILE, AIRDUCT_MODES
 from .coordinator import BambuDataUpdateCoordinator
 from .models import BambuLabEntity
+from .pybambu.const import AIRDUCT_MODES, SPEED_PROFILE, Features
 
 
 async def async_setup_entry(

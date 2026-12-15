@@ -14,6 +14,7 @@ import pytest
 pytest.importorskip("homeassistant")
 
 from homeassistant.helpers.typing import UNDEFINED
+
 from custom_components.bambu_lab.definitions import AMS_BINARY_SENSORS, AMS_SENSORS
 from custom_components.bambu_lab.pybambu.models import AMSInstance
 

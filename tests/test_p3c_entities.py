@@ -8,7 +8,10 @@ import pytest
 
 pytest.importorskip("homeassistant")
 
-from custom_components.bambu_lab.button import BambuLabHotendRackButton, async_setup_entry
+from custom_components.bambu_lab.button import (
+    BambuLabHotendRackButton,
+    async_setup_entry,
+)
 from custom_components.bambu_lab.const import DOMAIN
 from custom_components.bambu_lab.definitions import (
     AMS_BINARY_SENSORS,
@@ -18,7 +21,7 @@ from custom_components.bambu_lab.definitions import (
     PRINTER_SENSORS,
 )
 from custom_components.bambu_lab.fan import FANS, BambuLabFan
-from custom_components.bambu_lab.pybambu.const import Features, FansEnum, Printers
+from custom_components.bambu_lab.pybambu.const import FansEnum, Features, Printers
 from custom_components.bambu_lab.sensor import BambuLabSensor
 
 TOOL_COUNTS = {Printers.H3C: 9, Printers.P3C: 7}
