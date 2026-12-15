@@ -30,11 +30,7 @@ from .ams_heater import (
     MIN_HUMIDITY,
     MIN_TEMPERATURE,
 )
-from .const import (
-    DOMAIN,
-    LOGGER,
-    Options,
-)
+from .const import DOMAIN, LOGGER
 from .coordinator import BambuDataUpdateCoordinator
 from .models import AMSEntity, BambuLabEntity
 from .pybambu.const import Features, Printers, TempEnum

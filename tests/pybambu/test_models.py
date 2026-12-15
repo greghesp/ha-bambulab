@@ -1,6 +1,5 @@
 import io
 import json
-import logging
 import os
 import tempfile
 import time
@@ -1372,6 +1371,7 @@ class TestPrintJob(unittest.TestCase):
         from datetime import timedelta
 
         from pybambu.utils import get_end_time
+
         self.client._device.info.usage_hours = 0.0
         self.print_job.gcode_state = "RUNNING"
         self.print_job.start_time = get_end_time(0) - timedelta(hours=26)

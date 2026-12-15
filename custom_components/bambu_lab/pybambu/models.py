@@ -15,9 +15,8 @@ import threading
 import time
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
-from typing import List, Union
 from zipfile import ZipFile
 
 from dateutil import parser, tz
@@ -2728,7 +2727,7 @@ class PrintJob:
                 return result
         return None
 
-    def _attempt_ftp_download(self, ftp) -> Union[str, None]:
+    def _attempt_ftp_download(self, ftp) -> str | None:
 
         filenames_to_try = []
 
@@ -2894,7 +2893,7 @@ class PrintJob:
         return deleted_count
 
     @staticmethod
-    def _cache_entry_size(primary_file: Path, extra_extensions: List[str]) -> int:
+    def _cache_entry_size(primary_file: Path, extra_extensions: list[str]) -> int:
         """Size in bytes of a cached file plus any sidecars that are pruned with it."""
         size = 0
         base_name = os.path.splitext(primary_file)[0]

@@ -16,7 +16,6 @@ from urllib.parse import quote, urlparse, urlunparse
 
 import requests
 from bs4 import BeautifulSoup
-from urllib3.exceptions import ReadTimeoutError
 
 from .commands import (
     PRINT_PROJECT_FILE_TEMPLATE,

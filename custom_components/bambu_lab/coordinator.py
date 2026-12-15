@@ -6,13 +6,13 @@ import functools
 import os
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry, entity_registry, issue_registry
 from homeassistant.helpers import entity_registry as er
@@ -26,13 +26,11 @@ from .const import (
     CLEAR_FILE_CACHE_PRINTS,
     CLEAR_FILE_CACHE_TIMELAPSE,
     CLEAR_FILE_CACHE_TYPES,
-    DEFAULT_FILAMENT_INVENTORY_INTERVAL,
     DOMAIN,
     FILAMENT_DATA,
     FILAMENT_INVENTORY_DATA,
     LOGGER,
     LOGGERFORHA,
-    OPTION_FILAMENT_INVENTORY_INTERVAL,
     OPTION_NAME,
     PLATFORMS,
     SERVICE_CALL_EVENT,
@@ -65,7 +63,6 @@ from .pybambu.const import (
     AMS_PLACEHOLDER_SERIALS,
     Features,
 )
-from .pybambu.models import FilamentInventory
 from .pybambu.utils import (
     ams_tray_number_from_unique_id,
     build_print_project_file_command,
@@ -1919,7 +1916,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         return files
 
     @staticmethod
-    def _cache_sidecar_extensions(file_type: str) -> List[str]:
+    def _cache_sidecar_extensions(file_type: str) -> list[str]:
         if file_type == 'prints':
             return ['.jpg', '.jpeg', '.png', '.slice_info.config', '.gcode']
         if file_type in ['gcode', 'timelapse']:
@@ -1927,7 +1924,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         return []
 
     @staticmethod
-    def _cache_part_patterns(file_type: str) -> List[str]:
+    def _cache_part_patterns(file_type: str) -> list[str]:
         type_patterns = {
             'prints': ['*.3mf.part'],
             'gcode': ['*.gcode.part'],
@@ -1936,7 +1933,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         return type_patterns.get(file_type, [])
 
     @staticmethod
-    def _cache_sidecar_paths(file_path: Path, file_type: str) -> List[Path]:
+    def _cache_sidecar_paths(file_path: Path, file_type: str) -> list[Path]:
         return [file_path.with_suffix(extension) for extension in BambuDataUpdateCoordinator._cache_sidecar_extensions(file_type)]
 
     async def delete_cached_file(self, relative_path: str) -> dict[str, Any]:
@@ -1988,7 +1985,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         LOGGER.info("Deleted cached file %s (%d files)", file_path, deleted_count)
         return {"success": True, "deleted_count": deleted_count}
 
-    async def clear_file_cache(self, file_type: str = 'all') -> Dict[str, Any]:
+    async def clear_file_cache(self, file_type: str = "all") -> dict[str, Any]:
         """Clear the file cache."""
         cache_dir = self.get_file_cache_directory()
         if not cache_dir or not os.path.exists(cache_dir):
