@@ -108,25 +108,25 @@ class TestPrintFunRemoteDrying(unittest.TestCase):
         self.fun = PrintFun(client=MagicMock())
 
     # A1 on 01.08.01.00 with an AMS 2 Pro, issue #2109: no fun2 in the full report.
-    def test_absent_fun2_means_no_remote_drying(self):
+    def test_absent_fun2_does_not_advertise_remote_drying(self):
         self.fun.print_update({"flag3": 221839})
-        self.assertFalse(self.fun.remote_drying_supported)
+        self.assertFalse(self.fun.remote_drying_advertised)
 
     # H2D on 01.04.20.00, issue #2254.
-    def test_h2d_fun2_with_bit5_supports_remote_drying(self):
+    def test_h2d_fun2_with_bit5_advertises_remote_drying(self):
         self.fun.print_update({"fun2": "1001A131F7"})
-        self.assertTrue(self.fun.remote_drying_supported)
+        self.assertTrue(self.fun.remote_drying_advertised)
 
     # H2C on 01.00.11.19, issue #1894.
-    def test_fun2_without_bit5_means_no_remote_drying(self):
+    def test_fun2_without_bit5_does_not_advertise_remote_drying(self):
         self.fun.print_update({"fun2": "E"})
-        self.assertFalse(self.fun.remote_drying_supported)
+        self.assertFalse(self.fun.remote_drying_advertised)
 
     def test_fun2_is_kept_across_incremental_frames(self):
         self.fun.print_update({"fun2": "B7B77"})
         self.fun.print_update({"gcode_state": "IDLE"})
-        self.assertTrue(self.fun.remote_drying_supported)
+        self.assertTrue(self.fun.remote_drying_advertised)
 
-    def test_unparseable_fun2_means_no_remote_drying(self):
+    def test_unparseable_fun2_does_not_advertise_remote_drying(self):
         self.fun.print_update({"fun2": "not-hex"})
-        self.assertFalse(self.fun.remote_drying_supported)
+        self.assertFalse(self.fun.remote_drying_advertised)

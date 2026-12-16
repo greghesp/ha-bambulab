@@ -521,7 +521,11 @@ class Device:
                 return self.supports_sw_version("01.08.50.18")
             return True
         elif feature == Features.AMS_REMOTE_DRYING:
-            return self.print_fun.remote_drying_supported
+            # A1 and P1 printers acknowledge the drying command but ignore it unless "fun2"
+            # advertises it. Others, such as the X1C, can start drying without the flag.
+            if model in (a1_printers | p1_printers):
+                return self.print_fun.remote_drying_advertised
+            return True
         elif feature == Features.AMS_DRYING_SETTINGS:
             if model in p2_printers:
                 return self.supports_sw_version("01.01.50.40")
@@ -7058,11 +7062,11 @@ class PrintFun:
         return self._encryption_enabled
 
     @property
-    def remote_drying_supported(self) -> bool:
-        """Whether the firmware accepts AMS drying commands over the network.
+    def remote_drying_advertised(self) -> bool:
+        """Whether the firmware advertises remote AMS drying (Bambu Studio's condition).
 
-        Printers that don't report "fun2" (A1, P1 series) acknowledge the command
-        with "success" but never start drying.
+        A missing flag doesn't prove that the command is ignored: drying starts on an X1C
+        that doesn't advertise it (PR #2411). Use Features.AMS_REMOTE_DRYING instead.
         """
         from .const import Print_Fun2_Values
 
