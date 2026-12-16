@@ -153,7 +153,8 @@
       "no_working_credentials": "No hay credenciales de impresora Bambu Cloud que funcionen disponibles para esta cuenta.",
       "no_ams": "Aún no se ha identificado ningún AMS en esta impresora. Espere a que la impresora se conecte e informe sus unidades AMS y vuelva a intentarlo.",
       "device_not_found": "Esta impresora no está en la cuenta de Bambu Cloud. Inténtalo de nuevo e inicia sesión con la cuenta a la que está vinculada la impresora.",
-      "device_list_failed": "No se pudo obtener la lista de impresoras de Bambu Cloud. Si su inicio de sesión guardado ha caducado, vuelva a configurarlo y elija la nube de Bambu Lab para iniciar sesión. De lo contrario, verifique el registro de Home Assistant e inténtelo nuevamente."
+      "device_list_failed": "No se pudo obtener la lista de impresoras de Bambu Cloud. Si su inicio de sesión guardado ha caducado, vuelva a configurarlo y elija la nube de Bambu Lab para iniciar sesión. De lo contrario, verifique el registro de Home Assistant e inténtelo nuevamente.",
+      "camera_relay_not_supported": "Un relé compartido requiere una entrada de impresora cargada con una cámara RTSP."
     },
     "error": {
       "cannot_connect": "Error al conectar",
@@ -180,7 +181,8 @@
       "saved_login_failed": "Bambu Cloud no aceptó el inicio de sesión guardado para esta impresora. Elija la nube de Bambu Lab para iniciar sesión nuevamente o el modo Lan para mantener la impresora solo en una conexión local.",
       "panda_cannot_connect": "Ningún dispositivo de este tipo respondió en esa dirección. Verifique la dirección IP o el nombre del host y que esté en la misma red.",
       "panda_invalid_host": "Ingrese solo la dirección IP o el nombre de host, por ejemplo 192.168.1.50.",
-      "panda_duplicate_host": "Cada dispositivo Panda necesita su propia dirección."
+      "panda_duplicate_host": "Cada dispositivo Panda necesita su propia dirección.",
+      "invalid_camera_relay_url": "Ingrese una URL de retransmisión válida con el esquema y el host requeridos. Una URL de instantánea requiere una URL de transmisión de retransmisión."
     },
     "step": {
       "init": {
@@ -286,6 +288,14 @@
         "data_description": {
           "panda_breath_host": "Por ejemplo 192.168.1.50 o PandaBreath.local",
           "panda_pwr_host": "Por lo general, el interruptor al que está conectada la impresora. Al apagar su salida de energía, se apaga la impresora."
+        }
+      },
+      "camera_relay": {
+        "title": "Retransmisión de cámara compartida",
+        "description": "Opcional: utilice un relé local existente como go2rtc para esta impresora. Primero configure una conexión ascendente persistente en el relé. La integración no instala ni gestiona el relé. Deje ambos campos vacíos para restaurar la cámara directa. El visor de cámara HA predeterminado aún elige su propio modo de reproducción; consulte la documentación del relé de la cámara para ver un ejemplo de tarjeta MSE.",
+        "data": {
+          "camera_relay_stream": "URL de transmisión de retransmisión (rtsp:// o rtsps://)",
+          "camera_relay_snapshot": "URL de instantánea JPEG de retransmisión (opcional, http:// o https://)"
         }
       }
     }
@@ -1513,7 +1523,8 @@
         "makerworld": "Cuenta MakerWorld",
         "ams_heater": "Calentador o secador AMS externo (enchufe inteligente)",
         "filament_inventory": "Inventario de filamentos",
-        "panda_devices": "Dispositivos BIQU Panda (Respiración, Estado, PWR)"
+        "panda_devices": "Dispositivos BIQU Panda (Respiración, Estado, PWR)",
+        "camera_relay": "Relé de cámara compartida (impresoras RTSP)"
       }
     }
   },

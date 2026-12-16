@@ -153,7 +153,8 @@
       "cloudflare": "Cloudflare bağlantı girişimini engelledi.",
       "curl_unavailable": "curl_cffi kütüphanesi kullanılamıyor.",
       "no_working_credentials": "Bu hesap için çalışan Bambu Cloud yazıcı kimlik bilgileri bulunmuyor.",
-      "no_ams": "Bu yazıcıda henüz AMS algılanmadı. Yazıcının bağlanmasını ve AMS ünitelerini bildirmesini bekleyin, ardından yeniden deneyin."
+      "no_ams": "Bu yazıcıda henüz AMS algılanmadı. Yazıcının bağlanmasını ve AMS ünitelerini bildirmesini bekleyin, ardından yeniden deneyin.",
+      "camera_relay_not_supported": "Paylaşılan röle, RTSP kameralı yüklü bir yazıcı girişi gerektirir."
     },
     "error": {
       "cannot_connect": "Bağlantı kurulamadı",
@@ -180,7 +181,8 @@
       "saved_login_failed": "Bambu Cloud, bu yazıcı için kayıtlı oturum açma bilgilerini kabul etmedi. Tekrar oturum açmak için Bambu Lab bulutunu veya yazıcıyı yalnızca yerel bağlantıda tutmak için Lan Modunu seçin.",
       "panda_cannot_connect": "Bu adreste bu türden hiçbir cihaz yanıtlanmadı. IP adresini veya ana bilgisayar adını ve aynı ağda olup olmadığını kontrol edin.",
       "panda_invalid_host": "Yalnızca IP adresini veya ana bilgisayar adını girin; örneğin 192.168.1.50.",
-      "panda_duplicate_host": "Her Panda cihazının kendi adresine ihtiyacı vardır."
+      "panda_duplicate_host": "Her Panda cihazının kendi adresine ihtiyacı vardır.",
+      "invalid_camera_relay_url": "Gerekli şema ve ana makineye sahip geçerli bir geçiş URL'si girin. Anlık görüntü URL'si, geçiş akışı URL'sini gerektirir."
     },
     "step": {
       "ams_heater": {
@@ -286,6 +288,14 @@
         "data_description": {
           "panda_breath_host": "Örneğin 192.168.1.50 veya PandaBreath.local",
           "panda_pwr_host": "Genellikle yazıcının takılı olduğu anahtar. Güç çıkışının kapatılması yazıcıyı da kapatır."
+        }
+      },
+      "camera_relay": {
+        "title": "Paylaşılan kamera rölesi",
+        "description": "İsteğe bağlı: bu yazıcı için go2rtc gibi mevcut bir yerel röleyi kullanın. Önce rölede kalıcı bir yukarı akış bağlantısı yapılandırın. Entegrasyon röleyi kurmaz veya yönetmez. Doğrudan kamerayı geri yüklemek için her iki alanı da boş bırakın. Varsayılan HA kamera görüntüleyici hala kendi oynatma modunu seçmektedir; MSE kartı örneği için kamera rölesi belgelerine bakın.",
+        "data": {
+          "camera_relay_stream": "Aktarma akışı URL'si (rtsp:// veya rtsps://)",
+          "camera_relay_snapshot": "Aktarma JPEG anlık görüntü URL'si (isteğe bağlı, http:// veya https://)"
         }
       }
     }
@@ -1513,7 +1523,8 @@
         "makerworld": "MakerWorld hesap istatistikleri",
         "ams_heater": "Harici AMS ısıtıcısı veya kurutucusu (akıllı priz)",
         "filament_inventory": "Filament envanteri",
-        "panda_devices": "BIQU Panda cihazları (Nefes, Durum, PWR)"
+        "panda_devices": "BIQU Panda cihazları (Nefes, Durum, PWR)",
+        "camera_relay": "Paylaşılan kamera rölesi (RTSP yazıcıları)"
       }
     }
   },

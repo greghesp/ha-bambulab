@@ -153,7 +153,8 @@
       "no_working_credentials": "Ingen fungerende Bambu Cloud-printerlegitimationsoplysninger er tilgængelige for denne konto.",
       "no_ams": "Ingen AMS er blevet identificeret på denne printer endnu. Vent på, at printeren har oprettet forbindelse og rapporterer sine AMS-enheder, og prøv derefter igen.",
       "device_not_found": "Denne printer er ikke på Bambu Cloud-kontoen. Prøv igen og log ind med den konto, som printeren er bundet til.",
-      "device_list_failed": "Kunne ikke hente printerlisten fra Bambu Cloud. Hvis dit gemte login er udløbet, skal du omkonfigurere igen og vælge Bambu Lab cloud for at logge på. Ellers skal du tjekke Home Assistant-loggen og prøve igen."
+      "device_list_failed": "Kunne ikke hente printerlisten fra Bambu Cloud. Hvis dit gemte login er udløbet, skal du omkonfigurere igen og vælge Bambu Lab cloud for at logge på. Ellers skal du tjekke Home Assistant-loggen og prøve igen.",
+      "camera_relay_not_supported": "Et delt relæ kræver en indlæst printerindgang med et RTSP-kamera."
     },
     "error": {
       "cannot_connect": "Forbindelse mislykkedes",
@@ -180,7 +181,8 @@
       "saved_login_failed": "Bambu Cloud accepterede ikke det gemte login til denne printer. Vælg Bambu Lab cloud for at logge på igen, eller Lan Mode for kun at holde printeren på en lokal forbindelse.",
       "panda_cannot_connect": "Ingen enhed af denne type svarede på den adresse. Tjek IP-adressen eller værtsnavnet, og at det er på det samme netværk.",
       "panda_invalid_host": "Indtast kun IP-adressen eller værtsnavnet, for eksempel 192.168.1.50.",
-      "panda_duplicate_host": "Hver Panda-enhed har brug for sin egen adresse."
+      "panda_duplicate_host": "Hver Panda-enhed har brug for sin egen adresse.",
+      "invalid_camera_relay_url": "Indtast en gyldig relæ-URL med det påkrævede skema og vært. En snapshot-URL kræver en relæstream-URL."
     },
     "step": {
       "init": {
@@ -286,6 +288,14 @@
         "data_description": {
           "panda_breath_host": "For eksempel 192.168.1.50 eller PandaBreath.local",
           "panda_pwr_host": "Normalt er den kontakt, som printeren er tilsluttet. Hvis du slukker for dens strømudgang, slukkes printeren."
+        }
+      },
+      "camera_relay": {
+        "title": "Delt kamerarelæ",
+        "description": "Valgfrit: Brug et eksisterende lokalt relæ såsom go2rtc til denne printer. Konfigurer først én vedvarende opstrømsforbindelse i relæet. Integrationen installerer eller administrerer ikke relæet. Lad begge felter være tomme for at gendanne det direkte kamera. Standard HA-kamerafremviseren vælger stadig sin egen afspilningstilstand; se dokumentationen til kamerarelæet for et eksempel på et MSE-kort.",
+        "data": {
+          "camera_relay_stream": "Relæstream-URL (rtsp:// eller rtsps://)",
+          "camera_relay_snapshot": "Relæ JPEG snapshot URL (valgfrit, http:// eller https://)"
         }
       }
     }
@@ -1513,7 +1523,8 @@
         "makerworld": "MakerWorld-konto",
         "ams_heater": "Ekstern AMS varmelegeme eller tørretumbler (smart stik)",
         "filament_inventory": "Filament inventar",
-        "panda_devices": "BIQU Panda-enheder (ånde, status, PWR)"
+        "panda_devices": "BIQU Panda-enheder (ånde, status, PWR)",
+        "camera_relay": "Delt kamerarelæ (RTSP-printere)"
       }
     }
   },

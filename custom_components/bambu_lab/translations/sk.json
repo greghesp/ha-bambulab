@@ -153,7 +153,8 @@
       "no_working_credentials": "Pre tento účet nie sú k dispozícii žiadne funkčné poverenia tlačiarne Bambu Cloud.",
       "no_ams": "Na tejto tlačiarni zatiaľ nebol identifikovaný žiadny AMS. Počkajte, kým sa tlačiareň pripojí a nahlási svoje jednotky AMS, potom skúste znova.",
       "device_not_found": "Táto tlačiareň nie je v účte Bambu Cloud. Skúste to znova a prihláste sa pomocou účtu, ku ktorému je tlačiareň viazaná.",
-      "device_list_failed": "Nepodarilo sa získať zoznam tlačiarní z Bambu Cloud. Ak platnosť vášho uloženého prihlasovacieho mena vypršala, znova ho prekonfigurujte a na prihlásenie vyberte cloud Bambu Lab. V opačnom prípade skontrolujte protokol Home Assistant a skúste to znova."
+      "device_list_failed": "Nepodarilo sa získať zoznam tlačiarní z Bambu Cloud. Ak platnosť vášho uloženého prihlasovacieho mena vypršala, znova ho prekonfigurujte a na prihlásenie vyberte cloud Bambu Lab. V opačnom prípade skontrolujte protokol Home Assistant a skúste to znova.",
+      "camera_relay_not_supported": "Zdieľané relé vyžaduje načítanú položku tlačiarne s kamerou RTSP."
     },
     "error": {
       "cannot_connect": "Nepodarilo sa pripojiť",
@@ -180,7 +181,8 @@
       "saved_login_failed": "Bambu Cloud neprijal uložené prihlasovacie údaje pre túto tlačiareň. Ak sa chcete znova prihlásiť, vyberte cloud Bambu Lab alebo režim LAN, ak chcete tlačiareň ponechať iba na lokálnom pripojení.",
       "panda_cannot_connect": "Na tejto adrese neodpovedalo žiadne zariadenie tohto typu. Skontrolujte IP adresu alebo názov hostiteľa a či je v rovnakej sieti.",
       "panda_invalid_host": "Zadajte iba IP adresu alebo názov hostiteľa, napríklad 192.168.1.50.",
-      "panda_duplicate_host": "Každé zariadenie Panda potrebuje svoju vlastnú adresu."
+      "panda_duplicate_host": "Každé zariadenie Panda potrebuje svoju vlastnú adresu.",
+      "invalid_camera_relay_url": "Zadajte platnú adresu URL prenosu s požadovanou schémou a hostiteľom. Adresa URL snímky vyžaduje adresu URL prenosového streamu."
     },
     "step": {
       "init": {
@@ -286,6 +288,14 @@
         "data_description": {
           "panda_breath_host": "Napríklad 192.168.1.50 alebo PandaBreath.local",
           "panda_pwr_host": "Zvyčajne je to prepínač, do ktorého je tlačiareň zapojená. Vypnutím výstupného napájania sa tlačiareň vypne."
+        }
+      },
+      "camera_relay": {
+        "title": "Relé zdieľanej kamery",
+        "description": "Voliteľné: pre túto tlačiareň použite existujúce lokálne relé, ako je go2rtc. Najprv nakonfigurujte jedno trvalé upstream pripojenie v relé. Integrácia neinštaluje ani nespravuje relé. Ak chcete obnoviť priamu kameru, nechajte obe polia prázdne. Predvolený prehliadač HA kamery si stále vyberá svoj vlastný režim prehrávania; príklad karty MSE nájdete v dokumentácii k relé kamery.",
+        "data": {
+          "camera_relay_stream": "Adresa URL prenosového streamu (rtsp:// alebo rtsps://)",
+          "camera_relay_snapshot": "Webová adresa prenosu snímky JPEG (voliteľné, http:// alebo https://)"
         }
       }
     }
@@ -1513,7 +1523,8 @@
         "makerworld": "Účet MakerWorld",
         "ams_heater": "Externý ohrievač alebo sušička AMS (inteligentná zástrčka)",
         "filament_inventory": "Inventár vlákien",
-        "panda_devices": "Zariadenia BIQU Panda (Breath, Status, PWR)"
+        "panda_devices": "Zariadenia BIQU Panda (Breath, Status, PWR)",
+        "camera_relay": "Relé zdieľaného fotoaparátu (tlačiarne RTSP)"
       }
     }
   },

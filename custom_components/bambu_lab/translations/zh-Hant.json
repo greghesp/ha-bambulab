@@ -153,7 +153,8 @@
       "no_working_credentials": "此帳戶沒有可用的 Bambu Cloud 印表機憑證。",
       "no_ams": "此打印机上尚未识别出 AMS。等待印表機連接並報告其 AMS 單位，然後重試。",
       "device_not_found": "該印表機不在 Bambu 雲端帳戶中。重試並使用印表機綁定的帳戶登入。",
-      "device_list_failed": "無法從Bambu雲端取得印表機清單。如果您儲存的登入資訊已過期，請重新重新配置並選擇 Bambu Lab 雲端進行登入。否則請檢查 Home Assistant 日誌並重試。"
+      "device_list_failed": "無法從Bambu雲端取得印表機清單。如果您儲存的登入資訊已過期，請重新重新配置並選擇 Bambu Lab 雲端進行登入。否則請檢查 Home Assistant 日誌並重試。",
+      "camera_relay_not_supported": "共享中繼需要載入具有 RTSP 相機的印表機條目。"
     },
     "error": {
       "cannot_connect": "連線失敗",
@@ -180,7 +181,8 @@
       "saved_login_failed": "Bambu Cloud 不接受為此印表機所儲存的登入資訊。選擇 Bambu Lab 雲端重新登錄，或選擇 LAN 模式以僅將印表機保持在本機連線。",
       "panda_cannot_connect": "沒有該類型的設備在該位址應答。檢查 IP 位址或主機名稱並確保其位於相同網路中。",
       "panda_invalid_host": "僅輸入 IP 位址或主機名，例如 192.168.1.50。",
-      "panda_duplicate_host": "每個 Panda 設備都需要自己的位址。"
+      "panda_duplicate_host": "每個 Panda 設備都需要自己的位址。",
+      "invalid_camera_relay_url": "輸入具有所需方案和主機的有效中繼 URL。快照 URL 需要中繼流 URL。"
     },
     "step": {
       "init": {
@@ -286,6 +288,14 @@
         "data_description": {
           "panda_breath_host": "例如 192.168.1.50 或 PandaBreath.local",
           "panda_pwr_host": "通常是印表機插入的開關。關閉電源輸出會關閉印表機。"
+        }
+      },
+      "camera_relay": {
+        "title": "共享相機中繼",
+        "description": "可選：為此印表機使用現有的本地中繼，例如 go2rtc。首先在中繼配置一個持久的上游連線。整合不安裝或管理繼電器。將兩個欄位留空以恢復直接相機。預設的HA攝影機檢視器仍選擇自己的播放模式；有關 MSE 卡範例，請參閱相機繼電器文件。",
+        "data": {
+          "camera_relay_stream": "中繼流 URL（rtsp:// 或 rtsps://）",
+          "camera_relay_snapshot": "中繼 JPEG 快照 URL（可選，http:// 或 https://）"
         }
       }
     }
@@ -1513,7 +1523,8 @@
         "makerworld": "創客世界帳戶",
         "ams_heater": "外部 AMS 加熱器或乾燥器（智慧插頭）",
         "filament_inventory": "長絲庫存",
-        "panda_devices": "BIQU Panda 設備（呼吸、狀態、PWR）"
+        "panda_devices": "BIQU Panda 設備（呼吸、狀態、PWR）",
+        "camera_relay": "共享相機中繼（RTSP 印表機）"
       }
     }
   },

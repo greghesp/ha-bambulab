@@ -153,7 +153,8 @@
       "no_working_credentials": "Er zijn geen werkende Bambu Cloud-printergegevens beschikbaar voor dit account.",
       "no_ams": "Er is nog geen AMS geïdentificeerd op deze printer. Wacht tot de printer verbinding heeft gemaakt en de AMS-eenheden heeft gerapporteerd en probeer het vervolgens opnieuw.",
       "device_not_found": "Deze printer staat niet in het Bambu Cloud-account. Probeer het opnieuw en log in met het account waaraan de printer is gekoppeld.",
-      "device_list_failed": "Kan de printerlijst niet ophalen van Bambu Cloud. Als uw opgeslagen login is verlopen, configureer dan opnieuw en kies Bambu Lab cloud om in te loggen. Controleer anders het Home Assistant-logboek en probeer het opnieuw."
+      "device_list_failed": "Kan de printerlijst niet ophalen van Bambu Cloud. Als uw opgeslagen login is verlopen, configureer dan opnieuw en kies Bambu Lab cloud om in te loggen. Controleer anders het Home Assistant-logboek en probeer het opnieuw.",
+      "camera_relay_not_supported": "Voor een gedeeld relais is een geladen printeringang met een RTSP-camera vereist."
     },
     "error": {
       "cannot_connect": "Verbinden mislukt",
@@ -180,7 +181,8 @@
       "saved_login_failed": "Bambu Cloud heeft de opgeslagen login voor deze printer niet geaccepteerd. Kies Bambu Lab cloud om opnieuw in te loggen, of Lan Mode om de printer alleen op een lokale verbinding te houden.",
       "panda_cannot_connect": "Geen enkel apparaat van dit type antwoordde op dat adres. Controleer het IP-adres of de hostnaam en of deze zich op hetzelfde netwerk bevinden.",
       "panda_invalid_host": "Voer alleen het IP-adres of de hostnaam in, bijvoorbeeld 192.168.1.50.",
-      "panda_duplicate_host": "Elk Panda-apparaat heeft een eigen adres nodig."
+      "panda_duplicate_host": "Elk Panda-apparaat heeft een eigen adres nodig.",
+      "invalid_camera_relay_url": "Voer een geldige relay-URL in met het vereiste schema en de host. Voor een momentopname-URL is een relaystream-URL vereist."
     },
     "step": {
       "init": {
@@ -286,6 +288,14 @@
         "data_description": {
           "panda_breath_host": "Bijvoorbeeld 192.168.1.50 of PandaBreath.local",
           "panda_pwr_host": "Meestal is dit de schakelaar waarop de printer is aangesloten. Als u de stroomuitvoer uitschakelt, wordt de printer uitgeschakeld."
+        }
+      },
+      "camera_relay": {
+        "title": "Gedeeld camerarelais",
+        "description": "Optioneel: gebruik voor deze printer een bestaand lokaal relais zoals go2rtc. Configureer eerst één permanente stroomopwaartse verbinding in het relais. De integratie installeert of beheert het relais niet. Laat beide velden leeg om de directe camera te herstellen. De standaard HA-cameraviewer kiest nog steeds zijn eigen afspeelmodus; zie de camerarelaisdocumentatie voor een voorbeeld van een MSE-kaart.",
+        "data": {
+          "camera_relay_stream": "Relaystream-URL (rtsp:// of rtsps://)",
+          "camera_relay_snapshot": "Relay JPEG-snapshot-URL (optioneel, http:// of https://)"
         }
       }
     }
@@ -1513,7 +1523,8 @@
         "makerworld": "MakerWorld-account",
         "ams_heater": "Externe AMS verwarming of droger (smart plug)",
         "filament_inventory": "Filamentinventaris",
-        "panda_devices": "BIQU Panda-apparaten (Adem, Status, PWR)"
+        "panda_devices": "BIQU Panda-apparaten (Adem, Status, PWR)",
+        "camera_relay": "Gedeeld camerarelais (RTSP-printers)"
       }
     }
   },

@@ -153,7 +153,8 @@
       "no_working_credentials": "이 계정에는 작동 중인 Bambu 클라우드 프린터 자격 증명이 없습니다.",
       "no_ams": "이 프린터에서는 아직 AMS가 식별되지 않았습니다. 프린터가 연결되어 AMS 장치를 보고할 때까지 기다린 후 다시 시도하십시오.",
       "device_not_found": "이 프린터는 Bambu Cloud 계정에 없습니다. 다시 시도하고 프린터가 연결된 계정으로 로그인하세요.",
-      "device_list_failed": "Bambu Cloud에서 프린터 목록을 가져오지 못했습니다. 저장된 로그인이 만료된 경우 다시 구성하고 Bambu Lab 클라우드를 선택하여 로그인하세요. 그렇지 않으면 홈어시스턴트 로그를 확인하고 다시 시도하세요."
+      "device_list_failed": "Bambu Cloud에서 프린터 목록을 가져오지 못했습니다. 저장된 로그인이 만료된 경우 다시 구성하고 Bambu Lab 클라우드를 선택하여 로그인하세요. 그렇지 않으면 홈어시스턴트 로그를 확인하고 다시 시도하세요.",
+      "camera_relay_not_supported": "공유 릴레이에는 RTSP 카메라가 로드된 프린터 항목이 필요합니다."
     },
     "error": {
       "cannot_connect": "연결에 실패했습니다.",
@@ -180,7 +181,8 @@
       "saved_login_failed": "Bambu Cloud가 이 프린터에 대해 저장된 로그인을 수락하지 않았습니다. 다시 로그인하려면 Bambu Lab 클라우드를 선택하고, 프린터를 로컬 연결로만 유지하려면 Lan 모드를 선택하세요.",
       "panda_cannot_connect": "이 유형의 장치는 해당 주소에서 응답하지 않습니다. IP 주소나 호스트 이름이 동일한 네트워크에 있는지 확인하세요.",
       "panda_invalid_host": "IP 주소나 호스트 이름만 입력하세요(예: 192.168.1.50).",
-      "panda_duplicate_host": "각 Panda 장치에는 자체 주소가 필요합니다."
+      "panda_duplicate_host": "각 Panda 장치에는 자체 주소가 필요합니다.",
+      "invalid_camera_relay_url": "필수 구성표 및 호스트와 함께 유효한 릴레이 URL을 입력하세요. 스냅샷 URL에는 릴레이 스트림 URL이 필요합니다."
     },
     "step": {
       "init": {
@@ -286,6 +288,14 @@
         "data_description": {
           "panda_breath_host": "예를 들어 192.168.1.50 또는 PandaBreath.local",
           "panda_pwr_host": "일반적으로 프린터가 연결되는 스위치입니다. 전원 출력을 끄면 프린터도 꺼집니다."
+        }
+      },
+      "camera_relay": {
+        "title": "공유 카메라 릴레이",
+        "description": "선택 사항: 이 프린터에 go2rtc와 같은 기존 로컬 릴레이를 사용합니다. 먼저 릴레이에서 하나의 영구 업스트림 연결을 구성합니다. 통합은 릴레이를 설치하거나 관리하지 않습니다. 직접 카메라를 복원하려면 두 필드를 모두 비워 두세요. 기본 HA 카메라 뷰어는 여전히 자체 재생 모드를 선택합니다. MSE 카드 예제는 카메라 릴레이 설명서를 참조하세요.",
+        "data": {
+          "camera_relay_stream": "릴레이 스트림 URL(rtsp:// 또는 rtsps://)",
+          "camera_relay_snapshot": "릴레이 JPEG 스냅샷 URL(선택 사항, http:// 또는 https://)"
         }
       }
     }
@@ -1513,7 +1523,8 @@
         "makerworld": "메이커월드 계정",
         "ams_heater": "외부 AMS 히터 또는 건조기(스마트 플러그)",
         "filament_inventory": "필라멘트 재고",
-        "panda_devices": "BIQU Panda 장치(브레스, 상태, PWR)"
+        "panda_devices": "BIQU Panda 장치(브레스, 상태, PWR)",
+        "camera_relay": "공유 카메라 릴레이(RTSP 프린터)"
       }
     }
   },

@@ -153,7 +153,8 @@
       "no_working_credentials": "Dla tego konta nie są dostępne żadne działające dane uwierzytelniające drukarki Bambu Cloud.",
       "no_ams": "W tej drukarce nie zidentyfikowano jeszcze żadnego modułu AMS. Poczekaj, aż drukarka połączy się i zgłosi swoje jednostki AMS, a następnie spróbuj ponownie.",
       "device_not_found": "Ta drukarka nie znajduje się na koncie Bambu Cloud. Spróbuj ponownie i zaloguj się na konto, z którym powiązana jest drukarka.",
-      "device_list_failed": "Nie udało się pobrać listy drukarek z Bambu Cloud. Jeśli Twój zapisany login wygasł, skonfiguruj ponownie i wybierz chmurę Bambu Lab, aby się zalogować. W przeciwnym razie sprawdź dziennik Home Assistant i spróbuj ponownie."
+      "device_list_failed": "Nie udało się pobrać listy drukarek z Bambu Cloud. Jeśli Twój zapisany login wygasł, skonfiguruj ponownie i wybierz chmurę Bambu Lab, aby się zalogować. W przeciwnym razie sprawdź dziennik Home Assistant i spróbuj ponownie.",
+      "camera_relay_not_supported": "Przekaźnik współdzielony wymaga wpisu załadowanej drukarki z kamerą RTSP."
     },
     "error": {
       "cannot_connect": "Nie udało się połączyć",
@@ -180,7 +181,8 @@
       "saved_login_failed": "Bambu Cloud nie zaakceptował zapisanego loginu dla tej drukarki. Wybierz chmurę Bambu Lab, aby zalogować się ponownie, lub tryb LAN, aby drukarka pozostawała tylko w połączeniu lokalnym.",
       "panda_cannot_connect": "Żadne urządzenie tego typu nie odpowiedziało pod tym adresem. Sprawdź adres IP lub nazwę hosta i czy znajduje się w tej samej sieci.",
       "panda_invalid_host": "Wpisz tylko adres IP lub nazwę hosta, na przykład 192.168.1.50.",
-      "panda_duplicate_host": "Każde urządzenie Panda potrzebuje własnego adresu."
+      "panda_duplicate_host": "Każde urządzenie Panda potrzebuje własnego adresu.",
+      "invalid_camera_relay_url": "Wprowadź prawidłowy adres URL przekaźnika z wymaganym schematem i hostem. Adres URL migawki wymaga adresu URL strumienia przekaźnikowego."
     },
     "step": {
       "init": {
@@ -286,6 +288,14 @@
         "data_description": {
           "panda_breath_host": "Na przykład 192.168.1.50 lub PandaBreath.local",
           "panda_pwr_host": "Zwykle jest to przełącznik, do którego podłączona jest drukarka. Wyłączenie wyjścia zasilania powoduje wyłączenie drukarki."
+        }
+      },
+      "camera_relay": {
+        "title": "Wspólny przekaźnik kamery",
+        "description": "Opcjonalnie: użyj istniejącego lokalnego przekaźnika, takiego jak go2rtc dla tej drukarki. Najpierw skonfiguruj jedno stałe połączenie upstream w przekaźniku. Integracja nie instaluje przekaźnika ani nie zarządza nim. Pozostaw oba pola puste, aby przywrócić kamerę bezpośrednią. Domyślna przeglądarka kamery HA nadal wybiera własny tryb odtwarzania; zobacz dokumentację przekaźnika kamery, aby zapoznać się z przykładem karty MSE.",
+        "data": {
+          "camera_relay_stream": "Adres URL strumienia przekaźnika (rtsp:// lub rtsp://)",
+          "camera_relay_snapshot": "Adres URL migawki JPEG przekaźnika (opcjonalnie, http:// lub https://)"
         }
       }
     }
@@ -1513,7 +1523,8 @@
         "makerworld": "Konto MakerWorld",
         "ams_heater": "Zewnętrzny grzejnik lub suszarka AMS (inteligentna wtyczka)",
         "filament_inventory": "Inwentarz włókien",
-        "panda_devices": "Urządzenia BIQU Panda (Breath, Status, PWR)"
+        "panda_devices": "Urządzenia BIQU Panda (Breath, Status, PWR)",
+        "camera_relay": "Wspólny przekaźnik kamery (drukarki RTSP)"
       }
     }
   },

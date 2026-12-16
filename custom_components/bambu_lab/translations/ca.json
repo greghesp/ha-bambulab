@@ -153,7 +153,8 @@
       "no_working_credentials": "No hi ha cap credencial d'impressora de Bambu Cloud disponible per a aquest compte.",
       "no_ams": "Encara no s'ha identificat cap AMS en aquesta impressora. Espereu que la impressora es connecti i informi de les seves unitats AMS i, a continuació, torneu-ho a provar.",
       "device_not_found": "Aquesta impressora no es troba al compte de Bambu Cloud. Torneu-ho a provar i inicieu la sessió amb el compte al qual està vinculada la impressora.",
-      "device_list_failed": "No s'ha pogut obtenir la llista d'impressores de Bambu Cloud. Si el vostre inici de sessió desat ha caducat, torneu a configurar-lo i seleccioneu Bambu Lab cloud per iniciar la sessió. En cas contrari, comproveu el registre de Home Assistant i torneu-ho a provar."
+      "device_list_failed": "No s'ha pogut obtenir la llista d'impressores de Bambu Cloud. Si el vostre inici de sessió desat ha caducat, torneu a configurar-lo i seleccioneu Bambu Lab cloud per iniciar la sessió. En cas contrari, comproveu el registre de Home Assistant i torneu-ho a provar.",
+      "camera_relay_not_supported": "Un relé compartit requereix una entrada d'impressora carregada amb una càmera RTSP."
     },
     "error": {
       "cannot_connect": "Error de connexió.",
@@ -180,7 +181,8 @@
       "saved_login_failed": "Bambu Cloud no va acceptar l'inici de sessió desat per a aquesta impressora. Trieu el núvol Bambu Lab per iniciar la sessió de nou o el mode Lan per mantenir la impressora només en una connexió local.",
       "panda_cannot_connect": "Cap dispositiu d'aquest tipus no va respondre a aquesta adreça. Comproveu l'adreça IP o el nom d'amfitrió i que estigui a la mateixa xarxa.",
       "panda_invalid_host": "Introduïu només l'adreça IP o el nom d'amfitrió, per exemple 192.168.1.50.",
-      "panda_duplicate_host": "Cada dispositiu Panda necessita la seva pròpia adreça."
+      "panda_duplicate_host": "Cada dispositiu Panda necessita la seva pròpia adreça.",
+      "invalid_camera_relay_url": "Introduïu un URL de retransmissió vàlid amb l'esquema i l'amfitrió necessaris. L'URL d'una instantània requereix un URL de flux de retransmissió."
     },
     "step": {
       "init": {
@@ -286,6 +288,14 @@
         "data_description": {
           "panda_breath_host": "Per exemple, 192.168.1.50 o PandaBreath.local",
           "panda_pwr_host": "Normalment l'interruptor al qual està connectada la impressora. Si apagueu la seva sortida d'energia, la impressora s'apaga."
+        }
+      },
+      "camera_relay": {
+        "title": "Relé de càmera compartida",
+        "description": "Opcional: utilitzeu un relé local existent com ara go2rtc per a aquesta impressora. Configureu primer una connexió amunt persistent al relé. La integració no instal·la ni gestiona el relé. Deixeu els dos camps buits per restaurar la càmera directa. El visualitzador de la càmera HA predeterminat encara tria el seu propi mode de reproducció; consulteu la documentació del relé de la càmera per obtenir un exemple de targeta MSE.",
+        "data": {
+          "camera_relay_stream": "URL del flux de retransmissió (rtsp:// o rtsps://)",
+          "camera_relay_snapshot": "Retransmet l'URL de la instantània JPEG (opcional, http:// o https://)"
         }
       }
     }
@@ -1513,7 +1523,8 @@
         "makerworld": "Compte de MakerWorld",
         "ams_heater": "Escalfador o assecador AMS extern (endoll intel·ligent)",
         "filament_inventory": "Inventari de filaments",
-        "panda_devices": "Dispositius BIQU Panda (Breath, Status, PWR)"
+        "panda_devices": "Dispositius BIQU Panda (Breath, Status, PWR)",
+        "camera_relay": "Relé de càmera compartida (impressores RTSP)"
       }
     }
   },
