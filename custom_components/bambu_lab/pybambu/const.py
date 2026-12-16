@@ -398,8 +398,8 @@ class Print_Fun_Values(IntEnum):
 class Print_Fun2_Values(IntEnum):
     # "fun2" is a hex string of any length, numbered from the lowest bit, as in
     # Bambu Studio's DevUtil::get_flag_bits_no_border.
-    # Bit 5: the firmware accepts ams_filament_drying from the network. Bambu Studio
-    # (is_support_remote_dry) only offers remote drying when it is set.
+    # Bit 5: the firmware advertises remote AMS drying. Bambu Studio (is_support_remote_dry)
+    # only offers it when set, but some printers (X1C) accept the command without it.
     REMOTE_DRYING = 0x00000020
 
 
