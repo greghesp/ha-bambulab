@@ -1,13 +1,20 @@
 from io import BytesIO
 
+from aiohttp import ClientError
 from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.components.stream import Stream
 from homeassistant.components.stream.const import CONF_USE_WALLCLOCK_AS_TIMESTAMPS
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from PIL import Image, ImageDraw
 
+from .camera_relay import (
+    CONF_CAMERA_RELAY_SNAPSHOT,
+    CONF_CAMERA_RELAY_STREAM,
+    RelaySnapshotClient,
+)
 from .const import DOMAIN, LOGGER, Options
 from .coordinator import BambuDataUpdateCoordinator
 from .definitions import BambuLabSensorEntityDescription
@@ -92,6 +99,11 @@ class BambuLabRtspCamera(BambuLabEntity, Camera):
 
         self._attr_unique_id = f"{config_entry.data['serial']}_camera"
         self._access_code = config_entry.options.get("access_code", "")
+        self._relay_stream = config_entry.options.get(CONF_CAMERA_RELAY_STREAM, "")
+        self._relay_snapshot_url = config_entry.options.get(
+            CONF_CAMERA_RELAY_SNAPSHOT, ""
+        )
+        self._relay_snapshot: RelaySnapshotClient | None = None
 
         super().__init__(coordinator=coordinator)
         Camera.__init__(self)
@@ -132,9 +144,27 @@ class BambuLabRtspCamera(BambuLabEntity, Camera):
 
     @property
     def use_stream_for_stills(self) -> bool:
-        return True
+        return not bool(self._relay_stream and self._relay_snapshot_url)
+
+    async def async_camera_image(self, width=None, height=None) -> bytes | None:
+        """Use the relay JPEG endpoint without starting a second printer stream."""
+        if not (self._relay_stream and self._relay_snapshot_url):
+            return await super().async_camera_image(width, height)
+        if self._relay_snapshot is None:
+            self._relay_snapshot = RelaySnapshotClient(
+                async_get_clientsession(self.hass), self._relay_snapshot_url
+            )
+        try:
+            return await self._relay_snapshot.async_get_image()
+        except ClientError, TimeoutError, ValueError:
+            # URLs/exceptions can contain authentication. Don't log them, and
+            # don't open the direct printer connection as a fallback.
+            LOGGER.debug("Shared camera snapshot unavailable for %s", self.entity_id)
+            return None
 
     async def stream_source(self) -> str | None:
+        if self._relay_stream:
+            return self._relay_stream
         # go2rtc checks the certificate when the URL contains a hostname, but not when
         # it contains an IP address. The printer's certificate never carries the user's
         # hostname, so the connection fails unless the name is resolved here.
@@ -155,6 +185,8 @@ class BambuLabRtspCamera(BambuLabEntity, Camera):
     def _stream_source(self, host: str | None = None) -> str | None:
         if not self.coordinator.get_option_enabled(Options.CAMERA):
             return None
+        if self._relay_stream:
+            return self._relay_stream
         model = self.coordinator.get_model()
         return get_authenticated_rtsp_url(
             model.camera.rtsp_url,

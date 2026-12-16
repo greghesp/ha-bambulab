@@ -33,6 +33,8 @@ TO_REDACT = [
     "cover",
     "deviceId",
     "modelId",
+    "camera_relay_stream",
+    "camera_relay_snapshot",
 ]
 
 

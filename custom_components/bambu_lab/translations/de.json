@@ -153,7 +153,8 @@
       "no_working_credentials": "Für dieses Konto sind keine funktionierenden Anmeldeinformationen für den Bambu Cloud-Drucker verfügbar.",
       "no_ams": "Auf diesem Drucker wurde noch kein AMS identifiziert. Warten Sie, bis der Drucker eine Verbindung hergestellt hat und seine AMS-Einheiten meldet, und versuchen Sie es dann erneut.",
       "device_not_found": "Dieser Drucker ist nicht im Bambu Cloud-Konto. Versuchen Sie es erneut und melden Sie sich mit dem Konto an, an das der Drucker gebunden ist.",
-      "device_list_failed": "Die Druckerliste konnte nicht von Bambu Cloud abgerufen werden. Wenn Ihr gespeichertes Login abgelaufen ist, konfigurieren Sie es erneut und wählen Sie die Bambu Lab-Cloud, um sich anzumelden. Überprüfen Sie andernfalls das Home Assistant-Protokoll und versuchen Sie es erneut."
+      "device_list_failed": "Die Druckerliste konnte nicht von Bambu Cloud abgerufen werden. Wenn Ihr gespeichertes Login abgelaufen ist, konfigurieren Sie es erneut und wählen Sie die Bambu Lab-Cloud, um sich anzumelden. Überprüfen Sie andernfalls das Home Assistant-Protokoll und versuchen Sie es erneut.",
+      "camera_relay_not_supported": "Ein gemeinsamer Stream benötigt einen geladenen Druckereintrag mit RTSP-Kamera."
     },
     "error": {
       "cannot_connect": "Es konnte keine Verbindung hergestellt werden. Überprüfen Sie die Anmeldeinformationen.",
@@ -180,7 +181,8 @@
       "saved_login_failed": "Bambu Cloud hat den gespeicherten Login für diesen Drucker nicht akzeptiert. Wählen Sie die Bambu Lab-Cloud, um sich erneut anzumelden, oder den Lan-Modus, um den Drucker nur über eine lokale Verbindung zu betreiben.",
       "panda_cannot_connect": "Unter dieser Adresse hat kein Gerät dieses Typs geantwortet. Überprüfen Sie die IP-Adresse oder den Hostnamen und stellen Sie sicher, dass er sich im selben Netzwerk befindet.",
       "panda_invalid_host": "Geben Sie nur die IP-Adresse oder den Hostnamen ein, zum Beispiel 192.168.1.50.",
-      "panda_duplicate_host": "Jedes Panda-Gerät benötigt eine eigene Adresse."
+      "panda_duplicate_host": "Jedes Panda-Gerät benötigt eine eigene Adresse.",
+      "invalid_camera_relay_url": "Eine gültige Relay-URL mit passendem Protokoll und Host eingeben. Eine Schnappschuss-URL benötigt auch eine Relay-Stream-URL."
     },
     "step": {
       "init": {
@@ -286,6 +288,14 @@
         "data_description": {
           "panda_breath_host": "Zum Beispiel 192.168.1.50 oder PandaBreath.local",
           "panda_pwr_host": "Normalerweise der Schalter, an den der Drucker angeschlossen ist. Durch Ausschalten der Stromversorgung wird der Drucker ausgeschaltet."
+        }
+      },
+      "camera_relay": {
+        "title": "Gemeinsamer Kamerastream",
+        "description": "Optional: Einen vorhandenen lokalen Relay-Server wie go2rtc für diesen Drucker verwenden. Zuerst dort eine dauerhafte Verbindung zum Drucker konfigurieren. Die Integration installiert oder verwaltet den Relay-Server nicht. Beide Felder leeren, um die direkte Kamera wiederherzustellen. Die normale HA-Kameraansicht wählt weiterhin selbst den Wiedergabemodus. Die Dokumentation enthält ein Beispiel für eine MSE-Karte.",
+        "data": {
+          "camera_relay_stream": "Relay-Stream-URL (rtsp:// oder rtsps://)",
+          "camera_relay_snapshot": "Relay-JPEG-Schnappschuss-URL (optional, http:// oder https://)"
         }
       }
     }
@@ -1513,7 +1523,8 @@
         "makerworld": "MakerWorld-Konto",
         "ams_heater": "Externe AMS-Heizung oder Trockner (Smart Plug)",
         "filament_inventory": "Filament-Inventar",
-        "panda_devices": "BIQU Panda-Geräte (Atem, Status, PWR)"
+        "panda_devices": "BIQU Panda-Geräte (Atem, Status, PWR)",
+        "camera_relay": "Gemeinsamer Kamerastream (RTSP-Drucker)"
       }
     }
   },

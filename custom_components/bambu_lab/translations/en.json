@@ -153,7 +153,8 @@
       "cloudflare": "Cloudflare has blocked the connection attempt.",
       "curl_unavailable": "curl_cffi library is not available.",
       "no_working_credentials": "No working Bambu Cloud printer credentials are available for this account.",
-      "no_ams": "No AMS has been identified on this printer yet. Wait for the printer to connect and report its AMS units, then try again."
+      "no_ams": "No AMS has been identified on this printer yet. Wait for the printer to connect and report its AMS units, then try again.",
+      "camera_relay_not_supported": "A shared relay requires a loaded printer entry with an RTSP camera."
     },
     "error": {
       "panda_cannot_connect": "No device of this type answered at that address. Check the IP address or host name and that it is on the same network.",
@@ -180,7 +181,8 @@
       "code_incorrect": "Verification code was incorrect. Please re-enter.",
       "tfaCode": "2FA code is required. Please enter it now.",
       "tfa_csrf_fallback": "Bambu Lab's two factor authentication endpoint is currently rejecting requests. A verification code has been sent to your email or phone instead - please enter it below.",
-      "saved_login_failed": "Bambu Cloud did not accept the saved login for this printer. Choose Bambu Lab cloud to log in again, or Lan Mode to keep the printer on a local connection only."
+      "saved_login_failed": "Bambu Cloud did not accept the saved login for this printer. Choose Bambu Lab cloud to log in again, or Lan Mode to keep the printer on a local connection only.",
+      "invalid_camera_relay_url": "Enter a valid relay URL with the required scheme and host. A snapshot URL requires a relay stream URL."
     },
     "step": {
       "panda_devices": {
@@ -286,6 +288,14 @@
               "register_cards": "Add the Bambu Lab cards to the dashboard resources (they stay while any printer has this on):"
             }
           }
+        }
+      },
+      "camera_relay": {
+        "title": "Shared camera relay",
+        "description": "Optional: use an existing local relay such as go2rtc for this printer. Configure one persistent upstream connection in the relay first. The integration does not install or manage the relay. Leave both fields empty to restore the direct camera. The default HA camera viewer still chooses its own playback mode; see the camera relay documentation for an MSE card example.",
+        "data": {
+          "camera_relay_stream": "Relay stream URL (rtsp:// or rtsps://)",
+          "camera_relay_snapshot": "Relay JPEG snapshot URL (optional, http:// or https://)"
         }
       }
     }
@@ -1513,7 +1523,8 @@
         "makerworld": "MakerWorld Account Statistics",
         "panda_devices": "BIQU Panda devices (Breath, Status, PWR)",
         "ams_heater": "External AMS heater or dryer (smart plug)",
-        "filament_inventory": "Filament Inventory"
+        "filament_inventory": "Filament Inventory",
+        "camera_relay": "Shared camera relay (RTSP printers)"
       }
     }
   },
