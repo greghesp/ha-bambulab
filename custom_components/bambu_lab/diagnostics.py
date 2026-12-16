@@ -1,7 +1,7 @@
 """Diagnostics support for Bambu Lab integration."""
+
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from functools import partial
 from ipaddress import IPv4Address
@@ -34,6 +34,7 @@ TO_REDACT = [
     "deviceId",
     "modelId",
 ]
+
 
 def _mask_middle(value: str, prefix: int, suffix: int) -> str:
     if len(value) <= prefix + suffix:
@@ -78,38 +79,38 @@ def redact_diagnostics(data: Any) -> Any:
 
 def serialize_pybambu_object(obj: Any) -> Any:
     """Recursively serialize pybambu objects to JSON-serializable format."""
-    
+
     if obj is None:
         return None
-    
+
     # Handle basic types
     if isinstance(obj, (str, int, float, bool)):
         return obj
-    
+
     # Handle datetime objects
     if isinstance(obj, datetime):
         return obj.isoformat()
-    
+
     # Handle lists
     if isinstance(obj, list):
         return [serialize_pybambu_object(item) for item in obj]
-    
+
     # Handle dictionaries
     if isinstance(obj, dict):
         return {str(key): serialize_pybambu_object(value) for key, value in obj.items()}
-    
+
     # Handle binary data types
     if isinstance(obj, (bytes, bytearray)):
         return {"type": "binary_data", "size_bytes": len(obj)}
-    
+
     # Handle pybambu objects (classes with __dict__)
-    if hasattr(obj, '__dict__'):
+    if hasattr(obj, "__dict__"):
         result = {}
-        
+
         # Include all attributes from __dict__
         for key, value in obj.__dict__.items():
             # Skip client references, binary data, and MQTT data that's captured separately
-            if key not in ['_client', '_bytes', 'push_all_data', 'get_version_data']:
+            if key not in ["_client", "_bytes", "push_all_data", "get_version_data"]:
                 try:
                     if isinstance(value, (bytes, bytearray)):
                         result[key] = {"type": "binary_data", "size_bytes": len(value)}
@@ -117,31 +118,31 @@ def serialize_pybambu_object(obj: Any) -> Any:
                         serialized_value = serialize_pybambu_object(value)
                         if serialized_value is not None:
                             result[key] = serialized_value
-                except Exception as e:
+                except Exception:
                     # If serialization fails, just skip this attribute
                     pass
-        
+
         return result
-    
+
     # Handle other objects
     try:
         return str(obj)
-    except:
+    except Exception:
         return None
 
 
 async def async_get_config_entry_diagnostics(
-        hass: HomeAssistant, entry: ConfigEntry
+    hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
     """Return comprehensive diagnostics for a config entry.
-    
+
     This includes:
     - Configuration entry data (redacted)
     - Raw MQTT data (push_all and get_version) (redacted)
     - Class member state from pybambu objects (redacted)
     - Feature support information
     """
-    
+
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
 
     # Must convert this to a dict for redaction to work correctly. Redaction leaves empty values as empty so we know if a value was present or not.
@@ -159,24 +160,26 @@ async def async_get_config_entry_diagnostics(
     # holds the previous payload, or none at all if this is the first request.
     if device.info.online:
         await async_wait_until(
-            lambda: device.push_all_data is not previous_push_all
-            and device.get_version_data is not previous_version,
+            lambda: (
+                device.push_all_data is not previous_push_all
+                and device.get_version_data is not previous_version
+            ),
             timeout=DIAGNOSTICS_REFRESH_TIMEOUT,
         )
-    
+
     # Serialize the entire device state
     try:
         device_state = serialize_pybambu_object(device)
     except Exception as e:
         device_state = {"error": f"Exception during serialization: {str(e)}"}
-    
+
     # Get feature support information
     feature_support = {}
     if device:
         for feature in Features:
             try:
                 feature_support[feature.name] = device.supports_feature(feature)
-            except Exception as e:
+            except Exception:
                 pass
 
     return redact_diagnostics(

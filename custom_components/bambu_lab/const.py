@@ -1,6 +1,5 @@
 import json
 import logging
-from datetime import timedelta
 from enum import (
     IntEnum,
 )
@@ -37,7 +36,11 @@ CONF_PANDA_PWR_HOST = "panda_pwr_host"
 CLEAR_FILE_CACHE_PRINTS = "prints"
 CLEAR_FILE_CACHE_TIMELAPSE = "timelapse"
 CLEAR_FILE_CACHE_ALL = "all"
-CLEAR_FILE_CACHE_TYPES = (CLEAR_FILE_CACHE_PRINTS, CLEAR_FILE_CACHE_TIMELAPSE, CLEAR_FILE_CACHE_ALL)
+CLEAR_FILE_CACHE_TYPES = (
+    CLEAR_FILE_CACHE_PRINTS,
+    CLEAR_FILE_CACHE_TIMELAPSE,
+    CLEAR_FILE_CACHE_ALL,
+)
 
 # Default total size limit (MB) for the print cache offered when a printer is added.
 # Existing printers without the option keep a count-only limit (0 = no size limit).
@@ -75,13 +78,14 @@ BAMBU_LAB_CARDS = [
 
 
 class Options(IntEnum):
-    CAMERA = 1,
-    IMAGECAMERA = 2,
+    CAMERA = (1,)
+    IMAGECAMERA = (2,)
     FIRMWAREUPDATE = 6
 
+
 OPTION_NAME = {
-    Options.CAMERA:         "enable_camera",
-    Options.IMAGECAMERA:    "camera_as_image_sensor",
+    Options.CAMERA: "enable_camera",
+    Options.IMAGECAMERA: "camera_as_image_sensor",
     Options.FIRMWAREUPDATE: "enable_firmware_update",
 }
 
@@ -93,8 +97,10 @@ OPTION_PRINT_SNAPSHOT_INTERVAL = "print_snapshot_interval"
 OPTION_FILAMENT_INVENTORY_INTERVAL = "filament_inventory_interval"
 DEFAULT_FILAMENT_INVENTORY_INTERVAL = 60  # minutes
 
+
 def load_dict(filename: str) -> dict:
     with open(filename) as f:
-        return json.load(f);
+        return json.load(f)
 
-FILAMENT_DATA = load_dict(Path(__file__).with_name('filaments_detail.json'))
+
+FILAMENT_DATA = load_dict(Path(__file__).with_name("filaments_detail.json"))
