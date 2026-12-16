@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections import OrderedDict
 from typing import Any
@@ -23,6 +24,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
+from .account_discovery import configured_serials
 from .const import (
     CONF_AMS_HEATERS,
     DEFAULT_FILAMENT_INVENTORY_INTERVAL,
@@ -1040,6 +1042,73 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_ssdp(self, discovery_info: ssdp.SsdpServiceInfo) -> FlowResult:
         LOGGER.debug("async_step_ssdp")
         return await self.async_step_user()
+
+    async def async_step_integration_discovery(
+        self, discovery_info: dict[str, Any]
+    ) -> FlowResult:
+        """A printer on a Bambu account Home Assistant already uses (account_discovery.py).
+
+        It is added with no questions, in cloud mode with the same account sign-in,
+        so every printer on the account shows up by itself.
+        """
+        serial = discovery_info["serial"]
+        await self.async_set_unique_id(serial)
+        self._abort_if_unique_id_configured()
+        if serial in configured_serials(self.hass):
+            return self.async_abort(reason="already_configured")
+        account = discovery_info["account"]
+        if not account.get("username") or not account.get("auth_token"):
+            return self.async_abort(reason="no_printers")
+        device_type = self._bambu_cloud.get_device_type_from_device_product_name(
+            discovery_info["dev_product_name"]
+        )
+        # Read the printer's LAN address over the cloud, as the manual cloud flow does,
+        # so camera and file features have it. Cloud mode works without it.
+        host = ""
+        bambu = BambuClient(
+            {
+                "region": account.get("region", ""),
+                "email": account.get("email", ""),
+                "username": account["username"],
+                "host": "",
+                "local_mqtt": False,
+                "auth_token": account["auth_token"],
+                "device_type": device_type,
+                "serial": serial,
+            }
+        )
+        # try_connection blocks while it waits for the printer (up to 10 s for one that
+        # is offline), so it runs in a worker thread with its own event loop.
+        try:
+            if (
+                await self.hass.async_add_executor_job(
+                    asyncio.run, bambu.try_connection()
+                )
+                == 0
+            ):
+                host = bambu.get_device().info.ip_address or ""
+        except Exception:
+            LOGGER.debug(f"Could not read the address of {serial} over the cloud")
+        self.context["title_placeholders"] = {"name": discovery_info["name"]}
+        return self.async_create_entry(
+            title=serial,
+            data={"device_type": device_type, "serial": serial},
+            options={
+                **account,
+                "name": discovery_info["name"],
+                "host": host,
+                "local_mqtt": False,
+                "access_code": discovery_info["access_code"],
+                "print_cache_count": 100,
+                "print_cache_max_mb": DEFAULT_PRINT_CACHE_MAX_MB,
+                "timelapse_cache_count": 1,
+                "usage_hours": 0.0,
+                "disable_ssl_verify": False,
+                "enable_firmware_update": False,
+                "register_cards": True,
+                "force_ip": False,
+            },
+        )
 
 
 class BambuOptionsFlowHandler(config_entries.OptionsFlow):

@@ -17,7 +17,9 @@ from homeassistant.core import (
     ServiceCall,
     SupportsResponse,
 )
+from homeassistant.helpers import issue_registry
 
+from .account_discovery import account_issue_id, start_account_discovery
 from .ams_heater_controller import async_setup_ams_heaters
 from .config_flow import CONFIG_VERSION
 from .const import (
@@ -562,6 +564,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         slicer_settings_startup_delay=_slicer_settings_startup_delay(hass, entry),
     )
     await coordinator.async_config_entry_first_refresh()
+    # Every other printer on this entry's Bambu account is added by itself.
+    start_account_discovery(hass, entry, coordinator)
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     coordinator.ams_heaters = async_setup_ams_heaters(hass, entry, coordinator)
@@ -681,6 +685,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     LOGGER.debug("async_remove_entry")
     if _is_printer_entry(entry):
         await _async_unregister_unused_cards(hass, entry)
+    serial = getattr(entry, "data", {}).get("serial")
+    if serial:
+        issue_registry.async_delete_issue(hass, DOMAIN, account_issue_id(serial))
 
 
 async def _async_migrate_other_legacy_file_caches(
