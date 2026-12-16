@@ -39,8 +39,10 @@ from .const import (
 )
 
 
-def search(lst, predicate, default={}):
+def search(lst, predicate, default=None):
     """Search an array for a string"""
+    if default is None:
+        default = {}
     if lst is None:
         return default
     for item in lst:
