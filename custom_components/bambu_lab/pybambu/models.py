@@ -1457,6 +1457,31 @@ def has_illegal_filename_chars(name: str) -> bool:
 FILENAME_SEPARATOR_CHARS = " _-"
 
 
+_MODEL_TITLE_RE = re.compile(r'<metadata name="Title">([^<]*)</metadata>')
+
+
+def model_title(path: str) -> str:
+    """The Title a 3mf was saved with. A print started from the printer's own file list reports
+    this as its task name, and it need not match the file name."""
+    with ZipFile(path) as archive:
+        with archive.open("3D/3dmodel.model") as model:
+            head = model.read(65536).decode("utf-8", errors="ignore")
+    match = _MODEL_TITLE_RE.search(head)
+    return html.unescape(match.group(1)).strip() if match else ""
+
+
+def model_gcode_checksums(path: str, plate: str) -> frozenset[tuple[str, int]]:
+    """Name and checksum of the plate's gcode in a 3mf, or of every plate's when plate is empty.
+    Empty when the 3mf doesn't hold that gcode. Two files with the same result print the same."""
+    name = rf"Metadata/plate_{re.escape(plate) if plate else '[0-9]+'}\.gcode"
+    with ZipFile(path) as archive:
+        return frozenset(
+            (entry.filename, entry.CRC)
+            for entry in archive.infolist()
+            if re.fullmatch(name, entry.filename)
+        )
+
+
 def task_name_variants(name: str) -> list[str]:
     """The task name as reported, plus the same with XML character references decoded. The firmware
     copies a 3mf title into the MQTT task name verbatim, so a title containing & < > or quotes
@@ -2834,18 +2859,88 @@ class PrintJob:
             self._end_failed_model_download()
             return None
 
+    def _cached_model_file(self, remote_file: RemoteMediaFile) -> str | None:
+        """The local copy of a printer 3mf, if the print cache already holds it. Never downloads."""
+        size = int(remote_file.size)
+        for path in self._model_cache_paths(remote_file):
+            if path.exists() and (size <= 0 or path.stat().st_size == size):
+                return str(path)
+        return None
+
+    def _find_cached_model_by_title(
+        self, sources: list[RemoteMediaSource]
+    ) -> str | None:
+        """Last resort when no file name matches the task name: the printer can report the 3mf Title
+        as the task name, so compare it with the Title of the 3mf files already in the print cache.
+        Nothing is downloaded, so it only helps when the print cache is on and holds the file. The
+        file must hold the printing plate, and files that would print differently are not told
+        apart: no weight is better than another job's weight."""
+        if not self._client.model_download_enabled:
+            return None
+        title = html.unescape(self._subtask_name or "").strip()
+        if not title:
+            return None
+
+        remote_files = self._list_remote_models(sources)
+        if self._select_model_files(remote_files, self._model_filenames_to_try()):
+            # A file name does match, it just couldn't be downloaded. Don't guess another file.
+            return None
+
+        plate_match = re.search(r"plate_(\d+)\.gcode", self.gcode_file or "")
+        if plate_match:
+            plate = plate_match.group(1)
+        else:
+            plate = str(self.plate_idx) if self.plate_idx else ""
+
+        matches: dict[frozenset[tuple[str, int]], str] = {}
+        for remote_file in sort_newest_first(remote_files):
+            path = self._cached_model_file(remote_file)
+            if path is None:
+                continue
+            try:
+                if model_title(path) != title:
+                    continue
+                checksums = model_gcode_checksums(path, plate)
+            except Exception as e:
+                LOGGER.debug(f"Could not read the Title of {path}: {e}")
+                continue
+            if checksums:
+                matches.setdefault(checksums, path)
+
+        if not matches:
+            LOGGER.debug(
+                f"No cached 3mf has the Title '{title}' and the printing plate"
+            )
+            return None
+        if len(matches) > 1:
+            LOGGER.debug(
+                f"Several different cached 3mf files have the Title '{title}', "
+                f"not guessing: {list(matches.values())}"
+            )
+            return None
+
+        path = next(iter(matches.values()))
+        LOGGER.debug(f"Matched task name '{title}' to cached {path} by its 3mf Title")
+        os.utime(path, None)
+        return path
+
+    def _list_remote_models(
+        self, sources: list[RemoteMediaSource]
+    ) -> list[RemoteMediaFile]:
+        return self._collect_remote_files(
+            sources,
+            media_type="model",
+            extensions=[".3mf"],
+            ftps_search_paths=self.ftp_search_paths,
+        )
+
     def _attempt_remote_model_download(
         self,
         sources: list[RemoteMediaSource],
         allow_newest_fallback: bool = True,
     ) -> str | None:
         filenames_to_try = self._model_filenames_to_try()
-        remote_files = self._collect_remote_files(
-            sources,
-            media_type="model",
-            extensions=[".3mf"],
-            ftps_search_paths=self.ftp_search_paths,
-        )
+        remote_files = self._list_remote_models(sources)
         selected_files = self._select_model_files(
             remote_files,
             filenames_to_try,
@@ -4032,11 +4127,13 @@ class PrintJob:
                 LOGGER.debug(
                     "No model .3mf file found. Attempting direct metadata download from printer..."
                 )
-                # FTPS first; then the active job's Metadata over TCP 6000, which needs the sources still open.
-                metadata_loaded = (
-                    self._attempt_direct_metadata_download()
-                    or self._try_active_metadata_from_printer(sources)
-                )
+                # FTPS first; then a cached 3mf with the job's Title; then the active job's Metadata over
+                # TCP 6000, which can be the pick image alone. The last two need the sources still open.
+                metadata_loaded = self._attempt_direct_metadata_download()
+                if not metadata_loaded:
+                    model_file_path = self._find_cached_model_by_title(sources)
+                if not metadata_loaded and model_file_path is None:
+                    metadata_loaded = self._try_active_metadata_from_printer(sources)
         finally:
             self._close_remote_media_sources(sources)
 
