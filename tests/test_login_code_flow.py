@@ -10,6 +10,7 @@ has to switch to that login.
 The first form accepts a blank password, for accounts made with Google, Apple
 or Facebook that have none. Those log in with a code too.
 """
+
 import asyncio
 import json
 from pathlib import Path
@@ -33,8 +34,10 @@ from custom_components.bambu_lab.pybambu.bambu_cloud import (
 )
 
 EN = json.loads(
-    (Path(__file__).parent.parent / "custom_components/bambu_lab/translations/en.json")
-    .read_text(encoding="utf-8")
+    (
+        Path(__file__).parent.parent
+        / "custom_components/bambu_lab/translations/en.json"
+    ).read_text(encoding="utf-8")
 )
 LOGIN = {"region": "Europe", "email": "user@example.com"}
 FLOWS = [BambuLabFlowHandler, BambuOptionsFlowHandler]
@@ -123,12 +126,16 @@ def test_first_form_can_be_submitted_without_a_password(cls):
     result = asyncio.run(flow.async_step_Bambu(None))
 
     # Home Assistant's frontend refuses to submit an empty required field.
-    password = next(marker for marker in result["data_schema"].schema if str(marker) == "password")
+    password = next(
+        marker for marker in result["data_schema"].schema if str(marker) == "password"
+    )
     assert isinstance(password, vol.Optional)
 
 
 @pytest.mark.parametrize("cls", FLOWS)
-@pytest.mark.parametrize("user_input", [LOGIN, {**LOGIN, "password": ""}], ids=["absent", "empty"])
+@pytest.mark.parametrize(
+    "user_input", [LOGIN, {**LOGIN, "password": ""}], ids=["absent", "empty"]
+)
 def test_blank_password_asks_for_the_code(cls, user_input):
     cloud = MagicMock()
     cloud.login.side_effect = CodeRequiredError()

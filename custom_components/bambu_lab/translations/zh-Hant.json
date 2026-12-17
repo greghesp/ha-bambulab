@@ -25,7 +25,8 @@
       "reconfigure_not_supported": "只有 MakerWorld 帳戶條目可以透過這種方式重新配置。",
       "reconfigure_successful": "MakerWorld 憑證已更新。",
       "device_not_found": "該印表機不在 Bambu 雲端帳戶中。重試並使用印表機綁定的帳戶登入。",
-      "device_list_failed": "無法從Bambu雲端取得印表機清單。檢查 Home Assistant 日誌並重試。"
+      "device_list_failed": "無法從Bambu雲端取得印表機清單。檢查 Home Assistant 日誌並重試。",
+      "already_configured_updated": "此印表機已設定。其地址和存取代碼已更新。"
     },
     "error": {
       "cannot_connect": "連線失敗，請檢查憑證。",
@@ -176,7 +177,10 @@
       "tfaCode": "需要兩步驟驗證碼，請立即輸入。",
       "tfa_csrf_fallback": "Bambu Lab 的兩步驟驗證端點目前拒絕請求，已改為將驗證碼寄送至您的電子郵件或手機，請在下方輸入。",
       "incorrect_password": "Bambu Lab 拒絕了密碼。這必須是您的 Bambu Lab 帳戶密碼，該密碼與您的 Google、Apple 或 Facebook 密碼分開。如果沒有，請將密碼留空以使用驗證碼登入。",
-      "saved_login_failed": "Bambu Cloud 不接受為此印表機所儲存的登入資訊。選擇 Bambu Lab 雲端重新登錄，或選擇 LAN 模式以僅將印表機保持在本機連線。"
+      "saved_login_failed": "Bambu Cloud 不接受為此印表機所儲存的登入資訊。選擇 Bambu Lab 雲端重新登錄，或選擇 LAN 模式以僅將印表機保持在本機連線。",
+      "panda_cannot_connect": "沒有該類型的設備在該位址應答。檢查 IP 位址或主機名稱並確保其位於相同網路中。",
+      "panda_invalid_host": "僅輸入 IP 位址或主機名，例如 192.168.1.50。",
+      "panda_duplicate_host": "每個 Panda 設備都需要自己的位址。"
     },
     "step": {
       "init": {
@@ -270,6 +274,19 @@
           "credential_source": "憑證來源：",
           "filament_inventory_interval": "燈絲庫存刷新間隔（分鐘）："
         }
+      },
+      "panda_devices": {
+        "title": "BIQU 熊貓設備",
+        "description": "輸入每個 BIQU Panda 裝置的 IP 位址或主機名，以使用該印表機顯示和控制它。將欄位留空以取消該裝置的連結。\n\n這些裝置的本機連線沒有密碼，因此只能在您信任的網路上使用。 Panda Sense Pro 未列出，因為它透過 MQTT 向 Home Assistant 本身報告。",
+        "data": {
+          "panda_breath_host": "熊貓呼吸室加熱器",
+          "panda_status_host": "熊貓狀態或熊貓光環燈",
+          "panda_pwr_host": "熊貓PWR電源開關"
+        },
+        "data_description": {
+          "panda_breath_host": "例如 192.168.1.50 或 PandaBreath.local",
+          "panda_pwr_host": "通常是印表機插入的開關。關閉電源輸出會關閉印表機。"
+        }
       }
     }
   },
@@ -354,6 +371,12 @@
       },
       "hotend_rack_lower": {
         "name": "下機架"
+      },
+      "retry_load_filament": {
+        "name": "重試加載燈絲"
+      },
+      "done_load_filament": {
+        "name": "燈絲加載"
       }
     },
     "fan": {
@@ -404,6 +427,9 @@
       },
       "pick_image": {
         "name": "挑選圖片"
+      },
+      "print_snapshot": {
+        "name": "列印快照"
       }
     },
     "light": {
@@ -438,6 +464,21 @@
       },
       "ams_heater_max_runtime": {
         "name": "加熱器最大運轉時間"
+      },
+      "print_snapshot_interval": {
+        "name": "列印快照間隔"
+      },
+      "panda_breath_target_temperature": {
+        "name": "目標溫度"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "自動模式床溫觸發"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "乾燥溫度"
+      },
+      "panda_breath_drying_time": {
+        "name": "乾燥時間"
       }
     },
     "select": {
@@ -462,6 +503,21 @@
         "state": {
           "main": "主相機",
           "birdseye": "鳥眼相機"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "光效",
+        "state": {
+          "music": "音樂",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "模式",
+        "state": {
+          "auto": "汽車",
+          "always_on": "始終開啟",
+          "filament_drying": "長絲乾燥"
         }
       }
     },
@@ -1330,6 +1386,80 @@
           "none": "沒有任何"
         },
         "name": "右擠出機托盤"
+      },
+      "makerworld_badges": {
+        "name": "徽章"
+      },
+      "makerworld_featured_designs": {
+        "name": "特色型號"
+      },
+      "makerworld_contest_wins": {
+        "name": "比賽獲勝"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "創作者會員級別"
+      },
+      "makerworld_commercial_license": {
+        "name": "商業許可狀態"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "可兌換現金"
+      },
+      "makerworld_wallet_balance": {
+        "name": "錢包餘額"
+      },
+      "makerworld_wallet_income": {
+        "name": "錢包總收入"
+      },
+      "makerworld_wallet_pending": {
+        "name": "錢包待定收入"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "錢包已轉移"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "錢包提現"
+      },
+      "makerworld_commission_income": {
+        "name": "佣金收入"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "專屬積分收入"
+      },
+      "makerworld_model_sales_income": {
+        "name": "模型銷售收入"
+      },
+      "panda_pwr_voltage": {
+        "name": "電壓"
+      },
+      "panda_pwr_current": {
+        "name": "目前的"
+      },
+      "panda_pwr_power": {
+        "name": "力量"
+      },
+      "panda_pwr_energy": {
+        "name": "活力"
+      },
+      "panda_status_printer_state": {
+        "name": "印表機狀態"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "箱體溫度"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "加熱元件溫度"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "剩餘乾燥時間"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "加熱器感測器狀態",
+        "state": {
+          "ok": "好的",
+          "open_circuit": "開路",
+          "short_circuit": "短路"
+        }
       }
     },
     "camera": {
@@ -1352,6 +1482,21 @@
       },
       "ams_heater_power": {
         "name": "加熱器功率"
+      },
+      "panda_pwr_power_output": {
+        "name": "功率輸出"
+      },
+      "panda_pwr_usb_output": {
+        "name": "USB輸出"
+      },
+      "panda_status_idle_light": {
+        "name": "閒置燈"
+      },
+      "panda_breath_power": {
+        "name": "加熱器"
+      },
+      "panda_breath_drying": {
+        "name": "長絲乾燥"
       }
     },
     "update": {
@@ -1367,7 +1512,8 @@
         "lan": "區域網路模式",
         "makerworld": "創客世界帳戶",
         "ams_heater": "外部 AMS 加熱器或乾燥器（智慧插頭）",
-        "filament_inventory": "長絲庫存"
+        "filament_inventory": "長絲庫存",
+        "panda_devices": "BIQU Panda 設備（呼吸、狀態、PWR）"
       }
     }
   },

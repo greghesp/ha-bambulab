@@ -3,8 +3,8 @@
 The cards find entities by translation_key, so the AMS 3H zone sensors need one rather
 than a fixed English name. These tests skip when Home Assistant is absent.
 """
+
 import json
-import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -14,12 +14,18 @@ import pytest
 pytest.importorskip("homeassistant")
 
 from homeassistant.helpers.typing import UNDEFINED
+
 from custom_components.bambu_lab.definitions import AMS_BINARY_SENSORS, AMS_SENSORS
 from custom_components.bambu_lab.pybambu.models import AMSInstance
 
 EN = json.loads(
-    (Path(__file__).resolve().parents[1] / "custom_components" / "bambu_lab" / "translations" / "en.json")
-    .read_text(encoding="utf-8")
+    (
+        Path(__file__).resolve().parents[1]
+        / "custom_components"
+        / "bambu_lab"
+        / "translations"
+        / "en.json"
+    ).read_text(encoding="utf-8")
 )
 ZONE_KEYS = {
     "zone_temperature": "temp",
@@ -57,13 +63,17 @@ def test_zone_translation_strings_exist_with_their_placeholder():
 
 def test_zone_sensor_keys():
     assert {d.key for d in _zone_descriptions()} == {
-        "zone_1_temp", "zone_1_humidity_raw",
-        "zone_2_temp", "zone_2_humidity_raw",
+        "zone_1_temp",
+        "zone_1_humidity_raw",
+        "zone_2_temp",
+        "zone_2_humidity_raw",
     }
 
 
 def test_zone_attributes_include_the_one_based_zone_and_slots():
-    entity = _entity({1: {"zone_slots": [0, 1, 2], "dry_setting": {"dry_duration": -1}}})
+    entity = _entity(
+        {1: {"zone_slots": [0, 1, 2], "dry_setting": {"dry_duration": -1}}}
+    )
     description = next(d for d in _zone_descriptions() if d.key == "zone_2_temp")
     attributes = description.extra_attributes(entity)
     assert attributes["zone"] == 2
@@ -72,8 +82,12 @@ def test_zone_attributes_include_the_one_based_zone_and_slots():
 
 
 def test_zone_values_read_their_own_zone():
-    entity = _entity({0: {"temp": "28.2", "humidity_raw": "24", "dry_time": 95},
-                      1: {"temp": "27.7", "humidity_raw": "33", "dry_time": 0}})
+    entity = _entity(
+        {
+            0: {"temp": "28.2", "humidity_raw": "24", "dry_time": 95},
+            1: {"temp": "27.7", "humidity_raw": "33", "dry_time": 0},
+        }
+    )
     values = {d.key: d.value_fn(entity) for d in _zone_descriptions()}
     assert values["zone_1_temp"] == 28.2
     assert values["zone_2_humidity_raw"] == 33

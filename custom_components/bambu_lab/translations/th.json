@@ -25,7 +25,8 @@
       "reconfigure_not_supported": "เฉพาะรายการบัญชี MakerWorld เท่านั้นที่สามารถกำหนดค่าใหม่ได้ด้วยวิธีนี้",
       "reconfigure_successful": "อัปเดตข้อมูลรับรอง MakerWorld แล้ว",
       "device_not_found": "เครื่องพิมพ์นี้ไม่ได้อยู่ในบัญชี Bambu Cloud ลองอีกครั้งและเข้าสู่ระบบด้วยบัญชีที่ผูกกับเครื่องพิมพ์",
-      "device_list_failed": "ไม่สามารถรับรายชื่อเครื่องพิมพ์จาก Bambu Cloud ตรวจสอบบันทึกของ Home Assistant แล้วลองอีกครั้ง"
+      "device_list_failed": "ไม่สามารถรับรายชื่อเครื่องพิมพ์จาก Bambu Cloud ตรวจสอบบันทึกของ Home Assistant แล้วลองอีกครั้ง",
+      "already_configured_updated": "เครื่องพิมพ์นี้ได้รับการตั้งค่าแล้ว ที่อยู่และรหัสการเข้าถึงได้รับการอัปเดตแล้ว"
     },
     "error": {
       "cannot_connect": "ไม่สามารถเชื่อมต่อได้ ตรวจสอบข้อมูลรับรอง",
@@ -176,7 +177,10 @@
       "cannot_connect_local_unknown": "ไม่สามารถเชื่อมต่อได้ ตรวจสอบการตั้งค่าที่ให้มา",
       "tfa_csrf_fallback": "ขณะนี้จุดสิ้นสุดการตรวจสอบสิทธิ์แบบสองปัจจัยของ Bambu Lab กำลังปฏิเสธคำขอ รหัสยืนยันได้ถูกส่งไปยังอีเมลหรือโทรศัพท์ของคุณแล้ว - โปรดป้อนรหัสด้านล่าง",
       "incorrect_password": "Bambu Lab ปฏิเสธรหัสผ่าน ต้องเป็นรหัสผ่านบัญชี Bambu Lab ของคุณ ซึ่งแยกจากรหัสผ่าน Google, Apple หรือ Facebook ของคุณ หากคุณยังไม่มี ให้เว้นรหัสผ่านว่างไว้เพื่อเข้าสู่ระบบด้วยรหัสยืนยัน",
-      "saved_login_failed": "Bambu Cloud ไม่ยอมรับการเข้าสู่ระบบที่บันทึกไว้สำหรับเครื่องพิมพ์นี้ เลือก Bambu Lab cloud เพื่อเข้าสู่ระบบอีกครั้ง หรือโหมด Lan เพื่อให้เครื่องพิมพ์ใช้การเชื่อมต่อเฉพาะที่เท่านั้น"
+      "saved_login_failed": "Bambu Cloud ไม่ยอมรับการเข้าสู่ระบบที่บันทึกไว้สำหรับเครื่องพิมพ์นี้ เลือก Bambu Lab cloud เพื่อเข้าสู่ระบบอีกครั้ง หรือโหมด Lan เพื่อให้เครื่องพิมพ์ใช้การเชื่อมต่อเฉพาะที่เท่านั้น",
+      "panda_cannot_connect": "ไม่มีอุปกรณ์ประเภทนี้ตอบตามที่อยู่นั้น ตรวจสอบที่อยู่ IP หรือชื่อโฮสต์และอยู่ในเครือข่ายเดียวกัน",
+      "panda_invalid_host": "ป้อนเฉพาะที่อยู่ IP หรือชื่อโฮสต์ เช่น 192.168.1.50",
+      "panda_duplicate_host": "อุปกรณ์ Panda แต่ละเครื่องต้องมีที่อยู่ของตัวเอง"
     },
     "step": {
       "init": {
@@ -270,6 +274,19 @@
           "credential_source": "แหล่งที่มาของข้อมูลประจำตัว:",
           "filament_inventory_interval": "ช่วงเวลารีเฟรชสินค้าคงคลังของเส้นใย (นาที):"
         }
+      },
+      "panda_devices": {
+        "title": "อุปกรณ์ BIQU แพนด้า",
+        "description": "ป้อนที่อยู่ IP หรือชื่อโฮสต์ของอุปกรณ์ BIQU Panda แต่ละเครื่องเพื่อแสดงและควบคุมด้วยเครื่องพิมพ์นี้ เว้นช่องว่างไว้เพื่อยกเลิกการเชื่อมโยงอุปกรณ์นั้น\n\nอุปกรณ์เหล่านี้ไม่มีรหัสผ่านในการเชื่อมต่อภายใน ดังนั้นให้ใช้รหัสผ่านนี้เฉพาะบนเครือข่ายที่คุณเชื่อถือเท่านั้น Panda Sense Pro ไม่อยู่ในรายการเนื่องจากรายงานไปยัง Home Assistant ผ่าน MQTT",
+        "data": {
+          "panda_breath_host": "เครื่องทำความร้อนในห้อง Panda Breath",
+          "panda_status_host": "สถานะแพนด้าหรือแสงออร่าแพนด้า",
+          "panda_pwr_host": "สวิตช์ไฟแพนด้า PWR"
+        },
+        "data_description": {
+          "panda_breath_host": "ตัวอย่างเช่น 192.168.1.50 หรือ PandaBreath.local",
+          "panda_pwr_host": "โดยปกติแล้วสวิตช์ที่เครื่องพิมพ์เสียบอยู่ การปิดการส่งออกพลังงานจะเป็นการปิดเครื่องพิมพ์"
+        }
       }
     }
   },
@@ -354,6 +371,12 @@
       },
       "hotend_rack_lower": {
         "name": "ตะแกรงล่าง"
+      },
+      "retry_load_filament": {
+        "name": "ลองโหลดฟิลาเมนต์อีกครั้ง"
+      },
+      "done_load_filament": {
+        "name": "โหลดฟิลาเมนต์แล้ว"
       }
     },
     "fan": {
@@ -404,6 +427,9 @@
       },
       "pick_image": {
         "name": "เลือกภาพ"
+      },
+      "print_snapshot": {
+        "name": "พิมพ์ภาพรวม"
       }
     },
     "light": {
@@ -438,6 +464,21 @@
       },
       "ams_heater_max_runtime": {
         "name": "ฮีตเตอร์รันไทม์สูงสุด"
+      },
+      "print_snapshot_interval": {
+        "name": "พิมพ์ช่วงเวลาสแนปชอต"
+      },
+      "panda_breath_target_temperature": {
+        "name": "อุณหภูมิเป้าหมาย"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "ทริกเกอร์อุณหภูมิเตียงโหมดอัตโนมัติ"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "อุณหภูมิการอบแห้ง"
+      },
+      "panda_breath_drying_time": {
+        "name": "เวลาในการอบแห้ง"
       }
     },
     "select": {
@@ -462,6 +503,21 @@
         "state": {
           "main": "กล้องหลัก",
           "birdseye": "กล้องเบิร์ดอาย"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "เอฟเฟกต์แสง",
+        "state": {
+          "music": "ดนตรี",
+          "h2d": "เอชทูดี"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "โหมด",
+        "state": {
+          "auto": "อัตโนมัติ",
+          "always_on": "เปิดอยู่เสมอ",
+          "filament_drying": "การอบแห้งเส้นใย"
         }
       }
     },
@@ -1330,6 +1386,80 @@
         "state": {
           "none": "ไม่มี"
         }
+      },
+      "makerworld_badges": {
+        "name": "ป้าย"
+      },
+      "makerworld_featured_designs": {
+        "name": "รุ่นเด่น"
+      },
+      "makerworld_contest_wins": {
+        "name": "การประกวดชนะ"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "ระดับสมาชิกของผู้สร้าง"
+      },
+      "makerworld_commercial_license": {
+        "name": "สถานะใบอนุญาตการค้า"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "เงินสดที่สามารถแลกได้"
+      },
+      "makerworld_wallet_balance": {
+        "name": "ยอดคงเหลือในกระเป๋าสตางค์"
+      },
+      "makerworld_wallet_income": {
+        "name": "รายได้รวมกระเป๋าเงิน"
+      },
+      "makerworld_wallet_pending": {
+        "name": "กระเป๋าเงินรอรับรายได้"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "โอนกระเป๋าสตางค์แล้ว"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "การถอนกระเป๋าสตางค์"
+      },
+      "makerworld_commission_income": {
+        "name": "รายได้ค่าคอมมิชชั่น"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "รายได้คะแนนพิเศษ"
+      },
+      "makerworld_model_sales_income": {
+        "name": "รายได้จากการขายโมเดล"
+      },
+      "panda_pwr_voltage": {
+        "name": "แรงดันไฟฟ้า"
+      },
+      "panda_pwr_current": {
+        "name": "ปัจจุบัน"
+      },
+      "panda_pwr_power": {
+        "name": "พลัง"
+      },
+      "panda_pwr_energy": {
+        "name": "พลังงาน"
+      },
+      "panda_status_printer_state": {
+        "name": "สถานะเครื่องพิมพ์"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "อุณหภูมิห้อง"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "อุณหภูมิองค์ประกอบเครื่องทำความร้อน"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "เวลาการอบแห้งที่เหลืออยู่"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "สถานะเซ็นเซอร์ฮีตเตอร์",
+        "state": {
+          "ok": "ตกลง",
+          "open_circuit": "วงจรเปิด",
+          "short_circuit": "ไฟฟ้าลัดวงจร"
+        }
       }
     },
     "camera": {
@@ -1352,6 +1482,21 @@
       },
       "ams_heater_power": {
         "name": "กำลังเครื่องทำความร้อน"
+      },
+      "panda_pwr_power_output": {
+        "name": "กำลังขับ"
+      },
+      "panda_pwr_usb_output": {
+        "name": "เอาต์พุต USB"
+      },
+      "panda_status_idle_light": {
+        "name": "ไฟว่าง"
+      },
+      "panda_breath_power": {
+        "name": "เครื่องทำความร้อน"
+      },
+      "panda_breath_drying": {
+        "name": "การอบแห้งเส้นใย"
       }
     },
     "update": {
@@ -1367,7 +1512,8 @@
         "lan": "โหมด LAN",
         "makerworld": "บัญชีเมกเกอร์เวิลด์",
         "ams_heater": "เครื่องทำความร้อนหรือเครื่องอบผ้า AMS ภายนอก (ปลั๊กอัจฉริยะ)",
-        "filament_inventory": "สินค้าคงคลังเส้นใย"
+        "filament_inventory": "สินค้าคงคลังเส้นใย",
+        "panda_devices": "อุปกรณ์ BIQU Panda (ลมหายใจ สถานะ PWR)"
       }
     }
   },

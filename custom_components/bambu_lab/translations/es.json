@@ -25,7 +25,8 @@
       "reconfigure_not_supported": "Sólo las entradas de la cuenta MakerWorld se pueden reconfigurar de esta manera.",
       "reconfigure_successful": "Credenciales de MakerWorld actualizadas.",
       "device_not_found": "Esta impresora no está en la cuenta de Bambu Cloud. Inténtalo de nuevo e inicia sesión con la cuenta a la que está vinculada la impresora.",
-      "device_list_failed": "No se pudo obtener la lista de impresoras de Bambu Cloud. Consulta el registro de Home Assistant y vuelve a intentarlo."
+      "device_list_failed": "No se pudo obtener la lista de impresoras de Bambu Cloud. Consulta el registro de Home Assistant y vuelve a intentarlo.",
+      "already_configured_updated": "Esta impresora ya está configurada. Su dirección y clave de acceso han sido actualizadas."
     },
     "error": {
       "cannot_connect": "Error al conectar. Revisa las credenciales.",
@@ -176,7 +177,10 @@
       "cannot_connect_local_unknown": "No se pudo conectar. Verifique la configuración proporcionada.",
       "tfa_csrf_fallback": "El punto final de autenticación de dos factores de Bambu Lab actualmente rechaza solicitudes. En su lugar, se envió un código de verificación a su correo electrónico o teléfono; ingréselo a continuación.",
       "incorrect_password": "Bambu Lab rechazó la contraseña. Esta debe ser la contraseña de su cuenta de Bambu Lab, que es independiente de su contraseña de Google, Apple o Facebook. Si no tiene una, deje la contraseña en blanco para iniciar sesión con un código de verificación.",
-      "saved_login_failed": "Bambu Cloud no aceptó el inicio de sesión guardado para esta impresora. Elija la nube de Bambu Lab para iniciar sesión nuevamente o el modo Lan para mantener la impresora solo en una conexión local."
+      "saved_login_failed": "Bambu Cloud no aceptó el inicio de sesión guardado para esta impresora. Elija la nube de Bambu Lab para iniciar sesión nuevamente o el modo Lan para mantener la impresora solo en una conexión local.",
+      "panda_cannot_connect": "Ningún dispositivo de este tipo respondió en esa dirección. Verifique la dirección IP o el nombre del host y que esté en la misma red.",
+      "panda_invalid_host": "Ingrese solo la dirección IP o el nombre de host, por ejemplo 192.168.1.50.",
+      "panda_duplicate_host": "Cada dispositivo Panda necesita su propia dirección."
     },
     "step": {
       "init": {
@@ -270,6 +274,19 @@
           "credential_source": "Fuente de credenciales:",
           "filament_inventory_interval": "Intervalo de actualización del inventario de filamentos (minutos):"
         }
+      },
+      "panda_devices": {
+        "title": "Dispositivos BIQU Panda",
+        "description": "Ingrese la dirección IP o el nombre de host de cada dispositivo BIQU Panda para mostrarlo y controlarlo con esta impresora. Deje un campo vacío para desvincular ese dispositivo.\n\nEstos dispositivos no tienen contraseña en su conexión local, así que utilícela únicamente en una red de confianza. Panda Sense Pro no aparece en la lista porque informa al propio Home Assistant a través de MQTT.",
+        "data": {
+          "panda_breath_host": "Calentador de cámara de respiración Panda",
+          "panda_status_host": "Luz Panda Status o Panda Aura",
+          "panda_pwr_host": "Interruptor de encendido Panda PWR"
+        },
+        "data_description": {
+          "panda_breath_host": "Por ejemplo 192.168.1.50 o PandaBreath.local",
+          "panda_pwr_host": "Por lo general, el interruptor al que está conectada la impresora. Al apagar su salida de energía, se apaga la impresora."
+        }
       }
     }
   },
@@ -354,6 +371,12 @@
       },
       "hotend_rack_lower": {
         "name": "Rejilla inferior"
+      },
+      "retry_load_filament": {
+        "name": "Reintentar cargar filamento"
+      },
+      "done_load_filament": {
+        "name": "filamento cargado"
       }
     },
     "fan": {
@@ -404,6 +427,9 @@
       },
       "pick_image": {
         "name": "Seleccionar imagen"
+      },
+      "print_snapshot": {
+        "name": "Imprimir instantánea"
       }
     },
     "light": {
@@ -438,6 +464,21 @@
       },
       "ams_heater_max_runtime": {
         "name": "Tiempo de funcionamiento máximo del calentador"
+      },
+      "print_snapshot_interval": {
+        "name": "Imprimir intervalo de instantánea"
+      },
+      "panda_breath_target_temperature": {
+        "name": "Temperatura objetivo"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "Activador de temperatura de la cama en modo automático"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "Temperatura de secado"
+      },
+      "panda_breath_drying_time": {
+        "name": "tiempo de secado"
       }
     },
     "select": {
@@ -462,6 +503,21 @@
         "state": {
           "main": "cámara principal",
           "birdseye": "Cámara BirdsEye"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "efecto de luz",
+        "state": {
+          "music": "Música",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "Modo",
+        "state": {
+          "auto": "Auto",
+          "always_on": "Siempre encendido",
+          "filament_drying": "Secado de filamentos"
         }
       }
     },
@@ -1330,6 +1386,80 @@
         "state": {
           "none": "Ninguno"
         }
+      },
+      "makerworld_badges": {
+        "name": "Insignias"
+      },
+      "makerworld_featured_designs": {
+        "name": "Modelos destacados"
+      },
+      "makerworld_contest_wins": {
+        "name": "El concurso gana"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Niveles de membresía de creador"
+      },
+      "makerworld_commercial_license": {
+        "name": "Estado de la licencia comercial"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Efectivo canjeable"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Saldo de billetera"
+      },
+      "makerworld_wallet_income": {
+        "name": "Ingresos totales de la billetera"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Billetera pendiente de ingreso"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Cartera transferida"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Retiro de billetera"
+      },
+      "makerworld_commission_income": {
+        "name": "Ingresos por comisiones"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Ingreso de puntos exclusivo"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Ingresos por ventas del modelo"
+      },
+      "panda_pwr_voltage": {
+        "name": "Voltaje"
+      },
+      "panda_pwr_current": {
+        "name": "Actual"
+      },
+      "panda_pwr_power": {
+        "name": "Fuerza"
+      },
+      "panda_pwr_energy": {
+        "name": "Energía"
+      },
+      "panda_status_printer_state": {
+        "name": "Estado de la impresora"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "Temperatura de la cámara"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "Temperatura del elemento calentador"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "Tiempo de secado restante"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "Estado del sensor del calentador",
+        "state": {
+          "ok": "DE ACUERDO",
+          "open_circuit": "Circuito abierto",
+          "short_circuit": "Cortocircuito"
+        }
       }
     },
     "camera": {
@@ -1352,6 +1482,21 @@
       },
       "ams_heater_power": {
         "name": "Potencia del calentador"
+      },
+      "panda_pwr_power_output": {
+        "name": "Salida de energía"
+      },
+      "panda_pwr_usb_output": {
+        "name": "salida USB"
+      },
+      "panda_status_idle_light": {
+        "name": "luz inactiva"
+      },
+      "panda_breath_power": {
+        "name": "Calentador"
+      },
+      "panda_breath_drying": {
+        "name": "Secado de filamentos"
       }
     },
     "update": {
@@ -1367,7 +1512,8 @@
         "lan": "Modo LAN",
         "makerworld": "Cuenta MakerWorld",
         "ams_heater": "Calentador o secador AMS externo (enchufe inteligente)",
-        "filament_inventory": "Inventario de filamentos"
+        "filament_inventory": "Inventario de filamentos",
+        "panda_devices": "Dispositivos BIQU Panda (Respiración, Estado, PWR)"
       }
     }
   },

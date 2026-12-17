@@ -2,6 +2,7 @@
 
 Run in a Home Assistant Python environment; skips when Home Assistant is absent.
 """
+
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 

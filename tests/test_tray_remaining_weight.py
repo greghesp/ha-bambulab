@@ -33,6 +33,11 @@ def _tray(client, **data):
     return tray
 
 
+def test_printer_sensor_keys_are_unique():
+    keys = [sensor.key for sensor in PRINTER_SENSORS]
+    assert len(keys) == len(set(keys))
+
+
 def test_ams_tray_sensor(client, entity):
     tray = _tray(client, remain_g=612)
     entity.coordinator.get_model.return_value.ams.data = {

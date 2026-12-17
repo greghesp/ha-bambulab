@@ -34,7 +34,9 @@ class TestUpgradeProgress(unittest.TestCase):
         self.upgrade = Upgrade(self.client)
 
     def test_in_progress_status_keeps_progress(self):
-        self.upgrade.print_update(_upgrade_state("UPGRADE_IN_PROGRESS", progress="42", message="42%"))
+        self.upgrade.print_update(
+            _upgrade_state("UPGRADE_IN_PROGRESS", progress="42", message="42%")
+        )
         self.assertEqual(self.upgrade.upgrade_progress, 42)
 
     def test_partial_upgrade_reports_do_not_log_version_errors(self):
@@ -70,14 +72,20 @@ class TestUpgradeProgress(unittest.TestCase):
 
     def test_success_resets_progress(self):
         self.upgrade.upgrade_progress = 100
-        self.upgrade.print_update(_upgrade_state("UPGRADE_SUCCESS", progress="100", message="upgrade complete"))
+        self.upgrade.print_update(
+            _upgrade_state(
+                "UPGRADE_SUCCESS", progress="100", message="upgrade complete"
+            )
+        )
         self.assertEqual(self.upgrade.upgrade_progress, 0)
         # The update entity reports "in progress" when progress > 0.
         self.assertFalse(self.upgrade.upgrade_progress > 0)
 
     def test_fail_resets_progress(self):
         self.upgrade.upgrade_progress = 57
-        self.upgrade.print_update(_upgrade_state("UPGRADE_FAIL", progress="57", message="failed"))
+        self.upgrade.print_update(
+            _upgrade_state("UPGRADE_FAIL", progress="57", message="failed")
+        )
         self.assertEqual(self.upgrade.upgrade_progress, 0)
         self.assertFalse(self.upgrade.upgrade_progress > 0)
 

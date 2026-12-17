@@ -1,4 +1,5 @@
 """Standalone Filament Inventory account coordinator."""
+
 from __future__ import annotations
 
 import copy
@@ -29,15 +30,22 @@ async def async_get_filament_inventory(call: ServiceCall) -> dict:
     registry = device_registry.async_get(call.hass)
     device = registry.async_get(device_id)
     if device is not None:
-        for entry_id, coordinator in call.hass.data.get(FILAMENT_INVENTORY_DATA, {}).items():
+        for entry_id, coordinator in call.hass.data.get(
+            FILAMENT_INVENTORY_DATA, {}
+        ).items():
             if hasattr(device, "config_entry_id"):
                 belongs_to_entry = device.config_entry_id == entry_id
             else:
                 belongs_to_entry = any(
                     entry_device.id == device.id
-                    for entry_device in device_registry.async_entries_for_config_entry(registry, entry_id)
+                    for entry_device in device_registry.async_entries_for_config_entry(
+                        registry, entry_id
+                    )
                 )
-            if belongs_to_entry and (DOMAIN, coordinator.unique_id_prefix) in device.identifiers:
+            if (
+                belongs_to_entry
+                and (DOMAIN, coordinator.unique_id_prefix) in device.identifiers
+            ):
                 payload = coordinator.inventory.raw_data
                 if payload is None:
                     return {"error": "Filament inventory has not been fetched"}
@@ -82,7 +90,9 @@ class BambuFilamentCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         if not self.bambu_cloud.bambu_connected:
-            LOGGER.debug("Filament inventory: cloud auth not available; skipping fetch.")
+            LOGGER.debug(
+                "Filament inventory: cloud auth not available; skipping fetch."
+            )
             return self.inventory
 
         payload = await self.hass.async_add_executor_job(self.bambu_cloud.get_filaments)
@@ -90,5 +100,7 @@ class BambuFilamentCoordinator(DataUpdateCoordinator):
             raise UpdateFailed("Failed to fetch filament inventory from Bambu cloud")
 
         self.inventory.update(payload)
-        LOGGER.debug("Filament inventory updated: %s spools", self.inventory.total_spool_count)
+        LOGGER.debug(
+            "Filament inventory updated: %s spools", self.inventory.total_spool_count
+        )
         return self.inventory

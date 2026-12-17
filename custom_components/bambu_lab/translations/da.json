@@ -25,7 +25,8 @@
       "reconfigure_not_supported": "Kun MakerWorld-kontoposter kan omkonfigureres på denne måde.",
       "reconfigure_successful": "MakerWorld legitimationsoplysninger opdateret.",
       "device_not_found": "Denne printer er ikke på Bambu Cloud-kontoen. Prøv igen og log ind med den konto, som printeren er bundet til.",
-      "device_list_failed": "Kunne ikke hente printerlisten fra Bambu Cloud. Tjek Home Assistant-loggen, og prøv igen."
+      "device_list_failed": "Kunne ikke hente printerlisten fra Bambu Cloud. Tjek Home Assistant-loggen, og prøv igen.",
+      "already_configured_updated": "Denne printer er allerede konfigureret. Dens adresse og adgangskode er blevet opdateret."
     },
     "error": {
       "cannot_connect": "Forbindelse mislykkedes. Tjek legitimationsoplysninger.",
@@ -176,7 +177,10 @@
       "cannot_connect_local_unknown": "Kunne ikke oprette forbindelse. Tjek de angivne indstillinger.",
       "tfa_csrf_fallback": "Bambu Labs tofaktorautentificeringsslutpunkt afviser i øjeblikket anmodninger. En bekræftelseskode er blevet sendt til din e-mail eller telefon i stedet - indtast den nedenfor.",
       "incorrect_password": "Bambu Lab afviste adgangskoden. Dette skal være adgangskoden til din Bambu Lab-konto, som er adskilt fra din Google-, Apple- eller Facebook-adgangskode. Hvis du ikke har en, skal du lade adgangskoden stå tom for at logge på med en bekræftelseskode.",
-      "saved_login_failed": "Bambu Cloud accepterede ikke det gemte login til denne printer. Vælg Bambu Lab cloud for at logge på igen, eller Lan Mode for kun at holde printeren på en lokal forbindelse."
+      "saved_login_failed": "Bambu Cloud accepterede ikke det gemte login til denne printer. Vælg Bambu Lab cloud for at logge på igen, eller Lan Mode for kun at holde printeren på en lokal forbindelse.",
+      "panda_cannot_connect": "Ingen enhed af denne type svarede på den adresse. Tjek IP-adressen eller værtsnavnet, og at det er på det samme netværk.",
+      "panda_invalid_host": "Indtast kun IP-adressen eller værtsnavnet, for eksempel 192.168.1.50.",
+      "panda_duplicate_host": "Hver Panda-enhed har brug for sin egen adresse."
     },
     "step": {
       "init": {
@@ -270,6 +274,19 @@
           "credential_source": "Oplysningskilde:",
           "filament_inventory_interval": "Opdateringsinterval for filamentbeholdning (minutter):"
         }
+      },
+      "panda_devices": {
+        "title": "BIQU Panda enheder",
+        "description": "Indtast IP-adressen eller værtsnavnet på hver BIQU Panda-enhed for at vise og styre den med denne printer. Efterlad et felt tomt for at fjerne linket til den enhed.\n\nDisse enheder har ingen adgangskode på deres lokale forbindelse, så brug kun denne på et netværk, du har tillid til. Panda Sense Pro er ikke på listen, fordi den rapporterer til Home Assistant selv over MQTT.",
+        "data": {
+          "panda_breath_host": "Panda Breath kammervarmer",
+          "panda_status_host": "Panda Status eller Panda Aura lys",
+          "panda_pwr_host": "Panda PWR strømafbryder"
+        },
+        "data_description": {
+          "panda_breath_host": "For eksempel 192.168.1.50 eller PandaBreath.local",
+          "panda_pwr_host": "Normalt er den kontakt, som printeren er tilsluttet. Hvis du slukker for dens strømudgang, slukkes printeren."
+        }
       }
     }
   },
@@ -354,6 +371,12 @@
       },
       "hotend_rack_lower": {
         "name": "Nederste stativ"
+      },
+      "retry_load_filament": {
+        "name": "Prøv at indlæse filament igen"
+      },
+      "done_load_filament": {
+        "name": "Filament ladet"
       }
     },
     "fan": {
@@ -404,6 +427,9 @@
       },
       "pick_image": {
         "name": "Vælg billede"
+      },
+      "print_snapshot": {
+        "name": "Udskriv snapshot"
       }
     },
     "light": {
@@ -438,6 +464,21 @@
       },
       "ams_heater_max_runtime": {
         "name": "Varmeapparat maksimal driftstid"
+      },
+      "print_snapshot_interval": {
+        "name": "Udskriv snapshot-interval"
+      },
+      "panda_breath_target_temperature": {
+        "name": "Måltemperatur"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "Sengetemperaturudløser i automatisk tilstand"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "Tørretemperatur"
+      },
+      "panda_breath_drying_time": {
+        "name": "Tørretid"
       }
     },
     "select": {
@@ -462,6 +503,21 @@
         "state": {
           "main": "Hovedkamera",
           "birdseye": "BirdsEye kamera"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "Lys effekt",
+        "state": {
+          "music": "Musik",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "Mode",
+        "state": {
+          "auto": "Auto",
+          "always_on": "Altid tændt",
+          "filament_drying": "Filamenttørring"
         }
       }
     },
@@ -1330,6 +1386,80 @@
         "state": {
           "none": "Ingen"
         }
+      },
+      "makerworld_badges": {
+        "name": "Badges"
+      },
+      "makerworld_featured_designs": {
+        "name": "Udvalgte modeller"
+      },
+      "makerworld_contest_wins": {
+        "name": "Konkurrencen vinder"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Skabermedlemsniveauer"
+      },
+      "makerworld_commercial_license": {
+        "name": "Status for kommerciel licens"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Indløselige kontanter"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Pung-saldo"
+      },
+      "makerworld_wallet_income": {
+        "name": "Tegnebogs samlede indkomst"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Tegnebog afventer indkomst"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Tegnebog overført"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Tegnebog hævning"
+      },
+      "makerworld_commission_income": {
+        "name": "Provisionsindtægter"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Eksklusiv pointindtægt"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Model salgsindtægt"
+      },
+      "panda_pwr_voltage": {
+        "name": "Spænding"
+      },
+      "panda_pwr_current": {
+        "name": "Strøm"
+      },
+      "panda_pwr_power": {
+        "name": "Magt"
+      },
+      "panda_pwr_energy": {
+        "name": "Energi"
+      },
+      "panda_status_printer_state": {
+        "name": "Printerens tilstand"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "Kammertemperatur"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "Varmeelementets temperatur"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "Tørretid tilbage"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "Varmesensorstatus",
+        "state": {
+          "ok": "OK",
+          "open_circuit": "Åbent kredsløb",
+          "short_circuit": "Kortslutning"
+        }
       }
     },
     "camera": {
@@ -1352,6 +1482,21 @@
       },
       "ams_heater_power": {
         "name": "Varmekraft"
+      },
+      "panda_pwr_power_output": {
+        "name": "Effektudgang"
+      },
+      "panda_pwr_usb_output": {
+        "name": "USB-udgang"
+      },
+      "panda_status_idle_light": {
+        "name": "Tomgangslys"
+      },
+      "panda_breath_power": {
+        "name": "Varmeapparat"
+      },
+      "panda_breath_drying": {
+        "name": "Filamenttørring"
       }
     },
     "update": {
@@ -1367,7 +1512,8 @@
         "lan": "Lan-tilstand",
         "makerworld": "MakerWorld-konto",
         "ams_heater": "Ekstern AMS varmelegeme eller tørretumbler (smart stik)",
-        "filament_inventory": "Filament inventar"
+        "filament_inventory": "Filament inventar",
+        "panda_devices": "BIQU Panda-enheder (ånde, status, PWR)"
       }
     }
   },

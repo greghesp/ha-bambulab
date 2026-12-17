@@ -25,7 +25,8 @@
       "reconfigure_not_supported": "لا يمكن إعادة التهيئة بهذه الطريقة إلا لإدخالات حسابات MakerWorld.",
       "reconfigure_successful": "حُدّثت بيانات اعتماد MakerWorld.",
       "cloudflare": "حظرت Cloudflare محاولة الاتصال.",
-      "curl_unavailable": "مكتبة curl_cffi غير متوفرة."
+      "curl_unavailable": "مكتبة curl_cffi غير متوفرة.",
+      "already_configured_updated": "تم إعداد هذه الطابعة بالفعل. تم تحديث عنوانه ورمز الوصول."
     },
     "error": {
       "cannot_connect": "تعذّر الاتصال. تحقق من بيانات الاعتماد.",
@@ -176,7 +177,10 @@
       "code_incorrect": "رمز التحقق غير صحيح. أدخله مرة أخرى.",
       "tfaCode": "رمز المصادقة الثنائية (2FA) مطلوب. أدخله الآن.",
       "tfa_csrf_fallback": "نقطة نهاية المصادقة الثنائية لدى Bambu Lab ترفض الطلبات حاليًا. أُرسل رمز تحقق إلى بريدك الإلكتروني أو هاتفك بدلًا من ذلك، أدخله أدناه.",
-      "saved_login_failed": "لم تقبل سحابة Bambu تسجيل الدخول المحفوظ لهذه الطابعة. اختر سحابة Bambu Lab لتسجيل الدخول مجددًا، أو وضع LAN لإبقاء الطابعة على اتصال محلي فقط."
+      "saved_login_failed": "لم تقبل سحابة Bambu تسجيل الدخول المحفوظ لهذه الطابعة. اختر سحابة Bambu Lab لتسجيل الدخول مجددًا، أو وضع LAN لإبقاء الطابعة على اتصال محلي فقط.",
+      "panda_cannot_connect": "لم يتم الرد على أي جهاز من هذا النوع على هذا العنوان. تحقق من عنوان IP أو اسم المضيف ومن وجوده على نفس الشبكة.",
+      "panda_invalid_host": "أدخل فقط عنوان IP أو اسم المضيف، على سبيل المثال 192.168.1.50.",
+      "panda_duplicate_host": "يحتاج كل جهاز Panda إلى عنوان خاص به."
     },
     "step": {
       "ams_heater": {
@@ -270,6 +274,19 @@
             }
           }
         }
+      },
+      "panda_devices": {
+        "title": "أجهزة بيكو باندا",
+        "description": "أدخل عنوان IP أو اسم المضيف لكل جهاز BIQU Panda لإظهاره والتحكم فيه باستخدام هذه الطابعة. اترك حقلاً فارغًا لإلغاء ربط هذا الجهاز.\n\nلا تحتوي هذه الأجهزة على كلمة مرور للاتصال المحلي الخاص بها، لذا استخدمها فقط على الشبكة التي تثق بها. لم يتم إدراج Panda Sense Pro لأنه يقدم تقاريره إلى Home Assistant نفسه عبر MQTT.",
+        "data": {
+          "panda_breath_host": "سخان غرفة التنفس الباندا",
+          "panda_status_host": "حالة الباندا أو ضوء الباندا هالة",
+          "panda_pwr_host": "مفتاح الطاقة الباندا PWR"
+        },
+        "data_description": {
+          "panda_breath_host": "على سبيل المثال 192.168.1.50 أو PandaBreath.local",
+          "panda_pwr_host": "عادة ما يتم توصيل الطابعة بالمفتاح. يؤدي إيقاف تشغيل مخرج الطاقة إلى إيقاف تشغيل الطابعة."
+        }
       }
     }
   },
@@ -354,6 +371,12 @@
       },
       "buzzer_beeping": {
         "name": "الصفّارة - تنبيه صوتي"
+      },
+      "retry_load_filament": {
+        "name": "أعد محاولة تحميل الفتيل"
+      },
+      "done_load_filament": {
+        "name": "خيوط محملة"
       }
     },
     "fan": {
@@ -404,6 +427,9 @@
       },
       "pick_image": {
         "name": "صورة تحديد العناصر"
+      },
+      "print_snapshot": {
+        "name": "طباعة لقطة"
       }
     },
     "light": {
@@ -438,6 +464,21 @@
       },
       "ams_heater_max_runtime": {
         "name": "أقصى مدة تشغيل للسخّان"
+      },
+      "print_snapshot_interval": {
+        "name": "طباعة الفاصل الزمني للقطات"
+      },
+      "panda_breath_target_temperature": {
+        "name": "درجة الحرارة المستهدفة"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "الوضع التلقائي لدرجة حرارة السرير الزناد"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "درجة حرارة التجفيف"
+      },
+      "panda_breath_drying_time": {
+        "name": "وقت التجفيف"
       }
     },
     "select": {
@@ -462,6 +503,21 @@
         "state": {
           "main": "الكاميرا الرئيسية",
           "birdseye": "كاميرا BirdsEye"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "تأثير الضوء",
+        "state": {
+          "music": "موسيقى",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "وضع",
+        "state": {
+          "auto": "آلي",
+          "always_on": "دائما على",
+          "filament_drying": "تجفيف الخيوط"
         }
       }
     },
@@ -1330,6 +1386,80 @@
       },
       "hotend_rack_printtool_used_time": {
         "name": "مدة الطباعة لأداة الطباعة {tool_number}"
+      },
+      "makerworld_badges": {
+        "name": "شارات"
+      },
+      "makerworld_featured_designs": {
+        "name": "نماذج مميزة"
+      },
+      "makerworld_contest_wins": {
+        "name": "يفوز في المسابقة"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "مستويات عضوية المنشئ"
+      },
+      "makerworld_commercial_license": {
+        "name": "حالة الترخيص التجاري"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "النقدية القابلة للاسترداد"
+      },
+      "makerworld_wallet_balance": {
+        "name": "رصيد المحفظة"
+      },
+      "makerworld_wallet_income": {
+        "name": "إجمالي دخل المحفظة"
+      },
+      "makerworld_wallet_pending": {
+        "name": "المحفظة في انتظار الدخل"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "تم نقل المحفظة"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "سحب المحفظة"
+      },
+      "makerworld_commission_income": {
+        "name": "دخل العمولة"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "دخل النقاط الحصرية"
+      },
+      "makerworld_model_sales_income": {
+        "name": "نموذج دخل المبيعات"
+      },
+      "panda_pwr_voltage": {
+        "name": "الجهد االكهربى"
+      },
+      "panda_pwr_current": {
+        "name": "حاضِر"
+      },
+      "panda_pwr_power": {
+        "name": "قوة"
+      },
+      "panda_pwr_energy": {
+        "name": "طاقة"
+      },
+      "panda_status_printer_state": {
+        "name": "حالة الطابعة"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "درجة حرارة الغرفة"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "درجة حرارة عنصر السخان"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "وقت التجفيف المتبقي"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "حالة مستشعر السخان",
+        "state": {
+          "ok": "نعم",
+          "open_circuit": "دائرة مفتوحة",
+          "short_circuit": "ماس كهربائى"
+        }
       }
     },
     "camera": {
@@ -1352,6 +1482,21 @@
       },
       "ams_heater_power": {
         "name": "طاقة السخّان"
+      },
+      "panda_pwr_power_output": {
+        "name": "انتاج الطاقة"
+      },
+      "panda_pwr_usb_output": {
+        "name": "مخرج يو اس بي"
+      },
+      "panda_status_idle_light": {
+        "name": "ضوء خامل"
+      },
+      "panda_breath_power": {
+        "name": "سخان"
+      },
+      "panda_breath_drying": {
+        "name": "تجفيف الخيوط"
       }
     },
     "update": {
@@ -1367,7 +1512,8 @@
         "lan": "وضع LAN",
         "makerworld": "إحصاءات حساب MakerWorld",
         "ams_heater": "سخّان أو مجفف AMS خارجي (مقبس ذكي)",
-        "filament_inventory": "مخزون الخيوط"
+        "filament_inventory": "مخزون الخيوط",
+        "panda_devices": "أجهزة BIQU Panda (التنفس، الحالة، PWR)"
       }
     }
   },

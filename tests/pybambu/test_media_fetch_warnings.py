@@ -147,7 +147,7 @@ class TestTimelapseDownloadWarning(unittest.TestCase):
         self.assertIsNone(self.print_job.last_timelapse_path)
 
     def test_no_warning_when_timelapse_download_succeeds(self):
-        def write(source, remote_file, local_path):
+        def write(source, remote_file, local_path, progress_callback=None):
             local_path.parent.mkdir(parents=True, exist_ok=True)
             local_path.write_bytes(b"data")
 

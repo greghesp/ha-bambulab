@@ -1,4 +1,5 @@
 """The tray sensors expose the filament's color name (#2027)."""
+
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -45,10 +46,15 @@ def entity():
 
 def _load_caramel(tray):
     captured = next(
-        t for t in _rfid_trays(json.loads(FIXTURE.read_text(encoding="utf-8")))
+        t
+        for t in _rfid_trays(json.loads(FIXTURE.read_text(encoding="utf-8")))
         if t["tray_id_name"] == "A01-N3"
     )
-    data = {"id": "0", "state": 11, **{k: v for k, v in captured.items() if k != "state"}}
+    data = {
+        "id": "0",
+        "state": 11,
+        **{k: v for k, v in captured.items() if k != "state"},
+    }
     tray.print_update({"vt_tray": data} if isinstance(tray, ExternalSpool) else data)
 
 
@@ -78,6 +84,8 @@ def test_external_spool_sensor(client, entity):
     _load_caramel(spool)
     entity.coordinator.get_model.return_value.external_spool = [spool]
 
-    attributes = _sensor(VIRTUAL_TRAY_SENSORS, "external_spool").extra_attributes(entity)
+    attributes = _sensor(VIRTUAL_TRAY_SENSORS, "external_spool").extra_attributes(
+        entity
+    )
 
     assert attributes["color_name"] == "Caramel"

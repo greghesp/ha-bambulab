@@ -1,34 +1,34 @@
 """Definitions for Bambu Lab sensors added to MQTT."""
+
 from __future__ import annotations
 
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import datetime
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
-    BinarySensorEntityDescription
+    BinarySensorEntityDescription,
 )
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.components.update import (
-    UpdateDeviceClass,
-    UpdateEntityDescription
-)
+from homeassistant.components.update import UpdateDeviceClass, UpdateEntityDescription
 from homeassistant.const import (
     PERCENTAGE,
     REVOLUTIONS_PER_MINUTE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
-    UnitOfTemperature,
-    UnitOfMass,
-    UnitOfLength,
-    UnitOfTime,
     UnitOfInformation,
+    UnitOfLength,
+    UnitOfMass,
+    UnitOfTemperature,
+    UnitOfTime,
 )
 from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
 try:
@@ -43,30 +43,31 @@ else:
 
 from .const import (
     FILAMENT_DATA,
-    LOGGER,
     Options,
 )
 from .coordinator import BambuDataUpdateCoordinator
 from .pybambu.const import (
-    PRINT_TYPE_OPTIONS,
-    SPEED_PROFILE,
-    CURRENT_STAGE_OPTIONS,
-    AMS_STATUS_OPTIONS,
-    GCODE_STATE_OPTIONS,
-    SDCARD_STATUS,
     AIRDUCT_MODES,
     AMS_CONNECTED_NOZZLES,
+    AMS_STATUS_OPTIONS,
+    CURRENT_STAGE_OPTIONS,
+    GCODE_STATE_OPTIONS,
+    PRINT_TYPE_OPTIONS,
+    RACK_AMS_SLOT_COUNT,
+    SDCARD_STATUS,
+    SPEED_PROFILE,
+    SWAPTEK_TOOL_COUNT,
     FansEnum,
     Features,
     Printers,
-    RACK_AMS_SLOT_COUNT,
-    SWAPTEK_TOOL_COUNT,
 )
 from .pybambu.utils import get_filament_name
+
 
 def fan_to_percent(speed):
     percentage = (int(speed) / 15) * 100
     return math.ceil(percentage / 10) * 10
+
 
 X2D_TRANSLATION_KEYS = {
     "cooling_fan": "part_fan",
@@ -79,12 +80,15 @@ X2D_TRANSLATION_KEYS = {
     "chamber_fan_speed": "exhaust_fan_speed",
 }
 
+
 def _is_swaptek(coordinator):
     return coordinator.get_model().info.device_type in SWAPTEK_TOOL_COUNT
 
 
 def _has_printtool(coordinator, slot_id):
-    return slot_id < 16 + SWAPTEK_TOOL_COUNT.get(coordinator.get_model().info.device_type, 0)
+    return slot_id < 16 + SWAPTEK_TOOL_COUNT.get(
+        coordinator.get_model().info.device_type, 0
+    )
 
 
 SWAPTEK_FAN_ENTITY_KEYS = {
@@ -96,9 +100,11 @@ SWAPTEK_FAN_ENTITY_KEYS = {
     "secondary_aux_fan_speed": "left_aux_fan_speed",
 }
 
+
 @dataclass
 class BambuLabUpdateEntityDescription(UpdateEntityDescription):
     """Update entity description for Bambu Lab."""
+
     device_class: UpdateDeviceClass = UpdateDeviceClass.FIRMWARE
     entity_category: EntityCategory = EntityCategory.DIAGNOSTIC
     latest_ver_fn: Callable[..., str] = lambda _: None
@@ -108,12 +114,16 @@ class BambuLabUpdateEntityDescription(UpdateEntityDescription):
 @dataclass
 class BambuLabSensorEntityDescriptionMixin:
     """Mixin for required keys."""
+
     value_fn: Callable[..., datetime | StateType]
 
 
 @dataclass
-class BambuLabSensorEntityDescription(SensorEntityDescription, BambuLabSensorEntityDescriptionMixin):
+class BambuLabSensorEntityDescription(
+    SensorEntityDescription, BambuLabSensorEntityDescriptionMixin
+):
     """Sensor entity description for Bambu Lab."""
+
     available_fn: Callable[..., bool] = lambda _: True
     exists_fn: Callable[..., bool] = lambda _: True
     extra_attributes: Callable[..., dict] = lambda _: {}
@@ -151,7 +161,9 @@ class BambuLabAMSSensorEntityDescription(
     """Sensor entity description for Bambu Lab."""
 
     available_fn: Callable[..., bool] = lambda _: True
-    exists_fn: Callable[[BambuDataUpdateCoordinator, int], bool] = lambda coordinator, index: True
+    exists_fn: Callable[[BambuDataUpdateCoordinator, int], bool] = (
+        lambda coordinator, index: True
+    )
     extra_attributes: Callable[..., dict] = lambda _: {}
     icon_fn: Callable[..., str] = lambda _: None
 
@@ -172,22 +184,31 @@ class BambuLabHotendRackSensorEntityDescription(
 @dataclass
 class BambuLabBinarySensorEntityDescriptionMixIn:
     """Mixin for required keys."""
+
     is_on_fn: Callable[..., bool]
 
 
 @dataclass
-class BambuLabBinarySensorEntityDescription(BinarySensorEntityDescription, BambuLabBinarySensorEntityDescriptionMixIn):
+class BambuLabBinarySensorEntityDescription(
+    BinarySensorEntityDescription, BambuLabBinarySensorEntityDescriptionMixIn
+):
     """Sensor entity description for Bambu Lab."""
+
     available_fn: Callable[..., bool] = lambda _: True
     exists_fn: Callable[..., bool] = lambda _: True
     extra_attributes: Callable[..., dict] = lambda _: {}
 
 
 @dataclass
-class BambuLabAMSBinarySensorEntityDescription(BinarySensorEntityDescription, BambuLabBinarySensorEntityDescriptionMixIn):
+class BambuLabAMSBinarySensorEntityDescription(
+    BinarySensorEntityDescription, BambuLabBinarySensorEntityDescriptionMixIn
+):
     """Binary sensor entity description for Bambu Lab AMS."""
+
     available_fn: Callable[..., bool] = lambda _: True
-    exists_fn: Callable[[BambuDataUpdateCoordinator, int], bool] = lambda coordinator, index: True
+    exists_fn: Callable[[BambuDataUpdateCoordinator, int], bool] = (
+        lambda coordinator, index: True
+    )
     extra_attributes: Callable[..., dict] = lambda _: {}
 
 
@@ -204,12 +225,16 @@ AMS_BINARY_SENSORS: tuple[BambuLabAMSBinarySensorEntityDescription, ...] = (
         translation_key="drying",
         icon="mdi:heat-wave",
         device_class=BinarySensorDeviceClass.RUNNING,
-        is_on_fn=lambda self: self.coordinator.get_model().ams.data[self.index].is_drying,
-        exists_fn=lambda coordinator, index: coordinator.get_model().supports_feature(Features.AMS_DRYING)
-        and (
-            coordinator.get_model().ams.data[index].model == "AMS 2 Pro"
-            or coordinator.get_model().ams.data[index].model == "AMS HT"
-            or coordinator.get_model().ams.data[index].model == "AMS 3H"
+        is_on_fn=lambda self: (
+            self.coordinator.get_model().ams.data[self.index].is_drying
+        ),
+        exists_fn=lambda coordinator, index: (
+            coordinator.get_model().supports_feature(Features.AMS_DRYING)
+            and (
+                coordinator.get_model().ams.data[index].model == "AMS 2 Pro"
+                or coordinator.get_model().ams.data[index].model == "AMS HT"
+                or coordinator.get_model().ams.data[index].model == "AMS 3H"
+            )
         ),
     ),
 )
@@ -221,7 +246,7 @@ PRINTER_BINARY_SENSORS: tuple[BambuLabBinarySensorEntityDescription, ...] = (
         translation_key="timelapse",
         icon="mdi:camera",
         device_class=BinarySensorDeviceClass.RUNNING,
-        is_on_fn=lambda self: self.coordinator.get_model().camera.timelapse == 'enable'
+        is_on_fn=lambda self: self.coordinator.get_model().camera.timelapse == "enable",
     ),
     BambuLabBinarySensorEntityDescription(
         key="extruder_filament_state",
@@ -231,14 +256,22 @@ PRINTER_BINARY_SENSORS: tuple[BambuLabBinarySensorEntityDescription, ...] = (
     BambuLabBinarySensorEntityDescription(
         key="left_extruder_filament_state",
         translation_key="left_extruder_filament_state",
-        is_on_fn=lambda self: self.coordinator.get_model().info.left_extruder_filament_state,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.DUAL_NOZZLES),
+        is_on_fn=lambda self: (
+            self.coordinator.get_model().info.left_extruder_filament_state
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.DUAL_NOZZLES
+        ),
     ),
     BambuLabBinarySensorEntityDescription(
         key="right_extruder_filament_state",
         translation_key="right_extruder_filament_state",
-        is_on_fn=lambda self: self.coordinator.get_model().info.right_extruder_filament_state,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.DUAL_NOZZLES),
+        is_on_fn=lambda self: (
+            self.coordinator.get_model().info.right_extruder_filament_state
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.DUAL_NOZZLES
+        ),
     ),
     BambuLabBinarySensorEntityDescription(
         key="hms",
@@ -246,7 +279,7 @@ PRINTER_BINARY_SENSORS: tuple[BambuLabBinarySensorEntityDescription, ...] = (
         device_class=BinarySensorDeviceClass.PROBLEM,
         entity_category=EntityCategory.DIAGNOSTIC,
         is_on_fn=lambda self: self.coordinator.get_model().hms.error_count != 0,
-        extra_attributes=lambda self: self.coordinator.get_model().hms.errors
+        extra_attributes=lambda self: self.coordinator.get_model().hms.errors,
     ),
     BambuLabBinarySensorEntityDescription(
         key="print_error",
@@ -254,14 +287,14 @@ PRINTER_BINARY_SENSORS: tuple[BambuLabBinarySensorEntityDescription, ...] = (
         device_class=BinarySensorDeviceClass.PROBLEM,
         entity_category=EntityCategory.DIAGNOSTIC,
         is_on_fn=lambda self: self.coordinator.get_model().print_error.on != 0,
-        extra_attributes=lambda self: self.coordinator.get_model().print_error.error
+        extra_attributes=lambda self: self.coordinator.get_model().print_error.error,
     ),
     BambuLabBinarySensorEntityDescription(
         key="online",
         translation_key="online",
         device_class=BinarySensorDeviceClass.RUNNING,
         entity_category=EntityCategory.DIAGNOSTIC,
-        is_on_fn=lambda self: self.coordinator.get_model().info.online
+        is_on_fn=lambda self: self.coordinator.get_model().info.online,
     ),
     BambuLabBinarySensorEntityDescription(
         key="firmware_update",
@@ -269,7 +302,9 @@ PRINTER_BINARY_SENSORS: tuple[BambuLabBinarySensorEntityDescription, ...] = (
         device_class=BinarySensorDeviceClass.UPDATE,
         entity_category=EntityCategory.DIAGNOSTIC,
         is_on_fn=lambda self: self.coordinator.get_model().info.new_version_state == 1,
-        exists_fn=lambda coordinator: not coordinator.get_option_enabled(Options.FIRMWAREUPDATE),
+        exists_fn=lambda coordinator: (
+            not coordinator.get_option_enabled(Options.FIRMWAREUPDATE)
+        ),
     ),
     BambuLabBinarySensorEntityDescription(
         key="door_open",
@@ -277,14 +312,20 @@ PRINTER_BINARY_SENSORS: tuple[BambuLabBinarySensorEntityDescription, ...] = (
         device_class=BinarySensorDeviceClass.DOOR,
         entity_category=EntityCategory.DIAGNOSTIC,
         is_on_fn=lambda self: self.coordinator.get_model().info.door_open,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.DOOR_SENSOR),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.DOOR_SENSOR
+        ),
     ),
     BambuLabBinarySensorEntityDescription(
         key="p1s_upgrade_installed",
         translation_key="p1s_upgrade_installed",
         entity_category=EntityCategory.DIAGNOSTIC,
-        is_on_fn=lambda self: self.coordinator.get_model().home_flag.p1s_upgrade_installed,
-        exists_fn=lambda coordinator: coordinator.get_model().info.device_type == Printers.P1P,
+        is_on_fn=lambda self: (
+            self.coordinator.get_model().home_flag.p1s_upgrade_installed
+        ),
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().info.device_type == Printers.P1P
+        ),
     ),
     BambuLabBinarySensorEntityDescription(
         key="top_cover_open",
@@ -292,22 +333,30 @@ PRINTER_BINARY_SENSORS: tuple[BambuLabBinarySensorEntityDescription, ...] = (
         device_class=BinarySensorDeviceClass.DOOR,
         entity_category=EntityCategory.DIAGNOSTIC,
         is_on_fn=lambda self: self.coordinator.get_model().info.top_cover_open,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.TOP_COVER_SENSOR),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.TOP_COVER_SENSOR
+        ),
     ),
     BambuLabBinarySensorEntityDescription(
         key="developer_lan_mode",
         translation_key="developer_lan_mode",
         device_class=BinarySensorDeviceClass.RUNNING,
         entity_category=EntityCategory.DIAGNOSTIC,
-        is_on_fn=lambda self: self.coordinator.get_model().supports_feature(Features.MQTT_ENCRYPTION_FIRMWARE)
-                          and not self.coordinator.get_model().print_fun.mqtt_signature_required,
+        is_on_fn=lambda self: (
+            self.coordinator.get_model().supports_feature(
+                Features.MQTT_ENCRYPTION_FIRMWARE
+            )
+            and not self.coordinator.get_model().print_fun.mqtt_signature_required
+        ),
     ),
     BambuLabBinarySensorEntityDescription(
         key="mqtt_encryption",
         translation_key="mqtt_encryption",
         device_class=BinarySensorDeviceClass.RUNNING,
         entity_category=EntityCategory.DIAGNOSTIC,
-        is_on_fn=lambda self: self.coordinator.get_model().supports_feature(Features.MQTT_ENCRYPTION_FIRMWARE),
+        is_on_fn=lambda self: self.coordinator.get_model().supports_feature(
+            Features.MQTT_ENCRYPTION_FIRMWARE
+        ),
     ),
     BambuLabBinarySensorEntityDescription(
         key="hybrid_mode_blocks_control",
@@ -325,7 +374,7 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         device_class=SensorDeviceClass.ENUM,
         options=["bambu_cloud", "local"],
-        value_fn=lambda self: self.coordinator.get_model().info.mqtt_mode
+        value_fn=lambda self: self.coordinator.get_model().info.mqtt_mode,
     ),
     BambuLabSensorEntityDescription(
         key="tool_module",
@@ -334,14 +383,18 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=["none", "laser10", "laser40", "cutter"],
         value_fn=lambda self: self.coordinator.get_model().extruder_tool.state,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.EXTRUDER_TOOL),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.EXTRUDER_TOOL
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="processing_material",
         translation_key="processing_material",
         icon="mdi:texture-box",
         value_fn=lambda self: self.coordinator.get_model().processing_2d.material,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.EXTRUDER_TOOL),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.EXTRUDER_TOOL
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="check_in_remaining",
@@ -349,9 +402,15 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         icon="mdi:timer-alert-outline",
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.SECONDS,
-        value_fn=lambda self: self.coordinator.get_model().processing_2d.check_in_remaining,
-        available_fn=lambda self: self.coordinator.get_model().processing_2d.check_in_required,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.EXTRUDER_TOOL),
+        value_fn=lambda self: (
+            self.coordinator.get_model().processing_2d.check_in_remaining
+        ),
+        available_fn=lambda self: (
+            self.coordinator.get_model().processing_2d.check_in_required
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.EXTRUDER_TOOL
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="wifi_signal",
@@ -360,7 +419,7 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.SIGNAL_STRENGTH,
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda self: self.coordinator.get_model().info.wifi_signal
+        value_fn=lambda self: self.coordinator.get_model().info.wifi_signal,
     ),
     BambuLabSensorEntityDescription(
         key="bed_temp",
@@ -370,7 +429,7 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         suggested_display_precision=0,
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda self: self.coordinator.get_model().temperature.bed_temp
+        value_fn=lambda self: self.coordinator.get_model().temperature.bed_temp,
     ),
     BambuLabSensorEntityDescription(
         key="target_bed_temp",
@@ -380,7 +439,7 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         suggested_display_precision=0,
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda self: self.coordinator.get_model().temperature.target_bed_temp
+        value_fn=lambda self: self.coordinator.get_model().temperature.target_bed_temp,
     ),
     BambuLabSensorEntityDescription(
         key="chamber_temp",
@@ -391,7 +450,9 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda self: self.coordinator.get_model().temperature.chamber_temp,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.CHAMBER_TEMPERATURE)
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.CHAMBER_TEMPERATURE
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="target_chamber_temp",
@@ -401,8 +462,12 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         suggested_display_precision=0,
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda self: self.coordinator.get_model().temperature.target_chamber_temp,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.ACTIVE_CHAMBER_HEATER)
+        value_fn=lambda self: (
+            self.coordinator.get_model().temperature.target_chamber_temp
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.ACTIVE_CHAMBER_HEATER
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="nozzle_temp",
@@ -413,7 +478,9 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:printer-3d-nozzle",
-        value_fn=lambda self: self.coordinator.get_model().temperature.active_nozzle_temperature
+        value_fn=lambda self: (
+            self.coordinator.get_model().temperature.active_nozzle_temperature
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="target_nozzle_temp",
@@ -424,7 +491,9 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:printer-3d-nozzle",
-        value_fn=lambda self: self.coordinator.get_model().temperature.active_nozzle_target_temperature
+        value_fn=lambda self: (
+            self.coordinator.get_model().temperature.active_nozzle_target_temperature
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="left_nozzle_temp",
@@ -435,8 +504,12 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:printer-3d-nozzle",
-        value_fn=lambda self: self.coordinator.get_model().temperature.left_nozzle_temperature,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.DUAL_NOZZLES),
+        value_fn=lambda self: (
+            self.coordinator.get_model().temperature.left_nozzle_temperature
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.DUAL_NOZZLES
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="left_target_nozzle_temp",
@@ -447,8 +520,12 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:printer-3d-nozzle",
-        value_fn=lambda self: self.coordinator.get_model().temperature.left_nozzle_target_temperature,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.DUAL_NOZZLES),
+        value_fn=lambda self: (
+            self.coordinator.get_model().temperature.left_nozzle_target_temperature
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.DUAL_NOZZLES
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="right_nozzle_temp",
@@ -459,8 +536,12 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:printer-3d-nozzle",
-        value_fn=lambda self: self.coordinator.get_model().temperature.right_nozzle_temperature,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.DUAL_NOZZLES),
+        value_fn=lambda self: (
+            self.coordinator.get_model().temperature.right_nozzle_temperature
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.DUAL_NOZZLES
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="right_target_nozzle_temp",
@@ -471,8 +552,12 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:printer-3d-nozzle",
-        value_fn=lambda self: self.coordinator.get_model().temperature.right_nozzle_target_temperature,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.DUAL_NOZZLES),
+        value_fn=lambda self: (
+            self.coordinator.get_model().temperature.right_nozzle_target_temperature
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.DUAL_NOZZLES
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="aux_fan_speed",
@@ -480,8 +565,12 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:fan",
-        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(FansEnum.AUXILIARY),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.AUX_FAN),
+        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(
+            FansEnum.AUXILIARY
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.AUX_FAN
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="chamber_fan_speed",
@@ -489,9 +578,13 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:fan",
-        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(FansEnum.CHAMBER),
-        exists_fn=lambda coordinator: not _is_swaptek(coordinator)
-                                      and coordinator.get_model().supports_feature(Features.CHAMBER_FAN)
+        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(
+            FansEnum.CHAMBER
+        ),
+        exists_fn=lambda coordinator: (
+            not _is_swaptek(coordinator)
+            and coordinator.get_model().supports_feature(Features.CHAMBER_FAN)
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="exhaust_fan_speed",
@@ -499,7 +592,9 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:fan",
-        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(FansEnum.CHAMBER),
+        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(
+            FansEnum.CHAMBER
+        ),
         exists_fn=_is_swaptek,
     ),
     BambuLabSensorEntityDescription(
@@ -508,8 +603,12 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:fan",
-        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(FansEnum.H3C_CHAMBER),
-        exists_fn=lambda coordinator: coordinator.get_model().info.device_type == Printers.H3C,
+        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(
+            FansEnum.H3C_CHAMBER
+        ),
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().info.device_type == Printers.H3C
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="cooling_fan_speed",
@@ -517,7 +616,9 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:fan",
-        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(FansEnum.PART_COOLING)
+        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(
+            FansEnum.PART_COOLING
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="heatbreak_fan_speed",
@@ -525,7 +626,9 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:fan",
-        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(FansEnum.HEATBREAK)
+        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(
+            FansEnum.HEATBREAK
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="secondary_aux_fan_speed",
@@ -533,8 +636,12 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:fan",
-        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(FansEnum.SECONDARY_AUXILIARY),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.SECONDARY_AUX_FAN),
+        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(
+            FansEnum.SECONDARY_AUXILIARY
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.SECONDARY_AUX_FAN
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="model_download_percentage",
@@ -542,34 +649,49 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:percent",
-        value_fn=lambda self: self.coordinator.get_model().print_job.model_download_percentage,
+        value_fn=lambda self: (
+            self.coordinator.get_model().print_job.model_download_percentage
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="speed_profile",
         translation_key="speed_profile",
         icon="mdi:speedometer",
         value_fn=lambda self: self.coordinator.get_model().speed.name,
-        extra_attributes=lambda self: {"modifier": self.coordinator.get_model().speed.modifier},
+        extra_attributes=lambda self: {
+            "modifier": self.coordinator.get_model().speed.modifier
+        },
         device_class=SensorDeviceClass.ENUM,
-        options=[speed for i, speed in SPEED_PROFILE.items()]
+        options=[speed for i, speed in SPEED_PROFILE.items()],
     ),
     BambuLabSensorEntityDescription(
         key="airduct_mode",
         translation_key="airduct_mode",
         icon="mdi:air-filter",
         device_class=SensorDeviceClass.ENUM,
-        options_fn=lambda coordinator: coordinator.get_model().info.airduct_modes_available or ["cooling", "heating"],
-        value_fn=lambda self: AIRDUCT_MODES.get(self.coordinator.get_model().info.airduct_mode, AIRDUCT_MODES[0]),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.AIRDUCT_MODE),
+        options_fn=lambda coordinator: (
+            coordinator.get_model().info.airduct_modes_available
+            or ["cooling", "heating"]
+        ),
+        value_fn=lambda self: AIRDUCT_MODES.get(
+            self.coordinator.get_model().info.airduct_mode, AIRDUCT_MODES[0]
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.AIRDUCT_MODE
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="stage",
         translation_key="stage",
         icon="mdi:file-tree",
-        value_fn=lambda self: "offline" if not self.coordinator.get_model().info.online else self.coordinator.get_model().stage.description,
+        value_fn=lambda self: (
+            "offline"
+            if not self.coordinator.get_model().info.online
+            else self.coordinator.get_model().stage.description
+        ),
         extra_attributes=lambda self: self.coordinator.get_model().stage.attributes,
         device_class=SensorDeviceClass.ENUM,
-        options=CURRENT_STAGE_OPTIONS + ["offline"]
+        options=CURRENT_STAGE_OPTIONS + ["offline"],
     ),
     BambuLabSensorEntityDescription(
         key="print_progress",
@@ -577,38 +699,47 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:progress-clock",
-        value_fn=lambda self: self.coordinator.get_model().print_job.print_percentage
+        value_fn=lambda self: self.coordinator.get_model().print_job.print_percentage,
     ),
     BambuLabSensorEntityDescription(
         key="print_status",
         translation_key="print_status",
         icon="mdi:list-status",
-        value_fn=lambda
-            self: "offline" if not self.coordinator.get_model().info.online else self.coordinator.get_model().print_job.gcode_state.lower(),
+        value_fn=lambda self: (
+            "offline"
+            if not self.coordinator.get_model().info.online
+            else self.coordinator.get_model().print_job.gcode_state.lower()
+        ),
         device_class=SensorDeviceClass.ENUM,
-        options=GCODE_STATE_OPTIONS + ["offline"]
+        options=GCODE_STATE_OPTIONS + ["offline"],
     ),
     BambuLabSensorEntityDescription(
         key="printable_objects",
         translation_key="printable_objects",
         icon="mdi:cube-unfolded",
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda self: len(self.coordinator.get_model().print_job.get_printable_objects),
-        extra_attributes=lambda self: {"objects": self.coordinator.get_model().print_job.get_printable_objects},
+        value_fn=lambda self: len(
+            self.coordinator.get_model().print_job.get_printable_objects
+        ),
+        extra_attributes=lambda self: {
+            "objects": self.coordinator.get_model().print_job.get_printable_objects
+        },
     ),
     BambuLabSensorEntityDescription(
         key="sdcard_status",
         translation_key="sdcard_status",
         icon="mdi:list-status",
-        value_fn=lambda
-            self: self.coordinator.get_model().home_flag.sdcard_status,
+        value_fn=lambda self: self.coordinator.get_model().home_flag.sdcard_status,
         device_class=SensorDeviceClass.ENUM,
         entity_category=EntityCategory.DIAGNOSTIC,
         extra_attributes=lambda self: (
-            {"reported_storage": self.coordinator.get_model().home_flag.reported_storage}
-            if _is_swaptek(self.coordinator) else {}
+            {
+                "reported_storage": self.coordinator.get_model().home_flag.reported_storage
+            }
+            if _is_swaptek(self.coordinator)
+            else {}
         ),
-        options=SDCARD_STATUS
+        options=SDCARD_STATUS,
     ),
     BambuLabSensorEntityDescription(
         key="external_storage_connection",
@@ -618,8 +749,10 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         options=["connected", "disconnected"],
         exists_fn=_is_swaptek,
         value_fn=lambda self: (
-            None if self.coordinator.get_model().home_flag.usb_connected is None
-            else "connected" if self.coordinator.get_model().home_flag.usb_connected
+            None
+            if self.coordinator.get_model().home_flag.usb_connected is None
+            else "connected"
+            if self.coordinator.get_model().home_flag.usb_connected
             else "disconnected"
         ),
     ),
@@ -628,8 +761,12 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         translation_key="skipped_objects",
         icon="mdi:cube-unfolded",
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda self: len(self.coordinator.get_model().print_job.get_skipped_objects),
-        extra_attributes=lambda self: {"objects": self.coordinator.get_model().print_job.get_skipped_objects},
+        value_fn=lambda self: len(
+            self.coordinator.get_model().print_job.get_skipped_objects
+        ),
+        extra_attributes=lambda self: {
+            "objects": self.coordinator.get_model().print_job.get_skipped_objects
+        },
     ),
     BambuLabSensorEntityDescription(
         key="start_time",
@@ -648,7 +785,7 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         suggested_unit_of_measurement=UnitOfTime.HOURS,
         suggested_display_precision=3,
         device_class=SensorDeviceClass.DURATION,
-        value_fn=lambda self: self.coordinator.get_model().print_job.remaining_time
+        value_fn=lambda self: self.coordinator.get_model().print_job.remaining_time,
     ),
     BambuLabSensorEntityDescription(
         key="print_elapsed_time",
@@ -658,17 +795,21 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         suggested_unit_of_measurement=UnitOfTime.HOURS,
         suggested_display_precision=3,
         device_class=SensorDeviceClass.DURATION,
-        value_fn=lambda self: self.coordinator.get_model().print_job.elapsed_time
+        value_fn=lambda self: self.coordinator.get_model().print_job.elapsed_time,
     ),
     BambuLabSensorEntityDescription(
         key="last_timelapse",
         translation_key="last_timelapse",
         icon="mdi:filmstrip",
         available_fn=lambda self: True,
-        value_fn=lambda self: self.coordinator.get_model().print_job.last_timelapse_name,
+        value_fn=lambda self: (
+            self.coordinator.get_model().print_job.last_timelapse_name
+        ),
         extra_attributes=lambda self: {
             "path": self.coordinator.get_model().print_job.last_timelapse_path,
-            "url": self.coordinator.get_local_media_url(self.coordinator.get_model().print_job.last_timelapse_path),
+            "url": self.coordinator.get_local_media_url(
+                self.coordinator.get_model().print_job.last_timelapse_path
+            ),
         },
     ),
     BambuLabSensorEntityDescription(
@@ -677,7 +818,11 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         icon="mdi:clock",
         device_class=SensorDeviceClass.TIMESTAMP,
         available_fn=lambda self: True,
-        value_fn=lambda self: dt_util.as_utc(self.coordinator.get_model().print_job.end_time) if self.coordinator.get_model().print_job.end_time is not None else None,
+        value_fn=lambda self: (
+            dt_util.as_utc(self.coordinator.get_model().print_job.end_time)
+            if self.coordinator.get_model().print_job.end_time is not None
+            else None
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="total_usage_hours",
@@ -688,7 +833,9 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfTime.HOURS,
         suggested_display_precision=0,
         entity_category=EntityCategory.DIAGNOSTIC,
-        available_fn=lambda self: self.coordinator.get_model().info.usage_hours is not None,
+        available_fn=lambda self: (
+            self.coordinator.get_model().info.usage_hours is not None
+        ),
         value_fn=lambda self: self.coordinator.get_model().info.usage_hours,
     ),
     BambuLabSensorEntityDescription(
@@ -709,22 +856,32 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         key="gcode_file",
         translation_key="gcode_file",
         available_fn=lambda self: True,
-        value_fn=lambda self: self.coordinator.get_model().print_job.gcode_file if self.coordinator.get_model().print_job.gcode_file != "" else None,
-        icon_fn=lambda self: self.coordinator.get_model().print_job.file_type_icon
+        value_fn=lambda self: (
+            self.coordinator.get_model().print_job.gcode_file
+            if self.coordinator.get_model().print_job.gcode_file != ""
+            else None
+        ),
+        icon_fn=lambda self: self.coordinator.get_model().print_job.file_type_icon,
     ),
     BambuLabSensorEntityDescription(
         key="gcode_file_downloaded",
         translation_key="gcode_file_downloaded",
         available_fn=lambda self: True,
-        value_fn=lambda self: self.coordinator.get_model().print_job.gcode_file_downloaded if self.coordinator.get_model().print_job.gcode_file_downloaded != "" else None,
-        icon_fn=lambda self: self.coordinator.get_model().print_job.file_type_icon
+        value_fn=lambda self: (
+            self.coordinator.get_model().print_job.gcode_file_downloaded
+            if self.coordinator.get_model().print_job.gcode_file_downloaded != ""
+            else None
+        ),
+        icon_fn=lambda self: self.coordinator.get_model().print_job.file_type_icon,
     ),
     BambuLabSensorEntityDescription(
         key="subtask_name",
         translation_key="subtask_name",
-        value_fn=lambda self: self.coordinator.get_model().print_job.subtask_name,
+        value_fn=lambda self: self.coordinator.get_model().print_job.task_name,
         icon_fn=lambda self: self.coordinator.get_model().print_job.file_type_icon,
-        extra_attributes=lambda self: {"ams_mapping": self.coordinator.get_model().print_job.get_ams_mapping},
+        extra_attributes=lambda self: {
+            "ams_mapping": self.coordinator.get_model().print_job.get_ams_mapping
+        },
     ),
     BambuLabSensorEntityDescription(
         key="print_type",
@@ -737,8 +894,10 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
     BambuLabSensorEntityDescription(
         key="name",
         translation_key="printer_name",
-        value_fn=lambda self: self.coordinator.config_entry.options.get('name'),
-        exists_fn=lambda coordinator: coordinator.config_entry.options.get('name') != None
+        value_fn=lambda self: self.coordinator.config_entry.options.get("name"),
+        exists_fn=lambda coordinator: (
+            coordinator.config_entry.options.get("name") is not None
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="print_length",
@@ -750,7 +909,9 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:file",
         value_fn=lambda self: self.coordinator.get_model().print_job.print_length,
-        extra_attributes=lambda self: self.coordinator.get_model().print_job.get_print_lengths,
+        extra_attributes=lambda self: (
+            self.coordinator.get_model().print_job.get_print_lengths
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="print_bed_type",
@@ -768,7 +929,27 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:file",
         value_fn=lambda self: self.coordinator.get_model().print_job.print_weight,
-        extra_attributes=lambda self: self.coordinator.get_model().print_job.get_print_weights,
+        extra_attributes=lambda self: (
+            self.coordinator.get_model().print_job.get_print_weights
+        ),
+    ),
+    BambuLabSensorEntityDescription(
+        key="active_tray",
+        translation_key="active_tray",
+        icon="mdi:printer-3d-nozzle",
+        value_fn=lambda self: (
+            "none"
+            if self.coordinator.get_model().ams.active_tray is None
+            else self.coordinator.get_model().ams.active_tray.name
+        ),
+        extra_attributes=lambda self: _active_tray_attributes(
+            self.coordinator.get_model()
+        ),
+        # Dual-nozzle printers without an AMS still switch between their two external spools.
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().supports_feature(Features.AMS)
+            or coordinator.get_model().supports_feature(Features.DUAL_NOZZLES)
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="filament_change_status",
@@ -776,7 +957,7 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         icon="mdi:swap-horizontal",
         device_class=SensorDeviceClass.ENUM,
         options=AMS_STATUS_OPTIONS,
-        value_fn=lambda self: self.coordinator.get_model().ams.status
+        value_fn=lambda self: self.coordinator.get_model().ams.status,
     ),
     BambuLabSensorEntityDescription(
         key="nozzle_diameter",
@@ -786,13 +967,13 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         suggested_display_precision=1,
         device_class=SensorDeviceClass.DISTANCE,
         icon="mdi:printer-3d-nozzle",
-        value_fn=lambda self: self.coordinator.get_model().info.active_nozzle_diameter
+        value_fn=lambda self: self.coordinator.get_model().info.active_nozzle_diameter,
     ),
     BambuLabSensorEntityDescription(
         key="nozzle_type",
         translation_key="nozzle_type",
         icon="mdi:printer-3d-nozzle",
-        value_fn=lambda self: self.coordinator.get_model().info.active_nozzle_type
+        value_fn=lambda self: self.coordinator.get_model().info.active_nozzle_type,
     ),
     BambuLabSensorEntityDescription(
         key="left_nozzle_diameter",
@@ -803,14 +984,18 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.DISTANCE,
         icon="mdi:printer-3d-nozzle",
         value_fn=lambda self: self.coordinator.get_model().info.left_nozzle_diameter,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.DUAL_NOZZLES),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.DUAL_NOZZLES
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="left_nozzle_type",
         translation_key="left_nozzle_type",
         icon="mdi:printer-3d-nozzle",
         value_fn=lambda self: self.coordinator.get_model().info.left_nozzle_type,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.DUAL_NOZZLES),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.DUAL_NOZZLES
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="right_nozzle_diameter",
@@ -821,14 +1006,18 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.DISTANCE,
         icon="mdi:printer-3d-nozzle",
         value_fn=lambda self: self.coordinator.get_model().info.right_nozzle_diameter,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.DUAL_NOZZLES),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.DUAL_NOZZLES
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="right_nozzle_type",
         translation_key="right_nozzle_type",
         icon="mdi:printer-3d-nozzle",
         value_fn=lambda self: self.coordinator.get_model().info.right_nozzle_type,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.DUAL_NOZZLES),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.DUAL_NOZZLES
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="active_nozzle",
@@ -837,21 +1026,23 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=["left", "right"],
         value_fn=lambda self: self.coordinator.get_model().extruder.active_nozzle,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.DUAL_NOZZLES),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.DUAL_NOZZLES
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="ip_address",
         translation_key="ip_address",
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda self: self.coordinator.get_model().info.ip_address
+        value_fn=lambda self: self.coordinator.get_model().info.ip_address,
     ),
     BambuLabSensorEntityDescription(
         key="serial",
         translation_key="serial",
         entity_category=EntityCategory.DIAGNOSTIC,
         icon="mdi:identifier",
-        value_fn=lambda self: self.coordinator.get_model().info.serial
-    )
+        value_fn=lambda self: self.coordinator.get_model().info.serial,
+    ),
 )
 
 
@@ -866,7 +1057,9 @@ PRINTER_SENSORS += tuple(
         suggested_unit_of_measurement=UnitOfInformation.GIBIBYTES,
         suggested_display_precision=2,
         exists_fn=_is_swaptek,
-        value_fn=lambda self, key=metric: self.coordinator.get_model().home_flag.usb_capacity_kib(key),
+        value_fn=lambda self, key=metric: (
+            self.coordinator.get_model().home_flag.usb_capacity_kib(key)
+        ),
         extra_attributes=lambda self: {"source": "device.cam.tl_external_*_kb"},
     )
     for metric in ("total", "used", "free")
@@ -894,8 +1087,12 @@ def _track_switch_sensor(input_index: int) -> BambuLabSensorEntityDescription:
         icon="mdi:source-branch",
         device_class=SensorDeviceClass.ENUM,
         options=["left", "right", "empty"],
-        value_fn=lambda self: self.coordinator.get_model().track_switch.input_nozzle(input_index),
-        extra_attributes=lambda self: _track_switch_attributes(self.coordinator.get_model(), input_index),
+        value_fn=lambda self: self.coordinator.get_model().track_switch.input_nozzle(
+            input_index
+        ),
+        extra_attributes=lambda self: _track_switch_attributes(
+            self.coordinator.get_model(), input_index
+        ),
         available_fn=lambda self: self.coordinator.get_model().track_switch.installed,
         exists_fn=lambda coordinator: coordinator.get_model().track_switch.installed,
     )
@@ -982,36 +1179,18 @@ PRINTER_SENSORS = PRINTER_SENSORS + (
     _extruder_tray_sensor(0, "right"),
 )
 
-PRINTER_SENSORS += (
-    BambuLabSensorEntityDescription(
-        key="active_tray",
-        translation_key="active_tray",
-        icon="mdi:printer-3d-nozzle",
-        value_fn=lambda self: (
-            "none"
-            if self.coordinator.get_model().ams.active_tray is None
-            else self.coordinator.get_model().ams.active_tray.name
-        ),
-        extra_attributes=lambda self: _active_tray_attributes(
-            self.coordinator.get_model()
-        ),
-        # Dual-nozzle printers without an AMS still switch between their two external spools.
-        exists_fn=lambda coordinator: (
-            coordinator.get_model().supports_feature(Features.AMS)
-            or coordinator.get_model().supports_feature(Features.DUAL_NOZZLES)
-        ),
-    ),
-)
-
 VIRTUAL_TRAY_BINARY_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
     BambuLabBinarySensorEntityDescription(
         key="active_ams",
         translation_key="active_ams",
         icon="mdi:check",
         device_class=BinarySensorDeviceClass.RUNNING,
-        is_on_fn=lambda self: self.coordinator.get_model().external_spool[self.index].active,
+        is_on_fn=lambda self: (
+            self.coordinator.get_model().external_spool[self.index].active
+        ),
     ),
 )
+
 
 def _external_spool_attributes(model, spool_index: int) -> dict:
     spool = model.external_spool[spool_index]
@@ -1056,6 +1235,7 @@ VIRTUAL_TRAY_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
     ),
 )
 
+
 def _ams_connected_nozzle(model, index: int) -> str | None:
     connected_nozzle = model.ams.data[index].connected_nozzle
     if connected_nozzle != "track_switch":
@@ -1066,7 +1246,10 @@ def _ams_connected_nozzle(model, index: int) -> str | None:
 
 
 def _ams_uses_track_switch(model, index: int) -> bool:
-    return model.track_switch.installed and model.ams.data[index].connected_nozzle == "track_switch"
+    return (
+        model.track_switch.installed
+        and model.ams.data[index].connected_nozzle == "track_switch"
+    )
 
 
 AMS_SENSORS: tuple[BambuLabAMSSensorEntityDescription, ...] = (
@@ -1075,7 +1258,9 @@ AMS_SENSORS: tuple[BambuLabAMSSensorEntityDescription, ...] = (
         translation_key="humidity_index",
         icon="mdi:water-percent",
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda self: 6 - self.coordinator.get_model().ams.data[self.index].humidity_index
+        value_fn=lambda self: (
+            6 - self.coordinator.get_model().ams.data[self.index].humidity_index
+        ),
         # We subtract from 6 to match the new Bambu Handy/Studio presentation of 1 = dry, 5 = wet while the printer sends 1 = wet, 5 = dry
     ),
     BambuLabAMSSensorEntityDescription(
@@ -1084,7 +1269,7 @@ AMS_SENSORS: tuple[BambuLabAMSSensorEntityDescription, ...] = (
         icon="mdi:swap-horizontal",
         device_class=SensorDeviceClass.ENUM,
         options=AMS_STATUS_OPTIONS,
-        value_fn=lambda self: self.coordinator.get_model().ams.data[self.index].status
+        value_fn=lambda self: self.coordinator.get_model().ams.data[self.index].status,
     ),
     BambuLabAMSSensorEntityDescription(
         key="humidity",
@@ -1092,8 +1277,12 @@ AMS_SENSORS: tuple[BambuLabAMSSensorEntityDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         device_class=SensorDeviceClass.HUMIDITY,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda self: self.coordinator.get_model().ams.data[self.index].humidity,
-        exists_fn=lambda coordinator, index: coordinator.get_model().supports_feature(Features.AMS_HUMIDITY)
+        value_fn=lambda self: (
+            self.coordinator.get_model().ams.data[self.index].humidity
+        ),
+        exists_fn=lambda coordinator, index: coordinator.get_model().supports_feature(
+            Features.AMS_HUMIDITY
+        ),
     ),
     BambuLabAMSSensorEntityDescription(
         key="temperature",
@@ -1103,8 +1292,12 @@ AMS_SENSORS: tuple[BambuLabAMSSensorEntityDescription, ...] = (
         suggested_display_precision=0,
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda self: self.coordinator.get_model().ams.data[self.index].temperature,
-        exists_fn=lambda coordinator, index: coordinator.get_model().supports_feature(Features.AMS_TEMPERATURE)
+        value_fn=lambda self: (
+            self.coordinator.get_model().ams.data[self.index].temperature
+        ),
+        exists_fn=lambda coordinator, index: coordinator.get_model().supports_feature(
+            Features.AMS_TEMPERATURE
+        ),
     ),
     BambuLabAMSSensorEntityDescription(
         key="remaining_drying_time",
@@ -1114,9 +1307,14 @@ AMS_SENSORS: tuple[BambuLabAMSSensorEntityDescription, ...] = (
         suggested_display_precision=3,
         icon="mdi:fan-clock",
         device_class=SensorDeviceClass.DURATION,
-        value_fn=lambda self: self.coordinator.get_model().ams.data[self.index].drying_time,
-        exists_fn=lambda coordinator, index: coordinator.get_model().supports_feature(Features.AMS_DRYING) and
-                                             coordinator.get_model().ams.data[index].model in ["AMS 2 Pro", "AMS HT", "AMS 3H"],
+        value_fn=lambda self: (
+            self.coordinator.get_model().ams.data[self.index].drying_time
+        ),
+        exists_fn=lambda coordinator, index: (
+            coordinator.get_model().supports_feature(Features.AMS_DRYING)
+            and coordinator.get_model().ams.data[index].model
+            in ["AMS 2 Pro", "AMS HT", "AMS 3H"]
+        ),
     ),
     BambuLabAMSSensorEntityDescription(
         key="drying_temperature",
@@ -1126,9 +1324,13 @@ AMS_SENSORS: tuple[BambuLabAMSSensorEntityDescription, ...] = (
         suggested_display_precision=0,
         icon="mdi:thermometer",
         device_class=SensorDeviceClass.TEMPERATURE,
-        value_fn=lambda self: self.coordinator.get_model().ams.data[self.index].drying_temperature or None,
-        exists_fn=lambda coordinator, index: coordinator.get_model().supports_feature(Features.AMS_DRYING_SETTINGS) and
-                                             coordinator.get_model().ams.data[index].model in ["AMS 2 Pro", "AMS HT"],
+        value_fn=lambda self: (
+            self.coordinator.get_model().ams.data[self.index].drying_temperature or None
+        ),
+        exists_fn=lambda coordinator, index: (
+            coordinator.get_model().supports_feature(Features.AMS_DRYING_SETTINGS)
+            and coordinator.get_model().ams.data[index].model in ["AMS 2 Pro", "AMS HT"]
+        ),
     ),
     BambuLabAMSSensorEntityDescription(
         key="drying_duration",
@@ -1137,17 +1339,25 @@ AMS_SENSORS: tuple[BambuLabAMSSensorEntityDescription, ...] = (
         suggested_display_precision=0,
         icon="mdi:timer-outline",
         device_class=SensorDeviceClass.DURATION,
-        value_fn=lambda self: self.coordinator.get_model().ams.data[self.index].drying_duration or None,
-        exists_fn=lambda coordinator, index: coordinator.get_model().supports_feature(Features.AMS_DRYING_SETTINGS) and
-                                             coordinator.get_model().ams.data[index].model in ["AMS 2 Pro", "AMS HT"],
+        value_fn=lambda self: (
+            self.coordinator.get_model().ams.data[self.index].drying_duration or None
+        ),
+        exists_fn=lambda coordinator, index: (
+            coordinator.get_model().supports_feature(Features.AMS_DRYING_SETTINGS)
+            and coordinator.get_model().ams.data[index].model in ["AMS 2 Pro", "AMS HT"]
+        ),
     ),
     BambuLabAMSSensorEntityDescription(
         key="drying_filament",
         translation_key="drying_filament",
         icon="mdi:printer-3d-nozzle",
-        value_fn=lambda self: self.coordinator.get_model().ams.data[self.index].drying_filament or None,
-        exists_fn=lambda coordinator, index: coordinator.get_model().supports_feature(Features.AMS_DRYING_SETTINGS) and
-                                             coordinator.get_model().ams.data[index].model in ["AMS 2 Pro", "AMS HT"],
+        value_fn=lambda self: (
+            self.coordinator.get_model().ams.data[self.index].drying_filament or None
+        ),
+        exists_fn=lambda coordinator, index: (
+            coordinator.get_model().supports_feature(Features.AMS_DRYING_SETTINGS)
+            and coordinator.get_model().ams.data[index].model in ["AMS 2 Pro", "AMS HT"]
+        ),
     ),
     BambuLabAMSSensorEntityDescription(
         key="connected_nozzle",
@@ -1155,9 +1365,17 @@ AMS_SENSORS: tuple[BambuLabAMSSensorEntityDescription, ...] = (
         icon="mdi:printer-3d-nozzle",
         device_class=SensorDeviceClass.ENUM,
         options=list(AMS_CONNECTED_NOZZLES.values()),
-        value_fn=lambda self: _ams_connected_nozzle(self.coordinator.get_model(), self.index),
-        extra_attributes=lambda self: {"track_switch": _ams_uses_track_switch(self.coordinator.get_model(), self.index)},
-        exists_fn=lambda coordinator, index: coordinator.get_model().supports_feature(Features.DUAL_NOZZLES),
+        value_fn=lambda self: _ams_connected_nozzle(
+            self.coordinator.get_model(), self.index
+        ),
+        extra_attributes=lambda self: {
+            "track_switch": _ams_uses_track_switch(
+                self.coordinator.get_model(), self.index
+            )
+        },
+        exists_fn=lambda coordinator, index: coordinator.get_model().supports_feature(
+            Features.DUAL_NOZZLES
+        ),
     ),
 )
 
@@ -1217,32 +1435,46 @@ def _tray_sensor(
 
 
 AMS_SENSORS: tuple[BambuLabAMSSensorEntityDescription, ...] = AMS_SENSORS + tuple(
-    _tray_sensor(tray_index, tray_index + 1) for tray_index in range(max(RACK_AMS_SLOT_COUNT.values()))
+    _tray_sensor(tray_index, tray_index + 1)
+    for tray_index in range(max(RACK_AMS_SLOT_COUNT.values()))
 )
 
 
 # The AMS 3H and AMS 3P report measurements per zone, never as one cabinet measurement.
 def _ams_zone_value(entity, zone_id, field, converter):
-    value = entity.coordinator.get_model().ams.data[entity.index].zones.get(zone_id, {}).get(field)
+    value = (
+        entity.coordinator.get_model()
+        .ams.data[entity.index]
+        .zones.get(zone_id, {})
+        .get(field)
+    )
     try:
         return converter(value) if value is not None else None
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         return None
 
 
 AMS_SENSORS = tuple(
-    replace(description, exists_fn=lambda coordinator, index, fn=description.exists_fn:
-            coordinator.get_model().ams.data[index].model not in RACK_AMS_SLOT_COUNT and fn(coordinator, index))
+    replace(
+        description,
+        exists_fn=lambda coordinator, index, fn=description.exists_fn: (
+            coordinator.get_model().ams.data[index].model not in RACK_AMS_SLOT_COUNT
+            and fn(coordinator, index)
+        ),
+    )
     if description.key in ("humidity", "humidity_index", "temperature")
     else description
     for description in AMS_SENSORS
 )
 
+
 def _has_ams_zone(coordinator, index, zone_id):
     ams = coordinator.get_model().ams.data[index]
     # The AMS 3H always has two zones. The AMS 3P has at least one, but whether it reports a second
     # is not known yet.
-    return ams.model == "AMS 3H" or (ams.model == "AMS 3P" and (zone_id == 0 or zone_id in ams.zones))
+    return ams.model == "AMS 3H" or (
+        ams.model == "AMS 3P" and (zone_id == 0 or zone_id in ams.zones)
+    )
 
 
 # The zone sensors use translation keys (with the zone as a placeholder) so they are named in
@@ -1250,7 +1482,13 @@ def _has_ams_zone(coordinator, index, zone_id):
 # zone_<n>_<field> so existing entities keep their unique ids.
 for _zone in range(2):
     for _field, _translation_key, _unit, _device_class, _converter in (
-        ("temp", "zone_temperature", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, float),
+        (
+            "temp",
+            "zone_temperature",
+            UnitOfTemperature.CELSIUS,
+            SensorDeviceClass.TEMPERATURE,
+            float,
+        ),
         ("humidity_raw", "zone_humidity", PERCENTAGE, SensorDeviceClass.HUMIDITY, int),
     ):
         AMS_SENSORS += (
@@ -1304,17 +1542,39 @@ HOTEND_RACK_SENSORS: tuple[BambuLabHotendRackSensorEntityDescription, ...] = (
         icon="mdi:robot-industrial",
         entity_category=EntityCategory.DIAGNOSTIC,
         device_class=SensorDeviceClass.ENUM,
-        options=["unknown", "idle", "hotend_centre", "toolhead_centre", "calibrate_hotend_rack",
-                 "cut_material", "unlock_hotend", "lift_hotend_rack", "place_hotend", "pick_hotend", "lock_hotend"],
+        options=[
+            "unknown",
+            "idle",
+            "hotend_centre",
+            "toolhead_centre",
+            "calibrate_hotend_rack",
+            "cut_material",
+            "unlock_hotend",
+            "lift_hotend_rack",
+            "place_hotend",
+            "pick_hotend",
+            "lock_hotend",
+        ],
         value_fn=lambda self: {
-            -1: "unknown", 0: "idle", 1: "hotend_centre", 2: "toolhead_centre",
-            3: "calibrate_hotend_rack", 4: "cut_material", 5: "unlock_hotend",
-            6: "lift_hotend_rack", 7: "place_hotend", 8: "pick_hotend", 9: "lock_hotend",
+            -1: "unknown",
+            0: "idle",
+            1: "hotend_centre",
+            2: "toolhead_centre",
+            3: "calibrate_hotend_rack",
+            4: "cut_material",
+            5: "unlock_hotend",
+            6: "lift_hotend_rack",
+            7: "place_hotend",
+            8: "pick_hotend",
+            9: "lock_hotend",
         }.get(self.coordinator.get_model().hotend_rack.holder_stat, "unknown"),
     ),
 )
 
-def _hotend_sensor(slot_id: int, display_id: int) -> BambuLabHotendRackSensorEntityDescription:
+
+def _hotend_sensor(
+    slot_id: int, display_id: int
+) -> BambuLabHotendRackSensorEntityDescription:
     return BambuLabHotendRackSensorEntityDescription(
         key=f"hotend_{slot_id}",
         translation_key="hotend_rack_hotend",
@@ -1325,8 +1585,10 @@ def _hotend_sensor(slot_id: int, display_id: int) -> BambuLabHotendRackSensorEnt
         hotend_id=slot_id,
         value_fn=lambda self: (
             lambda rack, sid: (
-                "mounted" if sid == rack.tar_id
-                else "docked" if rack.is_slot_occupied(sid)
+                "mounted"
+                if sid == rack.tar_id
+                else "docked"
+                if rack.is_slot_occupied(sid)
                 else "empty"
             )
         )(self.coordinator.get_model().hotend_rack, self.entity_description.hotend_id),
@@ -1344,8 +1606,12 @@ def _hotend_sensor(slot_id: int, display_id: int) -> BambuLabHotendRackSensorEnt
                             "status": rack.hotends[sid].status_name,
                             "color": f"#{rack.hotends[sid].color_m}",
                             "filament_id": rack.hotends[sid].fila_id,
-                            "filament_name": get_filament_name(rack.hotends[sid].fila_id, cf),
-                        } if has_data else {
+                            "filament_name": get_filament_name(
+                                rack.hotends[sid].fila_id, cf
+                            ),
+                        }
+                        if has_data
+                        else {
                             "nozzle_type": None,
                             "nozzle_diameter": None,
                             "serial": None,
@@ -1359,10 +1625,14 @@ def _hotend_sensor(slot_id: int, display_id: int) -> BambuLabHotendRackSensorEnt
                     ),
                 }
             )(rack.is_slot_occupied(sid) or sid == rack.tar_id)
-        )(self.coordinator.get_model().hotend_rack, self.entity_description.hotend_id,
-          int(self.entity_description.translation_placeholders["hotend_id"]),
-          self.coordinator.client.slicer_settings.custom_filaments),
+        )(
+            self.coordinator.get_model().hotend_rack,
+            self.entity_description.hotend_id,
+            int(self.entity_description.translation_placeholders["hotend_id"]),
+            self.coordinator.client.slicer_settings.filaments,
+        ),
     )
+
 
 def _hotend_used_time_sensor(
     slot_id: int, display_id: int
@@ -1392,12 +1662,14 @@ def _hotend_used_time_sensor(
     )
 
 
-HOTEND_RACK_HOTEND_SENSORS: tuple[BambuLabHotendRackSensorEntityDescription, ...] = tuple(
-    sensor
-    for slot_id in range(16, 25)
-    for sensor in (
-        _hotend_sensor(slot_id, slot_id - 15),
-        _hotend_used_time_sensor(slot_id, slot_id - 15),
+HOTEND_RACK_HOTEND_SENSORS: tuple[BambuLabHotendRackSensorEntityDescription, ...] = (
+    tuple(
+        sensor
+        for slot_id in range(16, 25)
+        for sensor in (
+            _hotend_sensor(slot_id, slot_id - 15),
+            _hotend_used_time_sensor(slot_id, slot_id - 15),
+        )
     )
 )
 
@@ -1407,10 +1679,14 @@ HOTEND_RACK_SENSORS = tuple(
     for description in HOTEND_RACK_SENSORS
 ) + tuple(
     BambuLabHotendRackSensorEntityDescription(
-        key=key, translation_key=translation_key, icon="mdi:robot-industrial",
+        key=key,
+        translation_key=translation_key,
+        icon="mdi:robot-industrial",
         entity_category=EntityCategory.DIAGNOSTIC,
         exists_fn=_is_swaptek,
-        value_fn=lambda self, attr=attribute: getattr(self.coordinator.get_model().hotend_rack, attr),
+        value_fn=lambda self, attr=attribute: getattr(
+            self.coordinator.get_model().hotend_rack, attr
+        ),
     )
     for key, translation_key, attribute in (
         ("holder_position", "hotend_rack_swaptek_holder_position", "holder_pos"),
@@ -1419,8 +1695,12 @@ HOTEND_RACK_SENSORS = tuple(
 )
 
 HOTEND_RACK_HOTEND_SENSORS = tuple(
-    replace(description, exists_fn=lambda coordinator, sid=description.hotend_id:
-            not _is_swaptek(coordinator) and sid < 22)
+    replace(
+        description,
+        exists_fn=lambda coordinator, sid=description.hotend_id: (
+            not _is_swaptek(coordinator) and sid < 22
+        ),
+    )
     for description in HOTEND_RACK_HOTEND_SENSORS
 )
 
@@ -1431,32 +1711,59 @@ for _slot in range(16, 16 + max(SWAPTEK_TOOL_COUNT.values())):
             key=f"printtool_{_number}",
             translation_key="hotend_rack_printtool",
             translation_placeholders={"tool_number": str(_number)},
-            hotend_id=_slot, device_class=SensorDeviceClass.ENUM,
-            options=["mounted", "docked", "empty"], icon="mdi:printer-3d-nozzle",
+            hotend_id=_slot,
+            device_class=SensorDeviceClass.ENUM,
+            options=["mounted", "docked", "empty"],
+            icon="mdi:printer-3d-nozzle",
             exists_fn=lambda coordinator, sid=_slot: _has_printtool(coordinator, sid),
             value_fn=lambda self, sid=_slot: (
-                "mounted" if self.coordinator.get_model().hotend_rack.mounted_slot_id == sid
-                else "docked" if self.coordinator.get_model().hotend_rack.is_slot_occupied(sid)
+                "mounted"
+                if self.coordinator.get_model().hotend_rack.mounted_slot_id == sid
+                else "docked"
+                if self.coordinator.get_model().hotend_rack.is_slot_occupied(sid)
                 else "empty"
             ),
             extra_attributes=lambda self, sid=_slot: {
                 "tool": sid - 15,
                 **self.coordinator.get_model().hotend_rack.filament_attributes(sid),
-                "nozzle_diameter": self.coordinator.get_model().hotend_rack.hotends[sid].diameter,
-                "nozzle_type": self.coordinator.get_model().hotend_rack.hotends[sid].type_name,
-                "nozzle_type_code": self.coordinator.get_model().hotend_rack.hotends[sid].type_code,
-                "max_temperature": self.coordinator.get_model().hotend_rack.hotends[sid].tm,
+                "nozzle_diameter": self.coordinator.get_model()
+                .hotend_rack.hotends[sid]
+                .diameter,
+                "nozzle_type": self.coordinator.get_model()
+                .hotend_rack.hotends[sid]
+                .type_name,
+                "nozzle_type_code": self.coordinator.get_model()
+                .hotend_rack.hotends[sid]
+                .type_code,
+                "max_temperature": self.coordinator.get_model()
+                .hotend_rack.hotends[sid]
+                .tm,
                 "serial": self.coordinator.get_model().hotend_rack.hotends[sid].serial,
-                "filament_id": self.coordinator.get_model().hotend_rack.hotends[sid].fila_id,
-                "color": "#" + self.coordinator.get_model().hotend_rack.hotends[sid].color_m,
+                "filament_id": self.coordinator.get_model()
+                .hotend_rack.hotends[sid]
+                .fila_id,
+                "color": "#"
+                + self.coordinator.get_model().hotend_rack.hotends[sid].color_m,
                 "wear": self.coordinator.get_model().hotend_rack.hotends[sid].wear,
-                "status_raw": self.coordinator.get_model().hotend_rack.hotends[sid].stat,
+                "status_raw": self.coordinator.get_model()
+                .hotend_rack.hotends[sid]
+                .stat,
             },
         ),
     )
     for _suffix, _attribute, _unit, _class in (
-        ("temperature", "temperature", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE),
-        ("target_temperature", "target_temperature", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE),
+        (
+            "temperature",
+            "temperature",
+            UnitOfTemperature.CELSIUS,
+            SensorDeviceClass.TEMPERATURE,
+        ),
+        (
+            "target_temperature",
+            "target_temperature",
+            UnitOfTemperature.CELSIUS,
+            SensorDeviceClass.TEMPERATURE,
+        ),
         ("used_time", "print_time", UnitOfTime.HOURS, SensorDeviceClass.DURATION),
     ):
         HOTEND_RACK_HOTEND_SENSORS += (
@@ -1464,12 +1771,22 @@ for _slot in range(16, 16 + max(SWAPTEK_TOOL_COUNT.values())):
                 key=f"printtool_{_number}_{_suffix}",
                 translation_key=f"hotend_rack_printtool_{_suffix}",
                 translation_placeholders={"tool_number": str(_number)},
-                hotend_id=_slot, native_unit_of_measurement=_unit, device_class=_class,
-                exists_fn=lambda coordinator, sid=_slot: _has_printtool(coordinator, sid),
+                hotend_id=_slot,
+                native_unit_of_measurement=_unit,
+                device_class=_class,
+                exists_fn=lambda coordinator, sid=_slot: _has_printtool(
+                    coordinator, sid
+                ),
                 value_fn=lambda self, sid=_slot, attr=_attribute: (
-                    round(self.coordinator.get_model().hotend_rack.hotends[sid].print_time / 3600, 2)
+                    round(
+                        self.coordinator.get_model().hotend_rack.hotends[sid].print_time
+                        / 3600,
+                        2,
+                    )
                     if attr == "print_time"
-                    else getattr(self.coordinator.get_model().hotend_rack.hotends[sid], attr)
+                    else getattr(
+                        self.coordinator.get_model().hotend_rack.hotends[sid], attr
+                    )
                 ),
             ),
         )
@@ -1482,8 +1799,9 @@ class BambuLabMakerWorldSensorEntityDescription(
     """Sensor entity description for the account level MakerWorld stats."""
 
     extra_attributes: Callable[..., dict] = lambda _: {}
-    # The cash sensor reports whatever currency the account redeems in, so its
-    # unit is read from the response rather than fixed here.
+    # Money sensors take their unit from the account rather than the
+    # description, since the wallet settles in whichever currency it was set up
+    # with. Only those set this.
     unit_fn: Callable[..., str | None] | None = None
 
 
@@ -1657,6 +1975,107 @@ MAKERWORLD_SENSORS: tuple[BambuLabMakerWorldSensorEntityDescription, ...] = (
             "review_days": self.profile.cash_review_days,
         },
     ),
+    # The creator wallet, which is money rather than points. Every one of these
+    # is off by default: an account outside MakerWorld's creator programmes
+    # reads zero on all of them forever. They are separate entities rather than
+    # attributes because each is a distinct figure someone may want to graph.
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_wallet_balance",
+        translation_key="makerworld_wallet_balance",
+        icon="mdi:wallet",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.wallet_balance,
+        unit_fn=lambda self: self.profile.wallet_currency,
+        # None of these is an account balance: they are the rules the payout
+        # follows - the floor, the monthly ceiling, and what is left of it - so
+        # they stay attributes of the balance they gate rather than entities.
+        extra_attributes=lambda self: {
+            "payout_threshold": self.profile.wallet_threshold,
+            "monthly_payout_limit": self.profile.wallet_limit_monthly,
+            "monthly_payout_limit_remaining": self.profile.wallet_limit_monthly_rest,
+        },
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_wallet_income",
+        translation_key="makerworld_wallet_income",
+        icon="mdi:cash-multiple",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.wallet_total_income,
+        unit_fn=lambda self: self.profile.wallet_currency,
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_wallet_pending",
+        translation_key="makerworld_wallet_pending",
+        icon="mdi:cash-clock",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.wallet_pending,
+        unit_fn=lambda self: self.profile.wallet_currency,
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_wallet_transferred",
+        translation_key="makerworld_wallet_transferred",
+        icon="mdi:bank-transfer-out",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.wallet_transferred,
+        unit_fn=lambda self: self.profile.wallet_currency,
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_wallet_withdrawing",
+        translation_key="makerworld_wallet_withdrawing",
+        icon="mdi:cash-sync",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.wallet_withdrawing,
+        unit_fn=lambda self: self.profile.wallet_currency,
+    ),
+    # The three streams that feed the wallet, kept apart because they are
+    # earned in completely different ways.
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_commission_income",
+        translation_key="makerworld_commission_income",
+        icon="mdi:hand-coin",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.income_commission,
+        # The breakdown endpoint reports no currency of its own; the wallet it
+        # pays into is the one that does.
+        unit_fn=lambda self: self.profile.wallet_currency,
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_exclusive_point_income",
+        translation_key="makerworld_exclusive_point_income",
+        icon="mdi:star-circle",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.income_exclusive_points,
+        unit_fn=lambda self: self.profile.wallet_currency,
+    ),
+    BambuLabMakerWorldSensorEntityDescription(
+        key="makerworld_model_sales_income",
+        translation_key="makerworld_model_sales_income",
+        icon="mdi:cart-outline",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        entity_registry_enabled_default=False,
+        value_fn=lambda self: self.profile.income_model_sales,
+        unit_fn=lambda self: self.profile.wallet_currency,
+        # The endpoint's own total, carried here so a mismatch with the three
+        # streams is visible rather than silent.
+        extra_attributes=lambda self: {
+            "all_sources_total": self.profile.income_total,
+        },
+    ),
     BambuLabMakerWorldSensorEntityDescription(
         key="makerworld_level",
         translation_key="makerworld_level",
@@ -1726,6 +2145,7 @@ _CHEMICAL_SUPPORT_TYPES = {
     "PA": "Sup.PA",
     "ABS": "Sup.ABS",
 }
+
 
 def _get_display_filament_type(filament_id: str | None, tray_type: str | None) -> str:
     """Map MQTT tray_type to Bambu Studio display names using FILAMENT_DATA."""

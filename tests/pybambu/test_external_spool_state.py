@@ -23,6 +23,7 @@ class TestExternalSpoolBlankPayload(unittest.TestCase):
     def setUp(self):
         self.client = MagicMock()
         self.client.slicer_settings.custom_filaments = {}
+        self.client.slicer_settings.filaments = {}
         self.client._device.supports_feature.return_value = False
         self.spool = ExternalSpool(self.client, 0)
 
@@ -35,11 +36,15 @@ class TestExternalSpoolBlankPayload(unittest.TestCase):
         self.assertEqual(self.spool.type, "Empty")
 
     def test_configured_spool_still_reads_as_loaded(self):
-        self.spool.print_update({"vt_tray": {
-            **self.BLANK,
-            "tray_info_idx": "GFA00",
-            "tray_type": "PLA",
-        }})
+        self.spool.print_update(
+            {
+                "vt_tray": {
+                    **self.BLANK,
+                    "tray_info_idx": "GFA00",
+                    "tray_type": "PLA",
+                }
+            }
+        )
 
         self.assertFalse(self.spool.empty)
         self.assertEqual(self.spool.type, "PLA")
@@ -57,14 +62,19 @@ class TestExternalSpoolInactive(unittest.TestCase):
     def setUp(self):
         self.client = MagicMock()
         self.client.slicer_settings.custom_filaments = {}
+        self.client.slicer_settings.filaments = {}
         self.client._device.supports_feature.return_value = True
         self.spool = ExternalSpool(self.client, 0)
-        self.spool.print_update({"vt_tray": {
-            "id": "254",
-            "tray_info_idx": "GFG00",
-            "tray_type": "PETG",
-            "tray_color": "001489FF",
-        }})
+        self.spool.print_update(
+            {
+                "vt_tray": {
+                    "id": "254",
+                    "tray_info_idx": "GFG00",
+                    "tray_type": "PETG",
+                    "tray_color": "001489FF",
+                }
+            }
+        )
 
     def test_inactive_spool_is_not_empty(self):
         # An AMS tray is feeding
@@ -99,20 +109,27 @@ class TestExternalSpoolDualNozzleWithoutAms(unittest.TestCase):
         device = self.client._device
         device.extruder = Extruder(self.client)
         device.ams = AMSList(self.client)
-        device.external_spool = [ExternalSpool(self.client, 0), ExternalSpool(self.client, 1)]
+        device.external_spool = [
+            ExternalSpool(self.client, 0),
+            ExternalSpool(self.client, 1),
+        ]
         device.supports_feature.side_effect = lambda feature: {
             Features.AMS: len(device.ams.data) != 0,
             Features.DUAL_NOZZLES: True,
         }.get(feature, False)
 
     def _push(self, active_index: int, right_snow: int, left_snow: int):
-        data = {"device": {"extruder": {
-            "state": (active_index << 4) | 2,
-            "info": [
-                {"id": 0, "snow": right_snow},
-                {"id": 1, "snow": left_snow},
-            ],
-        }}}
+        data = {
+            "device": {
+                "extruder": {
+                    "state": (active_index << 4) | 2,
+                    "info": [
+                        {"id": 0, "snow": right_snow},
+                        {"id": 1, "snow": left_snow},
+                    ],
+                }
+            }
+        }
         self.client._device.extruder.print_update(data)
         self.client._device.ams.print_update(data)
 

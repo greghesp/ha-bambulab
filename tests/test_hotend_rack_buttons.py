@@ -11,9 +11,9 @@ pytest.importorskip("homeassistant")
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.bambu_lab.button import (
-    BambuLabHotendRackButton,
     RACK_LOWER_BUTTON_DESCRIPTION,
     RACK_RAISE_BUTTON_DESCRIPTION,
+    BambuLabHotendRackButton,
     async_setup_entry,
 )
 from custom_components.bambu_lab.const import DOMAIN
@@ -31,7 +31,9 @@ def context():
     model.hotend_rack.can_move = True
     model.hotend_rack.move.return_value = True
     model.supports_feature.side_effect = lambda feature: feature == Features.HOTEND_RACK
-    coordinator.get_hotend_rack_device.return_value = {"identifiers": {(DOMAIN, "PRINTER_rack")}}
+    coordinator.get_hotend_rack_device.return_value = {
+        "identifiers": {(DOMAIN, "PRINTER_rack")}
+    }
     entry = SimpleNamespace(entry_id="entry", data={"serial": "PRINTER"})
     hass = SimpleNamespace(data={DOMAIN: {"entry": coordinator}})
     return coordinator, entry, hass
@@ -41,28 +43,49 @@ def test_platform_registers_two_h3c_buttons_on_rack(context):
     coordinator, entry, hass = context
     entities = []
     asyncio.run(async_setup_entry(hass, entry, entities.extend))
-    buttons = [entity for entity in entities if isinstance(entity, BambuLabHotendRackButton)]
-    assert {button.unique_id for button in buttons} == {"PRINTER_hotend_rack_raise", "PRINTER_hotend_rack_lower"}
-    assert all(button.device_info == {"identifiers": {(DOMAIN, "PRINTER_rack")}} for button in buttons)
+    buttons = [
+        entity for entity in entities if isinstance(entity, BambuLabHotendRackButton)
+    ]
+    assert {button.unique_id for button in buttons} == {
+        "PRINTER_hotend_rack_raise",
+        "PRINTER_hotend_rack_lower",
+    }
+    assert all(
+        button.device_info == {"identifiers": {(DOMAIN, "PRINTER_rack")}}
+        for button in buttons
+    )
 
 
-@pytest.mark.parametrize("model,signed,rack_exists", [
-    (Printers.H2C, False, True), (Printers.H3C, True, True), (Printers.H3C, False, False),
-])
-def test_no_buttons_for_other_models_signed_commands_or_missing_rack(context, model, signed, rack_exists):
+@pytest.mark.parametrize(
+    "model,signed,rack_exists",
+    [
+        (Printers.H2C, False, True),
+        (Printers.H3C, True, True),
+        (Printers.H3C, False, False),
+    ],
+)
+def test_no_buttons_for_other_models_signed_commands_or_missing_rack(
+    context, model, signed, rack_exists
+):
     coordinator, entry, hass = context
     printer = coordinator.get_model()
     printer.info.device_type = model
     printer.print_fun.mqtt_signature_required = signed
-    printer.supports_feature.side_effect = lambda feature: feature == Features.HOTEND_RACK and rack_exists
+    printer.supports_feature.side_effect = lambda feature: (
+        feature == Features.HOTEND_RACK and rack_exists
+    )
     entities = []
     asyncio.run(async_setup_entry(hass, entry, entities.extend))
     assert not any(isinstance(entity, BambuLabHotendRackButton) for entity in entities)
 
 
-@pytest.mark.parametrize("description,direction", [
-    (RACK_RAISE_BUTTON_DESCRIPTION, "up"), (RACK_LOWER_BUTTON_DESCRIPTION, "down"),
-])
+@pytest.mark.parametrize(
+    "description,direction",
+    [
+        (RACK_RAISE_BUTTON_DESCRIPTION, "up"),
+        (RACK_LOWER_BUTTON_DESCRIPTION, "down"),
+    ],
+)
 def test_press_requests_direction(context, description, direction):
     coordinator, entry, _ = context
     button = BambuLabHotendRackButton(coordinator, entry, description, direction)
@@ -74,7 +97,9 @@ def test_press_requests_direction(context, description, direction):
 
 def test_buttons_unavailable_when_control_is_not_ready(context):
     coordinator, entry, _ = context
-    button = BambuLabHotendRackButton(coordinator, entry, RACK_LOWER_BUTTON_DESCRIPTION, "down")
+    button = BambuLabHotendRackButton(
+        coordinator, entry, RACK_LOWER_BUTTON_DESCRIPTION, "down"
+    )
     rack = coordinator.get_model().hotend_rack
     rack.can_move = False
     assert not button.available
@@ -89,7 +114,9 @@ def test_buttons_unavailable_when_control_is_not_ready(context):
 
 def test_buttons_unavailable_when_coordinator_fails(context):
     coordinator, entry, _ = context
-    button = BambuLabHotendRackButton(coordinator, entry, RACK_LOWER_BUTTON_DESCRIPTION, "down")
+    button = BambuLabHotendRackButton(
+        coordinator, entry, RACK_LOWER_BUTTON_DESCRIPTION, "down"
+    )
     rack = coordinator.get_model().hotend_rack
     coordinator.last_update_success = False
     assert not button.available

@@ -8,6 +8,7 @@ Adding or removing an RTSP camera awaits go2rtc, so overlapping passes used to t
 entity down while another pass was still adding it. That left a camera state nobody
 owned, and the next pass registered the camera again under a numbered entity ID.
 """
+
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -75,9 +76,13 @@ class _ConfigEntries:
 
 @pytest.fixture
 def make_coordinator(monkeypatch):
-    monkeypatch.setattr(coordinator_module.device_registry, "async_get", lambda hass: MagicMock())
     monkeypatch.setattr(
-        coordinator_module.device_registry, "async_entries_for_config_entry", lambda registry, entry_id: []
+        coordinator_module.device_registry, "async_get", lambda hass: MagicMock()
+    )
+    monkeypatch.setattr(
+        coordinator_module.device_registry,
+        "async_entries_for_config_entry",
+        lambda registry, entry_id: [],
     )
 
     def make():
@@ -102,7 +107,9 @@ def make_coordinator(monkeypatch):
         coordinator._reinitialize_requested = False
         coordinator._reinitialize_lock = asyncio.Lock()
         coordinator.get_model = lambda: SimpleNamespace(
-            ams=SimpleNamespace(data={}), ams_identities_resolved=True, supports_feature=lambda feature: True
+            ams=SimpleNamespace(data={}),
+            ams_identities_resolved=True,
+            supports_feature=lambda feature: True,
         )
         coordinator._update_device_info = lambda: None
         coordinator.cleanups = []
@@ -225,7 +232,9 @@ async def _unload_integration(monkeypatch, coordinator):
 
 
 @pytest.mark.parametrize("phase", ["unload", "setup"])
-def test_unloading_the_integration_waits_for_the_pass_in_progress(make_coordinator, monkeypatch, phase):
+def test_unloading_the_integration_waits_for_the_pass_in_progress(
+    make_coordinator, monkeypatch, phase
+):
     async def run():
         coordinator, entries, settle = make_coordinator()
         coordinator._printer_ready()
@@ -248,7 +257,9 @@ def test_unloading_the_integration_waits_for_the_pass_in_progress(make_coordinat
 def test_unloading_the_integration_does_not_wait_forever(make_coordinator, monkeypatch):
     async def run():
         coordinator, entries, settle = make_coordinator()
-        monkeypatch.setattr(coordinator_module, "REINITIALIZE_STOP_TIMEOUT", 0.01, raising=False)
+        monkeypatch.setattr(
+            coordinator_module, "REINITIALIZE_STOP_TIMEOUT", 0.01, raising=False
+        )
         await coordinator._reinitialize_lock.acquire()
         await asyncio.wait_for(_unload_integration(monkeypatch, coordinator), 1)
         return entries

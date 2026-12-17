@@ -5,6 +5,7 @@ integration raised a repair issue for that, but never noticed the setting being 
 back on: the repair stayed, and on chamber-image printers (P1/A1) the image thread had
 already exhausted its connect attempts, so the camera stayed dead until a reload.
 """
+
 import threading
 import unittest
 from unittest.mock import MagicMock, patch
@@ -35,10 +36,13 @@ class TestLiveViewEvents(unittest.TestCase):
         self.camera.print_update(DISABLED)
         self.camera.print_update(ENABLED)
 
-        self.assertEqual(self.events(), [
-            "event_printer_live_view_disabled",
-            "event_printer_live_view_enabled",
-        ])
+        self.assertEqual(
+            self.events(),
+            [
+                "event_printer_live_view_disabled",
+                "event_printer_live_view_enabled",
+            ],
+        )
 
     def test_enabled_without_prior_disable_fires_nothing(self):
         self.camera.print_update(ENABLED)
@@ -73,14 +77,16 @@ class _AliveThread(threading.Thread):
 
 class TestStartCameraRestart(unittest.TestCase):
     def setUp(self):
-        self.client = BambuClient({
-            'host': '192.0.2.10',
-            'serial': 'TESTSERIAL123',
-            'access_code': '12345678',
-            'enable_camera': True,
-            'device_type': 'P1S',
-        })
-        self.client._device.info._ip_address = '192.0.2.10'
+        self.client = BambuClient(
+            {
+                "host": "192.0.2.10",
+                "serial": "TESTSERIAL123",
+                "access_code": "12345678",
+                "enable_camera": True,
+                "device_type": "P1S",
+            }
+        )
+        self.client._device.info._ip_address = "192.0.2.10"
 
     def _start_with_mock_thread(self):
         with patch("pybambu.bambu_client.ChamberImageThread") as thread_cls:

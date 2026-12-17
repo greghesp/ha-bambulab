@@ -1,10 +1,10 @@
-from dataclasses import dataclass
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from homeassistant.components.fan import (
     FanEntity,
+    FanEntityDescription,
     FanEntityFeature,
-    FanEntityDescription
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -15,18 +15,22 @@ from .const import DOMAIN, LOGGER
 from .coordinator import BambuDataUpdateCoordinator
 from .definitions import SWAPTEK_FAN_ENTITY_KEYS, X2D_TRANSLATION_KEYS
 from .models import AirPurifierEntity, BambuLabEntity
-from .pybambu.const import Features, FansEnum, Printers, SWAPTEK_TOOL_COUNT
+from .pybambu.const import SWAPTEK_TOOL_COUNT, FansEnum, Features, Printers
 
 
 @dataclass
 class BambuLabFanEntityDescriptionMixin:
     """Mixin for required keys."""
+
     value_fn: Callable[..., any]
 
 
 @dataclass
-class BambuLabFanEntityDescription(FanEntityDescription, BambuLabFanEntityDescriptionMixin):
+class BambuLabFanEntityDescription(
+    FanEntityDescription, BambuLabFanEntityDescriptionMixin
+):
     """Fan entity description for Bambu Lab."""
+
     exists_fn: Callable[..., bool] = lambda _: True
     extra_attributes: Callable[..., dict] = lambda _: {}
 
@@ -35,52 +39,60 @@ FANS: tuple[FanEntityDescription, ...] = (
     BambuLabFanEntityDescription(
         key="cooling_fan",
         translation_key="cooling_fan",
-        value_fn=lambda device: device.fans.get_fan_speed(FansEnum.PART_COOLING)
+        value_fn=lambda device: device.fans.get_fan_speed(FansEnum.PART_COOLING),
     ),
     BambuLabFanEntityDescription(
         key="aux_fan",
         translation_key="aux_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.AUXILIARY),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.AUX_FAN)
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.AUX_FAN
+        ),
     ),
     BambuLabFanEntityDescription(
         key="chamber_fan",
         translation_key="chamber_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.CHAMBER),
-        exists_fn=lambda coordinator: coordinator.get_model().info.device_type not in SWAPTEK_TOOL_COUNT
-                                      and coordinator.get_model().supports_feature(Features.CHAMBER_FAN)
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().info.device_type not in SWAPTEK_TOOL_COUNT
+            and coordinator.get_model().supports_feature(Features.CHAMBER_FAN)
+        ),
     ),
     BambuLabFanEntityDescription(
         key="secondary_aux_fan",
         translation_key="secondary_aux_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.SECONDARY_AUXILIARY),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.SECONDARY_AUX_FAN)
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.SECONDARY_AUX_FAN
+        ),
     ),
     BambuLabFanEntityDescription(
         key="exhaust_fan",
         translation_key="exhaust_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.CHAMBER),
-        exists_fn=lambda coordinator: coordinator.get_model().info.device_type in SWAPTEK_TOOL_COUNT,
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().info.device_type in SWAPTEK_TOOL_COUNT
+        ),
     ),
     BambuLabFanEntityDescription(
         key="h3c_chamber_fan",
         translation_key="chamber_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.H3C_CHAMBER),
-        exists_fn=lambda coordinator: coordinator.get_model().info.device_type == Printers.H3C,
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().info.device_type == Printers.H3C
+        ),
     ),
 )
 
 
 async def async_setup_entry(
-        hass: HomeAssistant,
-        entry: ConfigEntry,
-        async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    
+
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     if not coordinator.get_model().has_full_printer_data:
         return
-    
+
     LOGGER.debug("FAN::async_setup_entry")
     if coordinator.get_model().air_purifier.ready:
         async_add_entities([BambuLabAirPurifierFan(coordinator)])
@@ -92,14 +104,15 @@ async def async_setup_entry(
 
     LOGGER.debug("FAN::async_setup_entry DONE")
 
+
 class BambuLabFan(BambuLabEntity, FanEntity):
-    """ Defined the Fan"""
+    """Defined the Fan"""
 
     def __init__(
-            self,
-            coordinator: BambuDataUpdateCoordinator,
-            description: BambuLabFanEntityDescription,
-            config_entry: ConfigEntry
+        self,
+        coordinator: BambuDataUpdateCoordinator,
+        description: BambuLabFanEntityDescription,
+        config_entry: ConfigEntry,
     ) -> None:
         """Initialize the fan."""
         self.entity_description = description
@@ -112,9 +125,10 @@ class BambuLabFan(BambuLabEntity, FanEntity):
         if printer_type == Printers.X2D:
             self._attr_translation_key = X2D_TRANSLATION_KEYS[description.key]
         self._attr_supported_features = (
-            FanEntityFeature.SET_SPEED  
-            | FanEntityFeature.TURN_ON  
-            | FanEntityFeature.TURN_OFF)
+            FanEntityFeature.SET_SPEED
+            | FanEntityFeature.TURN_ON
+            | FanEntityFeature.TURN_OFF
+        )
 
         super().__init__(coordinator=coordinator)
 
@@ -139,12 +153,22 @@ class BambuLabFan(BambuLabEntity, FanEntity):
             "exhaust_fan": FansEnum.CHAMBER,
             "h3c_chamber_fan": FansEnum.H3C_CHAMBER,
         }[self.entity_description.key]
-        if fan == FansEnum.H3C_CHAMBER and not self.coordinator.get_model().fans.h3c_chamber_fan_controllable:
-            raise HomeAssistantError("Chamber fan is not controllable in the current airduct mode")
+        if (
+            fan == FansEnum.H3C_CHAMBER
+            and not self.coordinator.get_model().fans.h3c_chamber_fan_controllable
+        ):
+            raise HomeAssistantError(
+                "Chamber fan is not controllable in the current airduct mode"
+            )
         # Turning it off stays allowed so automations that switch every fan off keep working.
-        if (fan == FansEnum.SECONDARY_AUXILIARY and percentage > 0
-                and self.coordinator.get_model().fans.secondary_aux_fan_locked_off):
-            raise HomeAssistantError("The printer keeps this fan off in the current airduct mode")
+        if (
+            fan == FansEnum.SECONDARY_AUXILIARY
+            and percentage > 0
+            and self.coordinator.get_model().fans.secondary_aux_fan_locked_off
+        ):
+            raise HomeAssistantError(
+                "The printer keeps this fan off in the current airduct mode"
+            )
         if not self.coordinator.get_model().fans.set_fan_speed(fan, percentage):
             raise HomeAssistantError("Fan command could not be published")
 
@@ -152,7 +176,13 @@ class BambuLabFan(BambuLabEntity, FanEntity):
         """Set the speed percentage of the fan."""
         self._set_percentage(percentage)
 
-    def turn_on(self, speed: str = None, percentage: int = None, preset_mode: str = None, **kwargs: any) -> None:
+    def turn_on(
+        self,
+        speed: str = None,
+        percentage: int = None,
+        preset_mode: str = None,
+        **kwargs: any,
+    ) -> None:
         """Turn the fan on."""
         self._set_percentage(100 if percentage is None else percentage)
 
@@ -177,7 +207,11 @@ class BambuLabAirPurifierFan(AirPurifierEntity, FanEntity):
     def supported_features(self) -> FanEntityFeature:
         if self.coordinator.get_model().print_fun.mqtt_signature_required:
             return FanEntityFeature(0)
-        return FanEntityFeature.PRESET_MODE | FanEntityFeature.TURN_ON | FanEntityFeature.TURN_OFF
+        return (
+            FanEntityFeature.PRESET_MODE
+            | FanEntityFeature.TURN_ON
+            | FanEntityFeature.TURN_OFF
+        )
 
     @property
     def is_on(self) -> bool | None:
@@ -200,8 +234,12 @@ class BambuLabAirPurifierFan(AirPurifierEntity, FanEntity):
 
     def _set_mode(self, mode: str) -> None:
         if self.coordinator.get_model().print_fun.mqtt_signature_required:
-            raise HomeAssistantError("Air purifier control requires unsigned MQTT commands")
-        if not self.available or not self.coordinator.get_model().air_purifier.set_mode(mode):
+            raise HomeAssistantError(
+                "Air purifier control requires unsigned MQTT commands"
+            )
+        if not self.available or not self.coordinator.get_model().air_purifier.set_mode(
+            mode
+        ):
             raise HomeAssistantError("Air purifier command could not be published")
 
     def set_preset_mode(self, preset_mode: str) -> None:
@@ -209,9 +247,13 @@ class BambuLabAirPurifierFan(AirPurifierEntity, FanEntity):
             raise HomeAssistantError(f"Unsupported air purifier mode: {preset_mode}")
         self._set_mode(preset_mode)
 
-    def turn_on(self, percentage: int | None = None, preset_mode: str | None = None, **kwargs) -> None:
+    def turn_on(
+        self, percentage: int | None = None, preset_mode: str | None = None, **kwargs
+    ) -> None:
         if percentage is not None:
-            raise HomeAssistantError("Air purifier does not support percentage-based speed control")
+            raise HomeAssistantError(
+                "Air purifier does not support percentage-based speed control"
+            )
         if preset_mode is not None:
             self.set_preset_mode(preset_mode)
         else:

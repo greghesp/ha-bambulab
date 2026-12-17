@@ -1,23 +1,20 @@
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.helpers.event import async_track_state_change_event
-from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.helpers.entity import EntityCategory
-
-from .const import DOMAIN, LOGGER, Options
-from .models import AMSEntity, BambuLabEntity
-from .pybambu.const import Features
-
 from homeassistant.components.switch import (
     SwitchEntity,
     SwitchEntityDescription,
 )
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.restore_state import RestoreEntity
 
+from .const import DOMAIN, LOGGER, Options
 from .coordinator import BambuDataUpdateCoordinator
-
+from .models import AMSEntity, BambuLabEntity
+from .pybambu.const import Features
 
 PROMPT_SOUND_SWITCH_DESCRIPTION = SwitchEntityDescription(
     key="prompt_sound",
@@ -40,17 +37,19 @@ CAMERA_IMAGE_SENSOR_DESCRIPION = SwitchEntityDescription(
     entity_category=EntityCategory.CONFIG,
 )
 
+
 async def async_setup_entry(
-        hass: HomeAssistant,
-        entry: ConfigEntry,
-        async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    
+
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    from . import panda_entities
+
+    async_add_entities(panda_entities.platform_entities("switch", coordinator))
     if not coordinator.get_model().has_full_printer_data:
         return
-    
-    LOGGER.debug(f"SWITCH::async_setup_entry")
+
+    LOGGER.debug("SWITCH::async_setup_entry")
 
     # A camera is always present so the switch to turn it on and off should be always present.
     async_add_entities([BambuLabCameraSwitch(coordinator, entry)])
@@ -60,26 +59,25 @@ async def async_setup_entry(
 
     if not coordinator.get_model().print_fun.mqtt_signature_required:
         if coordinator.get_model().supports_feature(Features.PROMPT_SOUND):
-                async_add_entities([BambuLabPromptSoundSwitch(coordinator, entry)])
+            async_add_entities([BambuLabPromptSoundSwitch(coordinator, entry)])
 
     heaters = getattr(coordinator, "ams_heaters", {})
     for index, ams in coordinator.get_model().ams.data.items():
         if ams is not None and ams.serial in heaters:
             controller = heaters[ams.serial]
-            async_add_entities([
-                AmsHeaterDryingSwitch(coordinator, controller, index),
-                AmsHeaterPowerSwitch(coordinator, controller, index),
-            ])
-    
+            async_add_entities(
+                [
+                    AmsHeaterDryingSwitch(coordinator, controller, index),
+                    AmsHeaterPowerSwitch(coordinator, controller, index),
+                ]
+            )
 
 
 class BambuLabSwitch(BambuLabEntity, SwitchEntity):
     """Base BambuLab Switch"""
 
     def __init__(
-            self,
-            coordinator: BambuDataUpdateCoordinator,
-            config_entry: ConfigEntry
+        self, coordinator: BambuDataUpdateCoordinator, config_entry: ConfigEntry
     ) -> None:
         """Initialise a Switch."""
         super().__init__(coordinator)
@@ -95,9 +93,7 @@ class BambuLabCameraSwitch(BambuLabSwitch):
     entity_description = CAMERA_SWITCH_DESCRIPION
 
     def __init__(
-            self,
-            coordinator: BambuDataUpdateCoordinator,
-            config_entry: ConfigEntry
+        self, coordinator: BambuDataUpdateCoordinator, config_entry: ConfigEntry
     ) -> None:
         super().__init__(coordinator, config_entry)
         self._attr_is_on = self.coordinator.get_option_enabled(Options.CAMERA)
@@ -124,9 +120,7 @@ class BambuLabCameraImageSwitch(BambuLabSwitch):
     entity_description = CAMERA_IMAGE_SENSOR_DESCRIPION
 
     def __init__(
-            self,
-            coordinator: BambuDataUpdateCoordinator,
-            config_entry: ConfigEntry
+        self, coordinator: BambuDataUpdateCoordinator, config_entry: ConfigEntry
     ) -> None:
         super().__init__(coordinator, config_entry)
         self._attr_is_on = self.coordinator.get_option_enabled(Options.IMAGECAMERA)
@@ -175,7 +169,6 @@ class BambuLabPromptSoundSwitch(BambuLabSwitch):
         self.coordinator.get_model().info.set_prompt_sound(False)
 
 
-
 AMS_HEATER_DRYING_DESCRIPTION = SwitchEntityDescription(
     key="ams_heater_drying",
     icon="mdi:water-off",
@@ -192,7 +185,9 @@ AMS_HEATER_POWER_DESCRIPTION = SwitchEntityDescription(
 class AmsHeaterSwitch(AMSEntity, SwitchEntity):
     """Base for switches controlling an external AMS heater via its smart plug."""
 
-    def __init__(self, coordinator: BambuDataUpdateCoordinator, controller, index: int) -> None:
+    def __init__(
+        self, coordinator: BambuDataUpdateCoordinator, controller, index: int
+    ) -> None:
         super().__init__(coordinator)
         self.index = index
         self.controller = controller
@@ -209,7 +204,9 @@ class AmsHeaterDryingSwitch(AmsHeaterSwitch, RestoreEntity):
         last_state = await self.async_get_last_state()
         # Ignore a saved unavailable/unknown state rather than reading it as "off".
         if last_state is not None and last_state.state in ("on", "off"):
-            self.controller.async_restore_settings(drying_enabled=last_state.state == "on")
+            self.controller.async_restore_settings(
+                drying_enabled=last_state.state == "on"
+            )
         await self.controller.async_evaluate()
 
     @property
@@ -246,7 +243,9 @@ class AmsHeaterPowerSwitch(AmsHeaterSwitch):
             self.async_write_ha_state()
 
         self.async_on_remove(
-            async_track_state_change_event(self.hass, [self.controller.plug_entity_id], _plug_changed)
+            async_track_state_change_event(
+                self.hass, [self.controller.plug_entity_id], _plug_changed
+            )
         )
 
     @property

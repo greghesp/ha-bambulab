@@ -41,11 +41,17 @@ def get_request_session(client_name):
         return requests.Session()
     if client_name == "cloudscraper":
         if cloudscraper is None:
-            raise RuntimeError("cloudscraper is not installed. Install it with: pip install cloudscraper")
-        return cloudscraper.create_scraper(browser={"browser": "chrome", "platform": "linux", "desktop": True})
+            raise RuntimeError(
+                "cloudscraper is not installed. Install it with: pip install cloudscraper"
+            )
+        return cloudscraper.create_scraper(
+            browser={"browser": "chrome", "platform": "linux", "desktop": True}
+        )
     if client_name == "curl_cffi":
         if curl_requests is None:
-            raise RuntimeError("curl_cffi is not installed. Install it with: pip install curl_cffi")
+            raise RuntimeError(
+                "curl_cffi is not installed. Install it with: pip install curl_cffi"
+            )
         return curl_requests.Session(impersonate="chrome")
     raise ValueError(f"Unsupported client: {client_name}")
 
@@ -57,7 +63,9 @@ def send_request(session, method, url, **kwargs):
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Translate JSON locale files with browser-like HTTP request support.")
+    parser = argparse.ArgumentParser(
+        description="Translate JSON locale files with browser-like HTTP request support."
+    )
     parser.add_argument(
         "--client",
         choices=["requests", "cloudscraper", "curl_cffi"],
@@ -174,72 +182,82 @@ def convert(old_source, new_source, target, language):
 
 
 def get_last_release_content():
-    workspace_dir = os.getenv('GITHUB_WORKSPACE', os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    english_path = 'custom_components/bambu_lab/translations/en.json'
+    workspace_dir = os.getenv(
+        "GITHUB_WORKSPACE", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    )
+    english_path = "custom_components/bambu_lab/translations/en.json"
 
     # Check if running in GitHub Actions
-    if not os.getenv('GITHUB_TOKEN'):
+    if not os.getenv("GITHUB_TOKEN"):
         # Fallback to local git if not in GitHub Actions
-        result = subprocess.run(['git', '-C', workspace_dir, 'show', f'HEAD:{english_path}'],
-                              capture_output=True, text=True)
-        return result.stdout if result.returncode == 0 else '{}'
+        result = subprocess.run(
+            ["git", "-C", workspace_dir, "show", f"HEAD:{english_path}"],
+            capture_output=True,
+            text=True,
+        )
+        return result.stdout if result.returncode == 0 else "{}"
 
     # Get repository information from environment
-    repo = os.getenv('GITHUB_REPOSITORY', 'greghesp/ha-bambulab')
-    headers = {
-        'Accept': 'application/vnd.github.v3+json'
-    }
+    repo = os.getenv("GITHUB_REPOSITORY", "greghesp/ha-bambulab")
+    headers = {"Accept": "application/vnd.github.v3+json"}
 
     # Try to get the latest release first
     releases_url = f"https://api.github.com/repos/{repo}/releases/latest"
     response = send_request(HTTP_SESSION, "GET", releases_url, headers=headers)
     if response.status_code == 200:
         # Release exists, get file from release tag
-        tag_name = response.json()['tag_name']
+        tag_name = response.json()["tag_name"]
         ref = tag_name
     else:
         # No release found, use default branch
         print("No release found, falling back to default branch")
-        ref = 'main'
+        ref = "main"
 
     # Get the file content
-    content_url = f"https://api.github.com/repos/{repo}/contents/{english_path}?ref={ref}"
+    content_url = (
+        f"https://api.github.com/repos/{repo}/contents/{english_path}?ref={ref}"
+    )
     response = send_request(HTTP_SESSION, "GET", content_url, headers=headers)
     if response.status_code != 200:
         print("Error: Could not fetch translation file")
         sys.exit(1)
 
-    return base64.b64decode(response.json()['content']).decode('utf-8')
+    return base64.b64decode(response.json()["content"]).decode("utf-8")
+
 
 # Get the workspace directory from GitHub environment, fallback to script directory if not available
-workspace_dir = os.getenv('GITHUB_WORKSPACE', os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sourceDir = os.path.normpath(os.path.join(workspace_dir, 'custom_components', 'bambu_lab', 'translations'))
-englishFile = os.path.join(sourceDir, 'en.json')
+workspace_dir = os.getenv(
+    "GITHUB_WORKSPACE", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+)
+sourceDir = os.path.normpath(
+    os.path.join(workspace_dir, "custom_components", "bambu_lab", "translations")
+)
+englishFile = os.path.join(sourceDir, "en.json")
 
-with open(englishFile, 'r') as file:
-  new_english = json.load(file)
+with open(englishFile) as file:
+    new_english = json.load(file)
 
 old_english = json.loads(get_last_release_content())
 
 files = glob.glob(f"{sourceDir}/*.json")
 for filepath in files:
-  filename = os.path.basename(filepath)
-  language = filename.split('.')[0]
+    filename = os.path.basename(filepath)
+    language = filename.split(".")[0]
 
-  if language == 'en':
-    continue
-  elif language == 'no-NB':
-    language = 'no'
-  elif language == 'cz':
-    language = 'cs'
+    if language == "en":
+        continue
+    elif language == "no-NB":
+        language = "no"
+    elif language == "cz":
+        language = "cs"
 
-  with open(filepath, 'r', encoding='utf-8') as file:
-    other_language = json.load(file)
+    with open(filepath, encoding="utf-8") as file:
+        other_language = json.load(file)
 
-  print(f"\nLanguage: {language}")
-  convert(old_english, new_english, other_language, language)
+    print(f"\nLanguage: {language}")
+    convert(old_english, new_english, other_language, language)
 
-  with open(filepath, 'w', encoding='utf-8') as file:
-    json.dump(other_language, file, ensure_ascii=False, indent=2)
+    with open(filepath, "w", encoding="utf-8") as file:
+        json.dump(other_language, file, ensure_ascii=False, indent=2)
 
 print("\n")

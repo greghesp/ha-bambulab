@@ -3,8 +3,7 @@ from unittest.mock import MagicMock, patch
 
 from pybambu.bambu_cloud import BambuCloud
 from pybambu.const import BambuUrl
-from pybambu.makerworld import MakerWorldProfile, as_int
-
+from pybambu.makerworld import MakerWorldProfile, as_float, as_int
 
 # A real response from
 # GET https://api.bambulab.com/v1/user-service/user/profile/<uid>,
@@ -86,6 +85,47 @@ BOOSTS_RESPONSE = {
     "expiredTotal": 1,
     "total": 0,
     "hits": [],
+}
+
+
+# Every key of a real GET /v1/wallet-service/summary response, amounts replaced.
+# 'myAcountInfo' holds the account holder's legal name. It is not present on
+# every account - one earning creator's response omits it entirely - but it is
+# kept here precisely so the tests can prove it is ignored where it does appear.
+# The monthly limits are the one place real figures are informative: an earning
+# account reports a 5000 ceiling against a threshold of 10, which is what tells
+# us the two are different rules and not the same number twice.
+WALLET_RESPONSE = {
+    "currency": "USD",
+    "totalIncome": 250.5,
+    "pendingIncome": 40,
+    "remainingToTransfer": 110.25,
+    "transferred": 100,
+    "withdrawing": 0,
+    "withdrawalThreshold": 10,
+    "withdrawalLimitMonthly": 5000,
+    "withdrawalLimitMonthlyRest": 4000,
+    "withdrawalStatus": 0,
+    "couponSubsidy": 0,
+    "showCouponSubsidy": False,
+    "myAcountInfo": {
+        "id": 1,
+        "accountType": 0,
+        "companyName": "",
+        "firstName": "Example",
+        "lastName": "Creator",
+        "username": "",
+    },
+    "fundBags": [],
+}
+
+# A real response from GET /v1/wallet-service/income/details, amounts replaced.
+INCOME_RESPONSE = {
+    "total": 250.5,
+    "exclusivePointsRedemption": 66,
+    "makersSupplyIncentive": 150.5,
+    "modelSale": 34,
+    "hits": None,
 }
 
 
@@ -206,13 +246,34 @@ class TestMakerWorldPoints(unittest.TestCase):
 
     def test_transaction_count_is_not_mistaken_for_points(self):
         profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, points=POINTS_RESPONSE)
-        self.assertNotEqual(profile.points, POINTS_RESPONSE['total'])
+        self.assertNotEqual(profile.points, POINTS_RESPONSE["total"])
 
     def test_exclusive_points_add_to_the_balance(self):
-        points = dict(POINTS_RESPONSE, totalExclusiveIncome=500, totalExclusiveExpense=200)
+        points = dict(
+            POINTS_RESPONSE, totalExclusiveIncome=500, totalExclusiveExpense=200
+        )
         profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, points=points)
         self.assertEqual(profile.points_exclusive, 300)
         self.assertEqual(profile.points, 8400 + 300)
+
+    def test_earned_and_spent_cover_exclusive_points_too(self):
+        # Reported from the field: earned/spent showed roughly half the figure
+        # MakerWorld gives. The ledger splits the lifetime totals into a regular
+        # and an exclusive half, and reading only the regular one drops every
+        # point earned on exclusive models.
+        points = dict(
+            POINTS_RESPONSE,
+            totalIncome=15000 + 9000,
+            totalExpense=6600 + 2000,
+            totalExclusiveIncome=9000,
+            totalExclusiveExpense=2000,
+        )
+        profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, points=points)
+        self.assertEqual(profile.points_earned, 24000)
+        self.assertEqual(profile.points_spent, 8600)
+        # The per-type balances still come from their own halves.
+        self.assertEqual(profile.points_regular, 15000 - 6600)
+        self.assertEqual(profile.points_exclusive, 9000 - 2000)
 
     def test_boost_tokens(self):
         profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, boosts=BOOSTS_RESPONSE)
@@ -223,7 +284,9 @@ class TestMakerWorldPoints(unittest.TestCase):
     def test_profile_survives_without_points_or_boosts(self):
         # The points call needs an authenticated token; if it fails, the public
         # profile figures must still be reported.
-        profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, points=None, boosts=None)
+        profile = MakerWorldProfile.from_json(
+            PROFILE_RESPONSE, points=None, boosts=None
+        )
         self.assertEqual(profile.total_downloads, 4200 + 5100)
         self.assertIsNone(profile.points)
         self.assertIsNone(profile.boost_tokens)
@@ -367,15 +430,97 @@ class TestMakerWorldCash(unittest.TestCase):
         self.assertEqual(profile.cash_currency, "USD")
 
 
-class TestMakerWorldCloudCalls(unittest.TestCase):
+class TestMakerWorldWallet(unittest.TestCase):
+    """The wallet is money, and one of its fields is personal data."""
 
+    def setUp(self):
+        self.profile = MakerWorldProfile.from_json(
+            PROFILE_RESPONSE, wallet=WALLET_RESPONSE, income=INCOME_RESPONSE
+        )
+
+    def test_balance_and_currency(self):
+        self.assertEqual(self.profile.wallet_balance, 110.25)
+        self.assertEqual(self.profile.wallet_currency, "USD")
+
+    def test_the_other_balances(self):
+        self.assertEqual(self.profile.wallet_total_income, 250.5)
+        self.assertEqual(self.profile.wallet_pending, 40)
+        self.assertEqual(self.profile.wallet_transferred, 100)
+        self.assertEqual(self.profile.wallet_withdrawing, 0)
+        self.assertEqual(self.profile.wallet_threshold, 10)
+
+    def test_income_is_split_by_source(self):
+        # The point of the split: commission income is not the same thing as
+        # cashed in exclusive points, and both feed the one wallet.
+        self.assertEqual(self.profile.income_commission, 150.5)
+        self.assertEqual(self.profile.income_exclusive_points, 66)
+        self.assertEqual(self.profile.income_model_sales, 34)
+        self.assertEqual(self.profile.income_total, 250.5)
+
+    def test_the_payout_rules_are_read(self):
+        # Three different rules, not one number repeated: a floor you must
+        # reach, a monthly ceiling, and what is left of that ceiling.
+        self.assertEqual(self.profile.wallet_threshold, 10)
+        self.assertEqual(self.profile.wallet_limit_monthly, 5000)
+        self.assertEqual(self.profile.wallet_limit_monthly_rest, 4000)
+
+    def test_a_wallet_without_the_name_block_still_parses(self):
+        # Not every account gets 'myAcountInfo': an earning creator's response
+        # omits it altogether. Its absence must read as nothing to ignore
+        # rather than as a broken response.
+        wallet = {
+            key: value
+            for key, value in WALLET_RESPONSE.items()
+            if key != "myAcountInfo"
+        }
+        profile = MakerWorldProfile.from_json(
+            PROFILE_RESPONSE, wallet=wallet, income=INCOME_RESPONSE
+        )
+        self.assertEqual(profile.wallet_balance, 110.25)
+        self.assertEqual(profile.wallet_currency, "USD")
+        self.assertEqual(profile.wallet_limit_monthly, 5000)
+
+    def test_the_account_holders_name_is_not_carried_over(self):
+        # A legal name has no business in an entity state, an attribute, or a
+        # diagnostics download. Nothing on the profile may hold it.
+        values = [str(value) for value in vars(self.profile).values()]
+        self.assertNotIn("Example", values)
+        self.assertNotIn("Creator", values)
+
+    def test_a_missing_wallet_leaves_the_rest_working(self):
+        # The wallet needs an authenticated token; a refusal must not void the
+        # public profile figures.
+        profile = MakerWorldProfile.from_json(PROFILE_RESPONSE)
+        self.assertIsNone(profile.wallet_balance)
+        self.assertIsNone(profile.income_commission)
+        self.assertEqual(profile.wallet_currency, "")
+        self.assertEqual(profile.followers, PROFILE_RESPONSE["fanCount"])
+
+    def test_junk_amounts_read_as_missing(self):
+        for junk in (
+            {"remainingToTransfer": "lots"},
+            {"remainingToTransfer": None},
+            {"remainingToTransfer": True},
+            {"remainingToTransfer": {}},
+        ):
+            with self.subTest(junk=junk):
+                profile = MakerWorldProfile.from_json(PROFILE_RESPONSE, wallet=junk)
+                self.assertIsNone(profile.wallet_balance)
+
+    def test_as_float_accepts_what_an_api_plausibly_sends(self):
+        self.assertEqual(as_float(7), 7.0)
+        self.assertEqual(as_float("7.5"), 7.5)
+        self.assertIsNone(as_float(False))
+
+
+class TestMakerWorldCloudCalls(unittest.TestCase):
     def setUp(self):
         self.cloud = BambuCloud("", "", "u_1234567890", "token")
 
     def test_get_makerworld_profile_asks_for_the_own_profile_first(self):
         response = MagicMock()
         response.json.return_value = MY_PROFILE_RESPONSE
-        with patch.object(BambuCloud, '_get', return_value=response) as mock_get:
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
             data = self.cloud.get_makerworld_profile("1234567890")
         mock_get.assert_called_once_with(BambuUrl.MY_PROFILE)
         self.assertEqual(data, MY_PROFILE_RESPONSE)
@@ -389,30 +534,32 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
                 raise PermissionError(401, "nope")
             return public
 
-        with patch.object(BambuCloud, '_get', side_effect=answer) as mock_get:
+        with patch.object(BambuCloud, "_get", side_effect=answer) as mock_get:
             data = self.cloud.get_makerworld_profile("1234567890")
         self.assertEqual(data, PROFILE_RESPONSE)
         mock_get.assert_called_with(BambuUrl.USER_PROFILE, suffix="/1234567890")
 
     def test_get_makerworld_profile_swallows_connection_failures(self):
         # A failed poll must never take the printer's coordinator down with it.
-        with patch.object(BambuCloud, '_get', side_effect=PermissionError(403, "nope")):
+        with patch.object(BambuCloud, "_get", side_effect=PermissionError(403, "nope")):
             self.assertIsNone(self.cloud.get_makerworld_profile("1"))
 
     def test_get_makerworld_profile_without_a_uid_cannot_fall_back(self):
-        with patch.object(BambuCloud, '_get', side_effect=PermissionError(401, "nope")) as mock_get:
+        with patch.object(
+            BambuCloud, "_get", side_effect=PermissionError(401, "nope")
+        ) as mock_get:
             self.assertIsNone(self.cloud.get_makerworld_profile(None))
         self.assertEqual(mock_get.call_count, 1)
 
     def test_get_points_and_boosts_use_their_endpoints(self):
         response = MagicMock()
         response.json.return_value = POINTS_RESPONSE
-        with patch.object(BambuCloud, '_get', return_value=response) as mock_get:
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
             self.assertEqual(self.cloud.get_makerworld_points(), POINTS_RESPONSE)
         mock_get.assert_called_once_with(BambuUrl.POINT_BILL)
 
         response.json.return_value = BOOSTS_RESPONSE
-        with patch.object(BambuCloud, '_get', return_value=response) as mock_get:
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
             self.assertEqual(self.cloud.get_makerworld_boosts(), BOOSTS_RESPONSE)
         mock_get.assert_called_once_with(BambuUrl.BOOST_RIGHT)
 
@@ -421,18 +568,33 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
             self.assertEqual(self.cloud.get_makerworld_cash(), CASH_RESPONSE)
         mock_get.assert_called_once_with(BambuUrl.CASH_REDEEM)
 
+        response.json.return_value = WALLET_RESPONSE
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
+            self.assertEqual(self.cloud.get_makerworld_wallet(), WALLET_RESPONSE)
+        mock_get.assert_called_once_with(BambuUrl.WALLET_SUMMARY)
+
+        response.json.return_value = INCOME_RESPONSE
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
+            self.assertEqual(self.cloud.get_makerworld_income(), INCOME_RESPONSE)
+        mock_get.assert_called_once_with(BambuUrl.WALLET_INCOME)
+
     def test_points_and_boosts_swallow_failures(self):
         # These need an authenticated token; a rejection must not take the
         # whole update down.
-        with patch.object(BambuCloud, '_get', side_effect=PermissionError(401, "nope")):
+        with patch.object(BambuCloud, "_get", side_effect=PermissionError(401, "nope")):
             self.assertIsNone(self.cloud.get_makerworld_points())
             self.assertIsNone(self.cloud.get_makerworld_boosts())
             self.assertIsNone(self.cloud.get_makerworld_cash())
 
+            self.assertIsNone(self.cloud.get_makerworld_wallet())
+            self.assertIsNone(self.cloud.get_makerworld_income())
+
     def test_rejected_points_and_boosts_are_not_polled_again(self):
         # Bambu reported these endpoints for abnormal traffic (#2270): once the
         # token is refused, retrying it every poll only produces more 401s.
-        with patch.object(BambuCloud, '_get', side_effect=PermissionError(401, "nope")) as mock_get:
+        with patch.object(
+            BambuCloud, "_get", side_effect=PermissionError(401, "nope")
+        ) as mock_get:
             self.assertIsNone(self.cloud.get_makerworld_points())
             self.assertIsNone(self.cloud.get_makerworld_boosts())
             self.assertIsNone(self.cloud.get_makerworld_points())
@@ -440,19 +602,21 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
         self.assertEqual(mock_get.call_count, 2)
 
     def test_rejected_points_are_retried_with_a_new_token(self):
-        with patch.object(BambuCloud, '_get', side_effect=PermissionError(401, "nope")):
+        with patch.object(BambuCloud, "_get", side_effect=PermissionError(401, "nope")):
             self.assertIsNone(self.cloud.get_makerworld_points())
 
         self.cloud._auth_token = "new-token"
         response = MagicMock()
         response.json.return_value = POINTS_RESPONSE
-        with patch.object(BambuCloud, '_get', return_value=response) as mock_get:
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
             self.assertEqual(self.cloud.get_makerworld_points(), POINTS_RESPONSE)
         mock_get.assert_called_once_with(BambuUrl.POINT_BILL)
 
     def test_transient_failures_are_retried(self):
         # Only an authorization rejection stops polling; a timeout must not.
-        with patch.object(BambuCloud, '_get', side_effect=TimeoutError("slow")) as mock_get:
+        with patch.object(
+            BambuCloud, "_get", side_effect=TimeoutError("slow")
+        ) as mock_get:
             self.assertIsNone(self.cloud.get_makerworld_points())
             self.assertIsNone(self.cloud.get_makerworld_points())
         self.assertEqual(mock_get.call_count, 2)
@@ -460,12 +624,13 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
     def test_slicer_settings_url_only_asks_for_private_settings(self):
         # Only the private section is used; Bambu asked for public=false (#2270).
         from pybambu.const import BAMBU_URL
+
         self.assertIn("public=false", BAMBU_URL[BambuUrl.SLICER_SETTINGS])
 
     def test_get_uid_reads_the_mqtt_username(self):
         # The cloud login already stores the account id as 'u_<uid>', so no
         # extra request is needed.
-        with patch.object(BambuCloud, '_get') as mock_get:
+        with patch.object(BambuCloud, "_get") as mock_get:
             self.assertEqual(self.cloud.get_uid(), "1234567890")
         mock_get.assert_not_called()
 
@@ -473,15 +638,15 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
         cloud = BambuCloud("", "", "not-a-uid", "token")
         response = MagicMock()
         response.json.return_value = {"uid": 55, "name": "Some Creator"}
-        with patch.object(BambuCloud, '_get', return_value=response) as mock_get:
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
             self.assertEqual(cloud.get_uid(), "55")
         mock_get.assert_called_once_with(BambuUrl.PREFERENCE)
 
     def test_get_uid_returns_none_when_unavailable(self):
         cloud = BambuCloud("", "", "", "token")
-        with patch.object(BambuCloud, '_get', side_effect=PermissionError(403, "nope")):
+        with patch.object(BambuCloud, "_get", side_effect=PermissionError(403, "nope")):
             self.assertIsNone(cloud.get_uid())
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()
