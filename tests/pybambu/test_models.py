@@ -33,7 +33,7 @@ from pybambu.models import (
     Temperature,
     ams_slot_name,
     encode_illegal_filename_chars,
-    model_has_plate,
+    model_gcode_checksums,
     model_title,
     normalize_ams_slot,
 )
@@ -3064,7 +3064,13 @@ class TestModelTitleMatching(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def write_3mf(self, path, title, plates=(1,)):
+    def find(self, *remote_files):
+        self.print_job._collect_remote_files = MagicMock(
+            return_value=list(remote_files)
+        )
+        return self.print_job._find_cached_model_by_title([self.source])
+
+    def write_3mf(self, path, title, plates=(1,), gcode="; gcode"):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with ZipFile(path, "w") as archive:
             archive.writestr(
@@ -3072,17 +3078,25 @@ class TestModelTitleMatching(unittest.TestCase):
                 '<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter">\n'
                 f' <metadata name="Title">{title}</metadata>\n</model>\n',
             )
+            archive.writestr(
+                "Metadata/slice_info.config",
+                '<config><plate><metadata key="index" value="1" />'
+                '<metadata key="weight" value="12.34" /></plate></config>',
+            )
             for plate in plates:
-                archive.writestr(f"Metadata/plate_{plate}.gcode", "; gcode")
+                archive.writestr(f"Metadata/plate_{plate}.gcode", gcode)
         return path
 
-    def remote(self, path, modified_hour, title=None, plates=(1,)):
+    def remote(self, path, modified_hour, title=None, plates=(1,), gcode="; gcode"):
         """A printer file; with a title, its 3mf is also put in the print cache."""
         size = 0
         local = None
         if title is not None:
             local = self.write_3mf(
-                os.path.join(self.tmp.name, "staging", path.lstrip("/")), title, plates
+                os.path.join(self.tmp.name, "staging", path.lstrip("/")),
+                title,
+                plates,
+                gcode,
             )
             size = os.path.getsize(local)
         remote_file = RemoteMediaFile(
@@ -3104,9 +3118,12 @@ class TestModelTitleMatching(unittest.TestCase):
     def test_model_title_reads_and_decodes_the_title(self):
         path = self.write_3mf(os.path.join(self.tmp.name, "a.3mf"), "Tom &amp; Jerry")
         self.assertEqual(model_title(path), "Tom & Jerry")
-        self.assertTrue(model_has_plate(path, "1"))
-        self.assertFalse(model_has_plate(path, "2"))
-        self.assertTrue(model_has_plate(path, ""))
+
+    def test_gcode_checksums_cover_the_plate_or_every_plate(self):
+        path = self.write_3mf(os.path.join(self.tmp.name, "a.3mf"), "A", (1, 12))
+        self.assertEqual(len(model_gcode_checksums(path, "1")), 1)
+        self.assertEqual(len(model_gcode_checksums(path, "")), 2)
+        self.assertFalse(model_gcode_checksums(path, "2"))
 
     def test_finds_the_cached_model_by_title_when_no_file_name_matches(self):
         other, _ = self.remote("/Other.gcode.3mf", 14, title="Something else")
@@ -3115,14 +3132,11 @@ class TestModelTitleMatching(unittest.TestCase):
         )
         self.print_job._subtask_name = "Eck Baumnapf"
         self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
-        self.print_job._collect_remote_files = MagicMock(return_value=[other, wanted])
 
-        result = self.print_job._attempt_remote_model_download([self.source])
-
-        self.assertEqual(wanted_path, result)
+        self.assertEqual(wanted_path, self.find(other, wanted))
         self.print_job._download_model_file_from_remote.assert_not_called()
 
-    def test_prefers_the_file_that_holds_the_printing_plate(self):
+    def test_picks_the_file_that_holds_the_printing_plate(self):
         newer, _ = self.remote(
             "/Drawer_A.gcode.3mf", 14, title="Storage unit", plates=(1,)
         )
@@ -3132,16 +3146,37 @@ class TestModelTitleMatching(unittest.TestCase):
         self.print_job._subtask_name = "Storage unit"
         self.print_job.gcode_file = "/data/Metadata/plate_3.gcode"
 
-        self.assertEqual(
-            older_path, self.print_job._find_model_by_title([newer, older])
-        )
+        self.assertEqual(older_path, self.find(newer, older))
+
+    def test_ignores_a_file_without_the_printing_plate(self):
+        remote_file, _ = self.remote("/Drawer_A.gcode.3mf", 14, title="Storage unit")
+        self.print_job._subtask_name = "Storage unit"
+        self.print_job.gcode_file = "/data/Metadata/plate_3.gcode"
+
+        self.assertIsNone(self.find(remote_file))
+
+    def test_does_not_guess_between_different_files_with_the_same_title(self):
+        first, _ = self.remote("/A.gcode.3mf", 14, title="Bracket", gcode="; 12 g")
+        second, _ = self.remote("/B.gcode.3mf", 12, title="Bracket", gcode="; 48 g")
+        self.print_job._subtask_name = "Bracket"
+        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
+
+        self.assertIsNone(self.find(first, second))
+
+    def test_accepts_copies_of_the_same_print(self):
+        newer, newer_path = self.remote("/A.gcode.3mf", 14, title="Bracket")
+        older, _ = self.remote("/B.gcode.3mf", 12, title="Bracket")
+        self.print_job._subtask_name = "Bracket"
+        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
+
+        self.assertEqual(newer_path, self.find(older, newer, newer))
 
     def test_skips_printer_files_that_are_not_cached(self):
         uncached, _ = self.remote("/Eck.gcode.3mf", 14)
         self.print_job._subtask_name = "Eck Baumnapf"
         self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
 
-        self.assertIsNone(self.print_job._find_model_by_title([uncached]))
+        self.assertIsNone(self.find(uncached))
         self.print_job._download_model_file_from_remote.assert_not_called()
 
     def test_does_nothing_when_the_print_cache_is_off(self):
@@ -3149,11 +3184,71 @@ class TestModelTitleMatching(unittest.TestCase):
         self.client.model_download_enabled = False
         self.print_job._subtask_name = "Eck Baumnapf"
 
-        self.assertIsNone(self.print_job._find_model_by_title([remote_file]))
+        self.assertIsNone(self.find(remote_file))
+        self.print_job._collect_remote_files.assert_not_called()
+
+    def test_does_not_guess_when_a_file_name_matches(self):
+        # The named file is the job; it just couldn't be downloaded.
+        named, _ = self.remote("/Bracket.gcode.3mf", 14)
+        other, _ = self.remote("/Other.gcode.3mf", 12, title="Bracket")
+        self.print_job._subtask_name = "Bracket"
+        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
+
+        self.assertIsNone(self.find(named, other))
 
     def test_returns_none_when_no_title_matches(self):
         remote_file, _ = self.remote("/Other.gcode.3mf", 14, title="Something else")
         self.print_job._subtask_name = "Eck Baumnapf"
         self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
 
-        self.assertIsNone(self.print_job._find_model_by_title([remote_file]))
+        self.assertIsNone(self.find(remote_file))
+
+    def run_worker(self, direct_metadata):
+        """Run the download worker with no file name match; returns the order of the lookups."""
+        self.client._device.supports_feature.return_value = False
+        job = self.print_job
+        order = []
+
+        def step(name, result):
+            return MagicMock(side_effect=lambda *a, **k: order.append(name) or result)
+
+        job._remote_media_sources = MagicMock(return_value=[self.source])
+        job._close_remote_media_sources = MagicMock()
+        job._try_active_cover_from_printer = MagicMock(return_value=True)
+        job.prune_print_history_files = MagicMock()
+        job._attempt_remote_model_download = step("name", None)
+        job._attempt_direct_metadata_download = step("direct", direct_metadata)
+        job._find_cached_model_by_title = step("title", None)
+        job._try_active_metadata_from_printer = step("active", False)
+        with patch("pybambu.models.time.sleep"):
+            job._async_download_task_data_from_printer_worker()
+        return order
+
+    def test_title_is_only_tried_after_every_file_name_lookup(self):
+        # The job's own file can take a while to show up on the printer.
+        self.assertEqual(
+            self.run_worker(direct_metadata=False),
+            ["name"] * 12 + ["direct", "title", "active"],
+        )
+
+    def test_title_is_not_tried_when_the_printer_gave_the_metadata(self):
+        self.assertEqual(
+            self.run_worker(direct_metadata=True), ["name"] * 12 + ["direct"]
+        )
+
+    def test_worker_loads_the_weight_from_the_title_match(self):
+        self.client._device.supports_feature.return_value = True
+        job = self.print_job
+        remote_file, _ = self.remote("/Eck.gcode.3mf", 12, title="Eck Baumnapf")
+        job._subtask_name = "Eck Baumnapf"
+        job.gcode_file = "/data/Metadata/plate_1.gcode"
+        job.plate_idx = 1
+        job._remote_media_sources = MagicMock(return_value=[self.source])
+        job._close_remote_media_sources = MagicMock()
+        job._collect_remote_files = MagicMock(return_value=[remote_file])
+        job._try_active_cover_from_printer = MagicMock(return_value=True)
+        job._attempt_direct_metadata_download = MagicMock(return_value=False)
+        job.prune_print_history_files = MagicMock()
+
+        self.assertTrue(job._async_download_task_data_from_printer_worker())
+        self.assertEqual(job.print_weight, 12.34)
