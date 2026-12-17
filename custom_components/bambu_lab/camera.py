@@ -100,9 +100,14 @@ class BambuLabRtspCamera(BambuLabEntity, Camera):
         self._attr_unique_id = f"{config_entry.data['serial']}_camera"
         self._access_code = config_entry.options.get("access_code", "")
         self._relay_stream = config_entry.options.get(CONF_CAMERA_RELAY_STREAM, "")
+        if self._relay_stream != "":
+            LOGGER.debug(f"Using relay stream: {self._relay_stream}")
         self._relay_snapshot_url = config_entry.options.get(
             CONF_CAMERA_RELAY_SNAPSHOT, ""
         )
+        if self._relay_snapshot_url != "":
+            LOGGER.debug(f"Using relay snapshot url: {self._relay_snapshot_url}")
+
         self._relay_snapshot: RelaySnapshotClient | None = None
 
         super().__init__(coordinator=coordinator)
