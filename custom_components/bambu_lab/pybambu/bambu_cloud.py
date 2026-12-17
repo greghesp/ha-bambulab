@@ -241,10 +241,9 @@ class BambuCloud:
 
         response = self._post(BambuUrl.LOGIN, json=data, return400=True)
         if response.status_code == 400:
-            LOGGER.debug(f"Response: '{response.text}'")
             if "Incorrect password" in response.text:
                 raise IncorrectPasswordError()
-            raise PermissionError(response.status_code, response.text)
+            raise PermissionError(response.status_code)
 
         auth_json = response.json()
         accessToken = auth_json.get("accessToken", "")
@@ -255,7 +254,7 @@ class BambuCloud:
         loginType = auth_json.get("loginType", None)
         if loginType is None:
             LOGGER.error("loginType not present")
-            LOGGER.error(f"Response not understood: '{response.text}'")
+            LOGGER.error("Authentication response not understood")
             return ValueError(0)  # FIXME
         elif loginType == "verifyCode":
             LOGGER.debug("Received verifyCode response")
@@ -266,8 +265,8 @@ class BambuCloud:
             self._tfaKey = auth_json.get("tfaKey")
             raise TfaCodeRequiredError()
         else:
-            LOGGER.debug(f"Did not understand json. loginType = '{loginType}'")
-            LOGGER.error(f"Response not understood: '{response.text}'")
+            LOGGER.debug("Unsupported login challenge")
+            LOGGER.error("Authentication response not understood")
             return ValueError(1)  # FIXME
 
     def _get_new_code(self):
@@ -302,7 +301,7 @@ class BambuCloud:
         if status_code == 200:
             LOGGER.debug("Authentication successful.")
         elif status_code == 400:
-            LOGGER.debug(f"Received response: {response.json()}")
+            LOGGER.debug("Verification code rejected")
             if response.json()["code"] == 1:
                 # Code has expired. Request a new one.
                 self._get_new_code()
@@ -311,7 +310,7 @@ class BambuCloud:
                 # Code was incorrect. Let the user try again.
                 raise CodeIncorrectError()
             else:
-                LOGGER.error(f"Response not understood: '{response.json()}'")
+                LOGGER.error("Verification response not understood")
                 raise ValueError(response.json()["code"])
 
         return response.json()["accessToken"]
@@ -346,10 +345,9 @@ class BambuCloud:
             BambuUrl.TFA_LOGIN, headers=headers, json=data, return400=True
         )
         if response.status_code == 400:
-            LOGGER.debug(f"Response: '{response.text}'")
             if "Incorrect code" in response.text:
                 raise CodeIncorrectError()
-            raise PermissionError(response.status_code, response.text)
+            raise PermissionError(response.status_code)
 
         LOGGER.debug(f"Response: {response.status_code}")
         if response.status_code == 200:
