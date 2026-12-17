@@ -12,7 +12,8 @@
       "event_printer_missing_sdcard": "Cartão SD ausente",
       "event_timelapse_downloaded": "Lapso de tempo baixado",
       "event_print_layer_changed": "Camada de impressão alterada",
-      "event_active_tray_changed": "Bandeja ativa alterada"
+      "event_active_tray_changed": "Bandeja ativa alterada",
+      "event_print_paused": "Impressão pausada"
     }
   },
   "config": {

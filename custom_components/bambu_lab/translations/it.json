@@ -12,7 +12,8 @@
       "event_printer_missing_sdcard": "Scheda SD mancante",
       "event_timelapse_downloaded": "Timelapse scaricato",
       "event_print_layer_changed": "Il livello di stampa è cambiato",
-      "event_active_tray_changed": "Il vassoio attivo è stato modificato"
+      "event_active_tray_changed": "Il vassoio attivo è stato modificato",
+      "event_print_paused": "Stampa in pausa"
     }
   },
   "config": {

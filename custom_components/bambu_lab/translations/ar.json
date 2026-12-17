@@ -12,7 +12,8 @@
       "event_printer_error": "خطأ HMS",
       "event_printer_error_cleared": "زال خطأ HMS",
       "event_printer_missing_sdcard": "بطاقة SD غير موجودة",
-      "event_timelapse_downloaded": "اكتمل تنزيل فيديو التصوير المتسارع"
+      "event_timelapse_downloaded": "اكتمل تنزيل فيديو التصوير المتسارع",
+      "event_print_paused": "توقفت الطباعة مؤقتًا"
     }
   },
   "config": {

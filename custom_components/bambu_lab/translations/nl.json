@@ -12,7 +12,8 @@
       "event_printer_missing_sdcard": "Ontbrekende SD-kaart",
       "event_timelapse_downloaded": "Time-lapse gedownload",
       "event_print_layer_changed": "Printlaag gewijzigd",
-      "event_active_tray_changed": "Actieve lade gewijzigd"
+      "event_active_tray_changed": "Actieve lade gewijzigd",
+      "event_print_paused": "Afdrukken onderbroken"
     }
   },
   "config": {
