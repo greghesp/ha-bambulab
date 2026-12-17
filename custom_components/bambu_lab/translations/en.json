@@ -5,6 +5,7 @@
       "event_print_canceled": "Print canceled",
       "event_print_failed": "Print failed",
       "event_print_finished": "Print finished",
+      "event_print_paused": "Print paused",
       "event_print_started": "Print started",
       "event_print_error": "Print error",
       "event_print_error_cleared": "Print error cleared",

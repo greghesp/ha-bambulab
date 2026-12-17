@@ -2115,6 +2115,10 @@ class PrintJob:
                     self._download_timelapse()
                     timelapseDownloaded = True
 
+        # Handle print paused (by the user, a filament runout or a printer error)
+        if previous_gcode_state == "RUNNING" and self.gcode_state == "PAUSE":
+            self._client.callback("event_print_paused")
+
         # Handle print finish
         if (
             previous_gcode_state != "unknown"
