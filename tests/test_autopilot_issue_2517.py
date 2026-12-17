@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, create_autospec, patch
 
 try:
     import homeassistant  # noqa: F401
+
     from custom_components.bambu_lab.const import DOMAIN
     from custom_components.bambu_lab.panda_devices import (
         PANDA_BREATH,
@@ -10,6 +11,7 @@ try:
         async_setup_panda_devices,
         async_update_panda_device,
     )
+
     HAS_HA = True
 except ModuleNotFoundError:
     HAS_HA = False
@@ -30,7 +32,9 @@ class _NewDeviceRegistry:
 
 
 class _OldDeviceRegistry:
-    def async_get_device(self, identifiers=None, connections=None, *, config_entry_id=None):
+    def async_get_device(
+        self, identifiers=None, connections=None, *, config_entry_id=None
+    ):
         return None
 
     def async_update_device(self, device_id, **changes):
@@ -101,10 +105,13 @@ class TestPandaDeviceRegistryLookup(unittest.TestCase):
         dev_reg = create_autospec(_NewDeviceRegistry, instance=True)
         dev_reg.async_get_device_by_identifier.return_value = device
 
-        with patch("custom_components.bambu_lab.panda_devices.device_registry") as dr, patch.dict(
-            "custom_components.bambu_lab.panda_devices.PANDA_KINDS",
-            {PANDA_BREATH: PANDA_KINDS[PANDA_BREATH]},
-            clear=True,
+        with (
+            patch("custom_components.bambu_lab.panda_devices.device_registry") as dr,
+            patch.dict(
+                "custom_components.bambu_lab.panda_devices.PANDA_KINDS",
+                {PANDA_BREATH: PANDA_KINDS[PANDA_BREATH]},
+                clear=True,
+            ),
         ):
             dr.async_get.return_value = dev_reg
             result = async_setup_panda_devices(hass, entry, coordinator)
@@ -126,10 +133,13 @@ class TestPandaDeviceRegistryLookup(unittest.TestCase):
         dev_reg = create_autospec(_OldDeviceRegistry, instance=True)
         dev_reg.async_get_device.return_value = None
 
-        with patch("custom_components.bambu_lab.panda_devices.device_registry") as dr, patch.dict(
-            "custom_components.bambu_lab.panda_devices.PANDA_KINDS",
-            {PANDA_BREATH: PANDA_KINDS[PANDA_BREATH]},
-            clear=True,
+        with (
+            patch("custom_components.bambu_lab.panda_devices.device_registry") as dr,
+            patch.dict(
+                "custom_components.bambu_lab.panda_devices.PANDA_KINDS",
+                {PANDA_BREATH: PANDA_KINDS[PANDA_BREATH]},
+                clear=True,
+            ),
         ):
             dr.async_get.return_value = dev_reg
             result = async_setup_panda_devices(hass, entry, coordinator)
