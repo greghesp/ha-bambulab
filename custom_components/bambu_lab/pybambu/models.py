@@ -535,6 +535,8 @@ class Device:
                 return True  # Don't know what version it was added to H2S and H2D and H2D Pro
             if model in swaptek_printers:
                 return True
+            if model in x2_printers:
+                return True  # Seen on X2D 01.03.00.00, version it was added is unknown
             return False
         elif feature == Features.CHAMBER_LIGHT_2:
             return model in h2_printers
