@@ -20,10 +20,9 @@ A Home Assistant custom integration (`bambu_lab`, installed through HACS) for Ba
 ## Commands
 
 ```bash
-python -m pytest tests                  # full suite (needs tests/requirements_ha.txt installed)
-tests/run_tests.sh                      # same, in a fresh .venv
-tests/run_tests.sh minimum              # against the minimum Home Assistant in hacs.json (needs uv)
-python scripts/lint_changed_lines.py    # Ruff on the lines your branch changes; add --fix to format them
+npm run tests                            # full suite against the newest Home Assistant (uv picks the Python it needs)
+npm run tests -- minimum                   # against the minimum Home Assistant in hacs.json
+uv run python scripts/lint_changed_lines.py    # Ruff on the lines your branch changes; add --fix to format them
 python scripts/check_translation_parity.py
 python scripts/check_translation_glossary.py  # strings not using Bambu's word for a term (scripts/translation_glossary.json)
 ```
@@ -33,6 +32,7 @@ CI runs the tests twice: against the newest Home Assistant and against the minim
 ## Rules
 
 - **Branch from and target `main`.** The old `develop` branch is retired.
+- **Python is 3.14, provided by uv.** `.python-version` pins 3.14, `uv.lock` requires `>=3.14`, and Ruff's `target-version` is `py314` — the Python both CI legs run on. Never run tests or lint with the system `python3`; it is often older than what current Home Assistant supports, and the suite then fails in confusing ways. Inside the repo, plain `uv run …` already resolves to 3.14 with no flags; install the linter with `uv tool install ruff==0.17.6` so `scripts/lint_changed_lines.py` finds `ruff` on PATH. If `uv` itself is missing, `npm run tests` bootstraps it into `.cache/test-tools/`. The linter enforces this for itself: `--fix` refuses to run on a Python older than Ruff's `target-version` and exits with an error, so a wrong interpreter fails loudly instead of writing code it can't import.
 - **Commit messages** use Conventional Commits prefixes (`fix:`, `feat:`, `docs:`, `chore:`, `ci:`) and describe the user-visible effect in plain words, e.g. `fix: don't report the printer offline when the connection drops for a moment`.
 - **Only lint what you change.** The linter checks changed lines on purpose. Don't reformat untouched code or "clean up" unrelated files; it makes PRs hard to review.
 - **Keep `pybambu` free of Home Assistant imports.** Tests live at the repo root, outside `custom_components/`, so collecting them never imports `homeassistant`. Keep it that way.
