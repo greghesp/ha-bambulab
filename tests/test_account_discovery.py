@@ -132,7 +132,7 @@ def flow_for(entries):
     return flow
 
 
-def test_discovery_flow_creates_a_cloud_mode_entry():
+def test_discovery_flow_asks_before_adding_and_then_creates_a_cloud_mode_entry():
     async def run():
         flow = flow_for([entry("X2D-SERIAL")])
         client = MagicMock()
@@ -141,8 +141,14 @@ def test_discovery_flow_creates_a_cloud_mode_entry():
         info = discovery_info(entry("X2D-SERIAL"), DEVICES[1])
         with patch(
             "custom_components.bambu_lab.config_flow.BambuClient", return_value=client
-        ):
+        ) as make_client:
             result = await flow.async_step_integration_discovery(info)
+            # Nothing is added (or contacted) until someone presses Add.
+            assert result["type"] == FlowResultType.FORM
+            assert result["step_id"] == "account_printer"
+            assert result["description_placeholders"]["name"] == "P2S"
+            make_client.assert_not_called()
+            result = await flow.async_step_account_printer({})
         assert result["type"] == FlowResultType.CREATE_ENTRY
         assert result["title"] == "NEW-SERIAL"
         assert result["data"] == {"device_type": "P2S", "serial": "NEW-SERIAL"}

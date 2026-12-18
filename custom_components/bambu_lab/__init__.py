@@ -564,7 +564,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         slicer_settings_startup_delay=_slicer_settings_startup_delay(hass, entry),
     )
     await coordinator.async_config_entry_first_refresh()
-    # Every other printer on this entry's Bambu account is added by itself.
+    # Other printers on this entry's Bambu account are offered under Discovered.
     start_account_discovery(hass, entry, coordinator)
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator

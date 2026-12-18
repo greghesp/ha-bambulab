@@ -1,11 +1,11 @@
-"""Adds every printer on a Bambu account that Home Assistant already uses.
+"""Offers the other printers on a Bambu account that Home Assistant already uses.
 
-A printer entry signed in to a Bambu account checks the account's printer list at
-start and every 30 minutes. A printer that has no entry yet is added in cloud mode
-(no local MQTT) with the same account sign-in, through the integration_discovery
-config flow step, so no one has to run "Add integration" for it. A printer that has
-left the account gets a repair issue instead of being removed, because removing an
-entry deletes its history.
+One check runs per Bambu account (not per printer entry): it reads the account's
+printer list when Home Assistant starts and then once a day. A printer that has no
+entry yet shows up under Discovered, through the integration_discovery config flow
+step, and is only added when someone presses Add; it is then set up in cloud mode
+with the same account sign-in. A printer that has left the account gets a repair
+issue instead of being removed, because removing an entry deletes its history.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from homeassistant.helpers.event import async_track_time_interval
 
 from .const import DOMAIN, LOGGER
 
-DISCOVERY_INTERVAL = timedelta(minutes=30)
+DISCOVERY_INTERVAL = timedelta(hours=24)
 _KEY = f"{DOMAIN}_account_discovery"
 # Options copied from the entry that found the printer: the shared account sign-in.
 ACCOUNT_OPTIONS = ("region", "email", "username", "auth_token")
@@ -50,7 +50,7 @@ def discovery_info(entry, device: dict) -> dict:
 
 
 async def async_check_account(hass: HomeAssistant, entry, cloud) -> None:
-    """Add new account printers and flag entries whose printer left the account."""
+    """Offer new account printers and flag entries whose printer left the account."""
     devices = await hass.async_add_executor_job(cloud.get_device_list)
     if not isinstance(devices, list):
         LOGGER.debug("Account printer check skipped: the printer list is unavailable")
@@ -64,9 +64,7 @@ async def async_check_account(hass: HomeAssistant, entry, cloud) -> None:
             or device["dev_id"] in known
         ):
             continue
-        LOGGER.info(
-            f"Adding printer {device.get('name')} ({device['dev_id']}) from the Bambu account"
-        )
+        LOGGER.debug(f"Found printer {device['dev_id']} on the Bambu account")
         await hass.config_entries.flow.async_init(
             DOMAIN,
             context={"source": SOURCE_INTEGRATION_DISCOVERY},

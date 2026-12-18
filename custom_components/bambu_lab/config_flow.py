@@ -1048,8 +1048,8 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> FlowResult:
         """A printer on a Bambu account Home Assistant already uses (account_discovery.py).
 
-        It is added with no questions, in cloud mode with the same account sign-in,
-        so every printer on the account shows up by itself.
+        It shows up under Discovered and is only added once someone confirms it, in
+        cloud mode with the same account sign-in.
         """
         serial = discovery_info["serial"]
         await self.async_set_unique_id(serial)
@@ -1059,6 +1059,25 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         account = discovery_info["account"]
         if not account.get("username") or not account.get("auth_token"):
             return self.async_abort(reason="no_printers")
+        self._account_printer = discovery_info
+        self.context["title_placeholders"] = {"name": discovery_info["name"]}
+        return await self.async_step_account_printer()
+
+    async def async_step_account_printer(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Ask before adding a printer found on the Bambu account."""
+        discovery_info = self._account_printer
+        if user_input is None:
+            return self.async_show_form(
+                step_id="account_printer",
+                description_placeholders={
+                    "name": discovery_info["name"],
+                    "model": discovery_info["dev_product_name"] or "-",
+                },
+            )
+        serial = discovery_info["serial"]
+        account = discovery_info["account"]
         device_type = self._bambu_cloud.get_device_type_from_device_product_name(
             discovery_info["dev_product_name"]
         )
@@ -1089,7 +1108,6 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                 host = bambu.get_device().info.ip_address or ""
         except Exception:
             LOGGER.debug(f"Could not read the address of {serial} over the cloud")
-        self.context["title_placeholders"] = {"name": discovery_info["name"]}
         return self.async_create_entry(
             title=serial,
             data={"device_type": device_type, "serial": serial},

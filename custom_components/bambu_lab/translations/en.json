@@ -54,6 +54,10 @@
       "tfa_csrf_fallback": "Bambu Lab's two factor authentication endpoint is currently rejecting requests. A verification code has been sent to your email or phone instead - please enter it below."
     },
     "step": {
+      "account_printer": {
+        "title": "Add {name}?",
+        "description": "The printer {name} ({model}) is on the Bambu account that Home Assistant already uses. Add it in cloud mode with the same sign-in?"
+      },
       "user": {
         "description": "Configuration via Bambu Lab cloud is simplest and fastest. Accounts that sign in with Google, Apple or Facebook can log in with a verification code instead of a password.\n\rYou can also reuse working authentication credentials from other printers. If found these will be listed by the email address.\n\rOr you can connect by manually providing the printer local connection details. This is required for a printer in Lan Mode.",
         "data": {
