@@ -49,6 +49,7 @@ from .coordinator import BambuDataUpdateCoordinator
 from .pybambu.const import (
     AIRDUCT_MODES,
     AMS_CONNECTED_NOZZLES,
+    AMS_DRYING_BLOCKED_REASONS,
     AMS_STATUS_OPTIONS,
     CURRENT_STAGE_OPTIONS,
     GCODE_STATE_OPTIONS,
@@ -230,11 +231,7 @@ AMS_BINARY_SENSORS: tuple[BambuLabAMSBinarySensorEntityDescription, ...] = (
         ),
         exists_fn=lambda coordinator, index: (
             coordinator.get_model().supports_feature(Features.AMS_DRYING)
-            and (
-                coordinator.get_model().ams.data[index].model == "AMS 2 Pro"
-                or coordinator.get_model().ams.data[index].model == "AMS HT"
-                or coordinator.get_model().ams.data[index].model == "AMS 3H"
-            )
+            and coordinator.get_model().ams.data[index].can_dry
         ),
     ),
 )
@@ -1312,8 +1309,33 @@ AMS_SENSORS: tuple[BambuLabAMSSensorEntityDescription, ...] = (
         ),
         exists_fn=lambda coordinator, index: (
             coordinator.get_model().supports_feature(Features.AMS_DRYING)
-            and coordinator.get_model().ams.data[index].model
-            in ["AMS 2 Pro", "AMS HT", "AMS 3H"]
+            and coordinator.get_model().ams.data[index].can_dry
+        ),
+    ),
+    BambuLabAMSSensorEntityDescription(
+        key="drying_blocked",
+        translation_key="drying_blocked",
+        icon="mdi:fan-alert",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        device_class=SensorDeviceClass.ENUM,
+        options=["none", *AMS_DRYING_BLOCKED_REASONS.values(), "unknown"],
+        value_fn=lambda self: (
+            (self.coordinator.get_model().ams.data[self.index].drying_blocked_reasons)
+            or ["none"]
+        )[0],
+        available_fn=lambda self: (
+            self.coordinator.get_model().ams.data[self.index].drying_blocked_reasons
+            is not None
+        ),
+        extra_attributes=lambda self: {
+            "reasons": self.coordinator.get_model()
+            .ams.data[self.index]
+            .drying_blocked_reasons
+            or []
+        },
+        exists_fn=lambda coordinator, index: (
+            coordinator.get_model().supports_feature(Features.AMS_DRYING)
+            and coordinator.get_model().ams.data[index].can_dry
         ),
     ),
     BambuLabAMSSensorEntityDescription(

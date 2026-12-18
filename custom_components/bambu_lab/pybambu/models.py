@@ -44,6 +44,9 @@ from .commands import (
 from .const import (
     AIRDUCT_MODES,
     AMS_CONNECTED_NOZZLES,
+    AMS_DRYING_BLOCKED_REASONS,
+    AMS_DRYING_MODELS,
+    AMS_DRYING_TYPES,
     AMS_FILAMENT_CHANGE_STEPS,
     AMS_PLACEHOLDER_SERIALS,
     AMS_STATUS_MAIN,
@@ -56,6 +59,7 @@ from .const import (
     LOGGER,
     NOZZLE_SIDES,
     PRINT_TYPE_OPTIONS,
+    RACK_AMS_DRYING_TYPES,
     RACK_AMS_MODULES,
     RACK_AMS_SLOT_COUNT,
     RACK_AMS_TYPES,
@@ -5413,6 +5417,10 @@ class AMSInstance:
     zones: dict[int, dict] = field(default_factory=dict)
     # The rack AMS model in the unit's status, which can arrive before its version module
     reported_model: str | None = None
+    # The AMS type in the unit's status (low 4 bits of `info`), None until reported
+    ams_type: int | None = None
+    # The unit's `dry_sf_reason` codes; a rack AMS reports them per zone instead
+    dry_sf_reason: list | None = None
 
     _active: bool = False
     serial: str = ""
@@ -5510,6 +5518,45 @@ class AMSInstance:
         """Report AMS-wide drying activity from the available timer."""
         remaining = self.drying_time
         return remaining > 0 if remaining is not None else None
+
+    @property
+    def drying_zone(self) -> dict | None:
+        """A rack AMS zone that can dry: Bambu Studio counts a zone holding two slots."""
+        for zone_id in sorted(self.zones):
+            slots = self.zones[zone_id].get("zone_slots")
+            if isinstance(slots, list) and len(slots) == 2:
+                return self.zones[zone_id]
+        return None
+
+    @property
+    def can_dry(self) -> bool:
+        """Whether this AMS can dry filament, from what the unit reports (not its name).
+
+        As in Bambu Studio: the AMS 2 Pro and AMS HT types always can, and a rack AMS can
+        when it reports a drying zone. Before the unit has reported its type, fall back to
+        the known drying models.
+        """
+        if self.ams_type is None:
+            return self.model in AMS_DRYING_MODELS
+        if self.ams_type in AMS_DRYING_TYPES:
+            return True
+        if self.zones:
+            return self.drying_zone is not None
+        # A rack AMS whose zones haven't been reported yet
+        return self.ams_type in RACK_AMS_DRYING_TYPES
+
+    @property
+    def drying_blocked_reasons(self) -> list[str] | None:
+        """Why the AMS can't start drying now; empty when it can, None if not reported."""
+        zone = self.drying_zone
+        codes = zone.get("dry_sf_reason") if zone is not None else self.dry_sf_reason
+        if not isinstance(codes, list):
+            return None
+        return [
+            AMS_DRYING_BLOCKED_REASONS.get(code, "unknown")
+            for code in codes
+            if type(code) is int
+        ]
 
 
 # The H3C reports a 2.85 mm spool in AMS 3H slot k as virtual slot 255 - k instead of as
@@ -5948,6 +5995,7 @@ class AMSList:
                     previous.update(zone)
                 info = _parse_ams_info(ams.get("info"))
                 if info is not None:
+                    instance.ams_type = info & 0xF
                     instance.reported_model = RACK_AMS_TYPES.get(info & 0xF)
                 rack_slots = RACK_AMS_SLOT_COUNT.get(instance.reported_model)
                 if rack_slots is not None:
@@ -5977,6 +6025,9 @@ class AMSList:
                         and instance.accept_reading(attribute, value)
                     ):
                         setattr(instance, attribute, value)
+
+                if isinstance(ams.get("dry_sf_reason"), list):
+                    instance.dry_sf_reason = ams["dry_sf_reason"]
 
                 dry_setting = ams.get("dry_setting")
                 if isinstance(dry_setting, dict):
