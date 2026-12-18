@@ -561,6 +561,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry=entry,
         slicer_settings_startup_delay=_slicer_settings_startup_delay(hass, entry),
     )
+    # Constructing the client doesn't read the learned filaments file, as that
+    # open() would be a blocking call in the event loop (#2539). Read it here in
+    # the executor instead, so the persisted names are in memory before the
+    # first refresh resolves tray names from them.
+    await hass.async_add_executor_job(coordinator.client.slicer_settings.learned.load)
     await coordinator.async_config_entry_first_refresh()
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
