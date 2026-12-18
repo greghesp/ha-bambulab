@@ -1,0 +1,84 @@
+---
+title: Shared Camera Relay
+description: Relay the printer camera through your own go2rtc instance
+previous: /actions
+previousTitle: Actions
+next: /misc/contributing
+nextTitle: Misc
+---
+
+# Camera Relay
+
+Home Assistant runs its own internal go2rtc instance for the RTSP cameras of X1/P2S/P3C/X2D/H2/H3 series printers. Each live view opens a direct RTSP session to the printer, and Bambu cameras are known to be fragile about how many concurrent sessions they'll serve - the first viewer can stutter, or a busy stream can make the printer drop the feed, even though only a couple of viewers are open. Or in the more extreme case, future RTSP connections fail until the printer is rebooted. Keeping the very connection permanently alive will give the best possible stability.
+
+Running go2rtc separately and pointing Home Assistant at it gives you the able to ensure thre is exactly one persistent session per printer that go2rtc keeps open on its own, and every viewer (the Home Assistant camera card, a WebRTC card, VLC, Frigate, anything that can read RTSP) shares that one session.
+
+This is all configuration - ha-bambulab needs no special support for it. It keeps creating the camera entities as usual; you just change where their video is fetched from.
+
+<Info>This page changes how *all* cameras in your Home Assistant behave, not only Bambu ones. Read the last step before pointing your instance at a new go2rtc.</Info>
+
+## 1. Install go2rtc 1.9.11 or newer
+
+You need **1.9.11 or newer**, because that is the release that added the [`preload:` option](https://github.com/AlexxIT/go2rtc/releases/tag/v1.9.11) used in step 6. Anything older works as a plain relay but will not keep the streams warm across a restart. For the X1 in particular that seems to be required to achieve acceptable reliability.
+
+Run it wherever you like - a Docker container, a binary on a Pi or NAS, or the standalone go2rtc Home Assistant add-on. Note down the address and API port of its web UI, usually `http://<host>:1984`.
+
+## 2. Point Home Assistant at it
+
+Add this to your `configuration.yaml`, substituting the address of your go2rtc:
+
+```yaml
+go2rtc:
+  url: http://10.10.10.10:1984
+```
+
+## 3. Restart Home Assistant
+
+A full restart, not just an integration reload - the go2rtc integration reads its address from `configuration.yaml` at start-up.
+
+## 4. View a printer camera
+
+Open a Bambu camera - the printer's device page, or a camera card on a dashboard - and leave it open for a few seconds. This is the step that registers the stream in the relay; go2rtc learns about a source from Home Assistant asking for it.
+
+<Warning>Only the cameras you actually open in step 4 get registered. The others are still direct until you view them at least once. See step 6 to fix them all in one go.</Warning>
+
+## 5. Find the generated stream names
+
+Open go2rtc's web UI (the API port, `http://10.10.10.10:1984`) and go to the **config** tab.
+
+Each camera you have viewed appears as a stream. The name is the Home Assistant camera entity id, `<serial>_camera`, where `<serial>` is the printer's serial number in the form `a1b2c3d4e5f6a1b2` - the same one you entered during [setup](/setup#lan-mode-setup), and the one on the printer's own settings page.
+
+For example, three printers with the serials `7K4QW2X8R91037AB`, `1T6ML8V3B20545CD` and `9J5NR7C4D81290EF` show up as:
+
+```yaml
+bambu_lab_7k4qw2x8r91037ab_camera:
+bambu_lab_1t6ml8v3b20545cd_camera:
+bambu_lab_9j5nr7c4d81290ef_camera:
+```
+
+<Info>Home Assistant lowercases entity ids, so the stream names are usually lowercase even though the integration stores the serial in capitals. Copy the names exactly as go2rtc shows them rather than typing them.</Info>
+
+## 6. Add a preload section
+
+At the bottom of the go2rtc config add a `preload:` section listing one empty entry per camera:
+
+```yaml
+preload:
+  bambu_lab_7k4qw2x8r91037ab_camera:
+  bambu_lab_1t6ml8v3b20545cd_camera:
+  bambu_lab_9j5nr7c4d81290ef_camera:
+```
+
+## 7. Save and restart go2rtc
+
+go2rtc opens each preloaded stream as soon as it starts, so the printer sees a connection from the relay straight away rather than waiting for the first viewer.
+
+## 8. Check it worked
+
+Watch the go2rtc web UI's stream info page. A preloaded camera shows a producer that is already running before you open anything in Home Assistant. The Bambu camera card and the WebRTC providers should now start immediately.
+
+<Warning>Preloaded streams are opened on every go2rtc start, whether or not anybody is watching. On printers with **LAN Only Liveview** enabled that is a permanent RTSP connection to each of them - which is the point here, but it does mean the relay stays busy between prints. Remove the `preload:` entries if you would rather the printers were quiet when nobody is looking.</Warning>
+
+## Turning it off
+
+Delete the `go2rtc:` block from `configuration.yaml` and restart Home Assistant. The integration goes back to its built-in go2rtc and the cameras are fetched directly from the printers again. Nothing in ha-bambulab needs changing.

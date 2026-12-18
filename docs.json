@@ -70,6 +70,11 @@
           "title": "Actions",
           "href": "actions",
           "icon": "microchip"
+        },
+        {
+          "title": "Camera Relay",
+          "href": "camera-relay",
+          "icon": "video"
         }
       ]
     },
