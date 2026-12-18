@@ -106,10 +106,30 @@ class LearnedFilamentStore:
     def __init__(self, path: str | None):
         self._path = path
         self._lock = threading.Lock()
-        self._filaments: dict[str, FilamentInfo] = self._read_file()
+        # The file is deliberately not read here. In Home Assistant this store is
+        # constructed inside the event loop, where opening the file is a blocking
+        # call (#2539). The integration calls load() from an executor during setup;
+        # every other access loads lazily as a fallback, so direct users of this
+        # library see the same behaviour as an eager read.
+        self._filaments: dict[str, FilamentInfo] = {}
+        self._loaded = False
         # Weak references, so a printer that is unloaded or reloaded doesn't stay alive
         # (or keep being called) just because the store is shared and long-lived.
         self._listeners: list[weakref.WeakMethod] = []
+
+    def load(self) -> None:
+        """Read the backing file into memory if that hasn't happened yet.
+
+        Safe to call from any thread and any number of times; later calls are
+        no-ops once the file has been read or a learn has merged its contents."""
+        with self._lock:
+            self._ensure_loaded()
+
+    def _ensure_loaded(self) -> None:
+        # The caller must hold the lock.
+        if not self._loaded:
+            self._filaments = self._read_file()
+            self._loaded = True
 
     def add_listener(self, callback) -> None:
         """Call the bound method `callback(changed_ids)` whenever filaments are learned."""
@@ -120,6 +140,7 @@ class LearnedFilamentStore:
     @property
     def filaments(self) -> dict[str, FilamentInfo]:
         with self._lock:
+            self._ensure_loaded()
             return dict(self._filaments)
 
     def learn_from_3mf(self, archive: ZipFile) -> bool:
@@ -134,6 +155,9 @@ class LearnedFilamentStore:
         with self._lock:
             # Re-read so entries saved by another HA instance sharing the file are kept.
             current = {**self._filaments, **self._read_file()}
+            # The merge above folded the file's contents in, so the store counts
+            # as loaded even if load() was never called.
+            self._loaded = True
             merged = {**current, **learned}
             if merged == self._filaments:
                 return False

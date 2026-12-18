@@ -83,6 +83,27 @@ class TestLearnedFilamentStore(unittest.TestCase):
         reloaded = LearnedFilamentStore(self.path)
         self.assertEqual(reloaded.filaments["P9816594"].name, "ELEGOO PLA Black")
 
+    def test_construction_defers_reading_the_file(self):
+        first = LearnedFilamentStore(self.path)
+        first.learn_from_project_settings(_project_settings())
+
+        store = LearnedFilamentStore(self.path)
+        # Learn another entry after `store` was constructed. Had the constructor
+        # read the file, load() would have nothing new to pick up and this entry
+        # would be missing.
+        first.learn_from_project_settings(
+            _project_settings(
+                filament_ids=["P1111111"], filament_settings_id=["Other @X"]
+            )
+        )
+        store.load()
+        self.assertEqual(set(store.filaments), {"P9816594", "P1111111"})
+
+        # Loading again is a no-op and must not re-read the file.
+        os.unlink(self.path)
+        store.load()
+        self.assertEqual(set(store.filaments), {"P9816594", "P1111111"})
+
     def test_relearning_same_data_does_not_rewrite(self):
         store = LearnedFilamentStore(self.path)
         store.learn_from_project_settings(_project_settings())
