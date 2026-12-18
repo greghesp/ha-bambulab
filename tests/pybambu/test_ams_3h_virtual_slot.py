@@ -205,6 +205,57 @@ class TestAms3hVirtualSlot(unittest.TestCase):
 
         self.assertIsNone(device.ams.active_tray)
 
+    def test_virtual_slot_with_state_257_and_metadata_is_shown_on_its_ams_3h_slot(
+        self,
+    ):
+        # H3C bypass spools can report state 257 (0x101: SPOOL without STEADY)
+        # alongside filament metadata (#2535).
+        bypass_slot = dict(TPU_VIR_SLOT, state=257)
+        self.push(vir_slot=vir_slots(bypass_slot))
+
+        tray = self.tpu_tray
+        self.assertFalse(tray.empty)
+        self.assertEqual(tray.type, "TPU")
+        self.assertEqual(tray.idx, "GFU06")
+        self.assertEqual(tray.filament_diameter, 2.85)
+        self.assertEqual(tray.state, 257)
+
+        # Survives subsequent incremental AMS updates for the regular empty tray.
+        self.device.print_update(
+            {
+                "ams": {
+                    "ams": [
+                        {
+                            "id": str(AMS_3H_INDEX),
+                            "tray": [{"id": str(TPU_SLOT), "state": 160}],
+                        }
+                    ]
+                },
+            }
+        )
+        self.assertFalse(self.tpu_tray.empty)
+        self.assertEqual(self.tpu_tray.type, "TPU")
+        self.assertEqual(self.tpu_tray.state, 257)
+
+        # Emptying the virtual slot clears the AMS 3H tray again.
+        self.push(vir_slot=vir_slots())
+        self.assertTrue(self.tpu_tray.empty)
+        self.assertEqual(self.tpu_tray.name, "Empty")
+        self.assertIsNone(self.tpu_tray.filament_diameter)
+
+    def test_virtual_slot_with_state_257_without_metadata_stays_empty(self):
+        self.push(vir_slot=vir_slots({"id": str(TPU_VIR_SLOT_ID), "state": 257}))
+
+        self.assertTrue(self.tpu_tray.empty)
+        self.assertEqual(self.tpu_tray.name, "Empty")
+
+    def test_virtual_slot_in_motion_with_metadata_stays_empty(self):
+        # 261 = 0x105 (SPOOL + MOTION, no STEADY): still loading/scanning.
+        moving = dict(TPU_VIR_SLOT, state=261)
+        self.push(vir_slot=vir_slots(moving))
+
+        self.assertTrue(self.tpu_tray.empty)
+
 
 if __name__ == "__main__":
     unittest.main()

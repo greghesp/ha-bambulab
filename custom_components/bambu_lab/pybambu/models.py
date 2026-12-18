@@ -5532,15 +5532,29 @@ def extruder_slot(value: int) -> tuple[int, int]:
     return value >> 8, value & 0xFF
 
 
+def _virtual_slot_has_metadata(entry: dict) -> bool:
+    """True when a vir_slot entry carries filament metadata for a mounted spool."""
+    tray_type = entry.get("tray_type")
+    return bool(entry.get("tray_info_idx")) or bool(tray_type and tray_type != "Empty")
+
+
 def _virtual_slot_loaded(entry: dict) -> bool:
     """True when a vir_slot entry reports a mounted spool."""
     if "state" in entry:
         try:
-            return ams_tray_spool_loaded(int(entry["state"]))
+            state = int(entry["state"])
         except TypeError, ValueError:
             return False
-    tray_type = entry.get("tray_type")
-    return bool(entry.get("tray_info_idx")) or bool(tray_type and tray_type != "Empty")
+        if ams_tray_spool_loaded(state):
+            return True
+        # H3C firmware can report a mounted 2.85 mm bypass spool with state 257
+        # (0x101: SPOOL set, no MOTION, STEADY absent) alongside filament metadata (#2535).
+        return (
+            bool(state & AMSTrayStateFlags.SPOOL)
+            and not (state & AMSTrayStateFlags.MOTION)
+            and _virtual_slot_has_metadata(entry)
+        )
+    return _virtual_slot_has_metadata(entry)
 
 
 def _parse_ams_info(value) -> int | None:
@@ -6145,13 +6159,16 @@ class AMSList:
                 continue
             tray = trays[tray_index]
             if _virtual_slot_loaded(entry):
-                tray.print_update(
-                    {
-                        "state": RACK_AMS_VIRTUAL_SLOT_LOADED_STATE,
-                        **entry,
-                        "id": str(tray_index),
-                    }
-                )
+                raw_state = entry.get("state")
+                tray_payload = {
+                    **entry,
+                    "id": str(tray_index),
+                }
+                if raw_state is None or not ams_tray_spool_loaded(int(raw_state)):
+                    tray_payload["state"] = RACK_AMS_VIRTUAL_SLOT_LOADED_STATE
+                tray.print_update(tray_payload)
+                if raw_state is not None:
+                    tray.state = int(raw_state)
                 tray.exists = True
                 overlaid.add(tray_index)
             elif tray_index in self._virtual_overlaid_trays:
