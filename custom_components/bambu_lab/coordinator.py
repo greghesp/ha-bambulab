@@ -760,7 +760,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             if temp is None or temp < 45 or temp > 85:
                 LOGGER.error(f"Temperature value of '{temp}' not set or out of range.")
                 return False
-            if model != "AMS HT" and temp > 65:
+            if temp > ams.max_drying_temperature:
                 LOGGER.error(f"Temperature value of {temp}C too high for {model}.")
                 return False
             command["print"]["temp"] = temp

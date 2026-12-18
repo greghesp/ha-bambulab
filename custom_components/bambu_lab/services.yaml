@@ -332,7 +332,7 @@ start_filament_drying:
     temp:
       name: Heating temperature
       description: >-
-        AMS 2 max is 65C. AMS HT max is 85C.
+        AMS 2 Pro max is 65C. AMS HT and AMS 3H max is 85C.
       required: true
       example: 45
       default: 45

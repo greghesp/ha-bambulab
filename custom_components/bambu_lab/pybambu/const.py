@@ -301,6 +301,11 @@ AMS_DRYING_MODELS = ["AMS 2 Pro", "AMS HT", "AMS 3H"]
 # 7 = AMS 3P) dries in a zone that holds two slots, see AMSInstance.can_dry.
 AMS_DRYING_TYPES = (3, 4)
 RACK_AMS_DRYING_TYPES = (6,)
+# The AMS 2 Pro dries up to 65 °C; the AMS HT and AMS 3H up to 85 °C (Bambu Studio's
+# dryer specs).
+AMS_2_PRO_TYPE = 3
+AMS_2_PRO_MAX_DRYING_TEMPERATURE = 65
+AMS_MAX_DRYING_TEMPERATURE = 85
 
 # Why an AMS can't start drying now (`dry_sf_reason`), Bambu Studio's CannotDryReason.
 AMS_DRYING_BLOCKED_REASONS = {

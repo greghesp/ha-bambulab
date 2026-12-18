@@ -43,11 +43,14 @@ from .commands import (
 )
 from .const import (
     AIRDUCT_MODES,
+    AMS_2_PRO_MAX_DRYING_TEMPERATURE,
+    AMS_2_PRO_TYPE,
     AMS_CONNECTED_NOZZLES,
     AMS_DRYING_BLOCKED_REASONS,
     AMS_DRYING_MODELS,
     AMS_DRYING_TYPES,
     AMS_FILAMENT_CHANGE_STEPS,
+    AMS_MAX_DRYING_TEMPERATURE,
     AMS_PLACEHOLDER_SERIALS,
     AMS_STATUS_MAIN,
     AMS_STATUS_MAIN_ASSIST,
@@ -5544,6 +5547,15 @@ class AMSInstance:
             return self.drying_zone is not None
         # A rack AMS whose zones haven't been reported yet
         return self.ams_type in RACK_AMS_DRYING_TYPES
+
+    @property
+    def max_drying_temperature(self) -> int:
+        """The highest drying temperature in °C: 65 on the AMS 2 Pro, 85 on the others."""
+        if self.ams_type == AMS_2_PRO_TYPE or (
+            self.ams_type is None and self.model == "AMS 2 Pro"
+        ):
+            return AMS_2_PRO_MAX_DRYING_TEMPERATURE
+        return AMS_MAX_DRYING_TEMPERATURE
 
     @property
     def drying_blocked_reasons(self) -> list[str] | None:

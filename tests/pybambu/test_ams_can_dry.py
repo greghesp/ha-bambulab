@@ -43,6 +43,8 @@ def test_x2d_ams_2_pro_and_ams_ht_can_dry_and_report_why_not_now():
     ams = ams_list(fixture(TESTS / "X2D.json", "push_ams_ht_left"))
     pro, ht = ams.data[0], ams.data[128]
     assert pro.can_dry and ht.can_dry
+    assert pro.max_drying_temperature == 65
+    assert ht.max_drying_temperature == 85
     # The capture's AMS 2 Pro reports dry_sf_reason [1]; the AMS HT reports none.
     assert pro.drying_blocked_reasons == ["insufficient_power"]
     assert ht.drying_blocked_reasons == []
@@ -53,6 +55,7 @@ def test_h3c_ams_3h_dries_in_its_two_slot_zone():
     unit = ams.data[32]
     assert unit.can_dry
     assert unit.drying_zone["zone_slots"] == [5, 7]
+    assert unit.max_drying_temperature == 85
     assert unit.drying_blocked_reasons == []
 
 
