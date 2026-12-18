@@ -11,7 +11,7 @@ If you have more than 6 P1, A1, A1 Mini or A2L printers, live camera views may s
 
 This is a browser limit, not an integration bug. Live views of these cameras are sent as MJPEG streams, and each stream keeps one connection open to Home Assistant. Over HTTP/1.1, which Home Assistant's built-in web server uses, browsers and the companion app allow only 6 open connections per server, so feed 7 onward waits for one to close. Printers with RTSP feeds (X1, P2S, X2D, H2 and H3 series) aren't affected because they use HLS or WebRTC instead.
 
-<Info>If the X1/P2S/X2D/H2/H3 camera feed itself stutters or drops, rather than feeds going black, see [Camera Relay](/camera-relay).</Info>
+<Info>If the X1/P2S/X2D/H2/H3 camera feed itself stutters or drops or becomes inaccessible until the printer is rebooted, see [Camera Relay](/camera-relay).</Info>
 
 Any one of these avoids it:
 
