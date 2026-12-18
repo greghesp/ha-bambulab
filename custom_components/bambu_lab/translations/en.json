@@ -202,6 +202,13 @@
           "panda_pwr_host": "Usually the switch the printer is plugged into. Turning its power output off turns the printer off."
         }
       },
+      "account_printers": {
+        "title": "Printers on your Bambu account",
+        "description": "Home Assistant checks your Bambu account once a day for printers that aren't set up yet, and offers each one under Discovered for you to add.\n\nTurn this on to add them automatically instead, in cloud mode with this printer's sign-in. The setting applies to every printer on this Bambu account.",
+        "data": {
+          "auto_add_account_printers": "Add new printers automatically"
+        }
+      },
       "ams_heater": {
         "title": "External AMS heater or dryer",
         "description": "Add-on AMS heaters and dryers such as the SUNLU AMS Heater and EIBOS Series X (Dyas/Tetras) have no network connection, so Home Assistant controls one by switching the smart plug it is powered from.\n\nChoose that plug for each AMS that has a heater fitted, or leave it empty. Each linked AMS gets heater drying mode, heater power, humidity threshold, temperature cutoff and runtime limit entities.\n\nSet the heater or dryer itself to start heating when it is powered on, so switching the plug actually starts drying."
@@ -1519,6 +1526,7 @@
         "makerworld": "MakerWorld Account Statistics",
         "panda_devices": "BIQU Panda devices (Breath, Status, PWR)",
         "ams_heater": "External AMS heater or dryer (smart plug)",
+        "account_printers": "Printers on your Bambu account",
         "filament_inventory": "Filament Inventory"
       }
     }

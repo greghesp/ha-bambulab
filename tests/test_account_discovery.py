@@ -1,4 +1,4 @@
-"""Offline coverage for adding every printer on a Bambu account by itself."""
+"""Offline coverage for offering (or, opted in, adding) the printers on a Bambu account."""
 
 import asyncio
 from types import SimpleNamespace
@@ -15,7 +15,10 @@ from custom_components.bambu_lab.account_discovery import (
     async_check_account,
     discovery_info,
 )
-from custom_components.bambu_lab.config_flow import BambuLabFlowHandler
+from custom_components.bambu_lab.config_flow import (
+    BambuLabFlowHandler,
+    BambuOptionsFlowHandler,
+)
 
 ACCOUNT = {
     "region": "AsiaPacific",
@@ -84,6 +87,7 @@ def test_new_account_printer_starts_a_discovery_flow_with_only_account_options()
         args, kwargs = hass.config_entries.flow.async_init.call_args
         assert kwargs["context"] == {"source": SOURCE_INTEGRATION_DISCOVERY}
         assert kwargs["data"] == {
+            "auto_add": False,
             "serial": "NEW-SERIAL",
             "name": "P2S",
             "dev_product_name": "P2S",
@@ -157,7 +161,68 @@ def test_discovery_flow_asks_before_adding_and_then_creates_a_cloud_mode_entry()
         assert options["access_code"] == "new-code" and options["name"] == "P2S"
         assert {k: options[k] for k in ACCOUNT} == ACCOUNT
         assert "signed" not in options and "account_login_reservation" not in options
+        assert options["auto_add_account_printers"] is False
         flow.async_set_unique_id.assert_awaited_once_with("NEW-SERIAL")
+
+    asyncio.run(run())
+
+
+def test_opted_in_account_adds_new_printers_without_asking():
+    async def run():
+        owner = entry("X2D-SERIAL")
+        other = entry("A1-SERIAL")
+        other.options["auto_add_account_printers"] = True
+        hass = hass_with([owner, other])
+        cloud = MagicMock()
+        cloud.get_device_list.return_value = DEVICES
+        with (
+            patch.object(account_discovery.ir, "async_create_issue"),
+            patch.object(account_discovery.ir, "async_delete_issue"),
+        ):
+            await async_check_account(hass, owner, cloud)
+        info = hass.config_entries.flow.async_init.call_args.kwargs["data"]
+        assert info["auto_add"] is True
+
+        flow = flow_for([owner, other])
+        client = MagicMock()
+        client.try_connection = AsyncMock(return_value=0)
+        client.get_device.return_value.info.ip_address = ""
+        with patch(
+            "custom_components.bambu_lab.config_flow.BambuClient", return_value=client
+        ):
+            result = await flow.async_step_integration_discovery(info)
+        assert result["type"] == FlowResultType.CREATE_ENTRY
+        assert result["options"]["auto_add_account_printers"] is True
+
+    asyncio.run(run())
+
+
+def test_another_account_opting_in_does_not_count():
+    owner = entry("X2D-SERIAL")
+    stranger = entry("OTHER-SERIAL", account="u_2")
+    stranger.options["auto_add_account_printers"] = True
+    assert not account_discovery.auto_add_enabled(hass_with([owner, stranger]), "u_1")
+    assert not account_discovery.auto_add_enabled(hass_with([stranger]), None)
+
+
+def test_options_step_saves_the_opt_in_on_every_printer_of_the_account():
+    async def run():
+        first, second = entry("X2D-SERIAL"), entry("A1-SERIAL")
+        stranger = entry("OTHER-SERIAL", account="u_2")
+        hass = hass_with([first, second, stranger])
+        flow = BambuOptionsFlowHandler(first)
+        flow.hass = hass
+        result = await flow.async_step_account_printers(None)
+        assert result["type"] == FlowResultType.FORM
+        result = await flow.async_step_account_printers(
+            {"auto_add_account_printers": True}
+        )
+        assert result["type"] == FlowResultType.CREATE_ENTRY
+        updated = {
+            c.args[0].entry_id: c.kwargs["options"]["auto_add_account_printers"]
+            for c in hass.config_entries.async_update_entry.call_args_list
+        }
+        assert updated == {"id-X2D-SERIAL": True, "id-A1-SERIAL": True}
 
     asyncio.run(run())
 

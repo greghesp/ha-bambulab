@@ -4,7 +4,9 @@ One check runs per Bambu account (not per printer entry): it reads the account's
 printer list when Home Assistant starts and then once a day. A printer that has no
 entry yet shows up under Discovered, through the integration_discovery config flow
 step, and is only added when someone presses Add; it is then set up in cloud mode
-with the same account sign-in. A printer that has left the account gets a repair
+with the same account sign-in. Turning on "Add new account printers by themselves"
+(AUTO_ADD_OPTION, off by default) in any printer's options on that account skips
+the question. A printer that has left the account gets a repair
 issue instead of being removed, because removing an entry deletes its history.
 """
 
@@ -23,6 +25,8 @@ DISCOVERY_INTERVAL = timedelta(hours=24)
 _KEY = f"{DOMAIN}_account_discovery"
 # Options copied from the entry that found the printer: the shared account sign-in.
 ACCOUNT_OPTIONS = ("region", "email", "username", "auth_token")
+# Opt-in: add new account printers without the Discovered confirmation.
+AUTO_ADD_OPTION = "auto_add_account_printers"
 
 
 def configured_serials(hass: HomeAssistant) -> set[str]:
@@ -36,9 +40,19 @@ def configured_serials(hass: HomeAssistant) -> set[str]:
     return serials
 
 
-def discovery_info(entry, device: dict) -> dict:
+def auto_add_enabled(hass: HomeAssistant, account: str | None) -> bool:
+    """Whether any printer entry on this account opted in to adding printers by itself."""
+    return bool(account) and any(
+        other.options.get(AUTO_ADD_OPTION)
+        for other in hass.config_entries.async_entries(DOMAIN)
+        if account_of(other) == account
+    )
+
+
+def discovery_info(entry, device: dict, auto_add: bool = False) -> dict:
     """What the discovery flow step needs to create the new printer's entry."""
     return {
+        "auto_add": auto_add,
         "serial": device["dev_id"],
         "name": device.get("name") or device["dev_id"],
         "dev_product_name": device.get("dev_product_name", ""),
@@ -57,6 +71,7 @@ async def async_check_account(hass: HomeAssistant, entry, cloud) -> None:
         return
     bound = {device.get("dev_id") for device in devices if isinstance(device, dict)}
     known = configured_serials(hass)
+    auto_add = auto_add_enabled(hass, account_of(entry))
     for device in devices:
         if (
             not isinstance(device, dict)
@@ -68,7 +83,7 @@ async def async_check_account(hass: HomeAssistant, entry, cloud) -> None:
         await hass.config_entries.flow.async_init(
             DOMAIN,
             context={"source": SOURCE_INTEGRATION_DISCOVERY},
-            data=discovery_info(entry, device),
+            data=discovery_info(entry, device, auto_add),
         )
 
     account = account_of(entry)

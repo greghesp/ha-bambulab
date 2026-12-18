@@ -24,7 +24,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .account_discovery import configured_serials
+from .account_discovery import AUTO_ADD_OPTION, account_of, configured_serials
 from .const import (
     CONF_AMS_HEATERS,
     DEFAULT_FILAMENT_INVENTORY_INTERVAL,
@@ -56,6 +56,8 @@ CONFIG_VERSION = 2
 PANDA_DEVICES_MODE = "panda_devices"
 # Options-flow menu choice for linking a smart plug that powers an external AMS heater.
 AMS_HEATER_MODE = "ams_heater"
+# Options-flow menu choice for the account printers opt-in (account_discovery.py).
+ACCOUNT_PRINTERS_MODE = "account_printers"
 
 
 BOOLEAN_SELECTOR = BooleanSelector()
@@ -1061,7 +1063,10 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="no_printers")
         self._account_printer = discovery_info
         self.context["title_placeholders"] = {"name": discovery_info["name"]}
-        return await self.async_step_account_printer()
+        # The user opted in to adding account printers without being asked.
+        return await self.async_step_account_printer(
+            {} if discovery_info.get("auto_add") else None
+        )
 
     async def async_step_account_printer(
         self, user_input: dict[str, Any] | None = None
@@ -1125,6 +1130,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                 "enable_firmware_update": False,
                 "register_cards": True,
                 "force_ip": False,
+                AUTO_ADD_OPTION: bool(discovery_info.get("auto_add")),
             },
         )
 
@@ -1167,6 +1173,8 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                 return await self.async_step_panda_devices(None)
             elif user_input["printer_mode"] == AMS_HEATER_MODE:
                 return await self.async_step_ams_heater(None)
+            elif user_input["printer_mode"] == ACCOUNT_PRINTERS_MODE:
+                return await self.async_step_account_printers(None)
             elif user_input["printer_mode"] == "lan":
                 self._bambu_cloud = BambuCloud("", "", "", "")
                 return await self.async_step_Lan(None)
@@ -1246,6 +1254,8 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         modes.append(SelectOptionDict(value=PANDA_DEVICES_MODE, label=""))
         if self._ams_heater_choices():
             modes.append(SelectOptionDict(value=AMS_HEATER_MODE, label=""))
+        if account_of(self._config_entry):
+            modes.append(SelectOptionDict(value=ACCOUNT_PRINTERS_MODE, label=""))
 
         selector = SelectSelector(
             SelectSelectorConfig(
@@ -1887,6 +1897,36 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
             step_id="panda_devices",
             data_schema=vol.Schema(fields),
             errors=errors,
+        )
+
+    async def async_step_account_printers(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Opt in to adding the account's new printers without the Discovered question.
+
+        The choice is saved on every printer entry of the same Bambu account, so it
+        doesn't matter which printer it was changed on.
+        """
+        account = account_of(self._config_entry)
+        if not account:
+            return self.async_abort(reason="no_printers")
+        if user_input is not None:
+            enabled = bool(user_input.get(AUTO_ADD_OPTION))
+            for entry in self.hass.config_entries.async_entries(DOMAIN):
+                if account_of(entry) == account:
+                    self.hass.config_entries.async_update_entry(
+                        entry, options={**entry.options, AUTO_ADD_OPTION: enabled}
+                    )
+            return self.async_create_entry(title="", data=None)
+        fields: OrderedDict[vol.Marker, Any] = OrderedDict()
+        fields[
+            vol.Required(
+                AUTO_ADD_OPTION,
+                default=bool(self._config_entry.options.get(AUTO_ADD_OPTION)),
+            )
+        ] = bool
+        return self.async_show_form(
+            step_id="account_printers", data_schema=vol.Schema(fields)
         )
 
     def _ams_heater_choices(self) -> dict[str, str]:
