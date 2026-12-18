@@ -16,3 +16,8 @@ jobs:
         uses: "hacs/action@main"
         with:
           category: "integration"
+          # The brands, description, issues and topics checks are about the
+          # published repository, which is greghesp/ha-bambulab. A fork that
+          # only exists to contribute back is not published through HACS, so
+          # it skips those four; every check of the integration itself runs.
+          ignore: ${{ github.repository != 'greghesp/ha-bambulab' && 'brands description issues topics' || '' }}
