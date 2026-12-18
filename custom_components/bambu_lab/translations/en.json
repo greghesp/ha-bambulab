@@ -946,6 +946,24 @@
       "gcode_file_downloaded": {
         "name": "Gcode file downloaded"
       },
+      "drying_blocked": {
+        "name": "Drying blocked by",
+        "state": {
+          "none": "Nothing",
+          "task_occupied": "A print or other task is running",
+          "insufficient_power": "Not enough power",
+          "ams_busy": "AMS is busy",
+          "filament_at_ams_outlet": "Filament is in the AMS outlet",
+          "initiating_drying": "Drying is starting",
+          "not_supported_in_2d_mode": "Not available in 2D mode",
+          "drying_in_progress": "Already drying",
+          "upgrading": "Firmware update in progress",
+          "insufficient_power_need_plugin_power": "Not enough power: plug-in power needed",
+          "closing_drying": "Drying is stopping",
+          "filament_at_ams_outlet_manual_unload": "Filament is in the AMS outlet: unload it by hand",
+          "unknown": "Unknown reason"
+        }
+      },
       "remaining_drying_time": {
         "name": "Remaining drying time"
       },

@@ -55,7 +55,6 @@ from .pybambu.commands import (
     SWITCH_AMS_TEMPLATE,
 )
 from .pybambu.const import (
-    AMS_DRYING_MODELS,
     AMS_MODELS,
     AMS_MODELS_AND_EXTERNAL_SPOOL,
     AMS_PLACEHOLDER_SERIALS,
@@ -724,10 +723,10 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         dev_reg = device_registry.async_get(self._hass)
         ams_device = dev_reg.async_get(device_id)
         model = ams_device.model if ams_device is not None else None
-        if model not in AMS_DRYING_MODELS:
-            LOGGER.error("Passed device is not an AMS 2, AMS 3H, or AMS HT.")
+        if model not in AMS_MODELS:
+            LOGGER.error("Passed device is not an AMS.")
             raise ServiceValidationError(
-                "Select the AMS 2 Pro, AMS 3H or AMS HT device to dry, not the printer or another AMS."
+                "Select the AMS device to dry, not the printer."
             )
 
         if not self.get_model().supports_feature(Features.AMS_REMOTE_DRYING):
@@ -746,6 +745,12 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             raise ServiceValidationError(
                 "This AMS is not currently reported by the printer."
             )
+        ams = self.get_model().ams.data.get(ams_index)
+        if ams is None or not ams.can_dry:
+            LOGGER.error(f"The {model} can't dry filament.")
+            raise ServiceValidationError(
+                f"This {model} can't dry filament. Select an AMS that can."
+            )
         command = copy.deepcopy(AMS_FILAMENT_DRYING_TEMPLATE)
         command["print"]["ams_id"] = ams_index
 
@@ -755,7 +760,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             if temp is None or temp < 45 or temp > 85:
                 LOGGER.error(f"Temperature value of '{temp}' not set or out of range.")
                 return False
-            if model != "AMS HT" and temp > 65:
+            if temp > ams.max_drying_temperature:
                 LOGGER.error(f"Temperature value of {temp}C too high for {model}.")
                 return False
             command["print"]["temp"] = temp
