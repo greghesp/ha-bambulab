@@ -17,7 +17,9 @@ from homeassistant.core import (
     ServiceCall,
     SupportsResponse,
 )
+from homeassistant.helpers import issue_registry
 
+from .account_discovery import account_issue_id, start_account_discovery
 from .ams_heater_controller import async_setup_ams_heaters
 from .config_flow import CONFIG_VERSION
 from .const import (
@@ -561,7 +563,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry=entry,
         slicer_settings_startup_delay=_slicer_settings_startup_delay(hass, entry),
     )
+    # Constructing the client doesn't read the learned filaments file, as that
+    # open() would be a blocking call in the event loop (#2539). Read it here in
+    # the executor instead, so the persisted names are in memory before the
+    # first refresh resolves tray names from them.
+    await hass.async_add_executor_job(coordinator.client.slicer_settings.learned.load)
     await coordinator.async_config_entry_first_refresh()
+    # Other printers on this entry's Bambu account are offered under Discovered.
+    start_account_discovery(hass, entry, coordinator)
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     coordinator.ams_heaters = async_setup_ams_heaters(hass, entry, coordinator)
@@ -681,6 +690,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     LOGGER.debug("async_remove_entry")
     if _is_printer_entry(entry):
         await _async_unregister_unused_cards(hass, entry)
+    serial = getattr(entry, "data", {}).get("serial")
+    if serial:
+        issue_registry.async_delete_issue(hass, DOMAIN, account_issue_id(serial))
 
 
 async def _async_migrate_other_legacy_file_caches(

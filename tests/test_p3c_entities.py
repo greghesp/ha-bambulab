@@ -22,6 +22,7 @@ from custom_components.bambu_lab.definitions import (
 )
 from custom_components.bambu_lab.fan import FANS, BambuLabFan
 from custom_components.bambu_lab.pybambu.const import FansEnum, Features, Printers
+from custom_components.bambu_lab.pybambu.models import AMSInstance
 from custom_components.bambu_lab.sensor import BambuLabSensor
 
 TOOL_COUNTS = {Printers.H3C: 9, Printers.P3C: 7}
@@ -142,9 +143,10 @@ def test_rack_buttons():
 
 def ams_coordinator(model, zones, trays):
     coordinator = make_coordinator()
-    coordinator.get_model().ams.data = {
-        36: SimpleNamespace(model=model, zones=zones, tray=[None] * trays)
-    }
+    ams = AMSInstance(MagicMock(), model, 36)
+    ams.zones = zones
+    ams.tray = [None] * trays
+    coordinator.get_model().ams.data = {36: ams}
     coordinator.get_model().supports_feature.side_effect = lambda feature: (
         feature != Features.DUAL_NOZZLES
     )

@@ -17,6 +17,7 @@
     }
   },
   "config": {
+    "flow_title": "{name}",
     "abort": {
       "already_configured": "Device is already configured",
       "already_configured_updated": "This printer is already set up. Its address and access code have been updated.",
@@ -53,6 +54,10 @@
       "tfa_csrf_fallback": "Bambu Lab's two factor authentication endpoint is currently rejecting requests. A verification code has been sent to your email or phone instead - please enter it below."
     },
     "step": {
+      "account_printer": {
+        "title": "Add {name}?",
+        "description": "The printer {name} ({model}) is on the Bambu account that Home Assistant already uses. Add it in cloud mode with the same sign-in?"
+      },
       "user": {
         "description": "Configuration via Bambu Lab cloud is simplest and fastest. Accounts that sign in with Google, Apple or Facebook can log in with a verification code instead of a password.\n\rYou can also reuse working authentication credentials from other printers. If found these will be listed by the email address.\n\rOr you can connect by manually providing the printer local connection details. This is required for a printer in Lan Mode.",
         "data": {
@@ -195,6 +200,13 @@
         "data_description": {
           "panda_breath_host": "For example 192.168.1.50 or PandaBreath.local",
           "panda_pwr_host": "Usually the switch the printer is plugged into. Turning its power output off turns the printer off."
+        }
+      },
+      "account_printers": {
+        "title": "Printers on your Bambu account",
+        "description": "Home Assistant checks your Bambu account once a day for printers that aren't set up yet, and offers each one under Discovered for you to add.\n\nTurn this on to add them automatically instead, in cloud mode with this printer's sign-in. The setting applies to every printer on this Bambu account.",
+        "data": {
+          "auto_add_account_printers": "Add new printers automatically"
         }
       },
       "ams_heater": {
@@ -946,6 +958,24 @@
       "gcode_file_downloaded": {
         "name": "Gcode file downloaded"
       },
+      "drying_blocked": {
+        "name": "Drying blocked by",
+        "state": {
+          "none": "Nothing",
+          "task_occupied": "A print or other task is running",
+          "insufficient_power": "Not enough power",
+          "ams_busy": "AMS is busy",
+          "filament_at_ams_outlet": "Filament is in the AMS outlet",
+          "initiating_drying": "Drying is starting",
+          "not_supported_in_2d_mode": "Not available in 2D mode",
+          "drying_in_progress": "Already drying",
+          "upgrading": "Firmware update in progress",
+          "insufficient_power_need_plugin_power": "Not enough power: plug-in power needed",
+          "closing_drying": "Drying is stopping",
+          "filament_at_ams_outlet_manual_unload": "Filament is in the AMS outlet: unload it by hand",
+          "unknown": "Unknown reason"
+        }
+      },
       "remaining_drying_time": {
         "name": "Remaining drying time"
       },
@@ -1514,6 +1544,7 @@
         "makerworld": "MakerWorld Account Statistics",
         "panda_devices": "BIQU Panda devices (Breath, Status, PWR)",
         "ams_heater": "External AMS heater or dryer (smart plug)",
+        "account_printers": "Printers on your Bambu account",
         "filament_inventory": "Filament Inventory"
       }
     }
@@ -1546,6 +1577,10 @@
     "hybrid_mode_blocking": {
       "title": "Hybrid Connection Blocks Control",
       "description": "{device} is cloud connected but with local mqtt connection by the integration. This blocks setting temperatures and reprinting from history. Switch the connection to pure cloud to enable full control."
+    },
+    "printer_not_on_account": {
+      "title": "{name} is no longer on your Bambu account",
+      "description": "The printer {name} ({serial}) was not in your Bambu account's printer list. If you removed it from the account, delete its entry from the Bambu Lab integration. If it is still yours, check it is bound to the same account."
     }
   }
 }

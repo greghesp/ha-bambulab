@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections import OrderedDict
 from typing import Any
@@ -23,6 +24,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
+from .account_discovery import AUTO_ADD_OPTION, account_of, configured_serials
 from .const import (
     CONF_AMS_HEATERS,
     DEFAULT_FILAMENT_INVENTORY_INTERVAL,
@@ -54,6 +56,8 @@ CONFIG_VERSION = 2
 PANDA_DEVICES_MODE = "panda_devices"
 # Options-flow menu choice for linking a smart plug that powers an external AMS heater.
 AMS_HEATER_MODE = "ams_heater"
+# Options-flow menu choice for the account printers opt-in (account_discovery.py).
+ACCOUNT_PRINTERS_MODE = "account_printers"
 
 
 BOOLEAN_SELECTOR = BooleanSelector()
@@ -1041,6 +1045,95 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         LOGGER.debug("async_step_ssdp")
         return await self.async_step_user()
 
+    async def async_step_integration_discovery(
+        self, discovery_info: dict[str, Any]
+    ) -> FlowResult:
+        """A printer on a Bambu account Home Assistant already uses (account_discovery.py).
+
+        It shows up under Discovered and is only added once someone confirms it, in
+        cloud mode with the same account sign-in.
+        """
+        serial = discovery_info["serial"]
+        await self.async_set_unique_id(serial)
+        self._abort_if_unique_id_configured()
+        if serial in configured_serials(self.hass):
+            return self.async_abort(reason="already_configured")
+        account = discovery_info["account"]
+        if not account.get("username") or not account.get("auth_token"):
+            return self.async_abort(reason="no_printers")
+        self._account_printer = discovery_info
+        self.context["title_placeholders"] = {"name": discovery_info["name"]}
+        # The user opted in to adding account printers without being asked.
+        return await self.async_step_account_printer(
+            {} if discovery_info.get("auto_add") else None
+        )
+
+    async def async_step_account_printer(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Ask before adding a printer found on the Bambu account."""
+        discovery_info = self._account_printer
+        if user_input is None:
+            return self.async_show_form(
+                step_id="account_printer",
+                description_placeholders={
+                    "name": discovery_info["name"],
+                    "model": discovery_info["dev_product_name"] or "-",
+                },
+            )
+        serial = discovery_info["serial"]
+        account = discovery_info["account"]
+        device_type = self._bambu_cloud.get_device_type_from_device_product_name(
+            discovery_info["dev_product_name"]
+        )
+        # Read the printer's LAN address over the cloud, as the manual cloud flow does,
+        # so camera and file features have it. Cloud mode works without it.
+        host = ""
+        bambu = BambuClient(
+            {
+                "region": account.get("region", ""),
+                "email": account.get("email", ""),
+                "username": account["username"],
+                "host": "",
+                "local_mqtt": False,
+                "auth_token": account["auth_token"],
+                "device_type": device_type,
+                "serial": serial,
+            }
+        )
+        # try_connection blocks while it waits for the printer (up to 10 s for one that
+        # is offline), so it runs in a worker thread with its own event loop.
+        try:
+            if (
+                await self.hass.async_add_executor_job(
+                    asyncio.run, bambu.try_connection()
+                )
+                == 0
+            ):
+                host = bambu.get_device().info.ip_address or ""
+        except Exception:
+            LOGGER.debug(f"Could not read the address of {serial} over the cloud")
+        return self.async_create_entry(
+            title=serial,
+            data={"device_type": device_type, "serial": serial},
+            options={
+                **account,
+                "name": discovery_info["name"],
+                "host": host,
+                "local_mqtt": False,
+                "access_code": discovery_info["access_code"],
+                "print_cache_count": 100,
+                "print_cache_max_mb": DEFAULT_PRINT_CACHE_MAX_MB,
+                "timelapse_cache_count": 1,
+                "usage_hours": 0.0,
+                "disable_ssl_verify": False,
+                "enable_firmware_update": False,
+                "register_cards": True,
+                "force_ip": False,
+                AUTO_ADD_OPTION: bool(discovery_info.get("auto_add")),
+            },
+        )
+
 
 class BambuOptionsFlowHandler(config_entries.OptionsFlow):
     region: str = ""
@@ -1080,6 +1173,8 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                 return await self.async_step_panda_devices(None)
             elif user_input["printer_mode"] == AMS_HEATER_MODE:
                 return await self.async_step_ams_heater(None)
+            elif user_input["printer_mode"] == ACCOUNT_PRINTERS_MODE:
+                return await self.async_step_account_printers(None)
             elif user_input["printer_mode"] == "lan":
                 self._bambu_cloud = BambuCloud("", "", "", "")
                 return await self.async_step_Lan(None)
@@ -1159,6 +1254,8 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         modes.append(SelectOptionDict(value=PANDA_DEVICES_MODE, label=""))
         if self._ams_heater_choices():
             modes.append(SelectOptionDict(value=AMS_HEATER_MODE, label=""))
+        if account_of(self._config_entry):
+            modes.append(SelectOptionDict(value=ACCOUNT_PRINTERS_MODE, label=""))
 
         selector = SelectSelector(
             SelectSelectorConfig(
@@ -1800,6 +1897,36 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
             step_id="panda_devices",
             data_schema=vol.Schema(fields),
             errors=errors,
+        )
+
+    async def async_step_account_printers(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Opt in to adding the account's new printers without the Discovered question.
+
+        The choice is saved on every printer entry of the same Bambu account, so it
+        doesn't matter which printer it was changed on.
+        """
+        account = account_of(self._config_entry)
+        if not account:
+            return self.async_abort(reason="no_printers")
+        if user_input is not None:
+            enabled = bool(user_input.get(AUTO_ADD_OPTION))
+            for entry in self.hass.config_entries.async_entries(DOMAIN):
+                if account_of(entry) == account:
+                    self.hass.config_entries.async_update_entry(
+                        entry, options={**entry.options, AUTO_ADD_OPTION: enabled}
+                    )
+            return self.async_create_entry(title="", data=None)
+        fields: OrderedDict[vol.Marker, Any] = OrderedDict()
+        fields[
+            vol.Required(
+                AUTO_ADD_OPTION,
+                default=bool(self._config_entry.options.get(AUTO_ADD_OPTION)),
+            )
+        ] = bool
+        return self.async_show_form(
+            step_id="account_printers", data_schema=vol.Schema(fields)
         )
 
     def _ams_heater_choices(self) -> dict[str, str]:

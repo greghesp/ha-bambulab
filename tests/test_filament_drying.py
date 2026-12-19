@@ -44,7 +44,15 @@ def _call_filament_drying(
     coordinator._hass = MagicMock()
     coordinator.client = client or MagicMock()
     ams_data = (
-        {} if ams_index is None else {ams_index: SimpleNamespace(serial=ams_serial)}
+        {}
+        if ams_index is None
+        else {
+            ams_index: SimpleNamespace(
+                serial=ams_serial,
+                can_dry=model in ("AMS 2 Pro", "AMS HT", "AMS 3H"),
+                max_drying_temperature=65 if model == "AMS 2 Pro" else 85,
+            )
+        }
     )
     coordinator.get_model = lambda: SimpleNamespace(
         ams=SimpleNamespace(data=ams_data),
@@ -108,9 +116,19 @@ def test_stop_filament_drying_accepts_ams_3h():
     assert published[0]["print"]["mode"] == 0
 
 
-def test_start_filament_drying_rejects_excessive_temp_for_ams_3h():
+def test_start_filament_drying_accepts_85c_for_ams_3h():
     result, published = _call_filament_drying(
         "AMS 3H",
+        {"service": "start_filament_drying", "temp": 85, "duration": 6},
+    )
+
+    assert result is True
+    assert published[0]["print"]["temp"] == 85
+
+
+def test_start_filament_drying_rejects_excessive_temp_for_ams_2_pro():
+    result, published = _call_filament_drying(
+        "AMS 2 Pro",
         {"service": "start_filament_drying", "temp": 70, "duration": 6},
     )
 
@@ -125,7 +143,7 @@ def test_start_filament_drying_rejects_unsupported_ams():
         ams_index=0,
     )
 
-    assert "AMS 2 Pro" in message
+    assert "can't dry filament" in message
 
 
 def test_filament_drying_rejects_the_printer_device():
@@ -140,7 +158,7 @@ def test_filament_drying_rejects_the_printer_device():
 def test_filament_drying_rejects_unknown_device():
     message = _rejected(None, {"service": "stop_filament_drying"})
 
-    assert "AMS 2 Pro" in message
+    assert "Select the AMS device to dry" in message
 
 
 @pytest.mark.parametrize("service", ["start_filament_drying", "stop_filament_drying"])

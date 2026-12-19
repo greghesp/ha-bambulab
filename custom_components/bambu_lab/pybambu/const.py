@@ -296,6 +296,32 @@ RACK_AMS_MODULES = {
 # The AMS 3P is not listed: its dryer is a separate accessory.
 AMS_DRYING_MODELS = ["AMS 2 Pro", "AMS HT", "AMS 3H"]
 
+# AMS types (the low 4 bits of an AMS unit's `info`) that can always dry, as in Bambu
+# Studio (DevAms::SupportDrying): 3 = AMS 2 Pro, 4 = AMS HT. A rack AMS (6 = AMS 3H,
+# 7 = AMS 3P) dries in a zone that holds two slots, see AMSInstance.can_dry.
+AMS_DRYING_TYPES = (3, 4)
+RACK_AMS_DRYING_TYPES = (6,)
+# The AMS 2 Pro dries up to 65 °C; the AMS HT and AMS 3H up to 85 °C (Bambu Studio's
+# dryer specs).
+AMS_2_PRO_TYPE = 3
+AMS_2_PRO_MAX_DRYING_TEMPERATURE = 65
+AMS_MAX_DRYING_TEMPERATURE = 85
+
+# Why an AMS can't start drying now (`dry_sf_reason`), Bambu Studio's CannotDryReason.
+AMS_DRYING_BLOCKED_REASONS = {
+    0: "task_occupied",
+    1: "insufficient_power",
+    2: "ams_busy",
+    3: "filament_at_ams_outlet",
+    4: "initiating_drying",
+    5: "not_supported_in_2d_mode",
+    6: "drying_in_progress",
+    7: "upgrading",
+    8: "insufficient_power_need_plugin_power",
+    9: "closing_drying",
+    10: "filament_at_ams_outlet_manual_unload",
+}
+
 AMS_MODELS = ["AMS", "AMS Lite", "AMS 2 Pro", "AMS HT", "AMS 3H", "AMS 3P"]
 
 # What a printer reports as the serial of an AMS it has not identified. These are not serials:
