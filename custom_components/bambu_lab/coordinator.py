@@ -180,6 +180,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             STORAGE_DIR, LEARNED_FILAMENTS_STORAGE_FILE
         )
         config["slicer_settings_startup_delay"] = slicer_settings_startup_delay
+        # The 'download_gcode' model config setting mirrors whether the gcode file
+        # sensor entity is enabled in the entity registry.
+        config["download_gcode"] = self._gcode_file_entity_enabled(config["serial"])
         self.client = BambuClient(config)
         remove_legacy_makerworld_device(hass, entry)
         remove_legacy_filament_inventory_entity(hass, entry)
@@ -217,6 +220,18 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         """Call when Home Assistant is stopping."""
         LOGGER.debug("HOME ASSISTANT IS SHUTTING DOWN")
         await self.async_disconnect()
+
+    def _gcode_file_entity_enabled(self, serial: str) -> bool:
+        """Whether the gcode file sensor entity is enabled in the entity registry.
+
+        False until the entity exists (a fresh install hasn't set up its platforms
+        yet), True once the user has it enabled.
+        """
+        entity_reg = er.async_get(self._hass)
+        entity_id = entity_reg.async_get_entity_id(
+            "sensor", DOMAIN, f"{serial}_gcode_file"
+        )
+        return entity_id is not None and not entity_reg.async_get(entity_id).disabled
 
     def event_handler(self, event: str):
         if self._shutdown:

@@ -859,6 +859,7 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
             else None
         ),
         icon_fn=lambda self: self.coordinator.get_model().print_job.file_type_icon,
+        entity_registry_enabled_default=False,
     ),
     BambuLabSensorEntityDescription(
         key="gcode_file_downloaded",
@@ -870,6 +871,7 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
             else None
         ),
         icon_fn=lambda self: self.coordinator.get_model().print_job.file_type_icon,
+        entity_registry_enabled_default=False,
     ),
     BambuLabSensorEntityDescription(
         key="subtask_name",
