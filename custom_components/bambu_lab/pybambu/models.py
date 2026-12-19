@@ -363,17 +363,12 @@ class Device:
     def supports_feature(self, feature):
         a1_printers = {Printers.A1, Printers.A1MINI}
         a2_printers = {Printers.A2L}
-        h2_printers = {
-            Printers.H2C,
-            Printers.H2D,
-            Printers.H2DPRO,
-            Printers.H2S
-        }
+        h2_printers = {Printers.H2C, Printers.H2D, Printers.H2DPRO, Printers.H2S}
         h3_printers = {Printers.H3C}
         p1_printers = {Printers.P1P, Printers.P1S}
         p2_printers = {Printers.P2S}
         p3_printers = {Printers.P3C}
-        x1_printer =  {Printers.X1, Printers.X1C}
+        x1_printer = {Printers.X1, Printers.X1C}
         x1e_printer = {Printers.X1E}  # Firmware versioning is independent of X1/X1C.
         x2_printers = {Printers.X2D}
 
@@ -449,7 +444,9 @@ class Device:
             # Only the P1 firmware did this as far as I know. Not the A1.
             return False
         elif feature == Features.DOOR_SENSOR:
-            if model in (h2_printers | h3_printers | p3_printers | p2_printers | x2_printers):
+            if model in (
+                h2_printers | h3_printers | p3_printers | p2_printers | x2_printers
+            ):
                 return True
             if model in x1e_printer:
                 return self.supports_sw_version("01.01.02.00")
@@ -565,12 +562,7 @@ class Device:
         elif feature == Features.HEATBED_LIGHT:
             return model in (h2_printers | h3_printers)
         elif feature == Features.SECONDARY_AUX_FAN:
-            return model in (
-                h3_printers
-                | p3_printers
-                | p2_printers
-                | x2_printers
-            )
+            return model in (h3_printers | p3_printers | p2_printers | x2_printers)
         elif feature == Features.LEFT_AUX_FAN:
             # Most models only have the left one. The A1 family doesn't have one at all.
             return model in (
@@ -585,12 +577,7 @@ class Device:
             )
         elif feature == Features.RIGHT_AUX_FAN:
             # The P2S, P3C, H3C and X2D have a right one too.
-            return model in (
-                h3_printers
-                | p3_printers
-                | p2_printers
-                | x2_printers
-            )
+            return model in (h3_printers | p3_printers | p2_printers | x2_printers)
         elif feature == Features.HOTEND_RACK:
             return (
                 model in (Printers.H2C, *swaptek_printers)
