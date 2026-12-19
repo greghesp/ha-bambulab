@@ -150,7 +150,7 @@
         "description": "Tlačiareň {name} ({model}) je na účte Bambu, ktorý Home Assistant už používa. Pridať ho v cloudovom režime s rovnakým prihlásením?"
       }
     },
-    "flow_title": "{meno}"
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {

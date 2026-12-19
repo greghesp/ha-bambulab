@@ -150,7 +150,7 @@
         "description": "La impressora {name} ({model}) es troba al compte de Bambu que Home Assistant ja utilitza. Vols afegir-lo en mode núvol amb el mateix inici de sessió?"
       }
     },
-    "flow_title": "{nom}"
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {

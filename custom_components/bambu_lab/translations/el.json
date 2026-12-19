@@ -150,7 +150,7 @@
         "description": "Ο εκτυπωτής {name} ({model}) βρίσκεται στον λογαριασμό Bambu που χρησιμοποιεί ήδη το Home Assistant. Προσθήκη σε λειτουργία cloud με την ίδια σύνδεση;"
       }
     },
-    "flow_title": "{όνομα}"
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {

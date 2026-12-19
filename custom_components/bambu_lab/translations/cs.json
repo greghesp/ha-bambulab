@@ -150,7 +150,7 @@
         "description": "Tiskárna {name} ({model}) je na účtu Bambu, který Home Assistant již používá. Přidat jej v cloudovém režimu se stejným přihlášením?"
       }
     },
-    "flow_title": "{jméno}"
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {

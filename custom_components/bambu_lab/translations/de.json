@@ -146,11 +146,11 @@
         }
       },
       "account_printer": {
-        "title": "{Name} hinzufügen?",
+        "title": "{name} hinzufügen?",
         "description": "Der Drucker {name} ({model}) befindet sich auf dem Bambu-Konto, das Home Assistant bereits verwendet. Im Cloud-Modus mit derselben Anmeldung hinzufügen?"
       }
     },
-    "flow_title": "{Name}"
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {

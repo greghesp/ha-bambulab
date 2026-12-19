@@ -146,11 +146,11 @@
         }
       },
       "account_printer": {
-        "title": "เพิ่ม {ชื่อ}?",
+        "title": "เพิ่ม {name}?",
         "description": "เครื่องพิมพ์ {name} ({model}) อยู่ในบัญชี Bambu ที่ Home Assistant ใช้อยู่แล้ว เพิ่มในโหมดคลาวด์ด้วยการลงชื่อเข้าใช้เดียวกันใช่ไหม"
       }
     },
-    "flow_title": "{ชื่อ}"
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {

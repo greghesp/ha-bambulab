@@ -146,11 +146,11 @@
         }
       },
       "account_printer": {
-        "title": "Dodać {imię}?",
+        "title": "Dodać {name}?",
         "description": "Drukarka {name} ({model}) znajduje się na koncie Bambu, z którego korzysta już Home Assistant. Dodać go w trybie chmury z tym samym loginem?"
       }
     },
-    "flow_title": "{nazwa}"
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {

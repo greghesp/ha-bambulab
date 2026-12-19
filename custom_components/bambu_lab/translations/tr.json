@@ -150,7 +150,7 @@
         "description": "{name} ({model}) yazıcısı, Home Assistant'ın zaten kullandığı Bambu hesabında. Aynı oturum açma işlemiyle bulut modunda eklensin mi?"
       }
     },
-    "flow_title": "{isim}"
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {

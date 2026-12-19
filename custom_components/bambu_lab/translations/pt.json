@@ -146,11 +146,11 @@
         }
       },
       "account_printer": {
-        "title": "Adicionar {nome}?",
-        "description": "A impressora {nome} ({modelo}) está na conta Bambu que o Home Assistant já usa. Adicioná-lo no modo nuvem com o mesmo login?"
+        "title": "Adicionar {name}?",
+        "description": "A impressora {name} ({model}) está na conta Bambu que o Home Assistant já usa. Adicioná-lo no modo nuvem com o mesmo login?"
       }
     },
-    "flow_title": "{nome}"
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {

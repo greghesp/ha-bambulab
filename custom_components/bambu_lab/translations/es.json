@@ -146,11 +146,11 @@
         }
       },
       "account_printer": {
-        "title": "¿Agregar {nombre}?",
-        "description": "La impresora {nombre} ({modelo}) está en la cuenta Bambu que ya usa Home Assistant. ¿Agregarlo en modo nube con el mismo inicio de sesión?"
+        "title": "¿Agregar {name}?",
+        "description": "La impresora {name} ({model}) está en la cuenta Bambu que ya usa Home Assistant. ¿Agregarlo en modo nube con el mismo inicio de sesión?"
       }
     },
-    "flow_title": "{nombre}"
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {
@@ -1580,7 +1580,7 @@
     },
     "printer_not_on_account": {
       "title": "{name} ya no está en tu cuenta Bambu",
-      "description": "La impresora {nombre} ({serial}) no estaba en la lista de impresoras de su cuenta Bambu. Si lo eliminaste de la cuenta, elimina su entrada de la integración de Bambu Lab. Si todavía es tuyo, comprueba que esté vinculado a la misma cuenta."
+      "description": "La impresora {name} ({serial}) no estaba en la lista de impresoras de su cuenta Bambu. Si lo eliminaste de la cuenta, elimina su entrada de la integración de Bambu Lab. Si todavía es tuyo, comprueba que esté vinculado a la misma cuenta."
     }
   }
 }

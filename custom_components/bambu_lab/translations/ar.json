@@ -146,11 +146,11 @@
         }
       },
       "account_printer": {
-        "title": "أضف {اسم}؟",
+        "title": "أضف {name}؟",
         "description": "الطابعة {name} ({model}) موجودة على حساب Bambu الذي يستخدمه Home Assistant بالفعل. هل تريد إضافته في الوضع السحابي بنفس تسجيل الدخول؟"
       }
     },
-    "flow_title": "{اسم}"
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {

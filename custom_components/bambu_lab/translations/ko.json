@@ -146,11 +146,11 @@
         }
       },
       "account_printer": {
-        "title": "{이름}을(를) 추가하시겠습니까?",
+        "title": "{name}을(를) 추가하시겠습니까?",
         "description": "프린터 {name}({model})은 홈어시스턴트가 이미 사용하고 있는 Bambu 계정에 있습니다. 동일한 로그인으로 클라우드 모드에 추가하시겠습니까?"
       }
     },
-    "flow_title": "{이름}"
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {

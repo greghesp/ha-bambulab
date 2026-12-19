@@ -146,11 +146,11 @@
         }
       },
       "account_printer": {
-        "title": "添加{名称}？",
+        "title": "添加{name}？",
         "description": "打印机 {name} ({model}) 位于 Home Assistant 已使用的 Bambu 帐户上。使用相同的登录方式在云模式下添加它？"
       }
     },
-    "flow_title": "{姓名}"
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {

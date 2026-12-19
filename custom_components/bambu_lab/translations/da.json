@@ -147,10 +147,10 @@
       },
       "account_printer": {
         "title": "Vil du tilføje {name}?",
-        "description": "Printeren {navn} ({model}) er på den Bambu-konto, som Home Assistant allerede bruger. Vil du tilføje det i skytilstand med samme login?"
+        "description": "Printeren {name} ({model}) er på den Bambu-konto, som Home Assistant allerede bruger. Vil du tilføje det i skytilstand med samme login?"
       }
     },
-    "flow_title": "{navn}"
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {
