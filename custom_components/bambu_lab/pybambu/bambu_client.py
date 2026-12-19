@@ -499,8 +499,8 @@ class BambuClient:
     _usage_hours: float = 0
     _test_mode: bool = False
     _mock: bool = False
-    _last_error_code: int = 0
-    _connack_code: int | None = None
+    _last_error_code: mqtt.ReasonCode | int = 0
+    _connack_code: mqtt.ReasonCode | None = None
     client = None
 
     def __init__(self, config):
@@ -547,7 +547,7 @@ class BambuClient:
         self._refreshed = False
         self._last_error_code = 0
         # The return code of the last CONNACK, or None before the first one.
-        self._connack_code: int | None = None
+        self._connack_code: mqtt.ReasonCode | None = None
         self._offline_timer: threading.Timer | None = None
         self._offline_lock = threading.Lock()
 
@@ -678,6 +678,7 @@ class BambuClient:
             self.client = MockMQTTClient(self._serial)
         else:
             self.client = mqtt.Client(
+                callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
                 client_id=f"ha-bambulab-{uuid.uuid4()}",
                 protocol=mqtt.MQTTv311,
                 clean_session=True,
@@ -718,7 +719,7 @@ class BambuClient:
         client_: mqtt.Client,
         userdata: None,
         flags: dict[str, Any],
-        result_code: int,
+        result_code: mqtt.ReasonCode,
         properties: mqtt.Properties | None = None,
     ):
         """Handle connection"""
@@ -726,9 +727,11 @@ class BambuClient:
         if result_code != 0:
             # The printer turned the connection away. paho closes it and calls on_disconnect next,
             # which needs this code: paho reports every refusal there as code 5.
-            LOGGER.debug(f"On Connect: Printer refused the connection: {result_code}")
+            LOGGER.debug(
+                f"On Connect: Printer refused the connection: {result_code.value}"
+            )
             return
-        LOGGER.debug(f"On Connect: Connected to printer: {result_code}")
+        LOGGER.debug(f"On Connect: Connected to printer: {result_code.value}")
         self._on_connect()
 
     def on_connect_fail(
@@ -789,7 +792,14 @@ class BambuClient:
         # Start camera if enabled
         self.start_camera()
 
-    def on_disconnect(self, client_: mqtt.Client, userdata: None, result_code: int):
+    def on_disconnect(
+        self,
+        client_: mqtt.Client,
+        userdata: None,
+        disconnect_flags: mqtt.DisconnectProperties | None,
+        result_code: mqtt.ReasonCode,
+        properties: mqtt.Properties | None = None,
+    ):
         """Called when MQTT Disconnects"""
         if result_code == 5 and self._connack_code not in (None, 4, 5):
             # paho reports every refused connection as code 5, whatever reason the printer gave.
@@ -797,7 +807,7 @@ class BambuClient:
             # code was rejected. Anything else, such as 3 (server unavailable), says nothing about
             # the code and may clear up on the next attempt, so let paho keep retrying.
             LOGGER.debug(
-                f"On Disconnect: Printer refused the connection with code {self._connack_code}. Retrying."
+                f"On Disconnect: Printer refused the connection with code {self._connack_code.value}. Retrying."
             )
             self._on_disconnect()
             return
@@ -815,11 +825,11 @@ class BambuClient:
                     self.callback("event_printer_access_denied")
                 else:
                     LOGGER.debug(
-                        f"On Disconnect: Printer disconnected with error code: {result_code}"
+                        f"On Disconnect: Printer disconnected with error code: {result_code.value}"
                     )
             else:
                 LOGGER.debug(
-                    f"On Disconnect: Printer disconnected with error code: {result_code}"
+                    f"On Disconnect: Printer disconnected with error code: {result_code.value}"
                 )
         self._last_error_code = result_code
         # A clean disconnect is one we asked for and access denied won't resolve itself. Anything else
@@ -1071,20 +1081,28 @@ class BambuClient:
             client_: mqtt.Client,
             userdata: None,
             flags: dict[str, Any],
-            result_code: int,
+            result_code: mqtt.ReasonCode,
             properties: mqtt.Properties | None = None,
         ):
 
-            LOGGER.debug(f"try_on_connect: Connected to printer: {result_code}")
+            LOGGER.debug(f"try_on_connect: Connected to printer: {result_code.value}")
             self.subscribe_and_request_info()
 
-        def try_on_disconnect(client_: mqtt.Client, userdata: None, result_code: int):
+        def try_on_disconnect(
+            client_: mqtt.Client,
+            userdata: None,
+            disconnect_flags: mqtt.DisconnectProperties | None,
+            result_code: mqtt.ReasonCode,
+            properties: mqtt.Properties | None = None,
+        ):
             """Called when MQTT Disconnects"""
             LOGGER.debug("try_on_disconnect: Lost connection to the printer")
             if result_code == 0:
                 LOGGER.debug("Printer disconnected cleanly")
             else:
-                LOGGER.warning(f"Printer disconnected with error code: {result_code}")
+                LOGGER.warning(
+                    f"Printer disconnected with error code: {result_code.value}"
+                )
                 result.put(result_code)
 
             try_disconnect()
@@ -1131,7 +1149,9 @@ class BambuClient:
         if self._mock:
             self.client = MockMQTTClient(self._serial)
         else:
-            self.client = mqtt.Client()
+            self.client = mqtt.Client(
+                callback_api_version=mqtt.CallbackAPIVersion.VERSION2
+            )
         self.client.on_connect = try_on_connect
         self.client.on_disconnect = try_on_disconnect
         self.client.on_message = try_on_message

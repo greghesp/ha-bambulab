@@ -7,9 +7,20 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
+import paho.mqtt.client as mqtt
+from paho.mqtt.reasoncodes import PacketTypes
 from pybambu.bambu_client import BambuClient, ChamberImageThread, MqttThread
 from pybambu.const import LOGGER
 from pybambu.mock_mqtt_client import MockMQTTClient
+
+
+def _rc(code, packet_type=PacketTypes.DISCONNECT):
+    """A paho 2.x reason code carrying the given numeric value. paho 2.x only
+    names the MQTT 5 reason codes, and this printer speaks 3.1.1, so the raw
+    value is set directly - comparisons against ints behave as before."""
+    rc = mqtt.ReasonCode(packet_type, "Success")
+    rc.value = code
+    return rc
 
 
 class TestAccessDeniedDisconnect(unittest.TestCase):
@@ -31,18 +42,18 @@ class TestAccessDeniedDisconnect(unittest.TestCase):
         self.client.client = MagicMock()
 
     def test_access_denied_fires_the_event(self):
-        self.client.on_disconnect(client_=None, userdata=None, result_code=5)
+        self.client.on_disconnect(None, None, None, _rc(5))
 
         self.assertIn("event_printer_access_denied", self.events)
 
     def test_other_error_codes_do_not_fire_it(self):
-        self.client.on_disconnect(client_=None, userdata=None, result_code=16)
+        self.client.on_disconnect(None, None, None, _rc(16))
 
         self.assertNotIn("event_printer_access_denied", self.events)
 
     def test_a_repeated_access_denied_fires_the_event_once(self):
-        self.client.on_disconnect(client_=None, userdata=None, result_code=5)
-        self.client.on_disconnect(client_=None, userdata=None, result_code=5)
+        self.client.on_disconnect(None, None, None, _rc(5))
+        self.client.on_disconnect(None, None, None, _rc(5))
 
         self.assertEqual(self.events.count("event_printer_access_denied"), 1)
 
@@ -65,13 +76,11 @@ class TestRefusedConnection(unittest.TestCase):
         self.client.client = MagicMock()
 
     def _refuse(self, connack_code):
-        self.client.on_connect(
-            client_=None, userdata=None, flags={}, result_code=connack_code
-        )
-        self.client.on_disconnect(client_=None, userdata=None, result_code=5)
+        self.client.on_connect(None, None, {}, _rc(connack_code))
+        self.client.on_disconnect(None, None, None, _rc(5))
 
     def test_a_refused_connection_is_not_used(self):
-        self.client.on_connect(client_=None, userdata=None, flags={}, result_code=5)
+        self.client.on_connect(None, None, {}, _rc(5))
 
         self.assertFalse(self.client.connected)
         self.client.client.subscribe.assert_not_called()
