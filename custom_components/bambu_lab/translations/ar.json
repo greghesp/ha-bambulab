@@ -144,8 +144,13 @@
             }
           }
         }
+      },
+      "account_printer": {
+        "title": "أضف {name}؟",
+        "description": "الطابعة {name} ({model}) موجودة على حساب Bambu الذي يستخدمه Home Assistant بالفعل. هل تريد إضافته في الوضع السحابي بنفس تسجيل الدخول؟"
       }
-    }
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {
@@ -287,6 +292,13 @@
         "data_description": {
           "panda_breath_host": "على سبيل المثال 192.168.1.50 أو PandaBreath.local",
           "panda_pwr_host": "عادة ما يتم توصيل الطابعة بالمفتاح. يؤدي إيقاف تشغيل مخرج الطاقة إلى إيقاف تشغيل الطابعة."
+        }
+      },
+      "account_printers": {
+        "title": "الطابعات على حساب Bambu الخاص بك",
+        "description": "يقوم Home Assistant بالتحقق من حساب Bambu الخاص بك مرة واحدة يوميًا بحثًا عن الطابعات التي لم يتم إعدادها بعد، ويقدم لك كل واحدة ضمن Discovered لتتمكن من إضافتها.\n\nقم بتشغيل هذا لإضافتها تلقائيًا بدلاً من ذلك، في الوضع السحابي مع تسجيل الدخول لهذه الطابعة. ينطبق الإعداد على كل طابعة في حساب Bambu هذا.",
+        "data": {
+          "auto_add_account_printers": "أضف طابعات جديدة تلقائيًا"
         }
       }
     }
@@ -1461,6 +1473,24 @@
           "open_circuit": "دائرة مفتوحة",
           "short_circuit": "ماس كهربائى"
         }
+      },
+      "drying_blocked": {
+        "name": "تجفيف منعت من قبل",
+        "state": {
+          "none": "لا شئ",
+          "task_occupied": "هناك مهمة طباعة أو مهمة أخرى قيد التشغيل",
+          "insufficient_power": "لا توجد قوة كافية",
+          "ams_busy": "AMS مشغولة",
+          "filament_at_ams_outlet": "الفتيل موجود في منفذ AMS",
+          "initiating_drying": "يبدأ التجفيف",
+          "not_supported_in_2d_mode": "غير متوفر في الوضع ثنائي الأبعاد",
+          "drying_in_progress": "تجفيف بالفعل",
+          "upgrading": "تحديث البرامج الثابتة قيد التقدم",
+          "insufficient_power_need_plugin_power": "لا توجد طاقة كافية: يلزم وجود طاقة إضافية",
+          "closing_drying": "التجفيف يتوقف",
+          "filament_at_ams_outlet_manual_unload": "الفتيل موجود في منفذ AMS: قم بتفريغه يدويًا",
+          "unknown": "سبب غير معروف"
+        }
       }
     },
     "camera": {
@@ -1514,7 +1544,8 @@
         "makerworld": "إحصاءات حساب MakerWorld",
         "ams_heater": "سخّان أو مجفف AMS خارجي (مقبس ذكي)",
         "filament_inventory": "مخزون الخيوط",
-        "panda_devices": "أجهزة BIQU Panda (التنفس، الحالة، PWR)"
+        "panda_devices": "أجهزة BIQU Panda (التنفس، الحالة، PWR)",
+        "account_printers": "الطابعات على حساب Bambu الخاص بك"
       }
     }
   },
@@ -1546,6 +1577,10 @@
     "hybrid_mode_blocking": {
       "title": "الاتصال الهجين يمنع التحكم",
       "description": "الجهاز {device} متصل بالسحابة، لكن التكامل يستخدم معه اتصال MQTT محليًا. يمنع هذا ضبط درجات الحرارة وإعادة الطباعة من السجل. حوّل الاتصال إلى السحابة فقط لتفعيل التحكم الكامل."
+    },
+    "printer_not_on_account": {
+      "title": "{name} لم يعد موجودًا في حساب Bambu الخاص بك",
+      "description": "الطابعة {name} ({serial}) لم تكن موجودة في قائمة الطابعات الخاصة بحساب Bambu. إذا قمت بإزالته من الحساب، فاحذف إدخاله من تكامل Bambu Lab. إذا كان لا يزال ملكك، فتأكد من أنه مرتبط بنفس الحساب."
     }
   }
 }

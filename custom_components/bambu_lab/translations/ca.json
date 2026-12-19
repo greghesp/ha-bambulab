@@ -144,8 +144,13 @@
           "credential_source": "Font de la credencial:",
           "filament_inventory_interval": "Interval d'actualització de l'inventari de filaments (minuts):"
         }
+      },
+      "account_printer": {
+        "title": "Vols afegir {name}?",
+        "description": "La impressora {name} ({model}) es troba al compte de Bambu que Home Assistant ja utilitza. Vols afegir-lo en mode núvol amb el mateix inici de sessió?"
       }
-    }
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {
@@ -287,6 +292,13 @@
         "data_description": {
           "panda_breath_host": "Per exemple, 192.168.1.50 o PandaBreath.local",
           "panda_pwr_host": "Normalment l'interruptor al qual està connectada la impressora. Si apagueu la seva sortida d'energia, la impressora s'apaga."
+        }
+      },
+      "account_printers": {
+        "title": "Impressores al vostre compte Bambu",
+        "description": "Home Assistant comprova el vostre compte de Bambu una vegada al dia si hi ha impressores que encara no estiguin configurades i us ofereix cadascuna a Discovered perquè les afegiu.\n\nActiva aquesta opció per afegir-les automàticament, en mode núvol amb l'inici de sessió d'aquesta impressora. La configuració s'aplica a totes les impressores d'aquest compte Bambu.",
+        "data": {
+          "auto_add_account_printers": "Afegeix noves impressores automàticament"
         }
       }
     }
@@ -1461,6 +1473,24 @@
           "open_circuit": "Circuit obert",
           "short_circuit": "Curtcircuit"
         }
+      },
+      "drying_blocked": {
+        "name": "Assecat bloquejat per",
+        "state": {
+          "none": "Res",
+          "task_occupied": "S'està executant una impressió o una altra tasca",
+          "insufficient_power": "No hi ha prou potència",
+          "ams_busy": "AMS està ocupat",
+          "filament_at_ams_outlet": "El filament es troba a la sortida de l'AMS",
+          "initiating_drying": "Comença l'assecat",
+          "not_supported_in_2d_mode": "No disponible en mode 2D",
+          "drying_in_progress": "Ja s'està assecant",
+          "upgrading": "Actualització del firmware en curs",
+          "insufficient_power_need_plugin_power": "No hi ha prou potència: cal endoll",
+          "closing_drying": "L'assecat s'atura",
+          "filament_at_ams_outlet_manual_unload": "El filament es troba a la sortida de l'AMS: descarregueu-lo a mà",
+          "unknown": "Motiu desconegut"
+        }
       }
     },
     "camera": {
@@ -1514,7 +1544,8 @@
         "makerworld": "Compte de MakerWorld",
         "ams_heater": "Escalfador o assecador AMS extern (endoll intel·ligent)",
         "filament_inventory": "Inventari de filaments",
-        "panda_devices": "Dispositius BIQU Panda (Breath, Status, PWR)"
+        "panda_devices": "Dispositius BIQU Panda (Breath, Status, PWR)",
+        "account_printers": "Impressores al vostre compte Bambu"
       }
     }
   },
@@ -1546,6 +1577,10 @@
     "file_cache_not_persistent": {
       "title": "La carpeta multimèdia no està en emmagatzematge persistent",
       "description": "La carpeta multimèdia de Home Assistant `{media_dir}` no es troba en un volum muntat, de manera que qualsevol cosa que hi hagi es perd quan es recrea el contenidor, per exemple, per actualitzar Home Assistant. Per tant, el fitxer d'impressió de Bambu Lab i la memòria cau de timelapse es mantenen a `{cache_dir}`, on no es mostra al navegador multimèdia i s'inclou a les còpies de seguretat de configuració.\n\nPer mantenir la memòria cau a la carpeta multimèdia, assigneu `{media_dir}` a una carpeta de l'amfitrió (per a Docker, afegiu un volum com ara `-v /path/on/host:{media_dir}`) i reinicieu Home Assistant. La memòria cau es mou allà automàticament i aquest missatge s'esborra."
+    },
+    "printer_not_on_account": {
+      "title": "{name} ja no és al vostre compte de Bambu",
+      "description": "La impressora {name} ({serial}) no estava a la llista d'impressores del vostre compte Bambu. Si l'heu eliminat del compte, suprimiu-ne l'entrada de la integració de Bambu Lab. Si encara és vostre, comproveu que estigui vinculat al mateix compte."
     }
   }
 }

@@ -144,8 +144,13 @@
           "credential_source": "Source des informations d'identification :",
           "filament_inventory_interval": "Intervalle d'actualisation de l'inventaire des filaments (minutes) :"
         }
+      },
+      "account_printer": {
+        "title": "Ajouter {name} ?",
+        "description": "L'imprimante {name} ({model}) se trouve sur le compte Bambu que Home Assistant utilise déjà. L'ajouter en mode cloud avec la même connexion ?"
       }
-    }
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {
@@ -287,6 +292,13 @@
         "data_description": {
           "panda_breath_host": "Par exemple 192.168.1.50 ou PandaBreath.local",
           "panda_pwr_host": "Généralement, c'est l'interrupteur sur lequel l'imprimante est branchée. La coupure de l'alimentation éteint l'imprimante."
+        }
+      },
+      "account_printers": {
+        "title": "Imprimantes sur votre compte Bambu",
+        "description": "Home Assistant vérifie votre compte Bambu une fois par jour pour les imprimantes qui ne sont pas encore configurées et vous propose chacune d'elles sous Découverte pour que vous puissiez les ajouter.\n\nActivez cette option pour les ajouter automatiquement, en mode cloud avec la connexion de cette imprimante. Le paramètre s'applique à chaque imprimante de ce compte Bambu.",
+        "data": {
+          "auto_add_account_printers": "Ajouter automatiquement de nouvelles imprimantes"
         }
       }
     }
@@ -1461,6 +1473,24 @@
           "open_circuit": "Circuit ouvert",
           "short_circuit": "Court-circuit"
         }
+      },
+      "drying_blocked": {
+        "name": "Séchage bloqué par",
+        "state": {
+          "none": "Rien",
+          "task_occupied": "Une impression ou une autre tâche est en cours",
+          "insufficient_power": "Pas assez de puissance",
+          "ams_busy": "AMS est occupé",
+          "filament_at_ams_outlet": "Le filament est dans la prise AMS",
+          "initiating_drying": "Le séchage commence",
+          "not_supported_in_2d_mode": "Non disponible en mode 2D",
+          "drying_in_progress": "Déjà en train de sécher",
+          "upgrading": "Mise à jour du firmware en cours",
+          "insufficient_power_need_plugin_power": "Pas assez de puissance : alimentation enfichable nécessaire",
+          "closing_drying": "Le séchage s'arrête",
+          "filament_at_ams_outlet_manual_unload": "Le filament est dans la prise AMS : déchargez-le à la main",
+          "unknown": "Raison inconnue"
+        }
       }
     },
     "camera": {
@@ -1514,7 +1544,8 @@
         "makerworld": "Compte MakerWorld",
         "ams_heater": "Chauffage ou sèche-linge AMS externe (prise intelligente)",
         "filament_inventory": "Inventaire des filaments",
-        "panda_devices": "Appareils BIQU Panda (souffle, statut, PWR)"
+        "panda_devices": "Appareils BIQU Panda (souffle, statut, PWR)",
+        "account_printers": "Imprimantes sur votre compte Bambu"
       }
     }
   },
@@ -1546,6 +1577,10 @@
     "file_cache_not_persistent": {
       "title": "Dossier multimédia non stocké de manière persistante",
       "description": "Le dossier multimédia de Home Assistant `{media_dir}` ne se trouve pas sur un volume monté, donc tout ce qu'il contient est perdu lorsque le conteneur est recréé, par exemple pour mettre à jour Home Assistant. Le fichier d'impression et le cache timelapse de Bambu Lab sont donc conservés dans `{cache_dir}`, où ils ne sont pas affichés dans le navigateur multimédia et sont inclus dans les sauvegardes de configuration.\n\nPour conserver le cache dans le dossier multimédia, mappez `{media_dir}` à un dossier sur l'hôte (pour Docker, ajoutez un volume tel que `-v /path/on/host:{media_dir}`) et redémarrez Home Assistant. Le cache y est déplacé automatiquement et ce message s'efface."
+    },
+    "printer_not_on_account": {
+      "title": "{name} n'est plus sur votre compte Bambu",
+      "description": "L'imprimante {name} ({serial}) ne figurait pas dans la liste des imprimantes de votre compte Bambu. Si vous l'avez supprimé du compte, supprimez son entrée de l'intégration de Bambu Lab. S'il vous appartient toujours, vérifiez qu'il est lié au même compte."
     }
   }
 }

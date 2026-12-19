@@ -144,8 +144,13 @@
             }
           }
         }
+      },
+      "account_printer": {
+        "title": "{name} eklensin mi?",
+        "description": "{name} ({model}) yazıcısı, Home Assistant'ın zaten kullandığı Bambu hesabında. Aynı oturum açma işlemiyle bulut modunda eklensin mi?"
       }
-    }
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {
@@ -287,6 +292,13 @@
         "data_description": {
           "panda_breath_host": "Örneğin 192.168.1.50 veya PandaBreath.local",
           "panda_pwr_host": "Genellikle yazıcının takılı olduğu anahtar. Güç çıkışının kapatılması yazıcıyı da kapatır."
+        }
+      },
+      "account_printers": {
+        "title": "Bambu hesabınızdaki yazıcılar",
+        "description": "Home Assistant, Bambu hesabınızı günde bir kez henüz kurulmamış yazıcılar için kontrol eder ve her birini Keşfedildi altında eklemeniz için sunar.\n\nBunları, bu yazıcının oturum açma işlemiyle bulut modunda otomatik olarak eklemek için bunu açın. Ayar, bu Bambu hesabındaki her yazıcı için geçerlidir.",
+        "data": {
+          "auto_add_account_printers": "Yeni yazıcıları otomatik olarak ekle"
         }
       }
     }
@@ -1461,6 +1473,24 @@
           "open_circuit": "Açık devre",
           "short_circuit": "Kısa devre"
         }
+      },
+      "drying_blocked": {
+        "name": "Kurutma şu şekilde engellendi:",
+        "state": {
+          "none": "Hiç bir şey",
+          "task_occupied": "Bir yazdırma veya başka bir görev yürütülüyor",
+          "insufficient_power": "Yeterli güç yok",
+          "ams_busy": "AMS meşgul",
+          "filament_at_ams_outlet": "Filament AMS çıkışında",
+          "initiating_drying": "Kurutma başlıyor",
+          "not_supported_in_2d_mode": "2D modunda kullanılamaz",
+          "drying_in_progress": "Zaten kuruyor",
+          "upgrading": "Firmware güncellemesi devam ediyor",
+          "insufficient_power_need_plugin_power": "Yeterli güç yok: fişten güç gerekiyor",
+          "closing_drying": "Kurutma durduruluyor",
+          "filament_at_ams_outlet_manual_unload": "Filament AMS çıkışında: elle boşaltın",
+          "unknown": "Bilinmeyen sebep"
+        }
       }
     },
     "camera": {
@@ -1514,7 +1544,8 @@
         "makerworld": "MakerWorld hesap istatistikleri",
         "ams_heater": "Harici AMS ısıtıcısı veya kurutucusu (akıllı priz)",
         "filament_inventory": "Filament envanteri",
-        "panda_devices": "BIQU Panda cihazları (Nefes, Durum, PWR)"
+        "panda_devices": "BIQU Panda cihazları (Nefes, Durum, PWR)",
+        "account_printers": "Bambu hesabınızdaki yazıcılar"
       }
     }
   },
@@ -1546,6 +1577,10 @@
     "file_cache_not_persistent": {
       "title": "Medya Klasörü Kalıcı Depolama Alanında Değil",
       "description": "Home Assistant'ın medya klasörü `{media_dir}` takılı bir birimde değil, dolayısıyla konteyner yeniden oluşturulduğunda (örneğin Home Assistant'ı güncellemek için) içindeki her şey kaybolur. Bambu Lab yazdırma dosyası ve hızlandırılmış önbellek bu nedenle bunun yerine `{cache_dir}` içinde tutulur, burada medya tarayıcısında gösterilmez ve yapılandırma yedeklemelerine dahil edilir.\n\nÖnbelleği medya klasöründe tutmak için `{media_dir}` dosyasını ana makinedeki bir klasörle eşleyin (Docker için `-v /path/on/host:{media_dir}` gibi bir birim ekleyin) ve Home Assistant'ı yeniden başlatın. Önbellek otomatik olarak oraya taşınır ve bu mesaj temizlenir."
+    },
+    "printer_not_on_account": {
+      "title": "{name} artık Bambu hesabınızda değil",
+      "description": "{name} ({serial}) yazıcısı Bambu hesabınızın yazıcı listesinde değildi. Hesaptan kaldırdıysanız Bambu Lab entegrasyonundan girişini silin. Hâlâ size aitse aynı hesaba bağlı olup olmadığını kontrol edin."
     }
   }
 }
