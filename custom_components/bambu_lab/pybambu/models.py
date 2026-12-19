@@ -436,7 +436,7 @@ class Device:
                 return self.supports_sw_version("01.07.50.18")
             return True
         elif feature == Features.AIRDUCT_MODE:
-            return model in (h2_printers | h3_printers | p2_printers | x2_printers)
+            return model in (h2_printers | h3_printers | p2_printers | p3_printers | x2_printers)
         elif feature == Features.HYBRID_MODE_BLOCKS_CONTROL:
             if model in p1_printers:
                 # Not sure what the first version that did this was. At least this - could be earlier.
@@ -3488,9 +3488,7 @@ class PrintJob:
 
     def _async_download_timelapse(self):
         current_thread = threading.current_thread()
-        current_thread.setName(
-            f"{self._client._device.info.device_type}-Media-{threading.get_native_id()}"
-        )
+        current_thread.name = f"{self._client._device.info.device_type}-Media-{threading.get_native_id()}"
         start_time = datetime.now()
         LOGGER.debug("Downloading latest timelapse from remote media sources")
 
@@ -3670,9 +3668,7 @@ class PrintJob:
 
     def _async_download_task_data_from_printer(self):
         current_thread = threading.current_thread()
-        current_thread.setName(
-            f"{self._client._device.info.device_type}-Media-{threading.get_native_id()}"
-        )
+        current_thread.name = f"{self._client._device.info.device_type}-Media-{threading.get_native_id()}"
         LOGGER.debug("Remote media thread starting.")
 
         try:

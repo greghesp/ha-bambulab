@@ -51,9 +51,7 @@ class WatchdogThread(threading.Thread):
         self._last_received_data = time.time()
 
     def run(self):
-        self.setName(
-            f"{self._client._device.info.device_type}-Watchdog-{threading.get_native_id()}"
-        )
+        self.name = f"{self._client._device.info.device_type}-Watchdog-{threading.get_native_id()}"
         LOGGER.debug("Watchdog thread started.")
 
         WATCHDOG_TIMER = 60
@@ -120,9 +118,7 @@ class ChamberImageThread(threading.Thread):
         self._stop_event.set()
 
     def run(self):
-        self.setName(
-            f"{self._client._device.info.device_type}-Chamber-{threading.get_native_id()}"
-        )
+        self.name = f"{self._client._device.info.device_type}-Chamber-{threading.get_native_id()}"
         LOGGER.debug("Chamber image thread started.")
 
         auth_data = bytearray()
@@ -300,9 +296,7 @@ class MqttThread(threading.Thread):
         self._stop_event.set()
 
     def run(self):
-        self.setName(
-            f"{self._client._device.info.device_type}-Mqtt-{threading.get_native_id()}"
-        )
+        self.name = f"{self._client._device.info.device_type}-Mqtt-{threading.get_native_id()}"
         LOGGER.debug("MQTT listener thread started.")
 
         exceptionSeen = ""
