@@ -144,8 +144,13 @@
           "credential_source": "자격 증명 소스:",
           "filament_inventory_interval": "필라멘트 인벤토리 새로 고침 간격(분):"
         }
+      },
+      "account_printer": {
+        "title": "{이름}을(를) 추가하시겠습니까?",
+        "description": "프린터 {name}({model})은 홈어시스턴트가 이미 사용하고 있는 Bambu 계정에 있습니다. 동일한 로그인으로 클라우드 모드에 추가하시겠습니까?"
       }
-    }
+    },
+    "flow_title": "{이름}"
   },
   "options": {
     "abort": {
@@ -287,6 +292,13 @@
         "data_description": {
           "panda_breath_host": "예를 들어 192.168.1.50 또는 PandaBreath.local",
           "panda_pwr_host": "일반적으로 프린터가 연결되는 스위치입니다. 전원 출력을 끄면 프린터도 꺼집니다."
+        }
+      },
+      "account_printers": {
+        "title": "Bambu 계정의 프린터",
+        "description": "홈어시스턴트는 아직 설정되지 않은 프린터가 있는지 하루에 한 번씩 Bambu 계정을 확인하고 추가할 수 있도록 검색됨 아래에 각 프린터를 제공합니다.\n\n대신 이 프린터 로그인을 통해 클라우드 모드에서 자동으로 추가하려면 이 옵션을 켜십시오. 설정은 이 Bambu 계정의 모든 프린터에 적용됩니다.",
+        "data": {
+          "auto_add_account_printers": "자동으로 새 프린터 추가"
         }
       }
     }
@@ -1461,6 +1473,24 @@
           "open_circuit": "개방 회로",
           "short_circuit": "단락"
         }
+      },
+      "drying_blocked": {
+        "name": "건조가 차단됨",
+        "state": {
+          "none": "아무것도 아님",
+          "task_occupied": "인쇄 또는 기타 작업이 실행 중입니다.",
+          "insufficient_power": "힘이 부족해요",
+          "ams_busy": "AMS는 바빠요",
+          "filament_at_ams_outlet": "필라멘트가 AMS 콘센트에 있습니다.",
+          "initiating_drying": "건조가 시작됩니다",
+          "not_supported_in_2d_mode": "2D 모드에서는 사용할 수 없습니다.",
+          "drying_in_progress": "이미 건조 중",
+          "upgrading": "펌웨어 업데이트 진행 중",
+          "insufficient_power_need_plugin_power": "전력이 충분하지 않음: 플러그인 전력 필요",
+          "closing_drying": "건조가 멈추고 있어요",
+          "filament_at_ams_outlet_manual_unload": "필라멘트가 AMS 배출구에 있습니다. 손으로 빼냅니다.",
+          "unknown": "알 수 없는 이유"
+        }
       }
     },
     "camera": {
@@ -1514,7 +1544,8 @@
         "makerworld": "메이커월드 계정",
         "ams_heater": "외부 AMS 히터 또는 건조기(스마트 플러그)",
         "filament_inventory": "필라멘트 재고",
-        "panda_devices": "BIQU Panda 장치(브레스, 상태, PWR)"
+        "panda_devices": "BIQU Panda 장치(브레스, 상태, PWR)",
+        "account_printers": "Bambu 계정의 프린터"
       }
     }
   },
@@ -1546,6 +1577,10 @@
     "file_cache_not_persistent": {
       "title": "영구 저장소에 없는 미디어 폴더",
       "description": "홈어시스턴트의 미디어 폴더 `{media_dir}`은 마운트된 볼륨에 없으므로 예를 들어 홈어시스턴트를 업데이트하기 위해 컨테이너가 다시 생성되면 그 안에 있는 모든 내용이 손실됩니다. 따라서 Bambu Lab 인쇄 파일과 타임랩스 캐시는 대신 '{cache_dir}'에 보관되며, 여기서는 미디어 브라우저에 표시되지 않고 구성 백업에 포함됩니다.\n\n미디어 폴더에 캐시를 유지하려면 `{media_dir}`을 호스트의 폴더에 매핑하고(Docker의 경우 `-v /path/on/host:{media_dir}`과 같은 볼륨을 추가) 홈어시스턴트를 다시 시작하세요. 캐시가 자동으로 해당 위치로 이동되고 이 메시지가 사라집니다."
+    },
+    "printer_not_on_account": {
+      "title": "{name}은(는) 더 이상 귀하의 Bambu 계정에 없습니다.",
+      "description": "프린터 {name}({serial})이 Bambu 계정의 프린터 목록에 없습니다. 계정에서 제거한 경우 Bambu Lab 통합에서 해당 항목을 삭제하십시오. 아직 본인 소유라면 동일한 계정에 연결되어 있는지 확인하세요."
     }
   }
 }

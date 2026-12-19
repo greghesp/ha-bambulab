@@ -144,8 +144,13 @@
           "credential_source": "Oplysningskilde:",
           "filament_inventory_interval": "Opdateringsinterval for filamentbeholdning (minutter):"
         }
+      },
+      "account_printer": {
+        "title": "Vil du tilføje {name}?",
+        "description": "Printeren {navn} ({model}) er på den Bambu-konto, som Home Assistant allerede bruger. Vil du tilføje det i skytilstand med samme login?"
       }
-    }
+    },
+    "flow_title": "{navn}"
   },
   "options": {
     "abort": {
@@ -287,6 +292,13 @@
         "data_description": {
           "panda_breath_host": "For eksempel 192.168.1.50 eller PandaBreath.local",
           "panda_pwr_host": "Normalt er den kontakt, som printeren er tilsluttet. Hvis du slukker for dens strømudgang, slukkes printeren."
+        }
+      },
+      "account_printers": {
+        "title": "Printere på din Bambu-konto",
+        "description": "Home Assistant tjekker din Bambu-konto én gang om dagen for printere, der ikke er konfigureret endnu, og tilbyder hver enkelt under Discovered, som du kan tilføje.\n\nSlå dette til for at tilføje dem automatisk i stedet for i skytilstand med denne printers login. Indstillingen gælder for alle printere på denne Bambu-konto.",
+        "data": {
+          "auto_add_account_printers": "Tilføj nye printere automatisk"
         }
       }
     }
@@ -1461,6 +1473,24 @@
           "open_circuit": "Åbent kredsløb",
           "short_circuit": "Kortslutning"
         }
+      },
+      "drying_blocked": {
+        "name": "Tørring blokeret af",
+        "state": {
+          "none": "Intet",
+          "task_occupied": "En udskrivning eller anden opgave kører",
+          "insufficient_power": "Ikke nok strøm",
+          "ams_busy": "AMS har travlt",
+          "filament_at_ams_outlet": "Filament er i AMS-udtaget",
+          "initiating_drying": "Tørringen begynder",
+          "not_supported_in_2d_mode": "Ikke tilgængelig i 2D-tilstand",
+          "drying_in_progress": "Tørrer allerede",
+          "upgrading": "Firmwareopdatering i gang",
+          "insufficient_power_need_plugin_power": "Ikke nok strøm: Plug-in strøm nødvendig",
+          "closing_drying": "Tørringen stopper",
+          "filament_at_ams_outlet_manual_unload": "Filament er i AMS-udløbet: aflæs det med hånden",
+          "unknown": "Ukendt årsag"
+        }
       }
     },
     "camera": {
@@ -1514,7 +1544,8 @@
         "makerworld": "MakerWorld-konto",
         "ams_heater": "Ekstern AMS varmelegeme eller tørretumbler (smart stik)",
         "filament_inventory": "Filament inventar",
-        "panda_devices": "BIQU Panda-enheder (ånde, status, PWR)"
+        "panda_devices": "BIQU Panda-enheder (ånde, status, PWR)",
+        "account_printers": "Printere på din Bambu-konto"
       }
     }
   },
@@ -1546,6 +1577,10 @@
     "file_cache_not_persistent": {
       "title": "Mediemappen er ikke på vedvarende lagring",
       "description": "Home Assistants mediemappe `{media_dir}` er ikke på en monteret diskenhed, så alt i den går tabt, når containeren genskabes, for eksempel for at opdatere Home Assistant. Bambu Lab-printfilen og timelapse-cachen opbevares derfor i `{cache_dir}` i stedet, hvor den ikke vises i mediebrowseren og er inkluderet i konfigurationssikkerhedskopier.\n\nFor at beholde cachen i mediemappen skal du tilknytte `{media_dir}` til en mappe på værten (til Docker, tilføje en diskenhed såsom `-v /path/on/host:{media_dir}`) og genstarte Home Assistant. Cachen flyttes automatisk dertil, og denne meddelelse slettes."
+    },
+    "printer_not_on_account": {
+      "title": "{name} er ikke længere på din Bambu-konto",
+      "description": "Printeren {name} ({serial}) var ikke på din Bambu-kontos printerliste. Hvis du har fjernet den fra kontoen, skal du slette dens post fra Bambu Lab-integrationen. Hvis den stadig er din, skal du kontrollere, at den er bundet til den samme konto."
     }
   }
 }

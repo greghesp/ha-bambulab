@@ -144,8 +144,13 @@
           "credential_source": "Referentiebron:",
           "filament_inventory_interval": "Vernieuwingsinterval voor filamentinventaris (minuten):"
         }
+      },
+      "account_printer": {
+        "title": "{naam} toevoegen?",
+        "description": "De printer {naam} ({model}) staat op het Bambu-account dat Home Assistant al gebruikt. Voeg het toe in de cloudmodus met dezelfde login?"
       }
-    }
+    },
+    "flow_title": "{naam}"
   },
   "options": {
     "abort": {
@@ -287,6 +292,13 @@
         "data_description": {
           "panda_breath_host": "Bijvoorbeeld 192.168.1.50 of PandaBreath.local",
           "panda_pwr_host": "Meestal is dit de schakelaar waarop de printer is aangesloten. Als u de stroomuitvoer uitschakelt, wordt de printer uitgeschakeld."
+        }
+      },
+      "account_printers": {
+        "title": "Printers op uw Bambu-account",
+        "description": "Home Assistant controleert uw Bambu-account één keer per dag op printers die nog niet zijn ingesteld, en biedt u onder Ontdekt elke printer aan die u kunt toevoegen.\n\nSchakel dit in om ze in plaats daarvan automatisch toe te voegen, in de cloudmodus met de aanmelding van deze printer. De instelling geldt voor elke printer op dit Bambu-account.",
+        "data": {
+          "auto_add_account_printers": "Voeg automatisch nieuwe printers toe"
         }
       }
     }
@@ -1461,6 +1473,24 @@
           "open_circuit": "Open circuit",
           "short_circuit": "Kortsluiting"
         }
+      },
+      "drying_blocked": {
+        "name": "Drogen geblokkeerd door",
+        "state": {
+          "none": "Niets",
+          "task_occupied": "Er wordt een afdruk- of andere taak uitgevoerd",
+          "insufficient_power": "Niet genoeg kracht",
+          "ams_busy": "AMS heeft het druk",
+          "filament_at_ams_outlet": "Er zit filament in de AMS-uitgang",
+          "initiating_drying": "Het drogen begint",
+          "not_supported_in_2d_mode": "Niet beschikbaar in 2D-modus",
+          "drying_in_progress": "Is al aan het drogen",
+          "upgrading": "Firmware-update wordt uitgevoerd",
+          "insufficient_power_need_plugin_power": "Niet genoeg stroom: stekkervoeding nodig",
+          "closing_drying": "Het drogen stopt",
+          "filament_at_ams_outlet_manual_unload": "Filament bevindt zich in de AMS-uitlaat: verwijder het met de hand",
+          "unknown": "Onbekende reden"
+        }
       }
     },
     "camera": {
@@ -1514,7 +1544,8 @@
         "makerworld": "MakerWorld-account",
         "ams_heater": "Externe AMS verwarming of droger (smart plug)",
         "filament_inventory": "Filamentinventaris",
-        "panda_devices": "BIQU Panda-apparaten (Adem, Status, PWR)"
+        "panda_devices": "BIQU Panda-apparaten (Adem, Status, PWR)",
+        "account_printers": "Printers op uw Bambu-account"
       }
     }
   },
@@ -1546,6 +1577,10 @@
     "file_cache_not_persistent": {
       "title": "Mediamap staat niet op permanente opslag",
       "description": "De mediamap `{media_dir}` van Home Assistant staat niet op een gekoppeld volume, dus alles daarin gaat verloren wanneer de container opnieuw wordt gemaakt, bijvoorbeeld om Home Assistant bij te werken. Het afdrukbestand en de timelapse-cache van Bambu Lab worden daarom in plaats daarvan bewaard in `{cache_dir}`, waar het niet wordt weergegeven in de mediabrowser en wordt opgenomen in configuratieback-ups.\n\nOm de cache in de mediamap te behouden, wijst u `{media_dir}` toe aan een map op de host (voor Docker voegt u een volume toe zoals `-v /path/on/host:{media_dir}`) en start u Home Assistant opnieuw. De cache wordt daar automatisch naartoe verplaatst en dit bericht verdwijnt."
+    },
+    "printer_not_on_account": {
+      "title": "{name} staat niet meer op je Bambu-account",
+      "description": "De printer {naam} ({serieel}) stond niet in de printerlijst van uw Bambu-account. Als je het uit het account hebt verwijderd, verwijder dan de vermelding ervan uit de Bambu Lab-integratie. Als het nog steeds van jou is, controleer dan of het aan hetzelfde account is gekoppeld."
     }
   }
 }

@@ -144,8 +144,13 @@
           "credential_source": "Fuente de credenciales:",
           "filament_inventory_interval": "Intervalo de actualización del inventario de filamentos (minutos):"
         }
+      },
+      "account_printer": {
+        "title": "¿Agregar {nombre}?",
+        "description": "La impresora {nombre} ({modelo}) está en la cuenta Bambu que ya usa Home Assistant. ¿Agregarlo en modo nube con el mismo inicio de sesión?"
       }
-    }
+    },
+    "flow_title": "{nombre}"
   },
   "options": {
     "abort": {
@@ -287,6 +292,13 @@
         "data_description": {
           "panda_breath_host": "Por ejemplo 192.168.1.50 o PandaBreath.local",
           "panda_pwr_host": "Por lo general, el interruptor al que está conectada la impresora. Al apagar su salida de energía, se apaga la impresora."
+        }
+      },
+      "account_printers": {
+        "title": "Impresoras en tu cuenta Bambu",
+        "description": "Home Assistant verifica su cuenta de Bambu una vez al día en busca de impresoras que aún no están configuradas y le ofrece cada una en Descubridas para que las agregue.\n\nActive esta opción para agregarlos automáticamente, en modo nube con el inicio de sesión de esta impresora. La configuración se aplica a todas las impresoras de esta cuenta de Bambu.",
+        "data": {
+          "auto_add_account_printers": "Agregar nuevas impresoras automáticamente"
         }
       }
     }
@@ -1461,6 +1473,24 @@
           "open_circuit": "Circuito abierto",
           "short_circuit": "Cortocircuito"
         }
+      },
+      "drying_blocked": {
+        "name": "Secado bloqueado por",
+        "state": {
+          "none": "Nada",
+          "task_occupied": "Se está ejecutando una impresión u otra tarea",
+          "insufficient_power": "No hay suficiente poder",
+          "ams_busy": "AMS está ocupado",
+          "filament_at_ams_outlet": "El filamento está en la salida AMS.",
+          "initiating_drying": "El secado está comenzando",
+          "not_supported_in_2d_mode": "No disponible en modo 2D",
+          "drying_in_progress": "Ya secándose",
+          "upgrading": "Actualización de firmware en curso",
+          "insufficient_power_need_plugin_power": "No hay suficiente energía: se necesita enchufe",
+          "closing_drying": "El secado se detiene",
+          "filament_at_ams_outlet_manual_unload": "El filamento está en la salida AMS: descárguelo manualmente",
+          "unknown": "Razón desconocida"
+        }
       }
     },
     "camera": {
@@ -1514,7 +1544,8 @@
         "makerworld": "Cuenta MakerWorld",
         "ams_heater": "Calentador o secador AMS externo (enchufe inteligente)",
         "filament_inventory": "Inventario de filamentos",
-        "panda_devices": "Dispositivos BIQU Panda (Respiración, Estado, PWR)"
+        "panda_devices": "Dispositivos BIQU Panda (Respiración, Estado, PWR)",
+        "account_printers": "Impresoras en tu cuenta Bambu"
       }
     }
   },
@@ -1546,6 +1577,10 @@
     "file_cache_not_persistent": {
       "title": "La carpeta multimedia no está en almacenamiento persistente",
       "description": "La carpeta multimedia de Home Assistant `{media_dir}` no está en un volumen montado, por lo que todo lo que contiene se pierde cuando se vuelve a crear el contenedor, por ejemplo, para actualizar Home Assistant. Por lo tanto, el archivo de impresión de Bambu Lab y el caché de lapso de tiempo se guardan en `{cache_dir}`, donde no se muestran en el navegador de medios y se incluyen en las copias de seguridad de configuración.\n\nPara mantener el caché en la carpeta multimedia, asigne `{media_dir}` a una carpeta en el host (para Docker, agregue un volumen como `-v /path/on/host:{media_dir}`) y reinicie Home Assistant. El caché se mueve allí automáticamente y este mensaje se borra."
+    },
+    "printer_not_on_account": {
+      "title": "{name} ya no está en tu cuenta Bambu",
+      "description": "La impresora {nombre} ({serial}) no estaba en la lista de impresoras de su cuenta Bambu. Si lo eliminaste de la cuenta, elimina su entrada de la integración de Bambu Lab. Si todavía es tuyo, comprueba que esté vinculado a la misma cuenta."
     }
   }
 }

@@ -144,8 +144,13 @@
           "credential_source": "Zdroj pověření:",
           "filament_inventory_interval": "Interval obnovy inventáře vláken (minuty):"
         }
+      },
+      "account_printer": {
+        "title": "Přidat {name}?",
+        "description": "Tiskárna {name} ({model}) je na účtu Bambu, který Home Assistant již používá. Přidat jej v cloudovém režimu se stejným přihlášením?"
       }
-    }
+    },
+    "flow_title": "{jméno}"
   },
   "options": {
     "abort": {
@@ -287,6 +292,13 @@
         "data_description": {
           "panda_breath_host": "Například 192.168.1.50 nebo PandaBreath.local",
           "panda_pwr_host": "Obvykle přepínač, do kterého je tiskárna zapojena. Vypnutím výstupního napájení se tiskárna vypne."
+        }
+      },
+      "account_printers": {
+        "title": "Tiskárny na vašem účtu Bambu",
+        "description": "Home Assistant jednou denně zkontroluje váš účet Bambu, zda neobsahuje tiskárny, které ještě nejsou nastaveny, a každou z nich vám nabídne k přidání v části Objeveno.\n\nZapněte toto, chcete-li je místo toho přidávat automaticky v cloudovém režimu s přihlášením této tiskárny. Nastavení platí pro každou tiskárnu na tomto účtu Bambu.",
+        "data": {
+          "auto_add_account_printers": "Přidat nové tiskárny automaticky"
         }
       }
     }
@@ -1461,6 +1473,24 @@
           "open_circuit": "Otevřený okruh",
           "short_circuit": "Zkrat"
         }
+      },
+      "drying_blocked": {
+        "name": "Sušení blokováno",
+        "state": {
+          "none": "Nic",
+          "task_occupied": "Probíhá tisk nebo jiná úloha",
+          "insufficient_power": "Nedostatek energie",
+          "ams_busy": "AMS je zaneprázdněn",
+          "filament_at_ams_outlet": "Vlákno je ve výstupu AMS",
+          "initiating_drying": "Začíná sušení",
+          "not_supported_in_2d_mode": "Není k dispozici v režimu 2D",
+          "drying_in_progress": "Již schne",
+          "upgrading": "Probíhá aktualizace firmwaru",
+          "insufficient_power_need_plugin_power": "Nedostatek energie: je potřeba zásuvné napájení",
+          "closing_drying": "Sušení se zastavuje",
+          "filament_at_ams_outlet_manual_unload": "Vlákno je ve výstupu AMS: vyjměte jej ručně",
+          "unknown": "Neznámý důvod"
+        }
       }
     },
     "camera": {
@@ -1514,7 +1544,8 @@
         "makerworld": "Účet MakerWorld",
         "ams_heater": "Externí ohřívač nebo sušička AMS (chytrá zástrčka)",
         "filament_inventory": "Inventář vláken",
-        "panda_devices": "Zařízení BIQU Panda (Breath, Status, PWR)"
+        "panda_devices": "Zařízení BIQU Panda (Breath, Status, PWR)",
+        "account_printers": "Tiskárny na vašem účtu Bambu"
       }
     }
   },
@@ -1546,6 +1577,10 @@
     "file_cache_not_persistent": {
       "title": "Složka médií není na trvalém úložišti",
       "description": "Složka médií `{media_dir}` aplikace Home Assistant není na připojeném svazku, takže při opětovném vytvoření kontejneru je vše v ní ztraceno, například při aktualizaci aplikace Home Assistant. Tiskový soubor Bambu Lab a mezipaměť timelapse jsou proto místo toho uchovávány v `{cache_dir}`, kde se nezobrazují v prohlížeči médií a jsou zahrnuty v zálohách konfigurace.\n\nChcete-li zachovat mezipaměť ve složce médií, namapujte `{media_dir}` na složku na hostiteli (pro Docker přidejte svazek, jako je `-v /cesta/na/hostitel:{media_dir}`) a restartujte Home Assistant. Mezipaměť se tam přesune automaticky a tato zpráva zmizí."
+    },
+    "printer_not_on_account": {
+      "title": "{name} již není na vašem účtu Bambu",
+      "description": "Tiskárna {name} ({serial}) nebyla v seznamu tiskáren vašeho účtu Bambu. Pokud jste jej odstranili z účtu, odstraňte jeho záznam z integrace Bambu Lab. Pokud je stále váš, zkontrolujte, zda je vázán na stejný účet."
     }
   }
 }
