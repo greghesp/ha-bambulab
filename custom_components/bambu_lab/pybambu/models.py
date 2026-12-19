@@ -1431,6 +1431,12 @@ RACK_AMS_SLOT_BASE = {
     "AMS 3H": 28,
     "AMS 3P": 37,
 }
+# The AMS Lite of an A2L is unit 16, not 0, and has the flat slots between the AMS HT units and
+# the rack units. Observed on an A2L: unit 16 tray 2 is print.mapping 0x1002 and ams_mapping /
+# amsMapping / amsDetailMapping 'ams' 26, the latter paired with {'amsId': 16, 'slotId': 2}.
+AMS_LITE_MIXED_UNIT = 16
+AMS_LITE_MIXED_SLOT_BASE = AMS_HT_SLOT_END
+AMS_LITE_MIXED_SLOT_END = AMS_LITE_MIXED_SLOT_BASE + AMS_TRAYS_PER_UNIT
 
 
 def rack_ams_slot(index: int) -> tuple[str, int] | None:
@@ -1571,6 +1577,9 @@ def ams_slot_name(index: int) -> str | None:
     if AMS_HT_UNIT_BASE <= index < AMS_HT_UNIT_END:
         return f"AMS HT {index - AMS_HT_UNIT_BASE + 1}"
 
+    if AMS_LITE_MIXED_SLOT_BASE <= index < AMS_LITE_MIXED_SLOT_END:
+        return f"AMS Lite Tray {index - AMS_LITE_MIXED_SLOT_BASE + 1}"
+
     rack = rack_ams_slot(index)
     if rack is not None:
         model, tray = rack
@@ -1599,6 +1608,11 @@ def ams_slot_location(
         return {"ams": index // AMS_TRAYS_PER_UNIT, "tray": index % AMS_TRAYS_PER_UNIT}
     if AMS_HT_SLOT_BASE <= index < AMS_HT_SLOT_END:
         return {"ams": AMS_HT_UNIT_BASE + index - AMS_HT_SLOT_BASE, "tray": 0}
+    if AMS_LITE_MIXED_SLOT_BASE <= index < AMS_LITE_MIXED_SLOT_END:
+        return {
+            "ams": AMS_LITE_MIXED_UNIT,
+            "tray": index - AMS_LITE_MIXED_SLOT_BASE,
+        }
     rack = rack_ams_slot(index)
     if rack is not None and rack[0] in (rack_units or {}):
         return {"ams": rack_units[rack[0]], "tray": rack[1]}
@@ -1625,6 +1639,8 @@ def tray_mapping_slot_index(
         return unit * AMS_TRAYS_PER_UNIT + tray
     if AMS_HT_UNIT_BASE <= unit < AMS_HT_UNIT_END and tray == 0:
         return AMS_HT_SLOT_BASE + unit - AMS_HT_UNIT_BASE
+    if unit == AMS_LITE_MIXED_UNIT and 0 <= tray < AMS_TRAYS_PER_UNIT:
+        return AMS_LITE_MIXED_SLOT_BASE + tray
     model = (rack_models or {}).get(unit)
     if model in RACK_AMS_SLOT_BASE and 0 <= tray < RACK_AMS_SLOT_COUNT[model]:
         return RACK_AMS_SLOT_BASE[model] + tray
