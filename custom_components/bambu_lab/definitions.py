@@ -577,6 +577,32 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         ),
     ),
     BambuLabSensorEntityDescription(
+        key="left_aux_fan_speed",
+        translation_key="left_aux_fan_speed",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:fan",
+        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(
+            FansEnum.AUXILIARY
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.LEFT_AUX_FAN
+        ),
+    ),
+    BambuLabSensorEntityDescription(
+        key="right_aux_fan_speed",
+        translation_key="right_aux_fan_speed",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:fan",
+        value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(
+            FansEnum.SECONDARY_AUXILIARY
+        ),
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.RIGHT_AUX_FAN
+        ),
+    ),
+    BambuLabSensorEntityDescription(
         key="chamber_fan_speed",
         translation_key="chamber_fan_speed",
         native_unit_of_measurement=PERCENTAGE,
