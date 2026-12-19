@@ -7066,6 +7066,8 @@ class HomeFlag:
             "total": None,
             "free": None,
         }
+        # True once the printer has sent the tl_external_*_kb camera counters at all.
+        self._reports_external_capacity = False
 
     def info_update(self, data):
         modules = data.get("module", [])
@@ -7089,6 +7091,8 @@ class HomeFlag:
         cam = (data.get("device") or {}).get("cam") or {}
         for metric in ("total", "free"):
             key = f"tl_external_{metric}_kb"
+            if key in cam:
+                self._reports_external_capacity = True
             if key in cam and self.usb_connected is not False:
                 value = cam[key]
                 try:
@@ -7117,9 +7121,22 @@ class HomeFlag:
             return None
         return any(entry.get("name") == "usb" for entry in self.reported_storage)
 
+    @property
+    def reports_external_capacity(self) -> bool:
+        """Whether the printer sends the external storage counters (tl_external_*_kb)."""
+        return self._reports_external_capacity
+
     def usb_capacity_kib(self, metric: str) -> int | None:
-        """External timelapse storage counters, only attributed to a reported USB."""
-        if self.usb_connected is not True:
+        """External timelapse storage counters, only attributed to present external storage.
+
+        Printers that report a device.storage list (Swaptek) need a USB entry there.
+        Printers without that list (e.g. P2S) fall back to the legacy storage flag in
+        home_flag, which the P2S also sets for a USB stick.
+        """
+        present = self.usb_connected
+        if present is None:
+            present = self.sdcard_status == "normal"
+        if present is not True:
             return None
         total = self._external_storage_kib["total"]
         free = self._external_storage_kib["free"]

@@ -86,6 +86,13 @@ def _is_swaptek(coordinator):
     return coordinator.get_model().info.device_type in SWAPTEK_TOOL_COUNT
 
 
+def _has_external_storage_capacity(coordinator):
+    return (
+        _is_swaptek(coordinator)
+        or coordinator.get_model().home_flag.reports_external_capacity
+    )
+
+
 def _has_printtool(coordinator, slot_id):
     return slot_id < 16 + SWAPTEK_TOOL_COUNT.get(
         coordinator.get_model().info.device_type, 0
@@ -1055,7 +1062,7 @@ PRINTER_SENSORS += tuple(
         native_unit_of_measurement=UnitOfInformation.KIBIBYTES,
         suggested_unit_of_measurement=UnitOfInformation.GIBIBYTES,
         suggested_display_precision=2,
-        exists_fn=_is_swaptek,
+        exists_fn=_has_external_storage_capacity,
         value_fn=lambda self, key=metric: (
             self.coordinator.get_model().home_flag.usb_capacity_kib(key)
         ),
