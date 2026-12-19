@@ -3243,7 +3243,9 @@ class PrintJob:
             extra_extensions=PRINT_CACHE_SIDECAR_EXTENSIONS,
             max_bytes=max_bytes,
         )
-        gcode_to_keep = 1 if (keep != 0 and self._client.settings.get("download_gcode") == True) else 0
+        gcode_to_keep = (
+            1 if (keep != 0 and self._client.settings.get("download_gcode")) else 0
+        )
         self._prune_old_files(
             directory=cache_dir, extensions=[".gcode"], keep=gcode_to_keep
         )
@@ -4259,13 +4261,15 @@ class PrintJob:
                         pick_image_bytes = archive.read(namelist_map[pc.lower()])
                         break
 
-                if self._client.settings.get("download_gcode") == True:
+                if self._client.settings.get("download_gcode"):
                     if plate_number:
                         try:
                             gcode_entry = f"Metadata/plate_{plate_number}.gcode"
                             if gcode_entry in archive.namelist():
                                 gcode_filename = (
-                                    os.path.splitext(os.path.basename(model_file_path))[0]
+                                    os.path.splitext(os.path.basename(model_file_path))[
+                                        0
+                                    ]
                                     + ".gcode"
                                 )
                                 gcode_path = os.path.join(model_dir, gcode_filename)

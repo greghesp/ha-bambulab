@@ -228,7 +228,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         yet), True once the user has it enabled.
         """
         entity_reg = er.async_get(self._hass)
-        entity_id = entity_reg.async_get_entity_id("sensor", DOMAIN, f"{serial}_gcode_file")
+        entity_id = entity_reg.async_get_entity_id(
+            "sensor", DOMAIN, f"{serial}_gcode_file"
+        )
         return entity_id is not None and not entity_reg.async_get(entity_id).disabled
 
     def event_handler(self, event: str):
