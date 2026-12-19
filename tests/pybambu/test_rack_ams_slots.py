@@ -54,8 +54,8 @@ class RackSlotNameTest(unittest.TestCase):
         self.assertEqual(ams_slot_name(43), "AMS 3P Tray 7")
 
     def test_gaps_are_not_slots(self):
-        # 24-27 belong to the AMS Lite mixed mode, which the integration does not model.
-        for index in (24, 27, 44, 127):
+        # 24-27 are the AMS Lite of an A2L (test_a2l_ams_lite_slots.py).
+        for index in (44, 127):
             self.assertIsNone(ams_slot_name(index))
 
 
