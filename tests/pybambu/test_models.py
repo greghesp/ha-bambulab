@@ -86,7 +86,8 @@ class TestPrintJob(unittest.TestCase):
         self.assertEqual(ams_slot_name(128), "AMS HT 1")
         self.assertEqual(ams_slot_name(135), "AMS HT 8")
         # Anything else is not a real slot - 255 is reported when no AMS is in use.
-        self.assertIsNone(ams_slot_name(24))
+        # (24-27 are the AMS Lite of an A2L, see test_a2l_ams_lite_slots.py.)
+        self.assertIsNone(ams_slot_name(44))
         self.assertIsNone(ams_slot_name(127))
         self.assertIsNone(ams_slot_name(136))
         self.assertIsNone(ams_slot_name(255))
