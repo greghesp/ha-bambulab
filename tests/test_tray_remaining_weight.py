@@ -34,8 +34,13 @@ def _tray(client, **data):
 
 
 def test_printer_sensor_keys_are_unique():
-    keys = [sensor.key for sensor in PRINTER_SENSORS]
-    assert len(keys) == len(set(keys))
+    for model in Printers:
+        coordinator = MagicMock()
+        coordinator.get_model().info.device_type = model
+        keys = [
+            sensor.key for sensor in PRINTER_SENSORS if sensor.exists_fn(coordinator)
+        ]
+        assert len(keys) == len(set(keys)), f"duplicate keys on {model}"
 
 
 def test_ams_tray_sensor(client, entity):

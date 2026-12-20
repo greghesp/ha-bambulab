@@ -81,7 +81,7 @@ def test_exhaust_fan_command():
 )
 def test_fan_speed_sensor_names(key, expected):
     coordinator = make_coordinator()
-    description = next(d for d in PRINTER_SENSORS if d.key == key)
+    description = next(d for d in PRINTER_SENSORS if d.key == key and d.exists_fn(coordinator))
     sensor = BambuLabSensor(coordinator, description)
     assert sensor.unique_id == f"TESTSERIAL_{key}"
     assert sensor.translation_key == expected
