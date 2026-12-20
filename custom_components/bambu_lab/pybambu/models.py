@@ -436,7 +436,9 @@ class Device:
                 return self.supports_sw_version("01.07.50.18")
             return True
         elif feature == Features.AIRDUCT_MODE:
-            return model in (h2_printers | h3_printers | p2_printers | p3_printers | x2_printers)
+            return model in (
+                h2_printers | h3_printers | p2_printers | p3_printers | x2_printers
+            )
         elif feature == Features.HYBRID_MODE_BLOCKS_CONTROL:
             if model in p1_printers:
                 # Not sure what the first version that did this was. At least this - could be earlier.
