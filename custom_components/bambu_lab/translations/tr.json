@@ -406,17 +406,11 @@
           }
         }
       },
-      "cooling_fan": {
-        "name": "Soğutma fanı"
-      },
       "aux_fan": {
         "name": "Yardımcı fan"
       },
       "chamber_fan": {
         "name": "Hazne fanı"
-      },
-      "secondary_aux_fan": {
-        "name": "İkincil yardımcı fan"
       },
       "part_fan": {
         "name": "Parça soğutma fanı"
@@ -693,17 +687,11 @@
       "aux_fan_speed": {
         "name": "Yardımcı fan hızı"
       },
-      "cooling_fan_speed": {
-        "name": "Soğutma fanı hızı"
-      },
       "chamber_fan_speed": {
         "name": "Hazne fanı hızı"
       },
       "heatbreak_fan_speed": {
         "name": "Isı bariyeri fanı hızı"
-      },
-      "secondary_aux_fan_speed": {
-        "name": "İkincil yardımcı fan hızı"
       },
       "part_fan_speed": {
         "name": "Parça soğutma fanı hızı"

@@ -393,17 +393,11 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "Chladicí ventilátor"
-      },
       "aux_fan": {
         "name": "Pomocný ventilátor"
       },
       "chamber_fan": {
         "name": "Ventilátor komory"
-      },
-      "secondary_aux_fan": {
-        "name": "Sekundární pomocný ventilátor"
       },
       "part_fan": {
         "name": "Část ventilátoru"
@@ -576,9 +570,6 @@
       },
       "aux_fan_speed": {
         "name": "Rychlost pomocného ventilátoru"
-      },
-      "cooling_fan_speed": {
-        "name": "Rychlost chladicího ventilátoru"
       },
       "chamber_fan_speed": {
         "name": "Rychlost ventilátoru komory"
@@ -1076,9 +1067,6 @@
           "heating": "Topení",
           "laser": "Laser"
         }
-      },
-      "secondary_aux_fan_speed": {
-        "name": "Rychlost sekundárního pomocného ventilátoru"
       },
       "drying_temperature": {
         "name": "Teplota sušení"

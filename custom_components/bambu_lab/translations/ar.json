@@ -406,17 +406,11 @@
           }
         }
       },
-      "cooling_fan": {
-        "name": "مروحة التبريد"
-      },
       "aux_fan": {
         "name": "المروحة المساعدة"
       },
       "chamber_fan": {
         "name": "مروحة الحجرة"
-      },
-      "secondary_aux_fan": {
-        "name": "المروحة المساعدة الثانوية"
       },
       "part_fan": {
         "name": "مروحة تبريد القطعة"
@@ -693,17 +687,11 @@
       "aux_fan_speed": {
         "name": "سرعة المروحة المساعدة"
       },
-      "cooling_fan_speed": {
-        "name": "سرعة مروحة التبريد"
-      },
       "chamber_fan_speed": {
         "name": "سرعة مروحة الحجرة"
       },
       "heatbreak_fan_speed": {
         "name": "سرعة مروحة فاصل الحرارة"
-      },
-      "secondary_aux_fan_speed": {
-        "name": "سرعة المروحة المساعدة الثانوية"
       },
       "part_fan_speed": {
         "name": "سرعة مروحة تبريد القطعة"

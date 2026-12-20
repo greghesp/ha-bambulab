@@ -393,17 +393,11 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "Koelingsventilator"
-      },
       "aux_fan": {
         "name": "Aux-ventilator"
       },
       "chamber_fan": {
         "name": "Kamerventilator"
-      },
-      "secondary_aux_fan": {
-        "name": "Secundaire hulpventilator"
       },
       "part_fan": {
         "name": "Gedeeltelijk ventilator"
@@ -564,9 +558,6 @@
       },
       "aux_fan_speed": {
         "name": "Snelheid aux-ventilator"
-      },
-      "cooling_fan_speed": {
-        "name": "Snelheid koelventilator"
       },
       "chamber_fan_speed": {
         "name": "Snelheid kamerventilator"
@@ -1076,9 +1067,6 @@
           "heating": "Verwarming",
           "laser": "Laser"
         }
-      },
-      "secondary_aux_fan_speed": {
-        "name": "Snelheid secundaire hulpventilator"
       },
       "drying_temperature": {
         "name": "Droogtemperatuur"

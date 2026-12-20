@@ -393,17 +393,11 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "冷卻風扇"
-      },
       "aux_fan": {
         "name": "輔助風扇"
       },
       "chamber_fan": {
         "name": "機箱風扇"
-      },
-      "secondary_aux_fan": {
-        "name": "第二輔助風扇"
       },
       "part_fan": {
         "name": "零件風扇"
@@ -664,17 +658,11 @@
       "aux_fan_speed": {
         "name": "輔助風扇轉速"
       },
-      "cooling_fan_speed": {
-        "name": "冷卻風扇轉速"
-      },
       "chamber_fan_speed": {
         "name": "機箱風扇轉速"
       },
       "heatbreak_fan_speed": {
         "name": "散熱塊風扇轉速"
-      },
-      "secondary_aux_fan_speed": {
-        "name": "第二輔助風扇轉速"
       },
       "part_fan_speed": {
         "name": "零件風扇轉速"

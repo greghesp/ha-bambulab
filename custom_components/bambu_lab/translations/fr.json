@@ -393,17 +393,11 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "Ventilateur de refroidissement"
-      },
       "aux_fan": {
         "name": "Ventilateur auxiliaire"
       },
       "chamber_fan": {
         "name": "Ventilateur de la chambre"
-      },
-      "secondary_aux_fan": {
-        "name": "Ventilateur auxiliaire secondaire"
       },
       "part_fan": {
         "name": "Ventilateur partiel"
@@ -572,9 +566,6 @@
       },
       "aux_fan_speed": {
         "name": "Vitesse du ventilateur auxiliaire"
-      },
-      "cooling_fan_speed": {
-        "name": "Vitesse du ventilateur de refroidissement"
       },
       "chamber_fan_speed": {
         "name": "Vitesse du ventilateur de la chambre"
@@ -1105,9 +1096,6 @@
       },
       "target_chamber_temp": {
         "name": "Température cible de la chambre"
-      },
-      "secondary_aux_fan_speed": {
-        "name": "Vitesse du ventilateur auxiliaire secondaire"
       },
       "hotend_rack_hotend_used_time": {
         "name": "Hotend {hotend_id} temps utilisé"

@@ -393,17 +393,11 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "Wentylator chłodzący"
-      },
       "aux_fan": {
         "name": "Wentylator pomocniczy"
       },
       "chamber_fan": {
         "name": "Wentylator obudowy"
-      },
-      "secondary_aux_fan": {
-        "name": "Dodatkowy wentylator pomocniczy"
       },
       "part_fan": {
         "name": "Część fana"
@@ -564,9 +558,6 @@
       },
       "aux_fan_speed": {
         "name": "Prędkość wentylatora pomocniczego"
-      },
-      "cooling_fan_speed": {
-        "name": "Prędkość wentylatora chłodzącego"
       },
       "chamber_fan_speed": {
         "name": "Prędkość wentylatora obudowy"
@@ -1076,9 +1067,6 @@
           "heating": "Ogrzewanie",
           "laser": "Laser"
         }
-      },
-      "secondary_aux_fan_speed": {
-        "name": "Prędkość dodatkowego wentylatora dodatkowego"
       },
       "drying_temperature": {
         "name": "Temperatura suszenia"

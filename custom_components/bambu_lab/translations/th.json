@@ -393,17 +393,11 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "พัดลมระบายความร้อน"
-      },
       "aux_fan": {
         "name": "พัดลม aux"
       },
       "chamber_fan": {
         "name": "พัดลม"
-      },
-      "secondary_aux_fan": {
-        "name": "พัดลมเสริมรอง"
       },
       "part_fan": {
         "name": "ส่วนพัดลม"
@@ -564,9 +558,6 @@
       },
       "aux_fan_speed": {
         "name": "ความเร็วพัดลม aux"
-      },
-      "cooling_fan_speed": {
-        "name": "ความเร็วพัดลมระบายความร้อน"
       },
       "chamber_fan_speed": {
         "name": "ความเร็วพัดลม"
@@ -1076,9 +1067,6 @@
           "heating": "เครื่องทำความร้อน",
           "laser": "เลเซอร์"
         }
-      },
-      "secondary_aux_fan_speed": {
-        "name": "ความเร็วพัดลมเสริมรอง"
       },
       "drying_temperature": {
         "name": "อุณหภูมิการอบแห้ง"

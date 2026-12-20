@@ -393,17 +393,11 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "Ventola di Raffreddamento"
-      },
       "aux_fan": {
         "name": "Ventola Ausiliaria"
       },
       "chamber_fan": {
         "name": "Ventola Camera di Stampa"
-      },
-      "secondary_aux_fan": {
-        "name": "Ventola ausiliaria secondaria"
       },
       "part_fan": {
         "name": "Ventilatore in parte"
@@ -564,9 +558,6 @@
       },
       "aux_fan_speed": {
         "name": "Velocità Ventola Ausiliaria"
-      },
-      "cooling_fan_speed": {
-        "name": "Velocità Ventola Raffreddamento"
       },
       "chamber_fan_speed": {
         "name": "Velocità Ventola Camera"
@@ -1076,9 +1067,6 @@
           "heating": "Riscaldamento",
           "laser": "Laser"
         }
-      },
-      "secondary_aux_fan_speed": {
-        "name": "Velocità della ventola ausiliaria secondaria"
       },
       "drying_temperature": {
         "name": "Temperatura di asciugatura"
