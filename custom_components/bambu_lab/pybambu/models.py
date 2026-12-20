@@ -565,21 +565,6 @@ class Device:
             return model in (h2_printers | h3_printers)
         elif feature == Features.SECONDARY_AUX_FAN:
             return model in (h3_printers | p3_printers | p2_printers | x2_printers)
-        elif feature == Features.LEFT_AUX_FAN:
-            # Most models only have the left one. The A1 family doesn't have one at all.
-            return model in (
-                p1_printers
-                | p2_printers
-                | p3_printers
-                | h2_printers
-                | h3_printers
-                | x1_printer
-                | x1e_printer
-                | x2_printers
-            )
-        elif feature == Features.RIGHT_AUX_FAN:
-            # The P2S, P3C, H3C and X2D have a right one too.
-            return model in (h3_printers | p3_printers | p2_printers | x2_printers)
         elif feature == Features.HOTEND_RACK:
             return (
                 model in (Printers.H2C, *swaptek_printers)
@@ -1149,7 +1134,7 @@ class Fans:
 
     def set_fan_speed(self, fan: FansEnum, percentage: int) -> bool:
         """Set fan speed"""
-        if fan == FansEnum.H3C_CHAMBER:
+        if fan == FansEnum.AMS3H_CHAMBER:
             if not self.h3c_chamber_fan_controllable or not 0 <= percentage <= 100:
                 return False
             percentage = round(percentage / 10) * 10
@@ -1227,7 +1212,7 @@ class Fans:
             if self._secondary_aux_fan_speed_override_time is not None:
                 return self._secondary_aux_fan_speed_override
             return self._secondary_aux_fan_speed_percentage
-        elif fan == FansEnum.H3C_CHAMBER:
+        elif fan == FansEnum.AMS3H_CHAMBER:
             return self._h3c_chamber_fan_speed_percentage
 
 

@@ -13,11 +13,15 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import (
+    callback,
     HomeAssistant,
     ServiceCall,
     SupportsResponse,
 )
-from homeassistant.helpers import issue_registry
+from homeassistant.helpers import (
+    entity_registry as er,
+    issue_registry
+)
 
 from .account_discovery import account_issue_id, start_account_discovery
 from .ams_heater_controller import async_setup_ams_heaters
@@ -49,6 +53,7 @@ from .frontend import BambuLabCardRegistration
 from .log_redaction import install_logging_filter, register_auth_token, register_serial
 from .makerworld import create_makerworld_coordinator
 from .pybambu.bambu_cloud import BambuCloud
+from .pybambu.const import SWAPTEK_TOOL_COUNT
 from .pybambu.utils import normalize_service_target
 
 
@@ -778,8 +783,7 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await async_setup_entry(hass, entry)
 
 
-# Swaptek registries hold the remapped keys (what SWAPTEK_FAN_ENTITY_KEYS produced).
-# Map them back to the canonical description keys.
+# Map swaptek keys back to the canonical description keys.
 _SWAPTEK_LEGACY_TO_CANONICAL = {
     "part_fan": "cooling_fan",
     "right_aux_fan": "aux_fan",

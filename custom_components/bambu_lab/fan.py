@@ -67,7 +67,7 @@ FANS: tuple[FanEntityDescription, ...] = (
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.SECONDARY_AUXILIARY),
         exists_fn=lambda coordinator: (
             coordinator.get_model().supports_feature(Features.SECONDARY_AUX_FAN)
-            and coordinator.get_model().info.device_type not in SWAPTEK_TOOL_COUNT
+            and _is_swaptek(coordinator)
         ),
     ),
     # secondary = left (swaptek)
@@ -77,7 +77,7 @@ FANS: tuple[FanEntityDescription, ...] = (
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.SECONDARY_AUXILIARY),
         exists_fn=lambda coordinator: (
             coordinator.get_model().supports_feature(Features.SECONDARY_AUX_FAN)
-            and coordinator.get_model().info.device_type in SWAPTEK_TOOL_COUNT
+            and _is_swaptek(coordinator)
         ),
     ),
     # Exhaust fan (FansEnum.CHAMBER) on every printer
@@ -86,8 +86,7 @@ FANS: tuple[FanEntityDescription, ...] = (
         translation_key="exhaust_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.CHAMBER),
         exists_fn=lambda coordinator: (
-            coordinator.get_model().info.device_type in SWAPTEK_TOOL_COUNT
-            or coordinator.get_model().supports_feature(Features.CHAMBER_FAN)
+            coordinator.get_model().supports_feature(Features.CHAMBER_FAN)
         ),
     ),
     # H3C's separate chamber fan
