@@ -31,9 +31,7 @@ from .definitions import (
     HOTEND_RACK_SENSORS,
     MAKERWORLD_SENSORS,
     PRINTER_SENSORS,
-    SWAPTEK_FAN_ENTITY_KEYS,
     VIRTUAL_TRAY_SENSORS,
-    X2D_TRANSLATION_KEYS,
     BambuLabAMSSensorEntityDescription,
     BambuLabHotendRackSensorEntityDescription,
     BambuLabMakerWorldSensorEntityDescription,
@@ -190,16 +188,7 @@ class BambuLabSensor(BambuLabEntity, SensorEntity):
         super().__init__(coordinator=coordinator)
         self.entity_description = description
         printer = coordinator.get_model().info
-        key = description.key
-        if printer.device_type in SWAPTEK_TOOL_COUNT and key in SWAPTEK_FAN_ENTITY_KEYS:
-            key = SWAPTEK_FAN_ENTITY_KEYS[key]
-            self._attr_translation_key = key
-        self._attr_unique_id = f"{printer.serial}_{key}"
-        if (
-            printer.device_type == Printers.X2D
-            and description.key in X2D_TRANSLATION_KEYS
-        ):
-            self._attr_translation_key = X2D_TRANSLATION_KEYS[description.key]
+        self._attr_unique_id = f"{printer.serial}_{description.key}"
         if description.options_fn is not None:
             self._attr_options = description.options_fn(coordinator)
 

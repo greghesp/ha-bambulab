@@ -78,8 +78,7 @@ class Features(IntEnum):
     AMS_DRYING_SETTINGS = (28,)
     TOP_COVER_SENSOR = (29,)
     AMS_REMOTE_DRYING = (30,)
-    LEFT_AUX_FAN = (31,)
-    RIGHT_AUX_FAN = (32,)
+    SWAPPED_AUX_FAN = (31,)
 
 
 class FansEnum(IntEnum):

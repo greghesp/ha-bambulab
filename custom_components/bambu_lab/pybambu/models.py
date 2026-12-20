@@ -411,6 +411,8 @@ class Device:
         # All following features should only be every checked after full initialization data is available.
         if feature == Features.AUX_FAN:
             return model not in (a1_printers | a2_printers)
+        elif feature == Features.SWAPPED_AUX_FAN: # aux fan is on right, secondary on left (if present)
+            return model in (p2_printers | p3_printers | h3_printers)
         elif feature == Features.CHAMBER_FAN:
             # The P1P may not have a fan but we don't have a perfectly reliable way to detect that. The p1s upgrade
             # flag would largely be good though but not accessible here.
@@ -1067,7 +1069,7 @@ class Fans:
         self._secondary_aux_fan_speed = 0
         self._secondary_aux_fan_speed_override = 0
         self._secondary_aux_fan_speed_override_time = None
-        self._h3c_chamber_fan_speed_percentage = None
+        self._ams3h_chamber_fan_speed_percentage = None
         self._airduct_mode = None
         self._airduct_modes = {}
 
@@ -1124,7 +1126,7 @@ class Fans:
             if chamber_part is not None:
                 state = chamber_part.get("state")
                 if type(state) is int and state >= 0 and (state & 0xFF) <= 100:
-                    self._h3c_chamber_fan_speed_percentage = state & 0xFF
+                    self._ams3h_chamber_fan_speed_percentage = state & 0xFF
         if self._secondary_aux_fan_speed_override_time is not None:
             delta = datetime.now() - self._secondary_aux_fan_speed_override_time
             if delta.seconds > 5:
@@ -1135,7 +1137,7 @@ class Fans:
     def set_fan_speed(self, fan: FansEnum, percentage: int) -> bool:
         """Set fan speed"""
         if fan == FansEnum.AMS3H_CHAMBER:
-            if not self.h3c_chamber_fan_controllable or not 0 <= percentage <= 100:
+            if not self.ams3h_chamber_fan_controllable or not 0 <= percentage <= 100:
                 return False
             percentage = round(percentage / 10) * 10
             return bool(
@@ -1180,7 +1182,7 @@ class Fans:
         return True
 
     @property
-    def h3c_chamber_fan_controllable(self) -> bool:
+    def ams3h_chamber_fan_controllable(self) -> bool:
         mode = self._airduct_modes.get(self._airduct_mode, {})
         return 240 in (mode.get("ctrl") or []) and 240 not in (mode.get("off") or [])
 
@@ -1213,7 +1215,7 @@ class Fans:
                 return self._secondary_aux_fan_speed_override
             return self._secondary_aux_fan_speed_percentage
         elif fan == FansEnum.AMS3H_CHAMBER:
-            return self._h3c_chamber_fan_speed_percentage
+            return self._ams3h_chamber_fan_speed_percentage
 
 
 class FirmwareUpdateError(Exception):

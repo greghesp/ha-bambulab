@@ -62,21 +62,18 @@ def test_h3c_has_separate_exhaust_and_chamber_entities():
     coordinator.get_model().info.device_type = Printers.H3C
     entry = SimpleNamespace(data={"serial": "TESTSERIAL"})
     descriptions = {description.key: description for description in FANS}
-    assert not descriptions["chamber_fan"].exists_fn(coordinator)
-    assert descriptions["exhaust_fan"].exists_fn(coordinator)
-    assert descriptions["h3c_chamber_fan"].exists_fn(coordinator)
-    exhaust = BambuLabFan(coordinator, descriptions["exhaust_fan"], entry)
-    chamber = BambuLabFan(coordinator, descriptions["h3c_chamber_fan"], entry)
-    assert exhaust.unique_id == "TESTSERIAL_exhaust_fan"
-    assert chamber.unique_id == "TESTSERIAL_h3c_chamber_fan"
-    assert chamber.unique_id != "TESTSERIAL_chamber_fan"
+    assert descriptions["chamber_fan"].exists_fn(coordinator)
+    assert descriptions["ams3h_chamber_fan"].exists_fn(coordinator)
+    exhaust = BambuLabFan(coordinator, descriptions["chamber_fan"], entry)
+    chamber = BambuLabFan(coordinator, descriptions["ams3h_chamber_fan"], entry)
+    assert exhaust.unique_id == "TESTSERIAL_chamber_fan"
+    assert chamber.unique_id == "TESTSERIAL_ams3h_chamber_fan"
     assert exhaust.entity_description.translation_key == "exhaust_fan"
     assert chamber.entity_description.translation_key == "chamber_fan"
 
     sensors = {description.key: description for description in PRINTER_SENSORS}
-    assert not sensors["chamber_fan_speed"].exists_fn(coordinator)
-    assert sensors["exhaust_fan_speed"].exists_fn(coordinator)
-    assert sensors["h3c_chamber_fan_speed"].exists_fn(coordinator)
+    assert sensors["chamber_fan_speed"].exists_fn(coordinator)
+    assert sensors["ams3h_chamber_fan_speed"].exists_fn(coordinator)
 
 
 @pytest.mark.parametrize(
@@ -85,22 +82,22 @@ def test_h3c_has_separate_exhaust_and_chamber_entities():
         ("cooling_fan", "part_fan", FansEnum.PART_COOLING),
         ("aux_fan", "right_aux_fan", FansEnum.AUXILIARY),
         ("secondary_aux_fan", "left_aux_fan", FansEnum.SECONDARY_AUXILIARY),
-        ("exhaust_fan", "exhaust_fan", FansEnum.CHAMBER),
-        ("h3c_chamber_fan", "h3c_chamber_fan", FansEnum.H3C_CHAMBER),
+        ("chamber_fan", "exhaust_fan", FansEnum.CHAMBER),
+        ("ams3h_chamber_fan", "ams3h_chamber_fan", FansEnum.AMS3H_CHAMBER),
     ],
 )
 def test_h3c_fan_names_and_commands_match_printer(key, expected_key, fan_type):
     coordinator = MagicMock()
     coordinator.get_model().info.device_type = Printers.H3C
-    coordinator.get_model().fans.h3c_chamber_fan_controllable = True
+    coordinator.get_model().fans.ams3h_chamber_fan_controllable = True
     coordinator.get_model().fans.secondary_aux_fan_locked_off = False
     coordinator.get_model().fans.set_fan_speed.return_value = True
     description = next(description for description in FANS if description.key == key)
     fan = BambuLabFan(
         coordinator, description, SimpleNamespace(data={"serial": "TESTSERIAL"})
     )
-    assert fan.unique_id == f"TESTSERIAL_{expected_key}"
-    expected_translation = "chamber_fan" if key == "h3c_chamber_fan" else expected_key
+    assert fan.unique_id == f"TESTSERIAL_{key}"
+    expected_translation = "chamber_fan" if key == "ams3h_chamber_fan" else expected_key
     assert fan.translation_key == expected_translation
     description.value_fn(coordinator.get_model())
     coordinator.get_model().fans.get_fan_speed.assert_called_once_with(fan_type)
@@ -114,8 +111,8 @@ def test_h3c_fan_names_and_commands_match_printer(key, expected_key, fan_type):
         ("cooling_fan_speed", "part_fan_speed", FansEnum.PART_COOLING),
         ("aux_fan_speed", "right_aux_fan_speed", FansEnum.AUXILIARY),
         ("secondary_aux_fan_speed", "left_aux_fan_speed", FansEnum.SECONDARY_AUXILIARY),
-        ("exhaust_fan_speed", "exhaust_fan_speed", FansEnum.CHAMBER),
-        ("h3c_chamber_fan_speed", "h3c_chamber_fan_speed", FansEnum.H3C_CHAMBER),
+        ("chamber_fan_speed", "exhaust_fan_speed", FansEnum.CHAMBER),
+        ("ams3h_chamber_fan_speed", "ams3h_chamber_fan_speed", FansEnum.AMS3H_CHAMBER),
     ],
 )
 def test_h3c_fan_speed_sensor_names_match_printer(key, expected_key, fan_type):
@@ -128,20 +125,20 @@ def test_h3c_fan_speed_sensor_names_match_printer(key, expected_key, fan_type):
     sensor = BambuLabSensor(coordinator, description)
     assert sensor.unique_id == f"TESTSERIAL_{expected_key}"
     expected_translation = (
-        "chamber_fan_speed" if key == "h3c_chamber_fan_speed" else expected_key
+        "chamber_fan_speed" if key == "ams3h_chamber_fan_speed" else expected_key
     )
     assert sensor.translation_key == expected_translation
     description.value_fn(sensor)
     coordinator.get_model().fans.get_fan_speed.assert_called_once_with(fan_type)
 
 
-def test_h3c_chamber_fan_unknown_and_mode_restriction():
+def test_ams3h_chamber_fan_unknown_and_mode_restriction():
     coordinator = MagicMock()
     coordinator.get_model().info.device_type = Printers.H3C
     coordinator.get_model().fans.get_fan_speed.return_value = None
-    coordinator.get_model().fans.h3c_chamber_fan_controllable = False
+    coordinator.get_model().fans.ams3h_chamber_fan_controllable = False
     description = next(
-        description for description in FANS if description.key == "h3c_chamber_fan"
+        description for description in FANS if description.key == "ams3h_chamber_fan"
     )
     fan = BambuLabFan(
         coordinator, description, SimpleNamespace(data={"serial": "TESTSERIAL"})
@@ -158,9 +155,7 @@ def test_h3c_fan_entities_are_not_exposed_on_other_models(model):
     coordinator = MagicMock()
     coordinator.get_model().info.device_type = model
     descriptions = {description.key: description for description in FANS}
-    assert descriptions["chamber_fan"].exists_fn(coordinator)
-    assert not descriptions["exhaust_fan"].exists_fn(coordinator)
-    assert not descriptions["h3c_chamber_fan"].exists_fn(coordinator)
+    assert not descriptions["ams3h_chamber_fan"].exists_fn(coordinator)
 
 
 def secondary_aux_fan(locked_off):
