@@ -411,8 +411,9 @@ class Device:
         # All following features should only be every checked after full initialization data is available.
         if feature == Features.AUX_FAN:
             return model not in (a1_printers | a2_printers)
-        elif feature == Features.SWAPPED_AUX_FAN: # aux fan is on right, secondary on left (if present)
-            return model in (p2_printers | p3_printers | h3_printers)
+        elif feature == Features.SWAPPED_AUX_FAN:
+            # aux fan is on right, secondary on left (if present)
+            return model in (h3_printers | p2_printers | p3_printers)
         elif feature == Features.CHAMBER_FAN:
             # The P1P may not have a fan but we don't have a perfectly reliable way to detect that. The p1s upgrade
             # flag would largely be good though but not accessible here.

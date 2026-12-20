@@ -795,7 +795,7 @@ _SWAPTEK_LEGACY_TO_CANONICAL = {
     "left_aux_fan_speed": "secondary_aux_fan_speed",
     "exhaust_fan": "chamber_fan",
     "exhaust_fan_speed": "chamber_fan_speed",
-    "h3c_chamber_fan_speed" : "ams3h_chamber_fan_speed",
+    "h3c_chamber_fan_speed": "ams3h_chamber_fan_speed",
 }
 
 
