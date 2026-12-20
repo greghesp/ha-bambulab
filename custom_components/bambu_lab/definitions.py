@@ -560,10 +560,10 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(
             FansEnum.AUXILIARY
         ),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
-            Features.AUX_FAN
-        )
-        and not _is_swaptek(coordinator),
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().supports_feature(Features.AUX_FAN)
+            and not _is_swaptek(coordinator)
+        ),
     ),
     # aux = right (swaptek)
     BambuLabSensorEntityDescription(
@@ -575,10 +575,10 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(
             FansEnum.AUXILIARY
         ),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
-            Features.AUX_FAN
-        )
-        and _is_swaptek(coordinator),
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().supports_feature(Features.AUX_FAN)
+            and _is_swaptek(coordinator)
+        ),
     ),
     # secondary = right (default)
     BambuLabSensorEntityDescription(
@@ -590,10 +590,10 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(
             FansEnum.SECONDARY_AUXILIARY
         ),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
-            Features.SECONDARY_AUX_FAN
-        )
-        and not _is_swaptek(coordinator),
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().supports_feature(Features.SECONDARY_AUX_FAN)
+            and not _is_swaptek(coordinator)
+        ),
     ),
     # secondary = left (swaptek)
     BambuLabSensorEntityDescription(
@@ -605,10 +605,10 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(
             FansEnum.SECONDARY_AUXILIARY
         ),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
-            Features.SECONDARY_AUX_FAN
-        )
-        and _is_swaptek(coordinator),
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().supports_feature(Features.SECONDARY_AUX_FAN)
+            and _is_swaptek(coordinator)
+        ),
     ),
     BambuLabSensorEntityDescription(
         key="chamber_fan_speed",
@@ -619,8 +619,8 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         value_fn=lambda self: self.coordinator.get_model().fans.get_fan_speed(
             FansEnum.CHAMBER
         ),
-        exists_fn=lambda coordinator: (
-            coordinator.get_model().supports_feature(Features.CHAMBER_FAN)
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.CHAMBER_FAN
         ),
     ),
     BambuLabSensorEntityDescription(

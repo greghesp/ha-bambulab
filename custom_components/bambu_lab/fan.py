@@ -86,8 +86,8 @@ FANS: tuple[FanEntityDescription, ...] = (
         key="chamber_fan",
         translation_key="exhaust_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.CHAMBER),
-        exists_fn=lambda coordinator: (
-            coordinator.get_model().supports_feature(Features.CHAMBER_FAN)
+        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
+            Features.CHAMBER_FAN
         ),
     ),
     # H3C's separate chamber fan

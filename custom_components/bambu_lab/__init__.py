@@ -13,13 +13,15 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import (
-    callback,
     HomeAssistant,
     ServiceCall,
     SupportsResponse,
+    callback,
 )
 from homeassistant.helpers import (
     entity_registry as er,
+)
+from homeassistant.helpers import (
     issue_registry,
 )
 
