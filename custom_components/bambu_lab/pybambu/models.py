@@ -3488,7 +3488,9 @@ class PrintJob:
 
     def _async_download_timelapse(self):
         current_thread = threading.current_thread()
-        current_thread.name = f"{self._client._device.info.device_type}-Media-{threading.get_native_id()}"
+        current_thread.name = (
+            f"{self._client._device.info.device_type}-Media-{threading.get_native_id()}"
+        )
         start_time = datetime.now()
         LOGGER.debug("Downloading latest timelapse from remote media sources")
 
@@ -3668,7 +3670,9 @@ class PrintJob:
 
     def _async_download_task_data_from_printer(self):
         current_thread = threading.current_thread()
-        current_thread.name = f"{self._client._device.info.device_type}-Media-{threading.get_native_id()}"
+        current_thread.name = (
+            f"{self._client._device.info.device_type}-Media-{threading.get_native_id()}"
+        )
         LOGGER.debug("Remote media thread starting.")
 
         try:

@@ -9,7 +9,7 @@ Release data comes from PyPI, so the version always exists and the matching
 Python version is whatever that release declares in requires_python.
 
     python scripts/ha_min_version.py target            # the version policy says today
-    python scripts/ha_min_version.py bump              # write it to hacs.json + pyproject.toml
+    python scripts/ha_min_version.py bump              # write it to hacs.json + pyproject.toml + .python-version
     python scripts/ha_min_version.py ci-env minimum    # GitHub Actions outputs for the CI matrix
     python scripts/ha_min_version.py ci-env latest
 
@@ -34,6 +34,7 @@ REPO_ROOT = os.path.normpath(
 )
 HACS_JSON = os.path.join(REPO_ROOT, "hacs.json")
 PYPROJECT = os.path.join(REPO_ROOT, "pyproject.toml")
+PYTHON_VERSION = os.path.join(REPO_ROOT, ".python-version")
 PYPI_URL = "https://pypi.org/pypi/homeassistant/{}json"
 
 
@@ -121,6 +122,11 @@ def write_pyproject(version: str, python: str) -> None:
         f.write(text)
 
 
+def write_python_version(python: str) -> None:
+    with open(PYTHON_VERSION, "w", encoding="utf-8") as f:
+        f.write(python + "\n")
+
+
 def github_output(values: dict[str, str]) -> None:
     lines = "".join(f"{key}={value}\n" for key, value in values.items())
     path = os.environ.get("GITHUB_OUTPUT")
@@ -157,6 +163,7 @@ def main() -> None:
         python = min_python(new)
         write_hacs_json(new)
         write_pyproject(new, python)
+        write_python_version(python)
         github_output(
             {
                 "old": old,

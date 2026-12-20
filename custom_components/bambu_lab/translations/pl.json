@@ -144,8 +144,13 @@
           "credential_source": "Źródło uwierzytelnienia:",
           "filament_inventory_interval": "Interwał odświeżania zapasów żarnika (w minutach):"
         }
+      },
+      "account_printer": {
+        "title": "Dodać {name}?",
+        "description": "Drukarka {name} ({model}) znajduje się na koncie Bambu, z którego korzysta już Home Assistant. Dodać go w trybie chmury z tym samym loginem?"
       }
-    }
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {
@@ -287,6 +292,13 @@
         "data_description": {
           "panda_breath_host": "Na przykład 192.168.1.50 lub PandaBreath.local",
           "panda_pwr_host": "Zwykle jest to przełącznik, do którego podłączona jest drukarka. Wyłączenie wyjścia zasilania powoduje wyłączenie drukarki."
+        }
+      },
+      "account_printers": {
+        "title": "Drukarki na Twoim koncie Bambu",
+        "description": "Home Assistant raz dziennie sprawdza Twoje konto Bambu pod kątem drukarek, które nie są jeszcze skonfigurowane, i oferuje każdą z nich w sekcji Odkryte do dodania.\n\nWłącz tę opcję, aby zamiast tego dodawać je automatycznie w trybie chmury po zalogowaniu się na tę drukarkę. To ustawienie dotyczy każdej drukarki na tym koncie Bambu.",
+        "data": {
+          "auto_add_account_printers": "Automatycznie dodawaj nowe drukarki"
         }
       }
     }
@@ -1461,6 +1473,24 @@
           "open_circuit": "Obwód otwarty",
           "short_circuit": "Zwarcie"
         }
+      },
+      "drying_blocked": {
+        "name": "Suszenie zablokowane przez",
+        "state": {
+          "none": "Nic",
+          "task_occupied": "Trwa drukowanie lub inne zadanie",
+          "insufficient_power": "Za mało mocy",
+          "ams_busy": "AMS jest zajęty",
+          "filament_at_ams_outlet": "Filament znajduje się w gniazdku AMS",
+          "initiating_drying": "Rozpoczyna się suszenie",
+          "not_supported_in_2d_mode": "Niedostępne w trybie 2D",
+          "drying_in_progress": "Już suszę",
+          "upgrading": "Trwa aktualizacja oprogramowania sprzętowego",
+          "insufficient_power_need_plugin_power": "Za mało mocy: potrzebne zasilanie z wtyczki",
+          "closing_drying": "Suszenie zostaje zatrzymane",
+          "filament_at_ams_outlet_manual_unload": "Filament znajduje się w wylocie AMS: wyładuj go ręcznie",
+          "unknown": "Nieznany powód"
+        }
       }
     },
     "camera": {
@@ -1514,7 +1544,8 @@
         "makerworld": "Konto MakerWorld",
         "ams_heater": "Zewnętrzny grzejnik lub suszarka AMS (inteligentna wtyczka)",
         "filament_inventory": "Inwentarz włókien",
-        "panda_devices": "Urządzenia BIQU Panda (Breath, Status, PWR)"
+        "panda_devices": "Urządzenia BIQU Panda (Breath, Status, PWR)",
+        "account_printers": "Drukarki na Twoim koncie Bambu"
       }
     }
   },
@@ -1546,6 +1577,10 @@
     "file_cache_not_persistent": {
       "title": "Folder multimediów nie znajduje się w pamięci trwałej",
       "description": "Folder multimediów Home Assistant `{media_dir}` nie znajduje się na zamontowanym woluminie, więc wszystko, co się w nim znajduje, zostanie utracone po ponownym utworzeniu kontenera, na przykład w celu aktualizacji Home Assistant. Dlatego plik wydruku Bambu Lab i pamięć podręczna timelapse są przechowywane w `{cache_dir}`, gdzie nie są wyświetlane w przeglądarce multimediów i są uwzględniane w kopiach zapasowych konfiguracji.\n\nAby zachować pamięć podręczną w folderze multimediów, zmapuj `{media_dir}` do folderu na hoście (w przypadku Dockera dodaj wolumin taki jak `-v /path/on/host:{media_dir}`) i uruchom ponownie Home Assistant. Pamięć podręczna zostanie tam przeniesiona automatycznie, a komunikat zostanie usunięty."
+    },
+    "printer_not_on_account": {
+      "title": "{name} nie jest już na Twoim koncie Bambu",
+      "description": "Drukarki {name} ({serial}) nie było na liście drukarek na Twoim koncie Bambu. Jeżeli usunąłeś go z konta, usuń jego wpis z integracji Bambu Lab. Jeśli nadal należy do Ciebie, sprawdź, czy jest powiązany z tym samym kontem."
     }
   }
 }
