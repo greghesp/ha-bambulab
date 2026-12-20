@@ -51,6 +51,8 @@ def removed_devices(monkeypatch):
 
         coordinator = object.__new__(BambuDataUpdateCoordinator)
         coordinator._hass = coordinator.hass = MagicMock()
+        # Close the coroutine created by _request_reinitialize instead of leaving it unawaited.
+        coordinator.hass.async_create_task = lambda coro: coro.close()
         coordinator.config_entry = SimpleNamespace(
             entry_id=ENTRY_ID, data={"serial": "X6SERIAL", "device_type": "X1C"}
         )

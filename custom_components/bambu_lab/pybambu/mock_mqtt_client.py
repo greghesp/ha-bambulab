@@ -12,6 +12,9 @@ import os
 from collections.abc import Callable
 from typing import Any
 
+import paho.mqtt.client as mqtt
+from paho.mqtt.reasoncodes import PacketTypes
+
 from .const import LOGGER
 from .utils import safe_json_loads
 
@@ -57,13 +60,15 @@ class MockMQTTClient:
         """Simulate connecting to an MQTT broker."""
         self._connected = True
         if self._on_connect:
-            self._on_connect(None, None, {}, 0, None)
+            reason = mqtt.ReasonCode(PacketTypes.CONNACK, "Success")
+            self._on_connect(None, None, {}, reason, None)
 
     def disconnect(self) -> None:
         """Simulate disconnecting from an MQTT broker."""
         self._connected = False
         if self._on_disconnect:
-            self._on_disconnect(None, None, 0)
+            reason = mqtt.ReasonCode(PacketTypes.DISCONNECT, "Success")
+            self._on_disconnect(None, None, None, reason, None)
 
     def subscribe(self, topic: str, callback: Callable | None = None) -> None:
         """Subscribe to a topic and store the callback."""
