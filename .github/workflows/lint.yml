@@ -1,7 +1,9 @@
 name: Lint
 
 # Ruff on the lines each PR changes - see scripts/lint_changed_lines.py for
-# why it isn't a whole-repo check. Findings show as annotations on the diff.
+# why it isn't a whole-repo check. Findings show as annotations on the diff
+# (GitHub caps those at 10 per step), and all of them, with Ruff's suggested
+# formatting as a diff, in the job log and on the run's summary page.
 # Annotations come from workflow commands, not the API, so this works on
 # forked PRs with their read-only token.
 
