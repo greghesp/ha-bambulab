@@ -20,7 +20,7 @@ from homeassistant.core import (
 )
 from homeassistant.helpers import (
     entity_registry as er,
-    issue_registry
+    issue_registry,
 )
 
 from .account_discovery import account_issue_id, start_account_discovery
@@ -847,9 +847,8 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
 
     if config_entry.version == 2:
         # v3: fan entity unique_ids use the canonical description keys on every printer.
-        # Only swaptek printers had remapped unique_ids (via SWAPTEK_FAN_ENTITY_KEYS).
-        # Everyone else (including the X2D, whose override was display-only) is
-        # already canonical and needs no registry changes.
+        # Only swaptek printers had remapped unique_ids, everyone else (including the X2D,
+        # whose override was display-only) is already canonical and needs no registry changes.
         printer_type = config_entry.data["device_type"]
         if printer_type in SWAPTEK_TOOL_COUNT:
             serial = config_entry.data["serial"]

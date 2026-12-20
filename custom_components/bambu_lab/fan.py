@@ -13,6 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, LOGGER
 from .coordinator import BambuDataUpdateCoordinator
+from .definitions import _is_swaptek
 from .models import AirPurifierEntity, BambuLabEntity
 from .pybambu.const import SWAPTEK_TOOL_COUNT, FansEnum, Features, Printers
 
@@ -67,7 +68,7 @@ FANS: tuple[FanEntityDescription, ...] = (
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.SECONDARY_AUXILIARY),
         exists_fn=lambda coordinator: (
             coordinator.get_model().supports_feature(Features.SECONDARY_AUX_FAN)
-            and _is_swaptek(coordinator)
+            and not _is_swaptek(coordinator)
         ),
     ),
     # secondary = left (swaptek)
