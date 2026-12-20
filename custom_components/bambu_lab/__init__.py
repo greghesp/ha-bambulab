@@ -778,6 +778,20 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await async_setup_entry(hass, entry)
 
 
+# Swaptek registries hold the remapped keys (what SWAPTEK_FAN_ENTITY_KEYS produced).
+# Map them back to the canonical description keys.
+_SWAPTEK_LEGACY_TO_CANONICAL = {
+    "part_fan": "cooling_fan",
+    "right_aux_fan": "aux_fan",
+    "left_aux_fan": "secondary_aux_fan",
+    "part_fan_speed": "cooling_fan_speed",
+    "right_aux_fan_speed": "aux_fan_speed",
+    "left_aux_fan_speed": "secondary_aux_fan_speed",
+    "exhaust_fan": "chamber_fan",
+    "exhaust_fan_speed": "chamber_fan_speed",
+}
+
+
 async def async_migrate_entry(hass, config_entry: ConfigEntry):
     """Migrate old entry."""
     LOGGER.debug(f"async_migrate_entry {config_entry.version}")
@@ -790,6 +804,7 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
         return True
 
     LOGGER.debug("config_entry migration from version %s", config_entry.version)
+
     if config_entry.version == 1:
         old_data = {**config_entry.data}
         LOGGER.debug(f"OLD DATA: {async_redact_data(old_data, TO_REDACT)}")
@@ -821,9 +836,48 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
             else "",
         }
 
-        config_entry.version = CONFIG_VERSION
-        hass.config_entries.async_update_entry(config_entry, data=data, options=options)
+        hass.config_entries.async_update_entry(
+            config_entry, data=data, options=options, version=2
+        )
+        LOGGER.debug("Migration to version %s successful", config_entry.version)
 
+    if config_entry.version == 2:
+        # v3: fan entity unique_ids use the canonical description keys on every printer.
+        # Only swaptek printers had remapped unique_ids (via SWAPTEK_FAN_ENTITY_KEYS).
+        # Everyone else (including the X2D, whose override was display-only) is
+        # already canonical and needs no registry changes.
+        printer_type = config_entry.data["device_type"]
+        if printer_type in SWAPTEK_TOOL_COUNT:
+            serial = config_entry.data["serial"]
+            id_map = {
+                f"{serial}_{old}": f"{serial}_{new}"
+                for old, new in _SWAPTEK_LEGACY_TO_CANONICAL.items()
+            }
+            registry = er.async_get(hass)
+
+            @callback
+            def _migrate(reg_entry: er.RegistryEntry) -> dict[str, str] | None:
+                new_uid = id_map.get(reg_entry.unique_id)
+                if new_uid is None:
+                    return None
+                if registry.async_get_entity_id(
+                    reg_entry.domain, reg_entry.platform, new_uid
+                ):
+                    # A canonical entity already exists (e.g. created by a dev
+                    # build); drop the stale legacy one rather than collide.
+                    registry.async_remove(reg_entry.entity_id)
+                    return None
+                LOGGER.debug(
+                    "Migrating %s unique_id %s -> %s",
+                    reg_entry.entity_id,
+                    reg_entry.unique_id,
+                    new_uid,
+                )
+                return {"new_unique_id": new_uid}
+
+            await er.async_migrate_entries(hass, config_entry.entry_id, _migrate)
+
+        hass.config_entries.async_update_entry(config_entry, version=3)
         LOGGER.debug("Migration to version %s successful", config_entry.version)
 
     return True

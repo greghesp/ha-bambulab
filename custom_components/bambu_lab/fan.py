@@ -13,7 +13,6 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, LOGGER
 from .coordinator import BambuDataUpdateCoordinator
-from .definitions import SWAPTEK_FAN_ENTITY_KEYS, X2D_TRANSLATION_KEYS
 from .models import AirPurifierEntity, BambuLabEntity
 from .pybambu.const import SWAPTEK_TOOL_COUNT, FansEnum, Features, Printers
 
@@ -38,46 +37,64 @@ class BambuLabFanEntityDescription(
 FANS: tuple[FanEntityDescription, ...] = (
     BambuLabFanEntityDescription(
         key="cooling_fan",
-        translation_key="cooling_fan",
+        translation_key="part_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.PART_COOLING),
     ),
+    # aux = left (default)
     BambuLabFanEntityDescription(
         key="aux_fan",
-        translation_key="aux_fan",
+        translation_key="left_aux_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.AUXILIARY),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
-            Features.AUX_FAN
-        ),
-    ),
-    BambuLabFanEntityDescription(
-        key="chamber_fan",
-        translation_key="chamber_fan",
-        value_fn=lambda device: device.fans.get_fan_speed(FansEnum.CHAMBER),
         exists_fn=lambda coordinator: (
-            coordinator.get_model().info.device_type not in SWAPTEK_TOOL_COUNT
-            and coordinator.get_model().supports_feature(Features.CHAMBER_FAN)
+            coordinator.get_model().supports_feature(Features.AUX_FAN)
+            and coordinator.get_model().info.device_type not in SWAPTEK_TOOL_COUNT
         ),
     ),
+    # aux = right (swaptek)
+    BambuLabFanEntityDescription(
+        key="aux_fan",
+        translation_key="right_aux_fan",
+        value_fn=lambda device: device.fans.get_fan_speed(FansEnum.AUXILIARY),
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().supports_feature(Features.AUX_FAN)
+            and coordinator.get_model().info.device_type in SWAPTEK_TOOL_COUNT
+        ),
+    ),
+    # secondary = right (default)
     BambuLabFanEntityDescription(
         key="secondary_aux_fan",
-        translation_key="secondary_aux_fan",
+        translation_key="right_aux_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.SECONDARY_AUXILIARY),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
-            Features.SECONDARY_AUX_FAN
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().supports_feature(Features.SECONDARY_AUX_FAN)
+            and coordinator.get_model().info.device_type not in SWAPTEK_TOOL_COUNT
         ),
     ),
+    # secondary = left (swaptek)
     BambuLabFanEntityDescription(
-        key="exhaust_fan",
+        key="secondary_aux_fan",
+        translation_key="left_aux_fan",
+        value_fn=lambda device: device.fans.get_fan_speed(FansEnum.SECONDARY_AUXILIARY),
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().supports_feature(Features.SECONDARY_AUX_FAN)
+            and coordinator.get_model().info.device_type in SWAPTEK_TOOL_COUNT
+        ),
+    ),
+    # Exhaust fan (FansEnum.CHAMBER) on every printer
+    BambuLabFanEntityDescription(
+        key="chamber_fan",
         translation_key="exhaust_fan",
         value_fn=lambda device: device.fans.get_fan_speed(FansEnum.CHAMBER),
         exists_fn=lambda coordinator: (
             coordinator.get_model().info.device_type in SWAPTEK_TOOL_COUNT
+            or coordinator.get_model().supports_feature(Features.CHAMBER_FAN)
         ),
     ),
+    # H3C's separate chamber fan
     BambuLabFanEntityDescription(
         key="h3c_chamber_fan",
         translation_key="chamber_fan",
-        value_fn=lambda device: device.fans.get_fan_speed(FansEnum.H3C_CHAMBER),
+        value_fn=lambda device: device.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER),
         exists_fn=lambda coordinator: (
             coordinator.get_model().info.device_type == Printers.H3C
         ),
@@ -118,12 +135,7 @@ class BambuLabFan(BambuLabEntity, FanEntity):
         self.entity_description = description
         printer_type = coordinator.get_model().info.device_type
         key = description.key
-        if printer_type in SWAPTEK_TOOL_COUNT and key in SWAPTEK_FAN_ENTITY_KEYS:
-            key = SWAPTEK_FAN_ENTITY_KEYS[key]
-            self._attr_translation_key = key
         self._attr_unique_id = f"{config_entry.data['serial']}_{key}"
-        if printer_type == Printers.X2D:
-            self._attr_translation_key = X2D_TRANSLATION_KEYS[description.key]
         self._attr_supported_features = (
             FanEntityFeature.SET_SPEED
             | FanEntityFeature.TURN_ON
@@ -151,10 +163,10 @@ class BambuLabFan(BambuLabEntity, FanEntity):
             "chamber_fan": FansEnum.CHAMBER,
             "secondary_aux_fan": FansEnum.SECONDARY_AUXILIARY,
             "exhaust_fan": FansEnum.CHAMBER,
-            "h3c_chamber_fan": FansEnum.H3C_CHAMBER,
+            "h3c_chamber_fan": FansEnum.AMS3H_CHAMBER,
         }[self.entity_description.key]
         if (
-            fan == FansEnum.H3C_CHAMBER
+            fan == FansEnum.AMS3H_CHAMBER
             and not self.coordinator.get_model().fans.h3c_chamber_fan_controllable
         ):
             raise HomeAssistantError(
