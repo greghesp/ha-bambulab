@@ -1,18 +1,21 @@
-import logging
-import unittest
-from unittest.mock import call, MagicMock, patch
-from datetime import datetime, timezone
-import os
 import io
 import json
+import os
 import tempfile
 import time
+import unittest
+from datetime import UTC, datetime, timezone
+from pathlib import Path
+from unittest.mock import MagicMock, call, patch
 from zipfile import ZipFile
 
-from pathlib import Path
-
 from PIL import Image
-
+from pybambu.const import FansEnum, Features, Printers
+from pybambu.media_sources import (
+    Ftps990MediaSource,
+    RemoteMediaFile,
+    Tcp6000MediaSource,
+)
 from pybambu.models import (
     AMSList,
     Camera,
@@ -29,30 +32,24 @@ from pybambu.models import (
     StageAction,
     Temperature,
     ams_slot_name,
+    encode_illegal_filename_chars,
+    model_gcode_checksums,
+    model_title,
     normalize_ams_slot,
 )
 
-from pybambu.media_sources import (
-    Ftps990MediaSource,
-    RemoteMediaFile,
-    Tcp6000MediaSource,
-)
-from pybambu.const import FansEnum, Features, Printers
-from pybambu.media_sources import Ftps990MediaSource, RemoteMediaFile
-from pybambu.models import encode_illegal_filename_chars
-from datetime import timezone
 
 class TestPrintJob(unittest.TestCase):
     def setUp(self):
         self.client = MagicMock()
         self.print_job = PrintJob(self.client)
         # Load test data from P1P.json
-        with open(os.path.join(os.path.dirname(__file__), 'P1P.json'), 'r') as f:
+        with open(os.path.join(os.path.dirname(__file__), "P1P.json")) as f:
             self.test_data = json.load(f)
 
     def test_print_update_basic(self):
         # Test basic print update with minimal data
-        data = self.test_data['push_all']
+        data = self.test_data["push_all"]
 
         result = self.print_job.print_update(data)
         self.assertTrue(result)
@@ -89,7 +86,8 @@ class TestPrintJob(unittest.TestCase):
         self.assertEqual(ams_slot_name(128), "AMS HT 1")
         self.assertEqual(ams_slot_name(135), "AMS HT 8")
         # Anything else is not a real slot - 255 is reported when no AMS is in use.
-        self.assertIsNone(ams_slot_name(24))
+        # (24-27 are the AMS Lite of an A2L, see test_a2l_ams_lite_slots.py.)
+        self.assertIsNone(ams_slot_name(44))
         self.assertIsNone(ams_slot_name(127))
         self.assertIsNone(ams_slot_name(136))
         self.assertIsNone(ams_slot_name(255))
@@ -98,13 +96,16 @@ class TestPrintJob(unittest.TestCase):
     def test_ams_mapping_from_tray_mapping(self):
         # Real H2C job: AMS HT unit 129, then AMS unit 1 trays 1, 4 and 3, plus an unused filament.
         self.print_job.print_update({"mapping": [33024, 256, 259, 258, 65535]})
-        self.assertEqual(self.print_job.get_ams_mapping, [
-            {"ams": 129, "tray": 0},
-            {"ams": 1, "tray": 0},
-            {"ams": 1, "tray": 3},
-            {"ams": 1, "tray": 2},
-            None,
-        ])
+        self.assertEqual(
+            self.print_job.get_ams_mapping,
+            [
+                {"ams": 129, "tray": 0},
+                {"ams": 1, "tray": 0},
+                {"ams": 1, "tray": 3},
+                {"ams": 1, "tray": 2},
+                None,
+            ],
+        )
 
     def test_ams_mapping_external_spool(self):
         self.print_job.print_update({"mapping": [65280]})
@@ -113,11 +114,14 @@ class TestPrintJob(unittest.TestCase):
     def test_ams_mapping_falls_back_to_slot_indexes(self):
         # Printers without print.mapping only send ams_mapping with flat slot indexes.
         self.print_job.print_update({"ams_mapping": [5, 16, 0]})
-        self.assertEqual(self.print_job.get_ams_mapping, [
-            {"ams": 1, "tray": 1},
-            {"ams": 128, "tray": 0},
-            {"ams": 0, "tray": 0},
-        ])
+        self.assertEqual(
+            self.print_job.get_ams_mapping,
+            [
+                {"ams": 1, "tray": 1},
+                {"ams": 128, "tray": 0},
+                {"ams": 0, "tray": 0},
+            ],
+        )
 
     def test_ams_mapping_prefers_tray_mapping(self):
         self.print_job.print_update({"ams_mapping": [0], "mapping": [32768]})
@@ -143,12 +147,32 @@ class TestPrintJob(unittest.TestCase):
         self.client._device.external_spool[0].active = False
         self.client._device.external_spool[1].active = False
 
-        self.print_job._ams_print_lengths[3] = 0.45   # AMS 1 Tray 4
-        self.print_job._ams_print_lengths[17] = 16.06 # AMS HT 2
+        self.print_job._ams_print_lengths[3] = 0.45  # AMS 1 Tray 4
+        self.print_job._ams_print_lengths[17] = 16.06  # AMS HT 2
 
         self.assertEqual(
             self.print_job.get_print_lengths,
             {"AMS 1 Tray 4": 0.45, "AMS HT 2": 16.06},
+        )
+
+    def test_running_to_pause_fires_print_paused(self):
+        """A running print that pauses raises one paused event."""
+        self.print_job.gcode_state = "RUNNING"
+        self.print_job.print_update({"gcode_state": "PAUSE"})
+        self.client.callback.assert_any_call("event_print_paused")
+
+        self.client.callback.reset_mock()
+        self.print_job.print_update({"gcode_state": "PAUSE"})
+        self.assertNotIn(
+            call("event_print_paused"), self.client.callback.call_args_list
+        )
+
+    def test_pause_from_prepare_does_not_fire_print_paused(self):
+        """Only a pause during printing counts, matching the old alert."""
+        self.print_job.gcode_state = "PREPARE"
+        self.print_job.print_update({"gcode_state": "PAUSE"})
+        self.assertNotIn(
+            call("event_print_paused"), self.client.callback.call_args_list
         )
 
     def test_late_subtask_name_reloads_model_data(self):
@@ -247,11 +271,13 @@ class TestPrintJob(unittest.TestCase):
         """MQTT job identifiers are retained for model-data validation."""
         self.print_job.gcode_state = "RUNNING"
 
-        self.print_job.print_update({
-            "model_id": "US-current-model",
-            "task_id": "8291",
-            "plate_idx": 2,
-        })
+        self.print_job.print_update(
+            {
+                "model_id": "US-current-model",
+                "task_id": "8291",
+                "plate_idx": 2,
+            }
+        )
 
         self.assertEqual(self.print_job.model_id, "US-current-model")
         self.assertEqual(self.print_job.task_id, "8291")
@@ -283,7 +309,9 @@ class TestPrintJob(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             self.client.cache_path = temp_dir
 
-            def download_cover(_source, remote_file, local_path, progress_callback=None):
+            def download_cover(
+                _source, remote_file, local_path, progress_callback=None
+            ):
                 self.assertEqual(remote_file.path, "/data/Metadata/plate_1.png")
                 Path(local_path).parent.mkdir(parents=True, exist_ok=True)
                 Path(local_path).write_bytes(b"active-cover")
@@ -335,16 +363,20 @@ class TestPrintJob(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp_dir:
             self.client.cache_path = temp_dir
-            download, requested = self._tcp6000_metadata_download({
-                "/data/Metadata/slice_info.config": (
-                    b'<config><plate><metadata key="index" value="1" />'
-                    b'<object identify_id="1" name="Cube" skipped="false" />'
-                    b'<object identify_id="2" name="Hidden" skipped="false" />'
-                    b'</plate></config>'
-                ),
-                "/data/Metadata/pick_1.png": pick_bytes,
-            })
-            self.print_job._download_remote_file_atomic = MagicMock(side_effect=download)
+            download, requested = self._tcp6000_metadata_download(
+                {
+                    "/data/Metadata/slice_info.config": (
+                        b'<config><plate><metadata key="index" value="1" />'
+                        b'<object identify_id="1" name="Cube" skipped="false" />'
+                        b'<object identify_id="2" name="Hidden" skipped="false" />'
+                        b"</plate></config>"
+                    ),
+                    "/data/Metadata/pick_1.png": pick_bytes,
+                }
+            )
+            self.print_job._download_remote_file_atomic = MagicMock(
+                side_effect=download
+            )
 
             result = self.print_job._try_active_metadata_from_printer([source])
 
@@ -364,10 +396,14 @@ class TestPrintJob(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp_dir:
             self.client.cache_path = temp_dir
-            download, _ = self._tcp6000_metadata_download({
-                "/data/Metadata/pick_2.png": pick_bytes,
-            })
-            self.print_job._download_remote_file_atomic = MagicMock(side_effect=download)
+            download, _ = self._tcp6000_metadata_download(
+                {
+                    "/data/Metadata/pick_2.png": pick_bytes,
+                }
+            )
+            self.print_job._download_remote_file_atomic = MagicMock(
+                side_effect=download
+            )
 
             result = self.print_job._try_active_metadata_from_printer([source])
 
@@ -399,7 +435,9 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._close_remote_media_sources = close_sources
 
         self.assertTrue(self.print_job._async_download_task_data_from_printer_worker())
-        self.print_job._try_active_metadata_from_printer.assert_called_once_with(sources)
+        self.print_job._try_active_metadata_from_printer.assert_called_once_with(
+            sources
+        )
         # The TCP 6000 sources must still be open when the metadata fallback runs.
         close_sources.assert_called_once_with(sources)
 
@@ -421,17 +459,23 @@ class TestPrintJob(unittest.TestCase):
                 archive.writestr("Metadata/plate_2.png", b"active-plate-cover")
                 archive.writestr("Metadata/plate_4.png", b"stale-plate-cover")
                 archive.writestr("Metadata/plate_4.gcode", b"gcode")
-                archive.writestr("Metadata/plate_4.json", '{"bed_type": "textured_plate"}')
+                archive.writestr(
+                    "Metadata/plate_4.json", '{"bed_type": "textured_plate"}'
+                )
 
             sources = [MagicMock()]
             self.print_job._remote_media_sources = MagicMock(return_value=sources)
-            self.print_job._attempt_remote_model_download = MagicMock(return_value=model_path)
+            self.print_job._attempt_remote_model_download = MagicMock(
+                return_value=model_path
+            )
             self.print_job._close_remote_media_sources = MagicMock()
 
             result = self.print_job._async_download_task_data_from_printer_worker()
 
         self.assertTrue(result)
-        self.client._device.cover_image.set_image.assert_called_once_with(b"active-plate-cover")
+        self.client._device.cover_image.set_image.assert_called_once_with(
+            b"active-plate-cover"
+        )
 
     def test_active_cover_is_retried_when_x1c_media_is_not_ready(self):
         """X1C retries the active cover while its media endpoint starts up."""
@@ -466,8 +510,9 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._close_remote_media_sources = MagicMock()
         self.print_job._try_active_cover_from_printer = MagicMock(return_value=False)
 
-        with patch("pybambu.models.time.sleep"), patch(
-            "pybambu.models.time.monotonic", return_value=1000
+        with (
+            patch("pybambu.models.time.sleep"),
+            patch("pybambu.models.time.monotonic", return_value=1000),
         ):
             self.print_job._async_download_task_data_from_printer_worker()
 
@@ -502,13 +547,19 @@ class TestPrintJob(unittest.TestCase):
                 )
                 archive.writestr("Metadata/plate_1.png", b"cover")
                 archive.writestr("Metadata/plate_1.gcode", b"gcode")
-                archive.writestr("Metadata/plate_1.json", '{"bed_type": "textured_plate"}')
+                archive.writestr(
+                    "Metadata/plate_1.json", '{"bed_type": "textured_plate"}'
+                )
 
             self.print_job._remote_media_sources = MagicMock(return_value=[MagicMock()])
-            self.print_job._attempt_remote_model_download = MagicMock(return_value=model_path)
+            self.print_job._attempt_remote_model_download = MagicMock(
+                return_value=model_path
+            )
             self.print_job._close_remote_media_sources = MagicMock()
 
-            self.assertTrue(self.print_job._async_download_task_data_from_printer_worker())
+            self.assertTrue(
+                self.print_job._async_download_task_data_from_printer_worker()
+            )
 
         self.assertEqual(self.print_job.print_weight, 49.59)
         self.assertEqual(self.print_job.get_print_weights, {"External Spool": 49.59})
@@ -536,24 +587,28 @@ class TestPrintJob(unittest.TestCase):
                     '<config><plate><metadata key="index" value="1" />'
                     '<object identify_id="1" name="Cube" skipped="false" />'
                     '<object identify_id="2" name="Hidden" skipped="false" />'
-                    '</plate></config>',
+                    "</plate></config>",
                 )
                 archive.writestr("Metadata/plate_1.png", b"cover")
                 archive.writestr("Metadata/pick_1.png", pick_buf.getvalue())
                 archive.writestr("Metadata/plate_1.gcode", b"gcode")
-                archive.writestr("Metadata/plate_1.json", '{"bed_type": "textured_plate"}')
+                archive.writestr(
+                    "Metadata/plate_1.json", '{"bed_type": "textured_plate"}'
+                )
 
             self.print_job._remote_media_sources = MagicMock(return_value=[MagicMock()])
-            self.print_job._attempt_remote_model_download = MagicMock(return_value=model_path)
+            self.print_job._attempt_remote_model_download = MagicMock(
+                return_value=model_path
+            )
             self.print_job._close_remote_media_sources = MagicMock()
 
             with patch("pybambu.models.LOGGER") as logger:
-                self.assertTrue(self.print_job._async_download_task_data_from_printer_worker())
+                self.assertTrue(
+                    self.print_job._async_download_task_data_from_printer_worker()
+                )
 
         logged_errors = [str(c.args[0]) for c in logger.error.call_args_list]
-        self.assertFalse(
-            [m for m in logged_errors if "pick image" in m], logged_errors
-        )
+        self.assertFalse([m for m in logged_errors if "pick image" in m], logged_errors)
         self.assertEqual(self.print_job.get_printable_objects, {"1": "Cube"})
 
     def _parse_multi_plate_3mf(self, plate_idx, extra_covers=()):
@@ -574,34 +629,51 @@ class TestPrintJob(unittest.TestCase):
             with ZipFile(model_path, "w") as archive:
                 archive.writestr(
                     "Metadata/slice_info.config",
-                    '<config>'
+                    "<config>"
                     '<plate><metadata key="index" value="1" /><metadata key="weight" value="12.5" />'
                     '<filament id="1" type="PLA" used_m="4.2" used_g="12.5" /></plate>'
                     '<plate><metadata key="index" value="3" /><metadata key="weight" value="87.25" />'
                     '<filament id="1" type="PLA" used_m="29.1" used_g="87.25" /></plate>'
-                    '</config>',
+                    "</config>",
                 )
                 for plate, bed_type in (("1", "cool_plate"), ("3", "textured_plate")):
-                    archive.writestr(f"Metadata/plate_{plate}.png", f"plate-{plate}-cover".encode())
-                    archive.writestr(f"Metadata/plate_{plate}.gcode", f"plate-{plate}-gcode".encode())
-                    archive.writestr(f"Metadata/plate_{plate}.json", json.dumps({"bed_type": bed_type}))
+                    archive.writestr(
+                        f"Metadata/plate_{plate}.png", f"plate-{plate}-cover".encode()
+                    )
+                    archive.writestr(
+                        f"Metadata/plate_{plate}.gcode", f"plate-{plate}-gcode".encode()
+                    )
+                    archive.writestr(
+                        f"Metadata/plate_{plate}.json",
+                        json.dumps({"bed_type": bed_type}),
+                    )
                 for plate in extra_covers:
-                    archive.writestr(f"Metadata/plate_{plate}.png", f"plate-{plate}-cover".encode())
+                    archive.writestr(
+                        f"Metadata/plate_{plate}.png", f"plate-{plate}-cover".encode()
+                    )
 
             self.print_job._remote_media_sources = MagicMock(return_value=[MagicMock()])
-            self.print_job._attempt_remote_model_download = MagicMock(return_value=model_path)
+            self.print_job._attempt_remote_model_download = MagicMock(
+                return_value=model_path
+            )
             self.print_job._close_remote_media_sources = MagicMock()
 
-            self.assertTrue(self.print_job._async_download_task_data_from_printer_worker())
+            self.assertTrue(
+                self.print_job._async_download_task_data_from_printer_worker()
+            )
 
-            with open(os.path.join(temp_dir, self.print_job.gcode_file_downloaded), "rb") as gcode:
+            with open(
+                os.path.join(temp_dir, self.print_job.gcode_file_downloaded), "rb"
+            ) as gcode:
                 return gcode.read()
 
     def test_multi_plate_3mf_uses_active_plate_metadata(self):
         """Weight, filaments, gcode and bed come from the plate MQTT says is printing, not plate 1."""
         gcode = self._parse_multi_plate_3mf(plate_idx=3)
 
-        self.client._device.cover_image.set_image.assert_called_once_with(b"plate-3-cover")
+        self.client._device.cover_image.set_image.assert_called_once_with(
+            b"plate-3-cover"
+        )
         self.assertEqual(self.print_job.print_weight, 87.25)
         self.assertEqual(self.print_job.print_length, 29.1)
         self.assertEqual(self.print_job.get_print_weights, {"AMS 1 Tray 3": 87.25})
@@ -634,7 +706,9 @@ class TestPrintJob(unittest.TestCase):
         """With no plate_idx from MQTT the first plate is used, as before."""
         gcode = self._parse_multi_plate_3mf(plate_idx=0)
 
-        self.client._device.cover_image.set_image.assert_called_once_with(b"plate-1-cover")
+        self.client._device.cover_image.set_image.assert_called_once_with(
+            b"plate-1-cover"
+        )
         self.assertEqual(self.print_job.print_weight, 12.5)
         self.assertEqual(self.print_job.print_bed_type, "cool_plate")
         self.assertEqual(gcode, b"plate-1-gcode")
@@ -656,7 +730,9 @@ class TestPrintJob(unittest.TestCase):
         """
         gcode = self._parse_multi_plate_3mf(plate_idx=2, extra_covers=("2",))
 
-        self.client._device.cover_image.set_image.assert_called_once_with(b"plate-2-cover")
+        self.client._device.cover_image.set_image.assert_called_once_with(
+            b"plate-2-cover"
+        )
         self.assertEqual(self.print_job.print_weight, 12.5)
         self.assertEqual(self.print_job.print_bed_type, "cool_plate")
         self.assertEqual(gcode, b"plate-1-gcode")
@@ -706,7 +782,9 @@ class TestPrintJob(unittest.TestCase):
         self.assertTrue(self.print_job._async_download_task_data_from_printer_worker())
         self.assertEqual(self.print_job.print_weight, 32.85)
         self.assertEqual(self.print_job.print_bed_type, "textured_plate")
-        self.client._device.cover_image.set_image.assert_called_with(b"direct-plate-cover-bytes")
+        self.client._device.cover_image.set_image.assert_called_with(
+            b"direct-plate-cover-bytes"
+        )
 
     def test_direct_metadata_download_uses_pick_1_fallback(self):
         """Single-plate exports name the pick image pick_1.png even when the plate index differs."""
@@ -724,7 +802,7 @@ class TestPrintJob(unittest.TestCase):
                 callback(
                     b'<config><plate><metadata key="index" value="2" />'
                     b'<object identify_id="1" name="Cube" skipped="false" />'
-                    b'</plate></config>'
+                    b"</plate></config>"
                 )
             elif "pick_1.png" in cmd:
                 callback(pick_bytes)
@@ -754,7 +832,9 @@ class TestPrintJob(unittest.TestCase):
             source=Tcp6000MediaSource.name,
             storage="emmc",
         )
-        selected = self.print_job._select_model_files([tcp_file, ftps_file], ["all_models.gcode.3mf"])
+        selected = self.print_job._select_model_files(
+            [tcp_file, ftps_file], ["all_models.gcode.3mf"]
+        )
         self.assertEqual(len(selected), 2)
         self.assertEqual(selected[0].source, Ftps990MediaSource.name)
         self.assertEqual(selected[1].source, Tcp6000MediaSource.name)
@@ -768,7 +848,7 @@ class TestPrintJob(unittest.TestCase):
             old_time = time.time() - (25 * 60 * 60)
             os.utime(stale_part, (old_time, old_time))
 
-            self.print_job._prune_old_files(temp_dir, ['.3mf'], keep=-1)
+            self.print_job._prune_old_files(temp_dir, [".3mf"], keep=-1)
 
             self.assertFalse(stale_part.exists())
             self.assertTrue(recent_part.exists())
@@ -796,9 +876,15 @@ class TestPrintJob(unittest.TestCase):
 
             self.print_job._prune_old_files(
                 temp_dir,
-                ['.3mf'],
+                [".3mf"],
                 keep=1,
-                extra_extensions=['.jpg', '.jpeg', '.png', '.slice_info.config', '.gcode'],
+                extra_extensions=[
+                    ".jpg",
+                    ".jpeg",
+                    ".png",
+                    ".slice_info.config",
+                    ".gcode",
+                ],
             )
 
             self.assertFalse(old_model.exists())
@@ -806,7 +892,9 @@ class TestPrintJob(unittest.TestCase):
                 self.assertFalse(sidecar.exists())
             self.assertTrue(new_model.exists())
 
-    def _make_cached_model(self, directory, name, model_bytes, gcode_bytes, age_seconds):
+    def _make_cached_model(
+        self, directory, name, model_bytes, gcode_bytes, age_seconds
+    ):
         model = Path(directory) / f"{name}.3mf"
         gcode = Path(directory) / f"{name}.gcode"
         model.write_bytes(b"m" * model_bytes)
@@ -823,7 +911,12 @@ class TestPrintJob(unittest.TestCase):
             oldest = self._make_cached_model(temp_dir, "oldest", 300, 300, 30)
 
             self.print_job._prune_old_files(
-                temp_dir, ['.3mf'], keep=100, extra_extensions=['.gcode'], max_bytes=1500)
+                temp_dir,
+                [".3mf"],
+                keep=100,
+                extra_extensions=[".gcode"],
+                max_bytes=1500,
+            )
 
             for path in newest + middle:
                 self.assertTrue(path.exists(), path)
@@ -837,7 +930,12 @@ class TestPrintJob(unittest.TestCase):
             older = self._make_cached_model(temp_dir, "older", 10, 10, 20)
 
             self.print_job._prune_old_files(
-                temp_dir, ['.3mf'], keep=100, extra_extensions=['.gcode'], max_bytes=1000)
+                temp_dir,
+                [".3mf"],
+                keep=100,
+                extra_extensions=[".gcode"],
+                max_bytes=1000,
+            )
 
             for path in newest:
                 self.assertTrue(path.exists(), path)
@@ -850,17 +948,22 @@ class TestPrintJob(unittest.TestCase):
             oldest = self._make_cached_model(temp_dir, "oldest", 600, 0, 20)
 
             self.print_job._prune_old_files(
-                temp_dir, ['.3mf'], keep=-1, extra_extensions=['.gcode'], max_bytes=1000)
+                temp_dir, [".3mf"], keep=-1, extra_extensions=[".gcode"], max_bytes=1000
+            )
 
             self.assertTrue(newest[0].exists())
             self.assertFalse(oldest[0].exists())
 
     def test_prune_without_size_limit_is_count_only(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            models = [self._make_cached_model(temp_dir, f"m{i}", 5000, 5000, 10 * (i + 1)) for i in range(3)]
+            models = [
+                self._make_cached_model(temp_dir, f"m{i}", 5000, 5000, 10 * (i + 1))
+                for i in range(3)
+            ]
 
             self.print_job._prune_old_files(
-                temp_dir, ['.3mf'], keep=2, extra_extensions=['.gcode'])
+                temp_dir, [".3mf"], keep=2, extra_extensions=[".gcode"]
+            )
 
             self.assertTrue(models[0][0].exists())
             self.assertTrue(models[1][0].exists())
@@ -970,7 +1073,7 @@ class TestPrintJob(unittest.TestCase):
             media_type="model",
             source=Tcp6000MediaSource.name,
             storage="emmc",
-            modified=datetime(2026, 9, 21, 22, 42, tzinfo=timezone.utc),
+            modified=datetime(2026, 9, 21, 22, 42, tzinfo=UTC),
         )
         sdcard = RemoteMediaFile(
             name="dragon.gcode.3mf",
@@ -979,7 +1082,7 @@ class TestPrintJob(unittest.TestCase):
             media_type="model",
             source=Ftps990MediaSource.name,
             storage="external",
-            modified=datetime(2026, 9, 21, 22, 40, tzinfo=timezone.utc),
+            modified=datetime(2026, 9, 21, 22, 40, tzinfo=UTC),
         )
 
         selected = self.print_job._select_model_files(
@@ -998,7 +1101,7 @@ class TestPrintJob(unittest.TestCase):
                 media_type="model",
                 source=Tcp6000MediaSource.name,
                 storage="emmc",
-                modified=datetime(2026, 9, 22, 10, 0, tzinfo=timezone.utc),
+                modified=datetime(2026, 9, 22, 10, 0, tzinfo=UTC),
             ),
             RemoteMediaFile(
                 name="widget.gcode.3mf",
@@ -1007,7 +1110,7 @@ class TestPrintJob(unittest.TestCase):
                 media_type="model",
                 source=Ftps990MediaSource.name,
                 storage="external",
-                modified=datetime(2026, 9, 22, 9, 0, tzinfo=timezone.utc),
+                modified=datetime(2026, 9, 22, 9, 0, tzinfo=UTC),
             ),
             RemoteMediaFile(
                 name="widget.gcode.3mf",
@@ -1016,7 +1119,7 @@ class TestPrintJob(unittest.TestCase):
                 media_type="model",
                 source=Ftps990MediaSource.name,
                 storage="external",
-                modified=datetime(2026, 9, 22, 8, 0, tzinfo=timezone.utc),
+                modified=datetime(2026, 9, 22, 8, 0, tzinfo=UTC),
             ),
         ]
 
@@ -1035,7 +1138,7 @@ class TestPrintJob(unittest.TestCase):
             media_type="model",
             source=Tcp6000MediaSource.name,
             storage="emmc",
-            modified=datetime(2026, 9, 21, 22, 42, tzinfo=timezone.utc),
+            modified=datetime(2026, 9, 21, 22, 42, tzinfo=UTC),
         )
         sdcard = RemoteMediaFile(
             name="dragon.gcode.3mf",
@@ -1044,7 +1147,7 @@ class TestPrintJob(unittest.TestCase):
             media_type="model",
             source=Ftps990MediaSource.name,
             storage="external",
-            modified=datetime(2026, 9, 21, 22, 40, tzinfo=timezone.utc),
+            modified=datetime(2026, 9, 21, 22, 40, tzinfo=UTC),
         )
 
         tcp_source = MagicMock()
@@ -1061,12 +1164,65 @@ class TestPrintJob(unittest.TestCase):
             # Mirrors the real wrapper, which logs and returns None on failure.
             return None if remote_file is emmc else "/cache/prints/dragon.gcode.3mf"
 
-        self.print_job._download_model_file_from_remote = MagicMock(side_effect=download)
+        self.print_job._download_model_file_from_remote = MagicMock(
+            side_effect=download
+        )
 
         result = self.print_job._attempt_remote_model_download([tcp_source, ftp_source])
 
         self.assertEqual("/cache/prints/dragon.gcode.3mf", result)
         self.assertEqual(2, self.print_job._download_model_file_from_remote.call_count)
+
+    def test_remote_model_progress_is_throttled_and_logs_completion(self):
+        """Progress updates are throttled without suppressing the final 100%."""
+        remote_file = RemoteMediaFile(
+            name="dragon.gcode.3mf",
+            path="/dragon.gcode.3mf",
+            size=1000,
+            media_type="model",
+            source=Ftps990MediaSource.name,
+            storage="external",
+            modified=datetime(2026, 9, 21, 22, 40, tzinfo=timezone.utc),  # noqa: UP017
+        )
+        source = MagicMock()
+        progress_updates = []
+
+        def download(*args, progress_callback=None, **kwargs):
+            for percentage in (0, 20, 50, 60, 100):
+                progress_callback(percentage)
+            return remote_file.size
+
+        with tempfile.TemporaryDirectory() as cache_dir:
+            self.client.cache_path = cache_dir
+            self.print_job._download_remote_file_atomic = MagicMock(
+                side_effect=download
+            )
+            with (
+                patch(
+                    "pybambu.models.time.monotonic",
+                    side_effect=[0.0, 1.0, 9.0, 10.0, 10.1],
+                ),
+                patch("pybambu.models.LOGGER.debug") as debug,
+            ):
+                result = self.print_job._download_model_file_from_remote(
+                    source, remote_file, progress_callback=progress_updates.append
+                )
+
+        self.assertIsNotNone(result)
+        self.assertEqual([0, 20, 50, 60, 100], progress_updates)
+        progress_messages = [
+            call.args[0]
+            for call in debug.call_args_list
+            if call.args and call.args[0].startswith("Remote model download progress:")
+        ]
+        self.assertEqual(
+            [
+                "Remote model download progress: 0%",
+                "Remote model download progress: 60%",
+                "Remote model download progress: 100%",
+            ],
+            progress_messages,
+        )
 
     def test_failed_remote_download_does_not_leave_download_percentage_at_zero(self):
         """A failed download must not leave the sensor stuck below 100 (issue #2233)."""
@@ -1077,16 +1233,20 @@ class TestPrintJob(unittest.TestCase):
             media_type="model",
             source=Ftps990MediaSource.name,
             storage="external",
-            modified=datetime(2026, 9, 21, 22, 40, tzinfo=timezone.utc),
+            modified=datetime(2026, 9, 21, 22, 40, tzinfo=UTC),
         )
         source = MagicMock()
         source.name = Ftps990MediaSource.name
 
         with tempfile.TemporaryDirectory() as cache_dir:
             self.client.cache_path = cache_dir
-            self.print_job._download_remote_file_atomic = MagicMock(side_effect=OSError("connection reset"))
+            self.print_job._download_remote_file_atomic = MagicMock(
+                side_effect=OSError("connection reset")
+            )
 
-            result = self.print_job._download_model_file_from_remote(source, remote_file)
+            result = self.print_job._download_model_file_from_remote(
+                source, remote_file
+            )
 
         self.assertIsNone(result)
         self.assertEqual(100, self.print_job.model_download_percentage)
@@ -1099,7 +1259,9 @@ class TestPrintJob(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as cache_dir:
             self.client.cache_path = cache_dir
-            result = self.print_job._attempt_ftp_download_of_file(ftp, "/dragon.gcode.3mf")
+            result = self.print_job._attempt_ftp_download_of_file(
+                ftp, "/dragon.gcode.3mf"
+            )
 
         self.assertIsNone(result)
         self.assertEqual(100, self.print_job.model_download_percentage)
@@ -1113,7 +1275,7 @@ class TestPrintJob(unittest.TestCase):
             media_type="model",
             source=Ftps990MediaSource.name,
             storage="external",
-            modified=datetime(2026, 9, 22, 12, 0, tzinfo=timezone.utc),
+            modified=datetime(2026, 9, 22, 12, 0, tzinfo=UTC),
         )
         unrelated = RemoteMediaFile(
             name="unrelated.3mf",
@@ -1122,7 +1284,7 @@ class TestPrintJob(unittest.TestCase):
             media_type="model",
             source=Ftps990MediaSource.name,
             storage="external",
-            modified=datetime(2026, 9, 22, 11, 0, tzinfo=timezone.utc),
+            modified=datetime(2026, 9, 22, 11, 0, tzinfo=UTC),
         )
 
         self.print_job._subtask_name = ""
@@ -1233,7 +1395,9 @@ class TestPrintJob(unittest.TestCase):
         """The printer's own 3mf is authoritative for a local print, as it already is for the cover."""
         self.client.ftp_enabled = True
         self.client.bambu_cloud.auth_token = "token"
-        self.client.bambu_cloud.get_latest_task_for_printer.return_value = self._stale_cloud_task()
+        self.client.bambu_cloud.get_latest_task_for_printer.return_value = (
+            self._stale_cloud_task()
+        )
         self.print_job._print_type = "local"
         self.print_job.print_weight = 0
 
@@ -1245,7 +1409,9 @@ class TestPrintJob(unittest.TestCase):
         """A stale task's amsDetailMapping would charge the wrong tray."""
         self.client.ftp_enabled = True
         self.client.bambu_cloud.auth_token = "token"
-        self.client.bambu_cloud.get_latest_task_for_printer.return_value = self._stale_cloud_task()
+        self.client.bambu_cloud.get_latest_task_for_printer.return_value = (
+            self._stale_cloud_task()
+        )
         self.print_job._print_type = "local"
 
         self.print_job._download_task_data_from_cloud()
@@ -1256,7 +1422,9 @@ class TestPrintJob(unittest.TestCase):
         """A sent job has no other weight source, so the cloud task must still be used."""
         self.client.ftp_enabled = True
         self.client.bambu_cloud.auth_token = "token"
-        self.client.bambu_cloud.get_latest_task_for_printer.return_value = self._stale_cloud_task()
+        self.client.bambu_cloud.get_latest_task_for_printer.return_value = (
+            self._stale_cloud_task()
+        )
         self.print_job._print_type = "cloud"
 
         self.print_job._download_task_data_from_cloud()
@@ -1284,7 +1452,9 @@ class TestPrintJob(unittest.TestCase):
         """Without FTP there is no 3mf to read, so the cloud task remains the only source."""
         self.client.ftp_enabled = False
         self.client.bambu_cloud.auth_token = "token"
-        self.client.bambu_cloud.get_latest_task_for_printer.return_value = self._stale_cloud_task()
+        self.client.bambu_cloud.get_latest_task_for_printer.return_value = (
+            self._stale_cloud_task()
+        )
         self.print_job._print_type = "local"
 
         self.print_job._download_task_data_from_cloud()
@@ -1295,9 +1465,11 @@ class TestPrintJob(unittest.TestCase):
         """A stale task's start time would be counted as usage hours at print end (#2242)."""
         self.client.ftp_enabled = True
         self.client.bambu_cloud.auth_token = "token"
-        self.client.bambu_cloud.get_latest_task_for_printer.return_value = self._stale_cloud_task()
+        self.client.bambu_cloud.get_latest_task_for_printer.return_value = (
+            self._stale_cloud_task()
+        )
         self.print_job._print_type = "local"
-        generated_start = datetime(2026, 11, 11, 9, 0, tzinfo=timezone.utc)
+        generated_start = datetime(2026, 11, 11, 9, 0, tzinfo=UTC)
         self.print_job.start_time = generated_start
         self.print_job.end_time = None
 
@@ -1309,21 +1481,27 @@ class TestPrintJob(unittest.TestCase):
     def test_cloud_task_times_are_still_applied_to_a_cloud_print(self):
         self.client.ftp_enabled = True
         self.client.bambu_cloud.auth_token = "token"
-        self.client.bambu_cloud.get_latest_task_for_printer.return_value = self._stale_cloud_task()
+        self.client.bambu_cloud.get_latest_task_for_printer.return_value = (
+            self._stale_cloud_task()
+        )
         self.print_job._print_type = "cloud"
         end_from_remaining_time = datetime.fromisoformat("2026-09-23T16:00:00+00:00")
         self.print_job.end_time = end_from_remaining_time
 
         self.print_job._download_task_data_from_cloud()
 
-        self.assertEqual(datetime(2026, 9, 23, 14, 32, tzinfo=timezone.utc), self.print_job.start_time)
+        self.assertEqual(
+            datetime(2026, 9, 23, 14, 32, tzinfo=UTC), self.print_job.start_time
+        )
         # A running task's endTime is only a placeholder (#2388).
         self.assertEqual(end_from_remaining_time, self.print_job.end_time)
 
     def test_usage_hours_count_whole_days_of_a_long_print(self):
         """timedelta.seconds drops the days, so a 26 hour print used to add 2 hours."""
-        from pybambu.utils import get_end_time
         from datetime import timedelta
+
+        from pybambu.utils import get_end_time
+
         self.client._device.info.usage_hours = 0.0
         self.print_job.gcode_state = "RUNNING"
         self.print_job.start_time = get_end_time(0) - timedelta(hours=26)
@@ -1331,6 +1509,7 @@ class TestPrintJob(unittest.TestCase):
         self.print_job.print_update({"gcode_state": "FINISH"})
 
         self.assertAlmostEqual(26.0, self.client._device.info.usage_hours, delta=0.05)
+
 
 class TestInfo(unittest.TestCase):
     def setUp(self):
@@ -1342,19 +1521,19 @@ class TestInfo(unittest.TestCase):
         self.client._device.extruder = Extruder(self.client._device)
 
         # Load test data from P1P.json
-        with open(os.path.join(os.path.dirname(__file__), 'P1P.json'), 'r') as f:
+        with open(os.path.join(os.path.dirname(__file__), "P1P.json")) as f:
             self.test_data = json.load(f)
 
     def test_info_update_basic(self):
         # Test basic info update
-        data = self.test_data['get_version']
+        data = self.test_data["get_version"]
 
         self.info.info_update(data)
         self.assertEqual(self.info.sw_ver, "01.07.00.00")
 
     def test_info_update_nozzle(self):
         # Test basic info update
-        data = self.test_data['push_all']
+        data = self.test_data["push_all"]
 
         self.client._device.extruder.print_update(data)
         self.info.print_update(data)
@@ -1366,8 +1545,8 @@ class TestInfo(unittest.TestCase):
         # Regression test for https://github.com/greghesp/ha-bambulab/issues/2057
         # The printer can send "upgrade_state": null (rather than omitting the key)
         # which must not raise AttributeError: 'NoneType' object has no attribute 'get'.
-        data = dict(self.test_data['push_all'])
-        data['upgrade_state'] = None
+        data = dict(self.test_data["push_all"])
+        data["upgrade_state"] = None
 
         # Should not raise.
         self.info.print_update(data)
@@ -1380,11 +1559,12 @@ class TestInfo(unittest.TestCase):
         # Same explicit-null issue can occur for the "net" key used for IP address discovery.
         # Force the code path that reads "net" (it's skipped when force_ip is enabled).
         self.info._force_ip = False
-        data = dict(self.test_data['push_all'])
-        data['net'] = None
+        data = dict(self.test_data["push_all"])
+        data["net"] = None
 
         # Should not raise.
         self.info.print_update(data)
+
 
 class TestCamera(unittest.TestCase):
     def setUp(self):
@@ -1393,17 +1573,18 @@ class TestCamera(unittest.TestCase):
         self.client._enable_camera = False
 
         # Load test data from P1P.json
-        with open(os.path.join(os.path.dirname(__file__), 'P1P.json'), 'r') as f:
+        with open(os.path.join(os.path.dirname(__file__), "P1P.json")) as f:
             self.test_data = json.load(f)
 
     def test_camera_update_ipcam_none(self):
         # Same explicit-null issue can occur for the "ipcam" key.
-        data = dict(self.test_data['push_all'])
-        data['ipcam'] = None
+        data = dict(self.test_data["push_all"])
+        data["ipcam"] = None
 
         # Should not raise.
         result = self.camera.print_update(data)
         self.assertFalse(result)
+
 
 class TestStageAction(unittest.TestCase):
     def test_stage_update_stage_none(self):
@@ -1418,10 +1599,14 @@ class TestStageAction(unittest.TestCase):
         # A cancelled print reports gcode_state FAILED, but the printer keeps
         # sending the stage it was in when the print was cancelled.
         stage_action = StageAction()
-        stage_action.print_update({"print_type": "cloud", "gcode_state": "PREPARE", "stg_cur": 54})
+        stage_action.print_update(
+            {"print_type": "cloud", "gcode_state": "PREPARE", "stg_cur": 54}
+        )
         self.assertEqual(stage_action.description, "waiting_for_heatbed_temperature")
 
-        stage_action.print_update({"print_type": "idle", "gcode_state": "FAILED", "stg_cur": 54})
+        stage_action.print_update(
+            {"print_type": "idle", "gcode_state": "FAILED", "stg_cur": 54}
+        )
         self.assertEqual(stage_action.description, "idle")
 
         # Later partial updates without gcode_state keep it idle.
@@ -1429,7 +1614,9 @@ class TestStageAction(unittest.TestCase):
         self.assertEqual(stage_action.description, "idle")
 
         # The next print reports its stages again.
-        stage_action.print_update({"print_type": "cloud", "gcode_state": "PREPARE", "stg_cur": 2})
+        stage_action.print_update(
+            {"print_type": "cloud", "gcode_state": "PREPARE", "stg_cur": 2}
+        )
         self.assertEqual(stage_action.description, "heatbed_preheating")
 
     def test_stage_zero_at_boot_is_idle(self):
@@ -1478,25 +1665,27 @@ class TestAMSList(unittest.TestCase):
         self.info = Info(self.client)
         self.ams_list = AMSList(self.client)
         # Load test data from P1P.json
-        with open(os.path.join(os.path.dirname(__file__), 'P1P.json'), 'r') as f:
+        with open(os.path.join(os.path.dirname(__file__), "P1P.json")) as f:
             self.test_data = json.load(f)
         # Load H2D test data
-        with open(os.path.join(os.path.dirname(__file__), 'H2D.json'), 'r') as f:
+        with open(os.path.join(os.path.dirname(__file__), "H2D.json")) as f:
             self.h2d_data = json.load(f)
         # Load 2AMS1-1AMS2-1AMSHT test data
-        with open(os.path.join(os.path.dirname(__file__), '2AMS1-1AMS2-1AMSHT.json'), 'r') as f:
+        with open(
+            os.path.join(os.path.dirname(__file__), "2AMS1-1AMS2-1AMSHT.json")
+        ) as f:
             self.multi_ams_data = json.load(f)
 
     def test_ams_info_update(self):
         # Test AMS info update
-        data = self.test_data['get_version']
+        data = self.test_data["get_version"]
 
         self.ams_list.info_update(data)
         self.assertIn(0, self.ams_list.data)
         self.assertEqual(self.ams_list.data[0].sw_version, "00.00.06.49")
 
     def test_ams_info_update_reports_identity_changes(self):
-        data = self.test_data['get_version']
+        data = self.test_data["get_version"]
 
         self.assertTrue(self.ams_list.info_update(data))
         self.assertFalse(self.ams_list.info_update(data))
@@ -1509,17 +1698,20 @@ class TestAMSList(unittest.TestCase):
 
         # A full status push can arrive before version metadata and creates an AMS
         # placeholder with no serial/model identity.
-        device.print_update(self.test_data['push_all'])
+        device.print_update(self.test_data["push_all"])
         self.assertIn(0, device.ams.data)
         self.assertEqual(device.ams.data[0].serial, "")
         self.assertEqual(device.ams.data[0].model, "Unknown")
 
         # Simulate the first get_version response being incomplete (printer module
         # present, AMS module omitted). Startup still becomes ready at this point.
-        incomplete_version = json.loads(json.dumps(self.test_data['get_version']))
-        incomplete_version['module'] = [
-            module for module in incomplete_version.get('module', [])
-            if not module.get('name', '').startswith(('ams/', 'ams_f1/', 'n3f/', 'n3s/'))
+        incomplete_version = json.loads(json.dumps(self.test_data["get_version"]))
+        incomplete_version["module"] = [
+            module
+            for module in incomplete_version.get("module", [])
+            if not module.get("name", "").startswith(
+                ("ams/", "ams_f1/", "n3f/", "n3s/")
+            )
         ]
         device.info_update(incomplete_version)
         self.assertTrue(device.has_full_printer_data)
@@ -1528,7 +1720,7 @@ class TestAMSList(unittest.TestCase):
 
         # A later complete version response fills in the real AMS identity. This
         # must fire ready again so the coordinator reruns entity registration.
-        device.info_update(self.test_data['get_version'])
+        device.info_update(self.test_data["get_version"])
         self.assertNotEqual(device.ams.data[0].serial, "")
         self.assertNotEqual(device.ams.data[0].model, "Unknown")
         self.assertEqual(
@@ -1538,7 +1730,7 @@ class TestAMSList(unittest.TestCase):
 
     def test_ams_print_update(self):
         # Test AMS print update
-        data = self.test_data['push_all']
+        data = self.test_data["push_all"]
 
         result = self.client._device.extruder.print_update(data)
         result = self.ams_list.print_update(data)
@@ -1547,19 +1739,21 @@ class TestAMSList(unittest.TestCase):
 
     def test_ams_status_from_push_all(self):
         # P1P.json reports ams_status 768 (0x0300, "assist") with slot 1 of AMS 0 loaded and the print failed
-        data = self.test_data['push_all']
+        data = self.test_data["push_all"]
 
         self.client._device.extruder.print_update(data)
         self.ams_list.print_update(data)
         self.assertEqual(self.ams_list.data[0].status, "filament_loaded")
 
     def test_ams_status_filament_change_steps(self):
-        data = self.test_data['push_all']
+        data = self.test_data["push_all"]
         self.client._device.extruder.print_update(data)
         self.ams_list.print_update(data)
 
         # Captured on a P1S mid print: swapping from slot 1 to slot 4 of AMS 0, cutting step
-        self.ams_list.print_update({"ams_status": 259, "ams": {"tray_now": "0", "tray_tar": "3"}})
+        self.ams_list.print_update(
+            {"ams_status": 259, "ams": {"tray_now": "0", "tray_tar": "3"}}
+        )
         self.assertEqual(self.ams_list.data[0].status, "cutting_filament")
 
         self.assertTrue(self.ams_list.print_update({"ams_status": 0x0107}))
@@ -1580,17 +1774,21 @@ class TestAMSList(unittest.TestCase):
         self.assertEqual(self.ams_list.data[0].status, "unknown")
 
     def test_ams_status_filament_change_only_on_involved_units(self):
-        self.ams_list.info_update(self.multi_ams_data['get_version'])
+        self.ams_list.info_update(self.multi_ams_data["get_version"])
 
         # Unload from AMS 0 slot 2 and load AMS 1 slot 2: the other units stay idle
-        self.ams_list.print_update({"ams_status": 0x0107, "ams": {"tray_now": "1", "tray_tar": "5"}})
+        self.ams_list.print_update(
+            {"ams_status": 0x0107, "ams": {"tray_now": "1", "tray_tar": "5"}}
+        )
         self.assertEqual(self.ams_list.data[0].status, "purging_old_filament")
         self.assertEqual(self.ams_list.data[1].status, "purging_old_filament")
         self.assertEqual(self.ams_list.data[2].status, "idle")
         self.assertEqual(self.ams_list.data[128].status, "idle")
 
         # Once loaded, only the unit feeding the extruder reports the filament as loaded
-        self.ams_list.print_update({"ams_status": 0x0300, "ams": {"tray_now": "5", "tray_tar": "5"}})
+        self.ams_list.print_update(
+            {"ams_status": 0x0300, "ams": {"tray_now": "5", "tray_tar": "5"}}
+        )
         self.assertEqual(self.ams_list.data[0].status, "idle")
         self.assertEqual(self.ams_list.data[1].status, "filament_loaded")
         self.assertEqual(self.ams_list.data[2].status, "idle")
@@ -1604,9 +1802,11 @@ class TestAMSList(unittest.TestCase):
     def test_ams_status_external_spool_change_is_reported_at_printer_level(self):
         # An external spool load/unload involves no AMS unit, so the units stay idle but the
         # printer-level status still reports the step (#2307)
-        self.ams_list.info_update(self.multi_ams_data['get_version'])
+        self.ams_list.info_update(self.multi_ams_data["get_version"])
 
-        self.ams_list.print_update({"ams_status": 0x0103, "ams": {"tray_now": "254", "tray_tar": "254"}})
+        self.ams_list.print_update(
+            {"ams_status": 0x0103, "ams": {"tray_now": "254", "tray_tar": "254"}}
+        )
         self.assertEqual(self.ams_list.status, "cutting_filament")
         for index in self.ams_list.data:
             self.assertEqual(self.ams_list.data[index].status, "idle")
@@ -1618,14 +1818,22 @@ class TestAMSList(unittest.TestCase):
         self.assertEqual(self.ams_list.status, "idle")
 
     def _push_extruder(self, snow, star, **fields):
-        data = {"device": {"extruder": {"state": 1, "info": [{"id": 0, "snow": snow, "star": star}]}}, **fields}
+        data = {
+            "device": {
+                "extruder": {
+                    "state": 1,
+                    "info": [{"id": 0, "snow": snow, "star": star}],
+                }
+            },
+            **fields,
+        }
         self.client._device.extruder.print_update(data)
         self.ams_list.print_update(data)
 
     def test_active_tray_on_single_nozzle_while_a_print_starts(self):
         # snow/star as an X1C with one AMS reported them from idle to feeding. The external spool has
         # filament set but isn't feeding, so it must not show up as the active tray (#1963)
-        self.ams_list.info_update(self.multi_ams_data['get_version'])
+        self.ams_list.info_update(self.multi_ams_data["get_version"])
 
         self._push_extruder(snow=0xFFFF, star=0xFF)
         self.assertIsNone(self.ams_list.active_tray)
@@ -1644,7 +1852,7 @@ class TestAMSList(unittest.TestCase):
 
     def test_extruder_bare_255_is_no_tray_rather_than_ams_0(self):
         # The capture is idle with nothing loaded: snow 0xFFFF and star 0xFF
-        data = self.multi_ams_data['push_all']
+        data = self.multi_ams_data["push_all"]
         self.client._device.extruder.print_update(data)
         self.ams_list.print_update(data)
         self.assertEqual(self.ams_list.target_ams_index, 255)
@@ -1654,7 +1862,7 @@ class TestAMSList(unittest.TestCase):
         self.assertFalse(self.ams_list.data[0].active)
 
     def test_ams_status_unload_is_not_shown_on_ams_0(self):
-        self.ams_list.info_update(self.multi_ams_data['get_version'])
+        self.ams_list.info_update(self.multi_ams_data["get_version"])
 
         # Unload AMS 1 slot 2, with nothing to load afterwards
         self._push_extruder(snow=0x0101, star=0xFF, ams_status=0x0103)
@@ -1674,7 +1882,7 @@ class TestAMSList(unittest.TestCase):
 
     def test_h2d_ams_detection(self):
         # Test that two AMS files are properly detected from H2D.json
-        data = self.h2d_data['push_all']
+        data = self.h2d_data["push_all"]
 
         result = self.client._device.extruder.print_update(data)
         result = self.ams_list.print_update(data)
@@ -1704,7 +1912,7 @@ class TestAMSList(unittest.TestCase):
         self.assertEqual(tray0.tray_weight, "1000")
 
     def test_h2d_ams_connected_nozzle(self):
-        data = self.h2d_data['push_all']
+        data = self.h2d_data["push_all"]
         self.client._device.extruder.print_update(data)
         self.ams_list.print_update(data)
 
@@ -1712,21 +1920,33 @@ class TestAMSList(unittest.TestCase):
         self.assertEqual(self.ams_list.data[128].connected_nozzle, "right")
 
     def test_unloaded_active_nozzle_has_no_active_tray(self):
-        self.ams_list.print_update({"device": {"extruder": {"info": [
-            {"id": 0, "snow": 0xFFFF},
-            {"id": 1, "snow": 0xFEFF},
-        ]}}})
+        self.ams_list.print_update(
+            {
+                "device": {
+                    "extruder": {
+                        "info": [
+                            {"id": 0, "snow": 0xFFFF},
+                            {"id": 1, "snow": 0xFEFF},
+                        ]
+                    }
+                }
+            }
+        )
 
-        self.client._device.extruder.print_update({"device": {"extruder": {"state": 0x02}}})
+        self.client._device.extruder.print_update(
+            {"device": {"extruder": {"state": 0x02}}}
+        )
         self.assertIsNone(self.ams_list.active_tray)
-        self.client._device.extruder.print_update({"device": {"extruder": {"state": 0x12}}})
+        self.client._device.extruder.print_update(
+            {"device": {"extruder": {"state": 0x12}}}
+        )
         self.assertIsNone(self.ams_list.active_tray)
 
     def test_multi_ams_detection(self):
         # Test detection of 4 different AMS instances (2 AMS, 1 AMS 2 Pro, 1 AMS HT)
 
         # First initialize the version data as we get the model names from that.
-        data = self.multi_ams_data['get_version']
+        data = self.multi_ams_data["get_version"]
         result = self.ams_list.info_update(data)
 
         # Verify all four AMS instances are detected
@@ -1746,9 +1966,8 @@ class TestAMSList(unittest.TestCase):
         self.assertEqual(ams2.model, "AMS 2 Pro")  # Verify model name
         self.assertEqual(ams_ht.model, "AMS HT")  # Verify model name
 
-
         # Now that we have the models, we can populate the sensor data from the payload.
-        data = self.multi_ams_data['push_all']
+        data = self.multi_ams_data["push_all"]
 
         result = self.client._device.extruder.print_update(data)
         result = self.ams_list.print_update(data)
@@ -1800,8 +2019,8 @@ class TestAMSList(unittest.TestCase):
         self.assertEqual(tray0.color, "000000FF")
         self.assertEqual(tray0.tray_weight, "1000")
 
-class TestHms(unittest.TestCase):
 
+class TestHms(unittest.TestCase):
     def setUp(self):
         self.client = MagicMock()
         self.hms = HMSList(self.client)
@@ -1852,7 +2071,9 @@ class TestHms(unittest.TestCase):
         self.client._device.info.device_type = Printers.X1C
         self.client.user_language = "en"
 
-        self.assertTrue(self.hms.print_update({"hms": [{"attr": 201327360, "code": 196615}]}))
+        self.assertTrue(
+            self.hms.print_update({"hms": [{"attr": 201327360, "code": 196615}]})
+        )
         self.assertEqual(1, self.hms.error_count)
         self.assertEqual("HMS_0C00_0300_0003_0007", self.hms.errors["1-Code"])
         self.client.callback.assert_called_once_with("event_printer_error")
@@ -1867,13 +2088,16 @@ class TestHms(unittest.TestCase):
         self.assertTrue(result)
         self.client.callback.assert_called_once_with("event_printer_error")
         self.assertEqual(1, self.hms.error_count)
-        self.assertDictEqual(self.hms.errors, {
-            "Count": 1,
-            "1-Code": "HMS_0300_0100_0001_0007",
-            "1-Error": "The heatbed temperature is abnormal; the sensor may have an open circuit.",
-            "1-Wiki": "https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0100_0001_0007",
-            "1-Severity": "fatal"
-            })
+        self.assertDictEqual(
+            self.hms.errors,
+            {
+                "Count": 1,
+                "1-Code": "HMS_0300_0100_0001_0007",
+                "1-Error": "The heatbed temperature is abnormal; the sensor may have an open circuit.",
+                "1-Wiki": "https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0100_0001_0007",
+                "1-Severity": "fatal",
+            },
+        )
 
     def test_error_french(self):
         """When the user language is French, an HMS error message is in French."""
@@ -1885,13 +2109,16 @@ class TestHms(unittest.TestCase):
         self.assertTrue(result)
         self.client.callback.assert_called_once_with("event_printer_error")
         self.assertEqual(1, self.hms.error_count)
-        self.assertDictEqual(self.hms.errors, {
-            "Count": 1,
-            "1-Code": "HMS_0300_0100_0001_0007",
-            "1-Error": "La température du plateau est anormale, le circuit de mesure est peut être interrompu.",
-            "1-Wiki": "https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0100_0001_0007",
-            "1-Severity": "fatal"
-            })
+        self.assertDictEqual(
+            self.hms.errors,
+            {
+                "Count": 1,
+                "1-Code": "HMS_0300_0100_0001_0007",
+                "1-Error": "La température du plateau est anormale, le circuit de mesure est peut être interrompu.",
+                "1-Wiki": "https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0100_0001_0007",
+                "1-Severity": "fatal",
+            },
+        )
 
     def test_error_unknown_language(self):
         """When the user language is unknown, an HMS error message is in English."""
@@ -1903,13 +2130,16 @@ class TestHms(unittest.TestCase):
         self.assertTrue(result)
         self.client.callback.assert_called_once_with("event_printer_error")
         self.assertEqual(1, self.hms.error_count)
-        self.assertDictEqual(self.hms.errors, {
-            "Count": 1,
-            "1-Code": "HMS_0300_0100_0001_0007",
-            "1-Error": "The heatbed temperature is abnormal; the sensor may have an open circuit.",
-            "1-Wiki": "https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0100_0001_0007",
-            "1-Severity": "fatal"
-            })
+        self.assertDictEqual(
+            self.hms.errors,
+            {
+                "Count": 1,
+                "1-Code": "HMS_0300_0100_0001_0007",
+                "1-Error": "The heatbed temperature is abnormal; the sensor may have an open circuit.",
+                "1-Wiki": "https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0100_0001_0007",
+                "1-Severity": "fatal",
+            },
+        )
 
     def test_error_unknown_printer(self):
         """When the printer is unknown, the most common message and URL are returned."""
@@ -1922,13 +2152,16 @@ class TestHms(unittest.TestCase):
         self.client.callback.assert_called_once_with("event_printer_error")
         self.assertEqual(1, self.hms.error_count)
 
-        self.assertDictEqual(self.hms.errors, {
-            "Count": 1,
-            "1-Code": "HMS_0300_0200_0001_0001",
-            "1-Error": "La medición de la temperatura de la boquilla es anormal. El sensor de temperatura de la boquilla puede estar roto.",
-            "1-Wiki": "https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0200_0001_0001",
-            "1-Severity": "fatal"
-            })
+        self.assertDictEqual(
+            self.hms.errors,
+            {
+                "Count": 1,
+                "1-Code": "HMS_0300_0200_0001_0001",
+                "1-Error": "La medición de la temperatura de la boquilla es anormal. El sensor de temperatura de la boquilla puede estar roto.",
+                "1-Wiki": "https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0200_0001_0001",
+                "1-Severity": "fatal",
+            },
+        )
 
     def test_error_model_specific_url(self):
         """When the wiki has a printer-specific troubleshooting URL, this is presented."""
@@ -1940,77 +2173,99 @@ class TestHms(unittest.TestCase):
         self.assertTrue(result)
         self.client.callback.assert_called_once_with("event_printer_error")
         self.assertEqual(1, self.hms.error_count)
-        self.assertDictEqual(self.hms.errors, {
-            "Count": 1,
-            "1-Code": "HMS_0300_0100_0001_0007",
-            "1-Error": "The heatbed temperature is abnormal; the sensor may have an open circuit.",
-            "1-Wiki": "https://wiki.bambulab.com/en/x2d/troubleshooting/hmscode/0300_0100_0001_0007",
-            "1-Severity": "fatal"
-            })
+        self.assertDictEqual(
+            self.hms.errors,
+            {
+                "Count": 1,
+                "1-Code": "HMS_0300_0100_0001_0007",
+                "1-Error": "The heatbed temperature is abnormal; the sensor may have an open circuit.",
+                "1-Wiki": "https://wiki.bambulab.com/en/x2d/troubleshooting/hmscode/0300_0100_0001_0007",
+                "1-Severity": "fatal",
+            },
+        )
 
     def test_error_synonym_url_1(self):
         """When the wiki treats an HMS code as a synonym, the correct URL is presented (main entry)."""
         self.client._device.info.device_type = Printers.H2D
         self.client.user_language = "en"
-        data = {"hms": [{"attr": 117440768, "code": 131088}]}  
+        data = {"hms": [{"attr": 117440768, "code": 131088}]}
 
         result = self.hms.print_update(data)
         self.assertTrue(result)
         self.client.callback.assert_called_once_with("event_printer_error")
         self.assertEqual(1, self.hms.error_count)
-        self.assertDictEqual(self.hms.errors, {
-            "Count": 1,
-            "1-Code": "HMS_0700_0100_0002_0010",
-            "1-Error": "AMS A The assist motor resistance is abnormal. The assist motor may be faulty.",
-            "1-Wiki": "https://wiki.bambulab.com/en/h2/troubleshooting/hmscode/0700_0100_0002_0010",
-            "1-Severity": "serious"
-            })
+        self.assertDictEqual(
+            self.hms.errors,
+            {
+                "Count": 1,
+                "1-Code": "HMS_0700_0100_0002_0010",
+                "1-Error": "AMS A The assist motor resistance is abnormal. The assist motor may be faulty.",
+                "1-Wiki": "https://wiki.bambulab.com/en/h2/troubleshooting/hmscode/0700_0100_0002_0010",
+                "1-Severity": "serious",
+            },
+        )
 
     def test_error_synonym_url_2(self):
         """When the wiki treats an HMS code as a synonym, the correct URL is presented (synonym)."""
         self.client._device.info.device_type = Printers.H2D
         self.client.user_language = "en"
-        data = {"hms": [{"attr": 117571840, "code": 131088}]}  
+        data = {"hms": [{"attr": 117571840, "code": 131088}]}
 
         result = self.hms.print_update(data)
         self.assertTrue(result)
         self.client.callback.assert_called_once_with("event_printer_error")
         self.assertEqual(1, self.hms.error_count)
-        self.assertDictEqual(self.hms.errors, {
-            "Count": 1,
-            "1-Code": "HMS_0702_0100_0002_0010",
-            "1-Error": "AMS C The assist motor resistance is abnormal. The assist motor may be faulty.",
-            "1-Wiki": "https://wiki.bambulab.com/en/h2/troubleshooting/hmscode/0700_0100_0002_0010",
-            "1-Severity": "serious"
-            })
+        self.assertDictEqual(
+            self.hms.errors,
+            {
+                "Count": 1,
+                "1-Code": "HMS_0702_0100_0002_0010",
+                "1-Error": "AMS C The assist motor resistance is abnormal. The assist motor may be faulty.",
+                "1-Wiki": "https://wiki.bambulab.com/en/h2/troubleshooting/hmscode/0700_0100_0002_0010",
+                "1-Severity": "serious",
+            },
+        )
 
     def test_error_multiple(self):
         """When there are multiple HMS errors, all are reported in the user language."""
         self.client._device.info.device_type = Printers.A1
         self.client.user_language = "en"
-        data = {"hms": [{"attr": 50331904, "code": 65543}, {"attr": 134180864, "code": 131075}]}
+        data = {
+            "hms": [
+                {"attr": 50331904, "code": 65543},
+                {"attr": 134180864, "code": 131075},
+            ]
+        }
 
         result = self.hms.print_update(data)
         self.assertTrue(result)
         self.client.callback.assert_called_once_with("event_printer_error")
         self.assertEqual(2, self.hms.error_count)
-        self.assertDictEqual(self.hms.errors, {
-            "Count": 2,
-            "1-Code": "HMS_0300_0100_0001_0007",
-            "1-Error": "The heatbed temperature is abnormal; the sensor may have an open circuit.",
-            "1-Wiki": "https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0100_0001_0007",
-            "1-Severity": "fatal",
-            "2-Code": "HMS_07FF_7000_0002_0003",
-            "2-Error": "Please check if the filament is coming out of the nozzle. If not, gently push the material and try to extrude again.",
-            "2-Wiki": "https://wiki.bambulab.com/en/h2/troubleshooting/hmscode/07FE_7000_0002_0003",
-            "2-Severity": "serious"
-            })
+        self.assertDictEqual(
+            self.hms.errors,
+            {
+                "Count": 2,
+                "1-Code": "HMS_0300_0100_0001_0007",
+                "1-Error": "The heatbed temperature is abnormal; the sensor may have an open circuit.",
+                "1-Wiki": "https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0100_0001_0007",
+                "1-Severity": "fatal",
+                "2-Code": "HMS_07FF_7000_0002_0003",
+                "2-Error": "Please check if the filament is coming out of the nozzle. If not, gently push the material and try to extrude again.",
+                "2-Wiki": "https://wiki.bambulab.com/en/h2/troubleshooting/hmscode/07FE_7000_0002_0003",
+                "2-Severity": "serious",
+            },
+        )
 
     def test_error_ignored(self):
         """When an HMS error has empty text, it is ignored."""
         self.client._device.info.device_type = Printers.P2S
         self.client.user_language = "en"
-        data = {"hms": [{"attr": 201326848, "code": 131086}, {"attr": 134180864, "code": 131075}]}
+        data = {
+            "hms": [
+                {"attr": 201326848, "code": 131086},
+                {"attr": 134180864, "code": 131075},
+            ]
+        }
 
         result = self.hms.print_update(data)
         self.assertTrue(result)
@@ -2018,13 +2273,16 @@ class TestHms(unittest.TestCase):
         self.assertEqual(1, self.hms.error_count)
 
         # The first error (0C00_0100_0002_000E) is ignored because the text is an empty string.
-        self.assertDictEqual(self.hms.errors, {
-            "Count": 1,
-            "1-Code": "HMS_07FF_7000_0002_0003",
-            "1-Error": "Please check if the filament is coming out of the nozzle. If not, gently push the material and try to extrude again.",
-            "1-Wiki": "https://wiki.bambulab.com/en/p2s/troubleshooting/hmscode/07FF_7000_0002_0003",
-            "1-Severity": "serious"
-            })
+        self.assertDictEqual(
+            self.hms.errors,
+            {
+                "Count": 1,
+                "1-Code": "HMS_07FF_7000_0002_0003",
+                "1-Error": "Please check if the filament is coming out of the nozzle. If not, gently push the material and try to extrude again.",
+                "1-Wiki": "https://wiki.bambulab.com/en/p2s/troubleshooting/hmscode/07FF_7000_0002_0003",
+                "1-Severity": "serious",
+            },
+        )
 
     def test_error_cleared(self):
         data = {"hms": [{"attr": 50331904, "code": 65543}]}
@@ -2041,8 +2299,8 @@ class TestHms(unittest.TestCase):
         self.assertEqual(0, self.hms.error_count)
         self.assertDictEqual({"Count": 0}, self.hms.errors)
 
-class TestPrintErrors(unittest.TestCase):
 
+class TestPrintErrors(unittest.TestCase):
     def setUp(self):
         self.client = MagicMock()
         self.client.info = MagicMock()
@@ -2068,10 +2326,13 @@ class TestPrintErrors(unittest.TestCase):
         self.assertFalse(result)
         self.client.callback.assert_called_once_with("event_print_error")
 
-        self.assertDictEqual(self.print_error.error, {
-            "code": "0500_400C",
-            "error": "Please insert a MicroSD card and restart the print job."
-            })
+        self.assertDictEqual(
+            self.print_error.error,
+            {
+                "code": "0500_400C",
+                "error": "Please insert a MicroSD card and restart the print job.",
+            },
+        )
         self.assertTrue(self.print_error.on)
 
     def test_error_spanish(self):
@@ -2085,10 +2346,10 @@ class TestPrintErrors(unittest.TestCase):
         self.assertFalse(result)
         self.client.callback.assert_called_once_with("event_print_error")
 
-        self.assertDictEqual(self.print_error.error, {
-            "code": "0300_4009",
-            "error": "Homing Ejes XY Fallido"
-        })
+        self.assertDictEqual(
+            self.print_error.error,
+            {"code": "0300_4009", "error": "Homing Ejes XY Fallido"},
+        )
         self.assertTrue(self.print_error.on)
 
     def test_error_cleared(self):
@@ -2121,19 +2382,21 @@ class TestH2D(unittest.TestCase):
         self.client._device.extruder = Extruder(self.client._device)
 
         # Load H2D test data
-        with open(os.path.join(os.path.dirname(__file__), 'H2D.json'), 'r') as f:
+        with open(os.path.join(os.path.dirname(__file__), "H2D.json")) as f:
             self.h2d_data = json.load(f)
 
         # Mock feature support
         self.client._device.supports_feature.return_value = True
 
     def test_h2d_nozzle_info(self):
-        data = self.h2d_data['push_all']
+        data = self.h2d_data["push_all"]
         result = self.client._device.extruder.print_update(data)
         result = self.info.print_update(data)
         self.assertTrue(result)
 
-        self.assertEqual(self.client._device.extruder.active_nozzle_index, 0)  # right is active
+        self.assertEqual(
+            self.client._device.extruder.active_nozzle_index, 0
+        )  # right is active
         self.assertEqual(self.info.active_nozzle_diameter, 0.4)
         self.assertEqual(self.info.active_nozzle_type, "hardened_steel")
         self.assertEqual(self.info.left_nozzle_diameter, 0.4)
@@ -2141,7 +2404,7 @@ class TestH2D(unittest.TestCase):
         self.assertEqual(self.info.left_nozzle_type, "high_flow_hardened_steel")
         self.assertEqual(self.info.right_nozzle_type, "hardened_steel")
 
-        data = self.h2d_data['push_alt_nozzle_info']
+        data = self.h2d_data["push_alt_nozzle_info"]
         result = self.info.print_update(data)
         self.assertEqual(self.info.active_nozzle_diameter, 0.2)
         self.assertEqual(self.info.active_nozzle_type, "stainless_steel")
@@ -2150,7 +2413,7 @@ class TestH2D(unittest.TestCase):
         self.assertEqual(self.info.right_nozzle_diameter, 0.2)
         self.assertEqual(self.info.right_nozzle_type, "stainless_steel")
 
-        data = self.h2d_data['push_left_extruder']
+        data = self.h2d_data["push_left_extruder"]
         result = self.client._device.extruder.print_update(data)
         self.assertEqual(self.client._device.extruder.active_nozzle_index, 1)
 
@@ -2162,75 +2425,74 @@ class TestH2D(unittest.TestCase):
         self.assertEqual(self.info.right_nozzle_type, "stainless_steel")
 
     def test_h2d_extruder_filament_state(self):
-        self.info.print_update(self.h2d_data['push_all'])
+        self.info.print_update(self.h2d_data["push_all"])
 
         self.assertTrue(self.info.extruder_filament_state)
         self.assertFalse(self.info.left_extruder_filament_state)
         self.assertTrue(self.info.right_extruder_filament_state)
 
     def test_h2d_door_open(self):
-        data = self.h2d_data['push_all']
+        data = self.h2d_data["push_all"]
         result = self.info.print_update(data)
         self.assertTrue(result)
 
         self.assertFalse(self.info.door_open)
 
         # On the H2D, door status is in the stat field.
-        data = self.h2d_data['push_door_opened']
+        data = self.h2d_data["push_door_opened"]
         result = self.info.print_update(data)
         self.assertTrue(result)
         self.assertTrue(self.info.door_open)
 
         # On the H2D, door status is in the stat field.
-        data = self.h2d_data['push_door_closed']
+        data = self.h2d_data["push_door_closed"]
         result = self.info.print_update(data)
         self.assertTrue(result)
         self.assertFalse(self.info.door_open)
 
     def test_h2d_top_cover_open(self):
-        data = self.h2d_data['push_all']
+        data = self.h2d_data["push_all"]
         result = self.info.print_update(data)
         self.assertTrue(result)
         self.assertFalse(self.info.top_cover_open)
 
         # Top glass cover status is bit 0x01000000 of the stat field (issue #1805).
-        data = self.h2d_data['push_top_cover_opened']
+        data = self.h2d_data["push_top_cover_opened"]
         result = self.info.print_update(data)
         self.assertTrue(result)
         self.assertTrue(self.info.top_cover_open)
         self.assertFalse(self.info.door_open)
 
-        data = self.h2d_data['push_top_cover_closed']
+        data = self.h2d_data["push_top_cover_closed"]
         result = self.info.print_update(data)
         self.assertTrue(result)
         self.assertFalse(self.info.top_cover_open)
         self.assertFalse(self.info.door_open)
 
     def test_h2d_door_does_not_set_top_cover(self):
-        data = self.h2d_data['push_door_opened']
+        data = self.h2d_data["push_door_opened"]
         self.info.print_update(data)
         self.assertTrue(self.info.door_open)
         self.assertFalse(self.info.top_cover_open)
 
     def test_h2d_door_ignores_old_flag(self):
-        data = self.h2d_data['push_all']
+        data = self.h2d_data["push_all"]
         result = self.info.print_update(data)
         self.assertTrue(result)
 
         self.assertFalse(self.info.door_open)
 
         # On the H2D, door status is in the stat field, not home_flag.
-        data = self.h2d_data['push_old_door_opened']
+        data = self.h2d_data["push_old_door_opened"]
         _ = self.info.print_update(data)
         self.assertFalse(self.info.door_open)
 
-        data = self.h2d_data['push_old_door_closed']
+        data = self.h2d_data["push_old_door_closed"]
         _ = self.info.print_update(data)
         self.assertFalse(self.info.door_open)
-
 
     def test_h2d_nozzles(self):
-        data = self.h2d_data['push_all']
+        data = self.h2d_data["push_all"]
         result = self.temperature.print_update(data)
         self.assertTrue(result)
 
@@ -2247,7 +2509,7 @@ class TestH2D(unittest.TestCase):
         block must not stomp the right nozzle's reading with the legacy
         single-extruder fields, which mirror whichever nozzle is currently
         active rather than the right nozzle specifically."""
-        data = self.h2d_data['push_all']
+        data = self.h2d_data["push_all"]
         result = self.temperature.print_update(data)
         self.assertTrue(result)
         self.assertEqual(self.temperature.right_nozzle_temperature, 264)
@@ -2277,19 +2539,20 @@ class TestH2D(unittest.TestCase):
         self.assertTrue(result)
         self.assertEqual(self.temperature.right_nozzle_temperature, 79)
         self.assertEqual(self.temperature.right_nozzle_target_temperature, 0)
+
     def test_h2d_active_nozzle(self):
         extruder = self.client._device.extruder
         self.assertIsNone(extruder.active_nozzle)
 
-        extruder.print_update(self.h2d_data['push_all'])
+        extruder.print_update(self.h2d_data["push_all"])
         self.assertEqual(extruder.active_nozzle, "right")
 
-        extruder.print_update(self.h2d_data['push_left_extruder'])
+        extruder.print_update(self.h2d_data["push_left_extruder"])
         self.assertEqual(extruder.active_nozzle, "left")
 
     def test_h2d_active_nozzle_keeps_side_while_switching(self):
         extruder = self.client._device.extruder
-        extruder.print_update(self.h2d_data['push_left_extruder'])
+        extruder.print_update(self.h2d_data["push_left_extruder"])
 
         # Index 15 is reported mid-switch (#1815).
         extruder.print_update({"device": {"extruder": {"state": 0xF2}}})
@@ -2305,12 +2568,14 @@ class TestX2D(unittest.TestCase):
         self.client._device = MagicMock()
         self.client._device.extruder = Extruder(self.client._device)
 
-        with open(os.path.join(os.path.dirname(__file__), 'X2D.json'), 'r', encoding='utf-8') as f:
+        with open(
+            os.path.join(os.path.dirname(__file__), "X2D.json"), encoding="utf-8"
+        ) as f:
             self.x2d_data = json.load(f)
 
     def test_track_switch_one_input(self):
         track_switch = FilamentTrackSwitch(self.client)
-        self.assertTrue(track_switch.print_update(self.x2d_data['push_ams_ht_left']))
+        self.assertTrue(track_switch.print_update(self.x2d_data["push_ams_ht_left"]))
 
         self.assertTrue(track_switch.installed)
         self.assertEqual(track_switch.input_nozzle(0), "left")
@@ -2320,7 +2585,7 @@ class TestX2D(unittest.TestCase):
 
     def test_track_switch_both_inputs(self):
         track_switch = FilamentTrackSwitch(self.client)
-        track_switch.print_update(self.x2d_data['push_dual_nozzle'])
+        track_switch.print_update(self.x2d_data["push_dual_nozzle"])
 
         self.assertEqual(track_switch.input_nozzle(0), "left")
         self.assertEqual(track_switch.input_tray(0), (128, 0))
@@ -2330,24 +2595,24 @@ class TestX2D(unittest.TestCase):
     def test_track_switch_ams_nozzle(self):
         track_switch = FilamentTrackSwitch(self.client)
 
-        track_switch.print_update(self.x2d_data['push_ams_ht_left'])
+        track_switch.print_update(self.x2d_data["push_ams_ht_left"])
         self.assertEqual(track_switch.ams_nozzle(128), "left")
         self.assertIsNone(track_switch.ams_nozzle(0))
 
-        track_switch.print_update(self.x2d_data['push_dual_nozzle'])
+        track_switch.print_update(self.x2d_data["push_dual_nozzle"])
         self.assertEqual(track_switch.ams_nozzle(128), "left")
         self.assertEqual(track_switch.ams_nozzle(0), "right")
 
     def test_track_switch_removed(self):
         track_switch = FilamentTrackSwitch(self.client)
-        track_switch.print_update(self.x2d_data['push_dual_nozzle'])
+        track_switch.print_update(self.x2d_data["push_dual_nozzle"])
         track_switch.print_update({"device": {"fila_switch": None}})
 
         self.assertFalse(track_switch.installed)
 
     def test_ams_connected_to_track_switch(self):
         ams_list = AMSList(self.client)
-        data = self.x2d_data['push_dual_nozzle']
+        data = self.x2d_data["push_dual_nozzle"]
         self.client._device.extruder.print_update(data)
         ams_list.print_update(data)
 
@@ -2358,12 +2623,12 @@ class TestX2D(unittest.TestCase):
     def test_extruder_filament_state(self):
         info = Info(self.client)
 
-        info.print_update(self.x2d_data['push_ams_ht_left'])
+        info.print_update(self.x2d_data["push_ams_ht_left"])
         self.assertTrue(info.extruder_filament_state)
         self.assertTrue(info.left_extruder_filament_state)
         self.assertFalse(info.right_extruder_filament_state)
 
-        info.print_update(self.x2d_data['push_dual_nozzle'])
+        info.print_update(self.x2d_data["push_dual_nozzle"])
         self.assertTrue(info.left_extruder_filament_state)
         self.assertTrue(info.right_extruder_filament_state)
 
@@ -2371,10 +2636,10 @@ class TestX2D(unittest.TestCase):
         """The printer screen showed the exhaust at 70% and then 80% for these captures."""
         fans = Fans(self.client)
 
-        fans.print_update(self.x2d_data['push_ams_ht_left'])
+        fans.print_update(self.x2d_data["push_ams_ht_left"])
         self.assertEqual(fans.get_fan_speed(FansEnum.CHAMBER), 70)
 
-        fans.print_update(self.x2d_data['push_dual_nozzle'])
+        fans.print_update(self.x2d_data["push_dual_nozzle"])
         self.assertEqual(fans.get_fan_speed(FansEnum.CHAMBER), 80)
 
     def test_h2_only_features(self):
@@ -2385,6 +2650,13 @@ class TestX2D(unittest.TestCase):
         self.assertFalse(device.supports_feature(Features.CHAMBER_LIGHT_2))
         self.assertFalse(device.supports_feature(Features.HEATBED_LIGHT))
         self.assertFalse(device.supports_feature(Features.FIRE_ALARM_BUZZER))
+
+    def test_aux_fans_are_not_swapped(self):
+        device = Device(self.client)
+        device.info.device_type = Printers.X2D
+        device.info.sw_ver = "01.02.00.00"
+
+        self.assertFalse(device.supports_feature(Features.SWAPPED_AUX_FAN))
 
 
 class TestH2CHotendRack(unittest.TestCase):
@@ -2427,6 +2699,7 @@ class TestH2CHotendRack(unittest.TestCase):
         self.assertFalse(self.rack.print_update(data))
         self.assertEqual(self.rack.hotends, {})
 
+
 class TestFans(unittest.TestCase):
     """Regression tests for the SECONDARY_AUXILIARY fan path.
 
@@ -2439,10 +2712,10 @@ class TestFans(unittest.TestCase):
         "device": {
             "airduct": {
                 "parts": [
-                    {"func": 0, "id": 16,  "state": 20, "tar_state": 20},
-                    {"func": 5, "id": 32,  "state": 40, "tar_state": 40},
+                    {"func": 0, "id": 16, "state": 20, "tar_state": 20},
+                    {"func": 5, "id": 32, "state": 40, "tar_state": 40},
                     {"func": 6, "id": 160, "state": 30, "tar_state": 30},
-                    {"func": 2, "id": 48,  "state": 10, "tar_state": 10},
+                    {"func": 2, "id": 48, "state": 10, "tar_state": 10},
                 ],
             },
         },
@@ -2458,9 +2731,7 @@ class TestFans(unittest.TestCase):
         # through fan_percentage() which expects a 0-15 PWM value.
         self.fans.print_update(self.AIRDUCT_DATA)
         self.assertEqual(self.fans._secondary_aux_fan_speed_percentage, 30)
-        self.assertEqual(
-            self.fans.get_fan_speed(FansEnum.SECONDARY_AUXILIARY), 30
-        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.SECONDARY_AUXILIARY), 30)
 
     def test_secondary_aux_override_expiry_clears_correct_field(self):
         # An expired override on the secondary aux fan must clear its
@@ -2469,9 +2740,10 @@ class TestFans(unittest.TestCase):
         # specifically asserts the secondary_aux field is the one
         # nulled out.
         from datetime import timedelta
+
         self.fans._secondary_aux_fan_speed_override = 70
-        self.fans._secondary_aux_fan_speed_override_time = (
-            datetime.now() - timedelta(seconds=6)
+        self.fans._secondary_aux_fan_speed_override_time = datetime.now() - timedelta(
+            seconds=6
         )
 
         self.fans.print_update(self.AIRDUCT_DATA)
@@ -2485,67 +2757,117 @@ class TestFans(unittest.TestCase):
         self.fans._chamber_fan_speed_override = 99  # decoy
         self.fans._secondary_aux_fan_speed_override_time = datetime.now()
 
-        self.assertEqual(
-            self.fans.get_fan_speed(FansEnum.SECONDARY_AUXILIARY), 70
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.SECONDARY_AUXILIARY), 70)
+
+    def test_ams3h_chamber_fan_reads_reported_speed_and_partial_updates(self):
+        self.assertIsNone(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER))
+        self.fans.print_update(
+            {"device": {"airduct": {"parts": [{"id": 240, "state": 70}]}}}
         )
-
-    def test_h3c_chamber_fan_reads_reported_speed_and_partial_updates(self):
-        self.assertIsNone(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER))
-        self.fans.print_update({"device": {"airduct": {"parts": [{"id": 240, "state": 70}]}}})
-        self.assertEqual(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER), 70)
-        self.fans.print_update({"device": {"airduct": {"parts": [{"id": 160, "state": 80}]}}})
-        self.assertEqual(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER), 70)
-        self.fans.print_update({"device": {"airduct": {"parts": [{"id": 240, "state": 256 + 60}]}}})
-        self.assertEqual(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER), 60)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER), 70)
+        self.fans.print_update(
+            {"device": {"airduct": {"parts": [{"id": 160, "state": 80}]}}}
+        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER), 70)
+        self.fans.print_update(
+            {"device": {"airduct": {"parts": [{"id": 240, "state": 256 + 60}]}}}
+        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER), 60)
         for invalid in (None, -1, 101, "70", True):
-            self.fans.print_update({"device": {"airduct": {"parts": [{"id": 240, "state": invalid}]}}})
-            self.assertEqual(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER), 60)
+            self.fans.print_update(
+                {"device": {"airduct": {"parts": [{"id": 240, "state": invalid}]}}}
+            )
+            self.assertEqual(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER), 60)
 
-    def test_h3c_chamber_fan_sends_verified_mqtt_command(self):
-        self.fans.print_update({"device": {"airduct": {
-            "modeCur": 0,
-            "modeList": [{"modeId": 0, "ctrl": [16, 32, 160, 48, 240], "off": []}],
-            "parts": [{"id": 240, "state": 70}],
-        }}})
+    def test_ams3h_chamber_fan_sends_verified_mqtt_command(self):
+        self.fans.print_update(
+            {
+                "device": {
+                    "airduct": {
+                        "modeCur": 0,
+                        "modeList": [
+                            {"modeId": 0, "ctrl": [16, 32, 160, 48, 240], "off": []}
+                        ],
+                        "parts": [{"id": 240, "state": 70}],
+                    }
+                }
+            }
+        )
         self.client.publish.return_value = True
-        self.assertTrue(self.fans.set_fan_speed(FansEnum.H3C_CHAMBER, 60))
-        self.client.publish.assert_called_once_with({"print": {
-            "command": "set_fan", "sequence_id": "0", "fan_index": 15, "speed": 60,
-        }})
+        self.assertTrue(self.fans.set_fan_speed(FansEnum.AMS3H_CHAMBER, 60))
+        self.client.publish.assert_called_once_with(
+            {
+                "print": {
+                    "command": "set_fan",
+                    "sequence_id": "0",
+                    "fan_index": 15,
+                    "speed": 60,
+                }
+            }
+        )
         # A published command is not proof of a physical state change.
-        self.assertEqual(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER), 70)
-        self.fans.print_update({"device": {"airduct": {"parts": [{"id": 240, "state": 60}]}}})
-        self.assertEqual(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER), 60)
-        self.assertTrue(self.fans.set_fan_speed(FansEnum.H3C_CHAMBER, 70))
-        self.fans.print_update({"device": {"airduct": {"parts": [{"id": 240, "state": 70}]}}})
-        self.assertEqual(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER), 70)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER), 70)
+        self.fans.print_update(
+            {"device": {"airduct": {"parts": [{"id": 240, "state": 60}]}}}
+        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER), 60)
+        self.assertTrue(self.fans.set_fan_speed(FansEnum.AMS3H_CHAMBER, 70))
+        self.fans.print_update(
+            {"device": {"airduct": {"parts": [{"id": 240, "state": 70}]}}}
+        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER), 70)
 
-    def test_h3c_chamber_fan_requires_reported_manual_control(self):
-        self.assertFalse(self.fans.set_fan_speed(FansEnum.H3C_CHAMBER, 60))
-        self.fans.print_update({"device": {"airduct": {"modeList": [
-            {"modeId": 0, "ctrl": [240], "off": []},
-            {"modeId": 1, "ctrl": [160], "off": []},
-        ], "modeCur": 0}}})
-        self.assertTrue(self.fans.h3c_chamber_fan_controllable)
-        self.assertFalse(self.fans.set_fan_speed(FansEnum.H3C_CHAMBER, 101))
+    def test_ams3h_chamber_fan_requires_reported_manual_control(self):
+        self.assertFalse(self.fans.set_fan_speed(FansEnum.AMS3H_CHAMBER, 60))
+        self.fans.print_update(
+            {
+                "device": {
+                    "airduct": {
+                        "modeList": [
+                            {"modeId": 0, "ctrl": [240], "off": []},
+                            {"modeId": 1, "ctrl": [160], "off": []},
+                        ],
+                        "modeCur": 0,
+                    }
+                }
+            }
+        )
+        self.assertTrue(self.fans.ams3h_chamber_fan_controllable)
+        self.assertFalse(self.fans.set_fan_speed(FansEnum.AMS3H_CHAMBER, 101))
         self.fans.print_update({"device": {"airduct": {"modeCur": 1}}})
-        self.assertFalse(self.fans.h3c_chamber_fan_controllable)
-        self.assertFalse(self.fans.set_fan_speed(FansEnum.H3C_CHAMBER, 60))
-        self.fans.print_update({"device": {"airduct": {"modeCur": 0, "modeList": [
-            {"modeId": 0, "ctrl": [240], "off": [240]},
-        ]}}})
-        self.assertFalse(self.fans.h3c_chamber_fan_controllable)
+        self.assertFalse(self.fans.ams3h_chamber_fan_controllable)
+        self.assertFalse(self.fans.set_fan_speed(FansEnum.AMS3H_CHAMBER, 60))
+        self.fans.print_update(
+            {
+                "device": {
+                    "airduct": {
+                        "modeCur": 0,
+                        "modeList": [
+                            {"modeId": 0, "ctrl": [240], "off": [240]},
+                        ],
+                    }
+                }
+            }
+        )
+        self.assertFalse(self.fans.ams3h_chamber_fan_controllable)
         self.client.publish.assert_not_called()
 
-    def test_h3c_chamber_fan_reports_publish_failure(self):
-        self.fans.print_update({"device": {"airduct": {
-            "modeCur": 0, "modeList": [{"modeId": 0, "ctrl": [240]}],
-        }}})
+    def test_ams3h_chamber_fan_reports_publish_failure(self):
+        self.fans.print_update(
+            {
+                "device": {
+                    "airduct": {
+                        "modeCur": 0,
+                        "modeList": [{"modeId": 0, "ctrl": [240]}],
+                    }
+                }
+            }
+        )
         self.client.publish.return_value = False
-        self.assertFalse(self.fans.set_fan_speed(FansEnum.H3C_CHAMBER, 70))
+        self.assertFalse(self.fans.set_fan_speed(FansEnum.AMS3H_CHAMBER, 70))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()
 
 
@@ -2564,13 +2886,20 @@ class TestModelNameMatching(unittest.TestCase):
             media_type="model",
             source=Ftps990MediaSource.name,
             storage="external",
-            modified=datetime(2026, 9, 21, modified_hour, 0, tzinfo=timezone.utc),
+            modified=datetime(2026, 9, 21, modified_hour, 0, tzinfo=UTC),
         )
 
     def test_encode_illegal_filename_chars(self):
-        self.assertEqual(encode_illegal_filename_chars("Hase / Osterhase"), "Hase 2f Osterhase")
-        self.assertEqual(encode_illegal_filename_chars("Bracket 10/12mm"), "Bracket 102f12mm")
-        self.assertEqual(encode_illegal_filename_chars('A|B:C*D?E"F<G>H\\I'), "A7cB3aC2aD3fE22F3cG3eH5cI")
+        self.assertEqual(
+            encode_illegal_filename_chars("Hase / Osterhase"), "Hase 2f Osterhase"
+        )
+        self.assertEqual(
+            encode_illegal_filename_chars("Bracket 10/12mm"), "Bracket 102f12mm"
+        )
+        self.assertEqual(
+            encode_illegal_filename_chars('A|B:C*D?E"F<G>H\\I'),
+            "A7cB3aC2aD3fE22F3cG3eH5cI",
+        )
         self.assertEqual(encode_illegal_filename_chars("dragon"), "dragon")
 
     def test_name_with_slash_yields_encoded_candidates_and_no_truncated_ones(self):
@@ -2582,7 +2911,9 @@ class TestModelNameMatching(unittest.TestCase):
         self.assertIn("Bracket 102f12mm.3mf", candidates)
         self.assertIn("Bracket 102f12mm.gcode.3mf", candidates)
         self.assertIn("/data/Metadata/plate_1.gcode.3mf", candidates)
-        self.assertFalse(any("Bracket 10/12mm" in candidate for candidate in candidates))
+        self.assertFalse(
+            any("Bracket 10/12mm" in candidate for candidate in candidates)
+        )
         self.assertNotIn("12mm.3mf", candidates)
 
     def test_name_with_other_illegal_chars_keeps_the_raw_spelling_too(self):
@@ -2591,7 +2922,9 @@ class TestModelNameMatching(unittest.TestCase):
 
         candidates = self.print_job._model_filenames_to_try()
 
-        self.assertEqual(candidates, ["Why?.3mf", "Why?.gcode.3mf", "Why3f.3mf", "Why3f.gcode.3mf"])
+        self.assertEqual(
+            candidates, ["Why?.3mf", "Why?.gcode.3mf", "Why3f.3mf", "Why3f.gcode.3mf"]
+        )
 
     def test_plain_name_candidates_are_unchanged(self):
         self.print_job._subtask_name = "dragon"
@@ -2601,7 +2934,12 @@ class TestModelNameMatching(unittest.TestCase):
 
         self.assertEqual(
             candidates,
-            ["dragon.3mf", "dragon.gcode.3mf", "/data/Metadata/plate_1.gcode.3mf", "/data/Metadata/plate_1.gcode.gcode.3mf"],
+            [
+                "dragon.3mf",
+                "dragon.gcode.3mf",
+                "/data/Metadata/plate_1.gcode.3mf",
+                "/data/Metadata/plate_1.gcode.gcode.3mf",
+            ],
         )
 
     def test_selects_the_printers_encoded_file_for_a_name_with_a_slash(self):
@@ -2609,13 +2947,19 @@ class TestModelNameMatching(unittest.TestCase):
         self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
         remote_files = [
             self.remote("/cache/Other Model.gcode.3mf"),
-            self.remote("/cache/ Osterhase.gcode.3mf"),  # what the truncated basename used to match
+            self.remote(
+                "/cache/ Osterhase.gcode.3mf"
+            ),  # what the truncated basename used to match
             self.remote("/cache/Hase 2f Osterhase.gcode.3mf"),
         ]
 
-        selected = self.print_job._select_model_files(remote_files, self.print_job._model_filenames_to_try())
+        selected = self.print_job._select_model_files(
+            remote_files, self.print_job._model_filenames_to_try()
+        )
 
-        self.assertEqual([file.path for file in selected], ["/cache/Hase 2f Osterhase.gcode.3mf"])
+        self.assertEqual(
+            [file.path for file in selected], ["/cache/Hase 2f Osterhase.gcode.3mf"]
+        )
 
     def test_falls_back_to_a_pattern_match_for_an_unexpected_substitution(self):
         self.print_job._subtask_name = "Bracket 10/12mm"
@@ -2626,17 +2970,26 @@ class TestModelNameMatching(unittest.TestCase):
             self.remote("/cache/Bracket 10-12mm v2.gcode.3mf"),
         ]
 
-        selected = self.print_job._select_model_files(remote_files, self.print_job._model_filenames_to_try())
+        selected = self.print_job._select_model_files(
+            remote_files, self.print_job._model_filenames_to_try()
+        )
 
-        self.assertEqual([file.path for file in selected], ["/cache/Bracket 10_12mm.gcode.3mf"])
+        self.assertEqual(
+            [file.path for file in selected], ["/cache/Bracket 10_12mm.gcode.3mf"]
+        )
 
     def test_plain_name_fallback_tolerates_case_but_not_extra_text(self):
         # FAT file names are case insensitive; a longer name is a different model.
         self.print_job._subtask_name = "dragon"
         self.print_job.gcode_file = ""
-        remote_files = [self.remote("/cache/dragons.gcode.3mf"), self.remote("/cache/Dragon.gcode.3mf")]
+        remote_files = [
+            self.remote("/cache/dragons.gcode.3mf"),
+            self.remote("/cache/Dragon.gcode.3mf"),
+        ]
 
-        selected = self.print_job._select_model_files(remote_files, self.print_job._model_filenames_to_try())
+        selected = self.print_job._select_model_files(
+            remote_files, self.print_job._model_filenames_to_try()
+        )
 
         self.assertEqual([file.path for file in selected], ["/cache/Dragon.gcode.3mf"])
 
@@ -2649,20 +3002,30 @@ class TestModelNameMatching(unittest.TestCase):
             self.remote("/PUMPKIN_GHOST_CLICKER.gcode.3mf"),
         ]
 
-        selected = self.print_job._select_model_files(remote_files, self.print_job._model_filenames_to_try())
+        selected = self.print_job._select_model_files(
+            remote_files, self.print_job._model_filenames_to_try()
+        )
 
-        self.assertEqual([file.path for file in selected], ["/PUMPKIN_GHOST_CLICKER.gcode.3mf"])
+        self.assertEqual(
+            [file.path for file in selected], ["/PUMPKIN_GHOST_CLICKER.gcode.3mf"]
+        )
 
-    def test_fallback_matches_a_studio_copy_where_the_slash_was_deleted_between_spaces(self):
+    def test_fallback_matches_a_studio_copy_where_the_slash_was_deleted_between_spaces(
+        self,
+    ):
         # Bambu Studio deletes "/" and collapses the surrounding whitespace into one "_".
         # Measured on an H2C: "Mini Hase / Osterhase" saved to the card as "Mini_Hase_Osterhase".
         self.print_job._subtask_name = "Mini Hase / Osterhase"
         self.print_job.gcode_file = ""
         remote_files = [self.remote("/Mini_Hase_Osterhase.gcode.3mf")]
 
-        selected = self.print_job._select_model_files(remote_files, self.print_job._model_filenames_to_try())
+        selected = self.print_job._select_model_files(
+            remote_files, self.print_job._model_filenames_to_try()
+        )
 
-        self.assertEqual([file.path for file in selected], ["/Mini_Hase_Osterhase.gcode.3mf"])
+        self.assertEqual(
+            [file.path for file in selected], ["/Mini_Hase_Osterhase.gcode.3mf"]
+        )
 
     def test_fallback_does_not_let_an_illegal_character_stand_for_arbitrary_text(self):
         # A wrong match reports another job's weight, which is worse than no match.
@@ -2670,7 +3033,9 @@ class TestModelNameMatching(unittest.TestCase):
         self.print_job.gcode_file = ""
         remote_files = [self.remote("/Part_v21.gcode.3mf")]
 
-        selected = self.print_job._select_model_files(remote_files, self.print_job._model_filenames_to_try())
+        selected = self.print_job._select_model_files(
+            remote_files, self.print_job._model_filenames_to_try()
+        )
 
         self.assertEqual(selected, [])
 
@@ -2678,11 +3043,20 @@ class TestModelNameMatching(unittest.TestCase):
         # The printer's hex code, an underscore, or the character deleted outright.
         self.print_job._subtask_name = "Mini Hase / Osterhase"
         self.print_job.gcode_file = ""
-        for on_disk in ("Mini Hase 2f Osterhase", "Mini_Hase_2f_Osterhase", "Mini_Hase_Osterhase", "mini hase osterhase"):
+        for on_disk in (
+            "Mini Hase 2f Osterhase",
+            "Mini_Hase_2f_Osterhase",
+            "Mini_Hase_Osterhase",
+            "mini hase osterhase",
+        ):
             with self.subTest(on_disk=on_disk):
                 remote_files = [self.remote(f"/{on_disk}.gcode.3mf")]
-                selected = self.print_job._select_model_files(remote_files, self.print_job._model_filenames_to_try())
-                self.assertEqual([file.path for file in selected], [f"/{on_disk}.gcode.3mf"])
+                selected = self.print_job._select_model_files(
+                    remote_files, self.print_job._model_filenames_to_try()
+                )
+                self.assertEqual(
+                    [file.path for file in selected], [f"/{on_disk}.gcode.3mf"]
+                )
 
     def test_xml_character_references_in_the_task_name_are_decoded(self):
         # The firmware copies a 3mf title into the task name verbatim, references included.
@@ -2694,4 +3068,215 @@ class TestModelNameMatching(unittest.TestCase):
         selected = self.print_job._select_model_files(remote_files, candidates)
 
         self.assertIn("Tom & Jerry 3c3.gcode.3mf", candidates)
-        self.assertEqual([file.path for file in selected], ["/cache/Tom & Jerry 3c3.gcode.3mf"])
+        self.assertEqual(
+            [file.path for file in selected], ["/cache/Tom & Jerry 3c3.gcode.3mf"]
+        )
+
+
+class TestModelTitleMatching(unittest.TestCase):
+    """A print started from the printer's file list reports the 3mf Title as its task name.
+    The Title search only reads 3mf files already in the print cache."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.client = MagicMock()
+        self.client.cache_path = self.tmp.name
+        self.client.model_download_enabled = True
+        self.print_job = PrintJob(self.client)
+        self.source = MagicMock()
+        self.source.name = Ftps990MediaSource.name
+        self.print_job._download_model_file_from_remote = MagicMock(
+            side_effect=AssertionError("the Title search must not download")
+        )
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def find(self, *remote_files):
+        self.print_job._collect_remote_files = MagicMock(
+            return_value=list(remote_files)
+        )
+        return self.print_job._find_cached_model_by_title([self.source])
+
+    def write_3mf(self, path, title, plates=(1,), gcode="; gcode"):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with ZipFile(path, "w") as archive:
+            archive.writestr(
+                "3D/3dmodel.model",
+                '<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter">\n'
+                f' <metadata name="Title">{title}</metadata>\n</model>\n',
+            )
+            archive.writestr(
+                "Metadata/slice_info.config",
+                '<config><plate><metadata key="index" value="1" />'
+                '<metadata key="weight" value="12.34" /></plate></config>',
+            )
+            for plate in plates:
+                archive.writestr(f"Metadata/plate_{plate}.gcode", gcode)
+        return path
+
+    def remote(self, path, modified_hour, title=None, plates=(1,), gcode="; gcode"):
+        """A printer file; with a title, its 3mf is also put in the print cache."""
+        size = 0
+        local = None
+        if title is not None:
+            local = self.write_3mf(
+                os.path.join(self.tmp.name, "staging", path.lstrip("/")),
+                title,
+                plates,
+                gcode,
+            )
+            size = os.path.getsize(local)
+        remote_file = RemoteMediaFile(
+            name=path.rsplit("/", 1)[-1],
+            path=path,
+            size=size or 1000,
+            media_type="model",
+            source=Ftps990MediaSource.name,
+            storage="external",
+            modified=datetime(2026, 11, 30, modified_hour, 0, tzinfo=UTC),
+        )
+        if local is None:
+            return remote_file, None
+        cached = self.print_job._model_cache_paths(remote_file)[0]
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(local, cached)
+        return remote_file, str(cached)
+
+    def test_model_title_reads_and_decodes_the_title(self):
+        path = self.write_3mf(os.path.join(self.tmp.name, "a.3mf"), "Tom &amp; Jerry")
+        self.assertEqual(model_title(path), "Tom & Jerry")
+
+    def test_gcode_checksums_cover_the_plate_or_every_plate(self):
+        path = self.write_3mf(os.path.join(self.tmp.name, "a.3mf"), "A", (1, 12))
+        self.assertEqual(len(model_gcode_checksums(path, "1")), 1)
+        self.assertEqual(len(model_gcode_checksums(path, "")), 2)
+        self.assertFalse(model_gcode_checksums(path, "2"))
+
+    def test_finds_the_cached_model_by_title_when_no_file_name_matches(self):
+        other, _ = self.remote("/Other.gcode.3mf", 14, title="Something else")
+        wanted, wanted_path = self.remote(
+            "/BaumNapf_-_Normal_-_11cm.gcode.3mf", 12, title="Eck Baumnapf"
+        )
+        self.print_job._subtask_name = "Eck Baumnapf"
+        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
+
+        self.assertEqual(wanted_path, self.find(other, wanted))
+        self.print_job._download_model_file_from_remote.assert_not_called()
+
+    def test_picks_the_file_that_holds_the_printing_plate(self):
+        newer, _ = self.remote(
+            "/Drawer_A.gcode.3mf", 14, title="Storage unit", plates=(1,)
+        )
+        older, older_path = self.remote(
+            "/Drawer_B.gcode.3mf", 12, title="Storage unit", plates=(1, 3)
+        )
+        self.print_job._subtask_name = "Storage unit"
+        self.print_job.gcode_file = "/data/Metadata/plate_3.gcode"
+
+        self.assertEqual(older_path, self.find(newer, older))
+
+    def test_ignores_a_file_without_the_printing_plate(self):
+        remote_file, _ = self.remote("/Drawer_A.gcode.3mf", 14, title="Storage unit")
+        self.print_job._subtask_name = "Storage unit"
+        self.print_job.gcode_file = "/data/Metadata/plate_3.gcode"
+
+        self.assertIsNone(self.find(remote_file))
+
+    def test_does_not_guess_between_different_files_with_the_same_title(self):
+        first, _ = self.remote("/A.gcode.3mf", 14, title="Bracket", gcode="; 12 g")
+        second, _ = self.remote("/B.gcode.3mf", 12, title="Bracket", gcode="; 48 g")
+        self.print_job._subtask_name = "Bracket"
+        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
+
+        self.assertIsNone(self.find(first, second))
+
+    def test_accepts_copies_of_the_same_print(self):
+        newer, newer_path = self.remote("/A.gcode.3mf", 14, title="Bracket")
+        older, _ = self.remote("/B.gcode.3mf", 12, title="Bracket")
+        self.print_job._subtask_name = "Bracket"
+        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
+
+        self.assertEqual(newer_path, self.find(older, newer, newer))
+
+    def test_skips_printer_files_that_are_not_cached(self):
+        uncached, _ = self.remote("/Eck.gcode.3mf", 14)
+        self.print_job._subtask_name = "Eck Baumnapf"
+        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
+
+        self.assertIsNone(self.find(uncached))
+        self.print_job._download_model_file_from_remote.assert_not_called()
+
+    def test_does_nothing_when_the_print_cache_is_off(self):
+        remote_file, _ = self.remote("/Eck.gcode.3mf", 14, title="Eck Baumnapf")
+        self.client.model_download_enabled = False
+        self.print_job._subtask_name = "Eck Baumnapf"
+
+        self.assertIsNone(self.find(remote_file))
+        self.print_job._collect_remote_files.assert_not_called()
+
+    def test_does_not_guess_when_a_file_name_matches(self):
+        # The named file is the job; it just couldn't be downloaded.
+        named, _ = self.remote("/Bracket.gcode.3mf", 14)
+        other, _ = self.remote("/Other.gcode.3mf", 12, title="Bracket")
+        self.print_job._subtask_name = "Bracket"
+        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
+
+        self.assertIsNone(self.find(named, other))
+
+    def test_returns_none_when_no_title_matches(self):
+        remote_file, _ = self.remote("/Other.gcode.3mf", 14, title="Something else")
+        self.print_job._subtask_name = "Eck Baumnapf"
+        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
+
+        self.assertIsNone(self.find(remote_file))
+
+    def run_worker(self, direct_metadata):
+        """Run the download worker with no file name match; returns the order of the lookups."""
+        self.client._device.supports_feature.return_value = False
+        job = self.print_job
+        order = []
+
+        def step(name, result):
+            return MagicMock(side_effect=lambda *a, **k: order.append(name) or result)
+
+        job._remote_media_sources = MagicMock(return_value=[self.source])
+        job._close_remote_media_sources = MagicMock()
+        job._try_active_cover_from_printer = MagicMock(return_value=True)
+        job.prune_print_history_files = MagicMock()
+        job._attempt_remote_model_download = step("name", None)
+        job._attempt_direct_metadata_download = step("direct", direct_metadata)
+        job._find_cached_model_by_title = step("title", None)
+        job._try_active_metadata_from_printer = step("active", False)
+        with patch("pybambu.models.time.sleep"):
+            job._async_download_task_data_from_printer_worker()
+        return order
+
+    def test_title_is_only_tried_after_every_file_name_lookup(self):
+        # The job's own file can take a while to show up on the printer.
+        self.assertEqual(
+            self.run_worker(direct_metadata=False),
+            ["name"] * 12 + ["direct", "title", "active"],
+        )
+
+    def test_title_is_not_tried_when_the_printer_gave_the_metadata(self):
+        self.assertEqual(
+            self.run_worker(direct_metadata=True), ["name"] * 12 + ["direct"]
+        )
+
+    def test_worker_loads_the_weight_from_the_title_match(self):
+        self.client._device.supports_feature.return_value = True
+        job = self.print_job
+        remote_file, _ = self.remote("/Eck.gcode.3mf", 12, title="Eck Baumnapf")
+        job._subtask_name = "Eck Baumnapf"
+        job.gcode_file = "/data/Metadata/plate_1.gcode"
+        job.plate_idx = 1
+        job._remote_media_sources = MagicMock(return_value=[self.source])
+        job._close_remote_media_sources = MagicMock()
+        job._collect_remote_files = MagicMock(return_value=[remote_file])
+        job._try_active_cover_from_printer = MagicMock(return_value=True)
+        job._attempt_direct_metadata_download = MagicMock(return_value=False)
+        job.prune_print_history_files = MagicMock()
+
+        self.assertTrue(job._async_download_task_data_from_printer_worker())
+        self.assertEqual(job.print_weight, 12.34)

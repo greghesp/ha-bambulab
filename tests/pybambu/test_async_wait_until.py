@@ -12,7 +12,11 @@ class TestAsyncWaitUntil(unittest.TestCase):
             calls.append(1)
             return len(calls) >= 3
 
-        self.assertTrue(asyncio.run(async_wait_until(condition, timeout=2, interval=0.001)))
+        self.assertTrue(
+            asyncio.run(async_wait_until(condition, timeout=2, interval=0.001))
+        )
 
     def test_returns_false_on_timeout(self):
-        self.assertFalse(asyncio.run(async_wait_until(lambda: False, timeout=0.01, interval=0.001)))
+        self.assertFalse(
+            asyncio.run(async_wait_until(lambda: False, timeout=0.01, interval=0.001))
+        )

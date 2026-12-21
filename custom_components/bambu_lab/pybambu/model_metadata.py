@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import io
 import json
 import re
@@ -171,17 +172,22 @@ class StoredModelLookup:
         discovered: list[RemoteMediaFile] | None = None,
     ) -> StoredModelSelection | None:
         stamp = job_identity(job)
-        title, plate = normalized_title(job._subtask_name), job.plate_idx
+        title, plate = (
+            normalized_title(html.unescape(job._subtask_name or "")),
+            job.plate_idx,
+        )
         if (
             not title
             or type(plate) is not int
             or not 0 < plate <= 1000
-            or job.gcode_file.lower().endswith(".3mf")
+            or (job.gcode_file or "").lower().endswith(".3mf")
         ):
             return None  # An explicit current filename must not be replaced by a title guess.
         # After a plate change the two MQTT fields can briefly disagree.
         reported = re.search(
-            r"(?:^|/)plate_(\d+)\.gcode$", job.gcode_file, re.IGNORECASE
+            r"(?:^|/)plate_(\d+)\.gcode$",
+            (job.gcode_file or "").replace("\\", "/"),
+            re.IGNORECASE,
         )
         if reported and int(reported[1]) != plate:
             return None
@@ -215,7 +221,7 @@ class StoredModelLookup:
             for file in files:
                 key = file_identity(file)
                 if key not in self.identities:
-                    if time.monotonic() >= deadline:
+                    if time.monotonic() >= deadline or stamp != job_identity(job):
                         return None
                     self.identities[key] = read_identity(
                         source.model_metadata(
@@ -227,7 +233,7 @@ class StoredModelLookup:
                 if normalized_title(observed_title) != title or plate not in plates:
                     continue
                 if key not in self.fingerprints:
-                    if time.monotonic() >= deadline:
+                    if time.monotonic() >= deadline or stamp != job_identity(job):
                         return None
                     self.fingerprints[key] = read_fingerprint(
                         source.model_metadata(
@@ -245,7 +251,7 @@ class StoredModelLookup:
             ):
                 return None
             # A new file during the scan may introduce another same-title slice.
-            if time.monotonic() >= deadline:
+            if time.monotonic() >= deadline or stamp != job_identity(job):
                 return None
             refreshed = source.list_files(
                 "model",

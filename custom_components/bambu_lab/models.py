@@ -1,8 +1,6 @@
-from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, LOGGER, BRAND
 from .coordinator import BambuDataUpdateCoordinator
 from .filamentinventory import BambuFilamentCoordinator
 
@@ -68,7 +66,12 @@ class AirPurifierEntity(CoordinatorEntity[BambuDataUpdateCoordinator]):
     def available(self) -> bool:
         printer = self.coordinator.get_model()
         purifier = printer.air_purifier
-        return super().available and printer.info.online and purifier.ready and purifier.serial == self._purifier_serial
+        return (
+            super().available
+            and printer.info.online
+            and purifier.ready
+            and purifier.serial == self._purifier_serial
+        )
 
 
 class FilamentInventoryEntity(CoordinatorEntity[BambuFilamentCoordinator]):

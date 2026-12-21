@@ -12,7 +12,8 @@
       "event_printer_missing_sdcard": "SD-карта отсутствует",
       "event_timelapse_downloaded": "Таймлапс скачан",
       "event_print_layer_changed": "Слой печати изменен",
-      "event_active_tray_changed": "Активный лоток изменен"
+      "event_active_tray_changed": "Активный лоток изменен",
+      "event_print_paused": "Печать приостановлена"
     }
   },
   "config": {
@@ -25,7 +26,8 @@
       "reconfigure_not_supported": "Таким образом можно перенастроить только записи учетной записи MakerWorld.",
       "reconfigure_successful": "Учетные данные MakerWorld обновлены.",
       "device_not_found": "Этого принтера нет в учетной записи Bambu Cloud. Попробуйте еще раз и войдите в систему под учетной записью, к которой привязан принтер.",
-      "device_list_failed": "Не удалось получить список принтеров из Bambu Cloud. Проверьте журнал Home Assistant и повторите попытку."
+      "device_list_failed": "Не удалось получить список принтеров из Bambu Cloud. Проверьте журнал Home Assistant и повторите попытку.",
+      "already_configured_updated": "Этот принтер уже настроен. Его адрес и код доступа обновлены."
     },
     "error": {
       "cannot_connect": "Не удалось подключиться. Проверьте учётные данные.",
@@ -142,8 +144,13 @@
           "credential_source": "Источник учетных данных:",
           "filament_inventory_interval": "Интервал обновления запасов нитей (минуты):"
         }
+      },
+      "account_printer": {
+        "title": "Добавить {name}?",
+        "description": "Принтер {name} ({model}) находится в учетной записи Bambu, которую уже использует Home Assistant. Добавить его в облачном режиме с тем же входом?"
       }
-    }
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {
@@ -176,7 +183,10 @@
       "tfaCode": "Требуется код двухфакторной аутентификации. Введите его.",
       "tfa_csrf_fallback": "Сервер двухфакторной аутентификации Bambu Lab сейчас отклоняет запросы. Вместо этого код подтверждения отправлен на вашу почту или телефон - введите его ниже.",
       "incorrect_password": "Bambu Lab отклонила пароль. Это должен быть пароль вашей учетной записи Bambu Lab, который отличается от вашего пароля Google, Apple или Facebook. Если у вас его нет, оставьте пароль пустым, чтобы войти с кодом подтверждения.",
-      "saved_login_failed": "Bambu Cloud не принял сохраненный логин для этого принтера. Выберите облако Bambu Lab, чтобы снова войти в систему, или режим локальной сети, чтобы принтер оставался подключенным только к локальному соединению."
+      "saved_login_failed": "Bambu Cloud не принял сохраненный логин для этого принтера. Выберите облако Bambu Lab, чтобы снова войти в систему, или режим локальной сети, чтобы принтер оставался подключенным только к локальному соединению.",
+      "panda_cannot_connect": "Ни одно устройство этого типа не ответило по этому адресу. Проверьте IP-адрес или имя хоста и убедитесь, что он находится в той же сети.",
+      "panda_invalid_host": "Введите только IP-адрес или имя хоста, например 192.168.1.50.",
+      "panda_duplicate_host": "Каждому устройству Panda нужен свой адрес."
     },
     "step": {
       "ams_heater": {
@@ -270,6 +280,26 @@
           "credential_source": "Источник учетных данных:",
           "filament_inventory_interval": "Интервал обновления запасов нитей (минуты):"
         }
+      },
+      "panda_devices": {
+        "title": "Устройства BIQU Panda",
+        "description": "Введите IP-адрес или имя хоста каждого устройства BIQU Panda, чтобы отображать его и управлять им с помощью этого принтера. Оставьте поле пустым, чтобы отключить это устройство.\n\nЭти устройства не имеют пароля для локального подключения, поэтому используйте его только в сети, которой вы доверяете. Panda Sense Pro не указан в списке, поскольку он сообщает самому Home Assistant через MQTT.",
+        "data": {
+          "panda_breath_host": "Обогреватель дыхательной камеры Panda",
+          "panda_status_host": "Световой индикатор «Статус панды» или «Аура панды»",
+          "panda_pwr_host": "Выключатель питания Panda PWR"
+        },
+        "data_description": {
+          "panda_breath_host": "Например 192.168.1.50 или PandaBreath.local.",
+          "panda_pwr_host": "Обычно это переключатель, к которому подключен принтер. При отключении выходной мощности принтер выключается."
+        }
+      },
+      "account_printers": {
+        "title": "Принтеры в вашей учетной записи Bambu",
+        "description": "Home Assistant раз в день проверяет вашу учетную запись Bambu на наличие принтеров, которые еще не настроены, и предлагает вам добавить каждый из них в разделе «Обнаружено».\n\nВключите этот параметр, чтобы добавлять их автоматически, в облачном режиме при входе в систему с помощью этого принтера. Этот параметр применяется ко всем принтерам в этой учетной записи Bambu.",
+        "data": {
+          "auto_add_account_printers": "Добавляйте новые принтеры автоматически"
+        }
       }
     }
   },
@@ -354,6 +384,12 @@
       },
       "buzzer_beeping": {
         "name": "Зуммер — звуковой сигнал"
+      },
+      "retry_load_filament": {
+        "name": "Повторите попытку загрузки нити."
+      },
+      "done_load_filament": {
+        "name": "Нить загружена"
       }
     },
     "fan": {
@@ -370,17 +406,11 @@
           }
         }
       },
-      "cooling_fan": {
-        "name": "Вентилятор охлаждения"
-      },
       "aux_fan": {
         "name": "Дополнительный вентилятор"
       },
       "chamber_fan": {
         "name": "Вентилятор камеры"
-      },
-      "secondary_aux_fan": {
-        "name": "Вторичный дополнительный вентилятор"
       },
       "part_fan": {
         "name": "Вентилятор обдува модели"
@@ -404,6 +434,9 @@
       },
       "pick_image": {
         "name": "Выбрать изображение"
+      },
+      "print_snapshot": {
+        "name": "Распечатать снимок"
       }
     },
     "light": {
@@ -438,6 +471,21 @@
       },
       "ams_heater_max_runtime": {
         "name": "Максимальное время работы нагревателя"
+      },
+      "print_snapshot_interval": {
+        "name": "Интервал печати снимков"
+      },
+      "panda_breath_target_temperature": {
+        "name": "Целевая температура"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "Триггер температуры кровати в автоматическом режиме"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "Температура сушки"
+      },
+      "panda_breath_drying_time": {
+        "name": "Время высыхания"
       }
     },
     "select": {
@@ -462,6 +510,21 @@
         "state": {
           "main": "Основная камера",
           "birdseye": "Камера BirdsEye"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "Световой эффект",
+        "state": {
+          "music": "Музыка",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "Режим",
+        "state": {
+          "auto": "Авто",
+          "always_on": "Всегда включен",
+          "filament_drying": "Сушка нити"
         }
       }
     },
@@ -615,17 +678,11 @@
       "aux_fan_speed": {
         "name": "Скорость дополнительного вентилятора"
       },
-      "cooling_fan_speed": {
-        "name": "Скорость вентилятора охлаждения"
-      },
       "chamber_fan_speed": {
         "name": "Скорость вентилятора камеры"
       },
       "heatbreak_fan_speed": {
         "name": "Скорость вентилятора термобарьера"
-      },
-      "secondary_aux_fan_speed": {
-        "name": "Скорость второго дополнительного вентилятора"
       },
       "part_fan_speed": {
         "name": "Скорость вентилятора обдува модели"
@@ -1330,6 +1387,98 @@
       },
       "filament_inventory_total_remaining": {
         "name": "Оставшийся запас нити"
+      },
+      "makerworld_badges": {
+        "name": "Значки"
+      },
+      "makerworld_featured_designs": {
+        "name": "Рекомендуемые модели"
+      },
+      "makerworld_contest_wins": {
+        "name": "Победы в конкурсе"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Уровни участия авторов"
+      },
+      "makerworld_commercial_license": {
+        "name": "Статус коммерческой лицензии"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Возвратные наличные"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Баланс кошелька"
+      },
+      "makerworld_wallet_income": {
+        "name": "Общий доход кошелька"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Кошелек ожидает поступления"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Кошелек переведен"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Вывод средств с кошелька"
+      },
+      "makerworld_commission_income": {
+        "name": "Комиссионный доход"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Эксклюзивный доход от баллов"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Доход от продаж модели"
+      },
+      "panda_pwr_voltage": {
+        "name": "Напряжение"
+      },
+      "panda_pwr_current": {
+        "name": "Текущий"
+      },
+      "panda_pwr_power": {
+        "name": "Власть"
+      },
+      "panda_pwr_energy": {
+        "name": "Энергия"
+      },
+      "panda_status_printer_state": {
+        "name": "Состояние принтера"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "Температура камеры"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "Температура нагревательного элемента"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "Оставшееся время высыхания"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "Статус датчика нагревателя",
+        "state": {
+          "ok": "ХОРОШО",
+          "open_circuit": "Открытая цепь",
+          "short_circuit": "Короткое замыкание"
+        }
+      },
+      "drying_blocked": {
+        "name": "Сушка заблокирована",
+        "state": {
+          "none": "Ничего",
+          "task_occupied": "Выполняется печать или другое задание",
+          "insufficient_power": "Недостаточно мощности",
+          "ams_busy": "АМС занят",
+          "filament_at_ams_outlet": "Нить накала находится в розетке AMS.",
+          "initiating_drying": "Сушка начинается.",
+          "not_supported_in_2d_mode": "Недоступно в режиме 2D.",
+          "drying_in_progress": "Уже сохнет",
+          "upgrading": "Выполняется обновление прошивки",
+          "insufficient_power_need_plugin_power": "Недостаточно мощности: требуется подключение к сети",
+          "closing_drying": "Сушка прекращается",
+          "filament_at_ams_outlet_manual_unload": "Нить накала находится в розетке AMS: выньте ее вручную.",
+          "unknown": "Неизвестная причина"
+        }
       }
     },
     "camera": {
@@ -1352,6 +1501,21 @@
       },
       "ams_heater_power": {
         "name": "Питание нагревателя"
+      },
+      "panda_pwr_power_output": {
+        "name": "Выходная мощность"
+      },
+      "panda_pwr_usb_output": {
+        "name": "USB-выход"
+      },
+      "panda_status_idle_light": {
+        "name": "Холостой свет"
+      },
+      "panda_breath_power": {
+        "name": "Обогреватель"
+      },
+      "panda_breath_drying": {
+        "name": "Сушка нити"
       }
     },
     "update": {
@@ -1367,7 +1531,9 @@
         "lan": "Режим LAN",
         "ams_heater": "Внешний нагреватель или сушилка AMS (умная розетка)",
         "makerworld": "Аккаунт MakerWorld",
-        "filament_inventory": "Инвентаризация нитей"
+        "filament_inventory": "Инвентаризация нитей",
+        "panda_devices": "Устройства BIQU Panda (Дыхание, Статус, PWR)",
+        "account_printers": "Принтеры в вашей учетной записи Bambu"
       }
     }
   },
@@ -1399,6 +1565,10 @@
     "file_cache_not_persistent": {
       "title": "Папка мультимедиа не находится в постоянном хранилище",
       "description": "Медиа-папка Home Assistant `{media_dir}` не находится на смонтированном томе, поэтому все в ней теряется при воссоздании контейнера, например, для обновления Home Assistant. Поэтому файл печати Bambu Lab и кэш замедленной съемки вместо этого хранятся в `{cache_dir}`, где они не отображаются в медиабраузере и включаются в резервные копии конфигурации.\n\nЧтобы сохранить кеш в папке мультимедиа, сопоставьте `{media_dir}` с папкой на хосте (для Docker добавьте том, например `-v /path/on/host:{media_dir}`) и перезапустите Home Assistant. Кэш автоматически перемещается туда, и это сообщение исчезает."
+    },
+    "printer_not_on_account": {
+      "title": "{name} больше не зарегистрирован в вашей учетной записи Bambu.",
+      "description": "Принтер {name} ({serial}) не был в списке принтеров вашей учетной записи Bambu. Если вы удалили его из учетной записи, удалите его запись из интеграции Bambu Lab. Если он все еще ваш, убедитесь, что он привязан к той же учетной записи."
     }
   }
 }

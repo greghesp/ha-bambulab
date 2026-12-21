@@ -81,7 +81,9 @@ class TestAms3hVirtualSlot(unittest.TestCase):
     def test_virtual_slot_without_state_field_is_shown_on_its_ams_3h_slot(self):
         # Some H3C firmware sends vir_slot entries with no `state` field. The AMS still
         # reports `state: 160` (no spool) for the tray, which must not hide the spool.
-        stateless = {key: value for key, value in TPU_VIR_SLOT.items() if key != "state"}
+        stateless = {
+            key: value for key, value in TPU_VIR_SLOT.items() if key != "state"
+        }
         self.push(vir_slot=vir_slots(stateless))
 
         tray = self.tpu_tray
@@ -91,11 +93,22 @@ class TestAms3hVirtualSlot(unittest.TestCase):
         self.assertEqual(tray.remaining_weight_g, 914)
 
     def test_stateless_virtual_slot_survives_regular_tray_delta(self):
-        stateless = {key: value for key, value in TPU_VIR_SLOT.items() if key != "state"}
+        stateless = {
+            key: value for key, value in TPU_VIR_SLOT.items() if key != "state"
+        }
         self.push(vir_slot=vir_slots(stateless))
-        self.device.print_update({
-            "ams": {"ams": [{"id": str(AMS_3H_INDEX), "tray": [{"id": str(TPU_SLOT), "state": 160}]}]},
-        })
+        self.device.print_update(
+            {
+                "ams": {
+                    "ams": [
+                        {
+                            "id": str(AMS_3H_INDEX),
+                            "tray": [{"id": str(TPU_SLOT), "state": 160}],
+                        }
+                    ]
+                },
+            }
+        )
 
         self.assertFalse(self.tpu_tray.empty)
         self.assertEqual(self.tpu_tray.type, "TPU")
@@ -110,9 +123,18 @@ class TestAms3hVirtualSlot(unittest.TestCase):
         self.push(vir_slot=vir_slots(TPU_VIR_SLOT))
 
         # Incremental AMS update for the regular (empty) tray, without vir_slot.
-        self.device.print_update({
-            "ams": {"ams": [{"id": str(AMS_3H_INDEX), "tray": [{"id": str(TPU_SLOT), "state": 160}]}]},
-        })
+        self.device.print_update(
+            {
+                "ams": {
+                    "ams": [
+                        {
+                            "id": str(AMS_3H_INDEX),
+                            "tray": [{"id": str(TPU_SLOT), "state": 160}],
+                        }
+                    ]
+                },
+            }
+        )
 
         self.assertFalse(self.tpu_tray.empty)
         self.assertEqual(self.tpu_tray.type, "TPU")
@@ -136,7 +158,8 @@ class TestAms3hVirtualSlot(unittest.TestCase):
     def test_spool_reported_by_the_ams_takes_precedence(self):
         status = copy.deepcopy(self.push_status)
         status["ams"]["ams"][0]["tray"][TPU_SLOT] = dict(
-            status["ams"]["ams"][0]["tray"][0], id=str(TPU_SLOT))
+            status["ams"]["ams"][0]["tray"][0], id=str(TPU_SLOT)
+        )
         status["vir_slot"] = vir_slots(TPU_VIR_SLOT)
         self.device.print_update(status)
 
@@ -171,12 +194,67 @@ class TestAms3hVirtualSlot(unittest.TestCase):
     def test_unknown_virtual_slot_without_ams_3h_does_not_crash(self):
         device = Device(self.client)
         self.client._device = device
-        device.print_update({
-            "device": {"extruder": {"info": [{"id": 0, "snow": TPU_VIR_SLOT_ID << 8}]}},
-            "vir_slot": vir_slots(TPU_VIR_SLOT),
-        })
+        device.print_update(
+            {
+                "device": {
+                    "extruder": {"info": [{"id": 0, "snow": TPU_VIR_SLOT_ID << 8}]}
+                },
+                "vir_slot": vir_slots(TPU_VIR_SLOT),
+            }
+        )
 
         self.assertIsNone(device.ams.active_tray)
+
+    def test_virtual_slot_with_state_257_and_metadata_is_shown_on_its_ams_3h_slot(
+        self,
+    ):
+        # H3C bypass spools can report state 257 (0x101: SPOOL without STEADY)
+        # alongside filament metadata (#2535).
+        bypass_slot = dict(TPU_VIR_SLOT, state=257)
+        self.push(vir_slot=vir_slots(bypass_slot))
+
+        tray = self.tpu_tray
+        self.assertFalse(tray.empty)
+        self.assertEqual(tray.type, "TPU")
+        self.assertEqual(tray.idx, "GFU06")
+        self.assertEqual(tray.filament_diameter, 2.85)
+        self.assertEqual(tray.state, 257)
+
+        # Survives subsequent incremental AMS updates for the regular empty tray.
+        self.device.print_update(
+            {
+                "ams": {
+                    "ams": [
+                        {
+                            "id": str(AMS_3H_INDEX),
+                            "tray": [{"id": str(TPU_SLOT), "state": 160}],
+                        }
+                    ]
+                },
+            }
+        )
+        self.assertFalse(self.tpu_tray.empty)
+        self.assertEqual(self.tpu_tray.type, "TPU")
+        self.assertEqual(self.tpu_tray.state, 257)
+
+        # Emptying the virtual slot clears the AMS 3H tray again.
+        self.push(vir_slot=vir_slots())
+        self.assertTrue(self.tpu_tray.empty)
+        self.assertEqual(self.tpu_tray.name, "Empty")
+        self.assertIsNone(self.tpu_tray.filament_diameter)
+
+    def test_virtual_slot_with_state_257_without_metadata_stays_empty(self):
+        self.push(vir_slot=vir_slots({"id": str(TPU_VIR_SLOT_ID), "state": 257}))
+
+        self.assertTrue(self.tpu_tray.empty)
+        self.assertEqual(self.tpu_tray.name, "Empty")
+
+    def test_virtual_slot_in_motion_with_metadata_stays_empty(self):
+        # 261 = 0x105 (SPOOL + MOTION, no STEADY): still loading/scanning.
+        moving = dict(TPU_VIR_SLOT, state=261)
+        self.push(vir_slot=vir_slots(moving))
+
+        self.assertTrue(self.tpu_tray.empty)
 
 
 if __name__ == "__main__":

@@ -10,10 +10,11 @@ import socket
 import ssl
 import struct
 import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any
 
 from .const import LOGGER
 
@@ -39,7 +40,7 @@ class RemoteMediaFile:
 
     @property
     def sort_time(self) -> datetime:
-        return self.modified or datetime.fromtimestamp(0, timezone.utc)
+        return self.modified or datetime.fromtimestamp(0, UTC)
 
     @property
     def basename(self) -> str:
@@ -149,7 +150,7 @@ def _parse_ftp_timestamp(timestamp_str: str, has_year: bool) -> datetime:
     """Parse the date column of an FTP LIST line. Raises ValueError if it isn't a date."""
     if has_year:
         timestamp = datetime.strptime(timestamp_str, "%b %d %Y")
-        return timestamp.replace(tzinfo=timezone.utc)
+        return timestamp.replace(tzinfo=UTC)
 
     # Without a year the file is recent: take the latest year that doesn't put it too far in the
     # future. Parsing with the year included also accepts Feb 29, which fails on its own.
@@ -177,7 +178,9 @@ def _parse_ftp_list_line(
     line: str,
     extensions: list[str],
 ) -> RemoteMediaFile | None:
-    pattern_with_time = r"^\S+\s+\d+\s+\S+\s+\S+\s+(\d+)\s+(\S+\s+\d+\s+\d+:\d+)\s+(.+)$"
+    pattern_with_time = (
+        r"^\S+\s+\d+\s+\S+\s+\S+\s+(\d+)\s+(\S+\s+\d+\s+\d+:\d+)\s+(.+)$"
+    )
     pattern_with_year = r"^\S+\s+\d+\s+\S+\s+\S+\s+(\d+)\s+(\S+\s+\d+\s+\d+)\s+(.+)$"
 
     for pattern, has_year in ((pattern_with_time, False), (pattern_with_year, True)):
@@ -245,9 +248,16 @@ class Ftps990MediaSource(RemoteMediaSource):
                 LOGGER.debug(f"FTPS list {media_type} in {path}")
                 ftp.retrlines(
                     f"LIST {path}",
-                    lambda line: files.append(file)
-                    if (file := _parse_ftp_list_line(media_type, path, line, extensions)) is not None
-                    else None,
+                    lambda line, path=path: (
+                        files.append(file)
+                        if (
+                            file := _parse_ftp_list_line(
+                                media_type, path, line, extensions
+                            )
+                        )
+                        is not None
+                        else None
+                    ),
                 )
             except Exception as e:
                 LOGGER.debug(f"FTPS list failed for {path}: {type(e)} Args: {e}")
@@ -267,6 +277,7 @@ class Ftps990MediaSource(RemoteMediaSource):
         last_percentage = -1
 
         with open(target, "wb") as file:
+
             def write_with_progress(data: bytes) -> None:
                 nonlocal total_downloaded, last_percentage
                 file.write(data)
@@ -373,13 +384,13 @@ def _split_json_and_binary(data: bytes) -> tuple[dict[str, Any] | None, bytes]:
 
     try:
         payload = json.loads(data[:json_end].decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except UnicodeDecodeError, json.JSONDecodeError:
         return None, data
 
     binary_start = json_end
-    if data[binary_start:binary_start + 2] == b"\n\n":
+    if data[binary_start : binary_start + 2] == b"\n\n":
         binary_start += 2
-    elif data[binary_start:binary_start + 4] == b"\r\n\r\n":
+    elif data[binary_start : binary_start + 4] == b"\r\n\r\n":
         binary_start += 4
 
     if not isinstance(payload, dict):
@@ -391,26 +402,34 @@ def _parse_tcp6000_modified(item: dict[str, Any]) -> datetime | None:
     timestamp = item.get("time")
     try:
         if timestamp:
-            return datetime.fromtimestamp(int(timestamp), timezone.utc)
-    except (TypeError, ValueError, OSError):
+            return datetime.fromtimestamp(int(timestamp), UTC)
+    except TypeError, ValueError, OSError:
         pass
 
     date_value = item.get("date")
     if isinstance(date_value, str) and date_value:
         for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
             try:
-                return datetime.strptime(date_value[:19], fmt).replace(tzinfo=timezone.utc)
+                return datetime.strptime(date_value[:19], fmt).replace(tzinfo=UTC)
             except ValueError:
                 continue
-    filename = str(item.get("name") or item.get("file") or item.get("filename") or item.get("path") or "")
+    filename = str(
+        item.get("name")
+        or item.get("file")
+        or item.get("filename")
+        or item.get("path")
+        or ""
+    )
     match = re.search(
         r"(\d{4})[-_](\d{2})[-_](\d{2})[ _-](\d{2})[-_](\d{2})[-_](\d{2})",
         filename,
     )
     if match:
         try:
-            year, month, day, hour, minute, second = (int(value) for value in match.groups())
-            return datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc)
+            year, month, day, hour, minute, second = (
+                int(value) for value in match.groups()
+            )
+            return datetime(year, month, day, hour, minute, second, tzinfo=UTC)
         except ValueError:
             pass
     return None
@@ -419,7 +438,9 @@ def _parse_tcp6000_modified(item: dict[str, Any]) -> datetime | None:
 class Tcp6000MediaSource(RemoteMediaSource):
     name = "tcp6000"
 
-    def __init__(self, client, connect_timeout: float = 5.0, command_timeout: float = 20.0):
+    def __init__(
+        self, client, connect_timeout: float = 5.0, command_timeout: float = 20.0
+    ):
         self._client = client
         self._connect_timeout = connect_timeout
         self._command_timeout = command_timeout
@@ -452,7 +473,9 @@ class Tcp6000MediaSource(RemoteMediaSource):
         if self._ssl is not None:
             return
         if not self._client.ftp_enabled:
-            raise RemoteMediaError("TCP 6000 media is disabled because no printer host is configured")
+            raise RemoteMediaError(
+                "TCP 6000 media is disabled because no printer host is configured"
+            )
         if self._client._access_code == "":
             raise RemoteMediaError("TCP 6000 media requires an access code")
 
@@ -481,7 +504,9 @@ class Tcp6000MediaSource(RemoteMediaSource):
     def _send_frame(self, magic: int, payload: bytes) -> None:
         if self._ssl is None:
             raise RemoteMediaError("TCP 6000 session is not connected")
-        self._ssl.sendall(_build_frame_header(len(payload), magic, self._next_frame_seq()))
+        self._ssl.sendall(
+            _build_frame_header(len(payload), magic, self._next_frame_seq())
+        )
         if payload:
             self._ssl.sendall(payload)
 
@@ -536,7 +561,9 @@ class Tcp6000MediaSource(RemoteMediaSource):
         return magic, sequence, payload
 
     def _handshake(self) -> None:
-        self._send_frame(MAGIC_LOGIN, _build_login_payload("bblp", self._client._access_code))
+        self._send_frame(
+            MAGIC_LOGIN, _build_login_payload("bblp", self._client._access_code)
+        )
         try:
             self._read_frame(timeout=2.0)
         except Exception as e:
@@ -568,7 +595,9 @@ class Tcp6000MediaSource(RemoteMediaSource):
         timeout: float | None = None,
         max_payload: int | None = None,
     ) -> tuple[dict[str, Any], bytes]:
-        deadline = time.monotonic() + (timeout if timeout is not None else self._command_timeout)
+        deadline = time.monotonic() + (
+            timeout if timeout is not None else self._command_timeout
+        )
         while time.monotonic() < deadline:
             remaining = max(0.1, deadline - time.monotonic())
             if max_payload is None:
@@ -581,10 +610,14 @@ class Tcp6000MediaSource(RemoteMediaSource):
             if not reply:
                 continue
             if int(reply.get("sequence", -1)) != sequence:
-                LOGGER.debug(f"Skipping stale TCP 6000 frame for sequence {reply.get('sequence')}")
+                LOGGER.debug(
+                    f"Skipping stale TCP 6000 frame for sequence {reply.get('sequence')}"
+                )
                 continue
             if int(reply.get("cmdtype", cmdtype)) != cmdtype:
-                LOGGER.debug(f"Skipping stale TCP 6000 frame for cmdtype {reply.get('cmdtype')}")
+                LOGGER.debug(
+                    f"Skipping stale TCP 6000 frame for cmdtype {reply.get('cmdtype')}"
+                )
                 continue
             return reply, binary
         raise RemoteMediaError(
@@ -645,7 +678,9 @@ class Tcp6000MediaSource(RemoteMediaSource):
         try:
             self._ability_storages = self.media_ability()
         except Exception as e:
-            LOGGER.debug(f"TCP 6000 media ability failed after setup, using storage fallbacks: {e}")
+            LOGGER.debug(
+                f"TCP 6000 media ability failed after setup, using storage fallbacks: {e}"
+            )
             self._ability_storages = []
         return self._ability_storages
 
@@ -656,7 +691,9 @@ class Tcp6000MediaSource(RemoteMediaSource):
         )
         reply, _binary = self._read_matching_reply(7, sequence, timeout=8.0)
         if int(reply.get("result", -1)) != RESULT_OK:
-            raise RemoteMediaError(f"TCP 6000 media ability failed with result={reply.get('result')}")
+            raise RemoteMediaError(
+                f"TCP 6000 media ability failed with result={reply.get('result')}"
+            )
 
         reply_body = reply.get("reply")
         storages: list[str] = []
@@ -686,23 +723,33 @@ class Tcp6000MediaSource(RemoteMediaSource):
             try:
                 ability = self.media_ability()
             except Exception as e:
-                LOGGER.debug(f"TCP 6000 media ability probe failed, using storage fallbacks: {e}")
+                LOGGER.debug(
+                    f"TCP 6000 media ability probe failed, using storage fallbacks: {e}"
+                )
                 ability = []
 
         candidates: list[str] = []
         for storage in ability:
             storage = (storage or "").lower()
             if storage in INTERNAL_STORAGES:
-                candidates.extend(["internal", "emmc"] if media_type != "model" else ["emmc", "internal"])
+                candidates.extend(
+                    ["internal", "emmc"]
+                    if media_type != "model"
+                    else ["emmc", "internal"]
+                )
             elif storage in EXTERNAL_STORAGES:
                 candidates.extend(["udisk", "sdcard", "usb", "external", ""])
             else:
                 candidates.append(storage)
 
         if media_type == "model":
-            candidates.extend(["emmc", "internal", "udisk", "sdcard", "usb", "external", ""])
+            candidates.extend(
+                ["emmc", "internal", "udisk", "sdcard", "usb", "external", ""]
+            )
         else:
-            candidates.extend(["internal", "emmc", "udisk", "sdcard", "usb", "external", ""])
+            candidates.extend(
+                ["internal", "emmc", "udisk", "sdcard", "usb", "external", ""]
+            )
         return ordered_unique(candidates)
 
     def list_files(
@@ -744,7 +791,9 @@ class Tcp6000MediaSource(RemoteMediaSource):
                 )
                 result = int(reply.get("result", -1))
                 if result != RESULT_OK:
-                    LOGGER.debug(f"TCP 6000 LIST_INFO failed for {media_type}/{storage}: result={result}")
+                    LOGGER.debug(
+                        f"TCP 6000 LIST_INFO failed for {media_type}/{storage}: result={result}"
+                    )
                     if require_complete:
                         raise RemoteMediaError("Storage listing failed")
                     continue
@@ -761,9 +810,16 @@ class Tcp6000MediaSource(RemoteMediaSource):
                         if require_complete:
                             raise RemoteMediaError("Invalid storage item")
                         continue
-                    name = str(item.get("name") or item.get("file") or item.get("filename") or "")
+                    name = str(
+                        item.get("name")
+                        or item.get("file")
+                        or item.get("filename")
+                        or ""
+                    )
                     path = str(item.get("path") or "")
-                    basename = name or path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+                    basename = (
+                        name or path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+                    )
                     if require_complete and not basename:
                         raise RemoteMediaError("Storage item has no name")
                     extension = os.path.splitext(basename)[1].lower()
@@ -784,7 +840,9 @@ class Tcp6000MediaSource(RemoteMediaSource):
             except Exception as e:
                 if require_complete:
                     raise RemoteMediaError("Complete storage listing failed") from e
-                LOGGER.debug(f"TCP 6000 list failed for {media_type}/{storage}: {type(e)} Args: {e}")
+                LOGGER.debug(
+                    f"TCP 6000 list failed for {media_type}/{storage}: {type(e)} Args: {e}"
+                )
 
         return dedupe_remote_files(files)
 
@@ -840,7 +898,9 @@ class Tcp6000MediaSource(RemoteMediaSource):
                         f"TCP 6000 download failed for {remote_file.path}: result={result}"
                     )
 
-                expected_total = int(response.get("total") or expected_total or bytes_written)
+                expected_total = int(
+                    response.get("total") or expected_total or bytes_written
+                )
                 expected_md5 = str(response.get("file_md5") or "").lower()
                 break
             file.flush()

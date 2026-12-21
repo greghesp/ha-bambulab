@@ -70,10 +70,16 @@ class TestAmsReadingSpikes(unittest.TestCase):
         self.assertEqual(self.ams.temperature, 28.0)
 
     def test_filter_is_per_ams_unit(self):
-        self.device.ams.print_update({"ams": {"ams": [
-            {"id": "0", "temp": "25.0", "tray": []},
-            {"id": "1", "temp": "50.0", "tray": []},
-        ]}})
+        self.device.ams.print_update(
+            {
+                "ams": {
+                    "ams": [
+                        {"id": "0", "temp": "25.0", "tray": []},
+                        {"id": "1", "temp": "50.0", "tray": []},
+                    ]
+                }
+            }
+        )
         self.assertEqual(self.device.ams.data[0].temperature, 25.0)
         self.assertEqual(self.device.ams.data[1].temperature, 50.0)
 

@@ -1,18 +1,20 @@
 """Update the HMS error texts from the Bambu servers."""
 
 from __future__ import annotations
-from collections import defaultdict, Counter
 
 import gzip
 import json
 import logging
 import re
 import urllib.request
+from collections import Counter, defaultdict
 from html.parser import HTMLParser
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).parent
-INTEGRATION_DIR = Path(__file__).parent.parent.joinpath("custom_components", "bambu_lab")
+INTEGRATION_DIR = Path(__file__).parent.parent.joinpath(
+    "custom_components", "bambu_lab"
+)
 TRANSLATIONS_DIR = INTEGRATION_DIR / "translations"
 PYBAMBU_DIR = INTEGRATION_DIR / "pybambu"
 
@@ -36,7 +38,7 @@ _DEVICE_TYPES = {
 # for cases where the name is different
 _PRINTER_NAME_TO_MODEL = {
     "H2D Pro": "H2DPRO",
-    "A1 Mini" : "A1MINI",
+    "A1 Mini": "A1MINI",
 }
 
 
@@ -77,6 +79,7 @@ def get_error_text(language: str, printer_type: str, serial_prefix: str) -> None
     error_data = process_json(error_data, language)
 
     return error_data
+
 
 class HmsWikiParser(HTMLParser):
     """
@@ -151,13 +154,14 @@ class HmsWikiParser(HTMLParser):
             case ["blockquote", "small"]:
                 if self._parsing_synonyms:
                     self._hms_codes = [
-                        code.replace("-", "")
-                        for code in self.hms_code_re.findall(data)
+                        code.replace("-", "") for code in self.hms_code_re.findall(data)
                     ]
             case ["blockquote", "a"]:
                 if self._hms_codes and self._current_url:
                     printers = [model.strip() for model in data.split("/")]
-                    printers = [_PRINTER_NAME_TO_MODEL.get(model, model) for model in printers]
+                    printers = [
+                        _PRINTER_NAME_TO_MODEL.get(model, model) for model in printers
+                    ]
                     self._add_url(printers)
 
     def _add_url(self, printers) -> None:
@@ -169,7 +173,7 @@ class HmsWikiParser(HTMLParser):
 def get_wiki_urls(hms_url) -> dict:
     req = urllib.request.Request(hms_url, headers={"User-Agent": "Magic Browser"})
     con = urllib.request.urlopen(req)
-    
+
     parser = HmsWikiParser()
     parser.feed(con.read())
     return parser.get_wiki_urls()
@@ -188,11 +192,15 @@ def process_json(bambu_data: dict, language: str) -> dict[str, dict[str, str]]:
 
     # Identify the correct language key (case insensitive prefix match)
     data_language_keys = [
-        key for key in bambu_data["data"]["device_hms"].keys()
+        key
+        for key in bambu_data["data"]["device_hms"].keys()
         if key.lower().startswith(language.lower())
     ]
     if len(data_language_keys) != 1:
-        logging.error("Unexpected language keys in HMS data: %s", bambu_data["data"]["device_hms"].keys())
+        logging.error(
+            "Unexpected language keys in HMS data: %s",
+            bambu_data["data"]["device_hms"].keys(),
+        )
         exit(1)
     data_language = data_language_keys[0]
 
@@ -210,12 +218,14 @@ def process_json(bambu_data: dict, language: str) -> dict[str, dict[str, str]]:
 
     return error_data
 
+
 def collect_errors(all_devices, category):
     code_messages = defaultdict(set)
-    for printer_type, device_data in all_devices.items():
+    for _printer_type, device_data in all_devices.items():
         for code, msg in device_data.get(category, {}).items():
             code_messages[code].add(msg)
     return code_messages
+
 
 def pack_msg_map(code_messages: dict) -> dict:
     """Packs a message map for space.
@@ -247,6 +257,7 @@ def pack_msg_map(code_messages: dict) -> dict:
 
     return merged
 
+
 def merge_device_errors(all_devices):
     merged = {"device_error": {}, "device_hms": {}}
 
@@ -263,6 +274,7 @@ def merge_device_errors(all_devices):
 
     return merged
 
+
 def get_wiki_links() -> dict:
     parser = HmsWikiParser()
 
@@ -274,37 +286,48 @@ def get_wiki_links() -> dict:
     wiki_links = parser.get_wiki_urls()
     return pack_msg_map(wiki_links)
 
-def write_json(data: dict, filename: str)-> None:
+
+def write_json(data: dict, filename: str) -> None:
     """Writes JSON file.
-    
+
     Write human-readable JSON to SCRIPT_DIR/hms_error_text and gzip files to
     PYBAMBU_DIR/hms_error_text.
-    """    
+    """
     # Write human readable json for PR reviews to a sub-directory alongside the script.
     with open(SCRIPT_DIR / "hms_error_text" / filename, "w", encoding="utf-8") as file:
         json.dump(data, file, sort_keys=True, indent=2, ensure_ascii=False)
 
     # Write gzip files for minimum file size to the integration directories.
-    with gzip.open(PYBAMBU_DIR / "hms_error_text" / f"{filename}.gz", "wt", encoding="utf-8") as gzfile:
-        json.dump(data, gzfile, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    with gzip.open(
+        PYBAMBU_DIR / "hms_error_text" / f"{filename}.gz", "wt", encoding="utf-8"
+    ) as gzfile:
+        json.dump(
+            data, gzfile, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+
 
 def main():
     """The true main function."""
     logging.basicConfig(level=logging.INFO)
 
-    wiki_links = get_wiki_links()  
-    write_json(wiki_links, "wiki_links.json")  
+    wiki_links = get_wiki_links()
+    write_json(wiki_links, "wiki_links.json")
 
     for lang in get_languages():
         all_devices = {}
         for printer_type, serial_prefix in _DEVICE_TYPES.items():
             if lang == "zh_cn" or lang == "zh-Hans":
-                all_devices[printer_type] = get_error_text("zh-cn", printer_type, serial_prefix)
+                all_devices[printer_type] = get_error_text(
+                    "zh-cn", printer_type, serial_prefix
+                )
                 continue
-            all_devices[printer_type] = get_error_text(lang, printer_type, serial_prefix)
+            all_devices[printer_type] = get_error_text(
+                lang, printer_type, serial_prefix
+            )
 
         merged = merge_device_errors(all_devices)
         write_json(merged, f"hms_{lang}.json")
+
 
 if __name__ == "__main__":
     main()

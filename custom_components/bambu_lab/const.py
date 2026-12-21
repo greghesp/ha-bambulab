@@ -1,7 +1,5 @@
 import json
 import logging
-
-from datetime import timedelta
 from enum import (
     IntEnum,
 )
@@ -25,13 +23,24 @@ LOGGERFORHA = logging.getLogger(f"{__package__}_HA")
 SERVICE_CALL_EVENT = "bambu_lab_service_call"
 # hass.data[DOMAIN] key holding the pending service calls, by the id sent in the event data.
 SERVICE_CALL_FUTURES = "service_call_futures"
+# Custom filaments learned from print files, shared by all printers. Lives in HA's .storage dir.
+LEARNED_FILAMENTS_STORAGE_FILE = "bambu_lab.learned_filaments.json"
 SERVICE_CALL_ID = "service_call_id"
+
+# Options keys holding the host name or IP of BIQU Panda devices linked to this printer.
+CONF_PANDA_BREATH_HOST = "panda_breath_host"
+CONF_PANDA_STATUS_HOST = "panda_status_host"
+CONF_PANDA_PWR_HOST = "panda_pwr_host"
 
 # file_type values accepted by the clear_file_cache service.
 CLEAR_FILE_CACHE_PRINTS = "prints"
 CLEAR_FILE_CACHE_TIMELAPSE = "timelapse"
 CLEAR_FILE_CACHE_ALL = "all"
-CLEAR_FILE_CACHE_TYPES = (CLEAR_FILE_CACHE_PRINTS, CLEAR_FILE_CACHE_TIMELAPSE, CLEAR_FILE_CACHE_ALL)
+CLEAR_FILE_CACHE_TYPES = (
+    CLEAR_FILE_CACHE_PRINTS,
+    CLEAR_FILE_CACHE_TIMELAPSE,
+    CLEAR_FILE_CACHE_ALL,
+)
 
 # Default total size limit (MB) for the print cache offered when a printer is added.
 # Existing printers without the option keep a count-only limit (0 = no size limit).
@@ -62,29 +71,36 @@ BAMBU_LAB_CARDS = [
     {
         'name': 'Bambu Lab Cards',
         'filename': 'ha-bambulab-cards.js',
-        'version': '1.0.3'
+        'version': '1.0.11'
     }
 ]
 # fmt: on
 
 
 class Options(IntEnum):
-    CAMERA = 1,
-    IMAGECAMERA = 2,
+    CAMERA = (1,)
+    IMAGECAMERA = (2,)
     FIRMWAREUPDATE = 6
 
+
 OPTION_NAME = {
-    Options.CAMERA:         "enable_camera",
-    Options.IMAGECAMERA:    "camera_as_image_sensor",
+    Options.CAMERA: "enable_camera",
+    Options.IMAGECAMERA: "camera_as_image_sensor",
     Options.FIRMWAREUPDATE: "enable_firmware_update",
 }
+
+# Print snapshot: seconds between camera stills while a print is active, 0 = off
+# (issue #2355).
+OPTION_PRINT_SNAPSHOT_INTERVAL = "print_snapshot_interval"
 
 # Filament inventory ("Filament Manager") options.
 OPTION_FILAMENT_INVENTORY_INTERVAL = "filament_inventory_interval"
 DEFAULT_FILAMENT_INVENTORY_INTERVAL = 60  # minutes
 
+
 def load_dict(filename: str) -> dict:
     with open(filename) as f:
-        return json.load(f);
+        return json.load(f)
 
-FILAMENT_DATA = load_dict(Path(__file__).with_name('filaments_detail.json'))
+
+FILAMENT_DATA = load_dict(Path(__file__).with_name("filaments_detail.json"))

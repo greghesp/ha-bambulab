@@ -12,7 +12,8 @@
       "event_printer_missing_sdcard": "SD 카드 없음",
       "event_timelapse_downloaded": "타임랩스 다운로드됨",
       "event_print_layer_changed": "인쇄 레이어가 변경됨",
-      "event_active_tray_changed": "활성 트레이가 변경됨"
+      "event_active_tray_changed": "활성 트레이가 변경됨",
+      "event_print_paused": "인쇄가 일시 중지됨"
     }
   },
   "config": {
@@ -25,7 +26,8 @@
       "reconfigure_not_supported": "MakerWorld 계정 항목만 이 방법으로 재구성할 수 있습니다.",
       "reconfigure_successful": "MakerWorld 자격 증명이 업데이트되었습니다.",
       "device_not_found": "이 프린터는 Bambu Cloud 계정에 없습니다. 다시 시도하고 프린터가 연결된 계정으로 로그인하세요.",
-      "device_list_failed": "Bambu Cloud에서 프린터 목록을 가져오지 못했습니다. 홈어시스턴트 로그를 확인하고 다시 시도하세요."
+      "device_list_failed": "Bambu Cloud에서 프린터 목록을 가져오지 못했습니다. 홈어시스턴트 로그를 확인하고 다시 시도하세요.",
+      "already_configured_updated": "이 프린터는 이미 설정되어 있습니다. 주소와 액세스 코드가 업데이트되었습니다."
     },
     "error": {
       "cannot_connect": "연결에 실패했습니다. 자격 증명을 확인하세요.",
@@ -142,8 +144,13 @@
           "credential_source": "자격 증명 소스:",
           "filament_inventory_interval": "필라멘트 인벤토리 새로 고침 간격(분):"
         }
+      },
+      "account_printer": {
+        "title": "{name}을(를) 추가하시겠습니까?",
+        "description": "프린터 {name}({model})은 홈어시스턴트가 이미 사용하고 있는 Bambu 계정에 있습니다. 동일한 로그인으로 클라우드 모드에 추가하시겠습니까?"
       }
-    }
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {
@@ -176,7 +183,10 @@
       "cannot_connect_local_unknown": "연결하지 못했습니다. 제공된 설정을 확인하세요.",
       "tfa_csrf_fallback": "Bambu Lab의 2단계 인증 엔드포인트는 현재 요청을 거부하고 있습니다. 대신 이메일이나 휴대폰으로 인증코드가 전송되었습니다. 아래에 입력해주세요.",
       "incorrect_password": "Bambu Lab은 비밀번호를 거부했습니다. 이는 Google, Apple 또는 Facebook 비밀번호와 별개인 Bambu Lab 계정 비밀번호여야 합니다. 비밀번호가 없는 경우 인증 코드로 로그인하려면 비밀번호를 비워두세요.",
-      "saved_login_failed": "Bambu Cloud가 이 프린터에 대해 저장된 로그인을 수락하지 않았습니다. 다시 로그인하려면 Bambu Lab 클라우드를 선택하고, 프린터를 로컬 연결로만 유지하려면 Lan 모드를 선택하세요."
+      "saved_login_failed": "Bambu Cloud가 이 프린터에 대해 저장된 로그인을 수락하지 않았습니다. 다시 로그인하려면 Bambu Lab 클라우드를 선택하고, 프린터를 로컬 연결로만 유지하려면 Lan 모드를 선택하세요.",
+      "panda_cannot_connect": "이 유형의 장치는 해당 주소에서 응답하지 않습니다. IP 주소나 호스트 이름이 동일한 네트워크에 있는지 확인하세요.",
+      "panda_invalid_host": "IP 주소나 호스트 이름만 입력하세요(예: 192.168.1.50).",
+      "panda_duplicate_host": "각 Panda 장치에는 자체 주소가 필요합니다."
     },
     "step": {
       "init": {
@@ -270,6 +280,26 @@
           "credential_source": "자격 증명 소스:",
           "filament_inventory_interval": "필라멘트 인벤토리 새로 고침 간격(분):"
         }
+      },
+      "panda_devices": {
+        "title": "BIQU 팬더 장치",
+        "description": "각 BIQU Panda 장치의 IP 주소 또는 호스트 이름을 입력하면 이 프린터로 장치를 표시하고 제어할 수 있습니다. 해당 장치의 연결을 해제하려면 필드를 비워 두세요.\n\n이러한 장치에는 로컬 연결에 비밀번호가 없으므로 신뢰할 수 있는 네트워크에서만 사용하세요. Panda Sense Pro는 MQTT를 통해 Home Assistant 자체에 보고하기 때문에 나열되지 않습니다.",
+        "data": {
+          "panda_breath_host": "팬더 브레스 챔버 히터",
+          "panda_status_host": "Panda Status 또는 Panda Aura 표시등",
+          "panda_pwr_host": "팬더 PWR 전원 스위치"
+        },
+        "data_description": {
+          "panda_breath_host": "예를 들어 192.168.1.50 또는 PandaBreath.local",
+          "panda_pwr_host": "일반적으로 프린터가 연결되는 스위치입니다. 전원 출력을 끄면 프린터도 꺼집니다."
+        }
+      },
+      "account_printers": {
+        "title": "Bambu 계정의 프린터",
+        "description": "홈어시스턴트는 아직 설정되지 않은 프린터가 있는지 하루에 한 번씩 Bambu 계정을 확인하고 추가할 수 있도록 검색됨 아래에 각 프린터를 제공합니다.\n\n대신 이 프린터 로그인을 통해 클라우드 모드에서 자동으로 추가하려면 이 옵션을 켜십시오. 설정은 이 Bambu 계정의 모든 프린터에 적용됩니다.",
+        "data": {
+          "auto_add_account_printers": "자동으로 새 프린터 추가"
+        }
       }
     }
   },
@@ -354,20 +384,20 @@
       },
       "hotend_rack_lower": {
         "name": "하단 랙"
+      },
+      "retry_load_filament": {
+        "name": "필라멘트 로드를 다시 시도하세요."
+      },
+      "done_load_filament": {
+        "name": "필라멘트 로드됨"
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "냉각 팬"
-      },
       "aux_fan": {
         "name": "보조 팬"
       },
       "chamber_fan": {
         "name": "챔버 팬"
-      },
-      "secondary_aux_fan": {
-        "name": "보조 보조 팬"
       },
       "part_fan": {
         "name": "부분 팬"
@@ -404,6 +434,9 @@
       },
       "pick_image": {
         "name": "이미지를 선택하십시오"
+      },
+      "print_snapshot": {
+        "name": "스냅샷 인쇄"
       }
     },
     "light": {
@@ -438,6 +471,21 @@
       },
       "ams_heater_max_runtime": {
         "name": "히터 최대 런타임"
+      },
+      "print_snapshot_interval": {
+        "name": "스냅샷 간격 인쇄"
+      },
+      "panda_breath_target_temperature": {
+        "name": "목표온도"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "자동 모드 침대 온도 트리거"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "건조 온도"
+      },
+      "panda_breath_drying_time": {
+        "name": "건조시간"
       }
     },
     "select": {
@@ -462,6 +510,21 @@
         "state": {
           "main": "메인 카메라",
           "birdseye": "BirdsEye 카메라"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "조명 효과",
+        "state": {
+          "music": "음악",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "방법",
+        "state": {
+          "auto": "자동",
+          "always_on": "항상 켜짐",
+          "filament_drying": "필라멘트 건조"
         }
       }
     },
@@ -495,9 +558,6 @@
       },
       "aux_fan_speed": {
         "name": "보조 팬 속도"
-      },
-      "cooling_fan_speed": {
-        "name": "냉각 팬 속도"
       },
       "chamber_fan_speed": {
         "name": "챔버 팬 속도"
@@ -1008,9 +1068,6 @@
           "laser": "원자 램프"
         }
       },
-      "secondary_aux_fan_speed": {
-        "name": "보조 보조 팬 속도"
-      },
       "drying_temperature": {
         "name": "건조 온도"
       },
@@ -1330,6 +1387,98 @@
         "state": {
           "none": "없음"
         }
+      },
+      "makerworld_badges": {
+        "name": "배지"
+      },
+      "makerworld_featured_designs": {
+        "name": "주요 모델"
+      },
+      "makerworld_contest_wins": {
+        "name": "콘테스트 우승"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "크리에이터 멤버십 등급"
+      },
+      "makerworld_commercial_license": {
+        "name": "상업용 라이센스 상태"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "상환 가능한 현금"
+      },
+      "makerworld_wallet_balance": {
+        "name": "지갑 잔액"
+      },
+      "makerworld_wallet_income": {
+        "name": "지갑 총 수입"
+      },
+      "makerworld_wallet_pending": {
+        "name": "지갑 보류 수입"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "지갑이 이전됨"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "지갑 출금"
+      },
+      "makerworld_commission_income": {
+        "name": "수수료 수입"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "독점 포인트 수익"
+      },
+      "makerworld_model_sales_income": {
+        "name": "모델판매수익"
+      },
+      "panda_pwr_voltage": {
+        "name": "전압"
+      },
+      "panda_pwr_current": {
+        "name": "현재의"
+      },
+      "panda_pwr_power": {
+        "name": "힘"
+      },
+      "panda_pwr_energy": {
+        "name": "에너지"
+      },
+      "panda_status_printer_state": {
+        "name": "프린터 상태"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "챔버 온도"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "히터 요소 온도"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "남은 건조 시간"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "히터 센서 상태",
+        "state": {
+          "ok": "좋아요",
+          "open_circuit": "개방 회로",
+          "short_circuit": "단락"
+        }
+      },
+      "drying_blocked": {
+        "name": "건조가 차단됨",
+        "state": {
+          "none": "아무것도 아님",
+          "task_occupied": "인쇄 또는 기타 작업이 실행 중입니다.",
+          "insufficient_power": "힘이 부족해요",
+          "ams_busy": "AMS는 바빠요",
+          "filament_at_ams_outlet": "필라멘트가 AMS 콘센트에 있습니다.",
+          "initiating_drying": "건조가 시작됩니다",
+          "not_supported_in_2d_mode": "2D 모드에서는 사용할 수 없습니다.",
+          "drying_in_progress": "이미 건조 중",
+          "upgrading": "펌웨어 업데이트 진행 중",
+          "insufficient_power_need_plugin_power": "전력이 충분하지 않음: 플러그인 전력 필요",
+          "closing_drying": "건조가 멈추고 있어요",
+          "filament_at_ams_outlet_manual_unload": "필라멘트가 AMS 배출구에 있습니다. 손으로 빼냅니다.",
+          "unknown": "알 수 없는 이유"
+        }
       }
     },
     "camera": {
@@ -1352,6 +1501,21 @@
       },
       "ams_heater_power": {
         "name": "히터 전력"
+      },
+      "panda_pwr_power_output": {
+        "name": "전원 출력"
+      },
+      "panda_pwr_usb_output": {
+        "name": "USB 출력"
+      },
+      "panda_status_idle_light": {
+        "name": "유휴 표시등"
+      },
+      "panda_breath_power": {
+        "name": "히터"
+      },
+      "panda_breath_drying": {
+        "name": "필라멘트 건조"
       }
     },
     "update": {
@@ -1367,7 +1531,9 @@
         "lan": "랜 모드",
         "makerworld": "메이커월드 계정",
         "ams_heater": "외부 AMS 히터 또는 건조기(스마트 플러그)",
-        "filament_inventory": "필라멘트 재고"
+        "filament_inventory": "필라멘트 재고",
+        "panda_devices": "BIQU Panda 장치(브레스, 상태, PWR)",
+        "account_printers": "Bambu 계정의 프린터"
       }
     }
   },
@@ -1399,6 +1565,10 @@
     "file_cache_not_persistent": {
       "title": "영구 저장소에 없는 미디어 폴더",
       "description": "홈어시스턴트의 미디어 폴더 `{media_dir}`은 마운트된 볼륨에 없으므로 예를 들어 홈어시스턴트를 업데이트하기 위해 컨테이너가 다시 생성되면 그 안에 있는 모든 내용이 손실됩니다. 따라서 Bambu Lab 인쇄 파일과 타임랩스 캐시는 대신 '{cache_dir}'에 보관되며, 여기서는 미디어 브라우저에 표시되지 않고 구성 백업에 포함됩니다.\n\n미디어 폴더에 캐시를 유지하려면 `{media_dir}`을 호스트의 폴더에 매핑하고(Docker의 경우 `-v /path/on/host:{media_dir}`과 같은 볼륨을 추가) 홈어시스턴트를 다시 시작하세요. 캐시가 자동으로 해당 위치로 이동되고 이 메시지가 사라집니다."
+    },
+    "printer_not_on_account": {
+      "title": "{name}은(는) 더 이상 귀하의 Bambu 계정에 없습니다.",
+      "description": "프린터 {name}({serial})이 Bambu 계정의 프린터 목록에 없습니다. 계정에서 제거한 경우 Bambu Lab 통합에서 해당 항목을 삭제하십시오. 아직 본인 소유라면 동일한 계정에 연결되어 있는지 확인하세요."
     }
   }
 }

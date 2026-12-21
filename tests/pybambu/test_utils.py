@@ -47,14 +47,14 @@ class TestAuthenticatedRTSPUrl(unittest.TestCase):
 
     def test_undecodable_url_has_no_stream_url(self):
         self.assertIsNone(
-            get_authenticated_rtsp_url(bytearray([0xFF, 0xFE]), "192.0.2.10", "12345678")
+            get_authenticated_rtsp_url(
+                bytearray([0xFF, 0xFE]), "192.0.2.10", "12345678"
+            )
         )
 
     def test_invalid_scheme_is_rejected(self):
         self.assertIsNone(
-            get_authenticated_rtsp_url(
-                "https://192.0.2.20/live", "", "12345678"
-            )
+            get_authenticated_rtsp_url("https://192.0.2.20/live", "", "12345678")
         )
 
 
@@ -126,9 +126,10 @@ class TestFanPercentage(unittest.TestCase):
         speed_for_raw_2 = fan_percentage(2)
         speed_for_raw_3 = fan_percentage(3)
         self.assertEqual(
-            speed_for_raw_2, speed_for_raw_3,
+            speed_for_raw_2,
+            speed_for_raw_3,
             f"raw 2 -> {speed_for_raw_2} but raw 3 -> {speed_for_raw_3}; "
-            "values disagree => HA will flip on every MQTT push"
+            "values disagree => HA will flip on every MQTT push",
         )
 
     def test_low_speeds_round_up_to_nearest_ten(self):
@@ -141,5 +142,5 @@ class TestFanPercentage(unittest.TestCase):
         self.assertEqual(fan_percentage(5), 40)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

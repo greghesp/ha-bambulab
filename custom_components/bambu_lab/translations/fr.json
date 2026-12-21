@@ -12,7 +12,8 @@
       "event_printer_missing_sdcard": "Carte SD manquante",
       "event_timelapse_downloaded": "Timelapse téléchargé",
       "event_print_layer_changed": "Calque d'impression modifié",
-      "event_active_tray_changed": "Bac actif changé"
+      "event_active_tray_changed": "Bac actif changé",
+      "event_print_paused": "Impression en pause"
     }
   },
   "config": {
@@ -25,7 +26,8 @@
       "reconfigure_not_supported": "Seules les entrées du compte MakerWorld peuvent être reconfigurées de cette façon.",
       "reconfigure_successful": "Informations d'identification MakerWorld mises à jour.",
       "device_not_found": "Cette imprimante n'est pas dans le compte Bambu Cloud. Réessayez et connectez-vous avec le compte auquel l'imprimante est liée.",
-      "device_list_failed": "Échec de l'obtention de la liste des imprimantes depuis Bambu Cloud. Consultez le journal Home Assistant et réessayez."
+      "device_list_failed": "Échec de l'obtention de la liste des imprimantes depuis Bambu Cloud. Consultez le journal Home Assistant et réessayez.",
+      "already_configured_updated": "Cette imprimante est déjà configurée. Son adresse et son code d'accès ont été mis à jour."
     },
     "error": {
       "cannot_connect": "Échec de la connexion. Vérifiez les identifiants.",
@@ -142,8 +144,13 @@
           "credential_source": "Source des informations d'identification :",
           "filament_inventory_interval": "Intervalle d'actualisation de l'inventaire des filaments (minutes) :"
         }
+      },
+      "account_printer": {
+        "title": "Ajouter {name} ?",
+        "description": "L'imprimante {name} ({model}) se trouve sur le compte Bambu que Home Assistant utilise déjà. L'ajouter en mode cloud avec la même connexion ?"
       }
-    }
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {
@@ -176,7 +183,10 @@
       "cannot_connect_local_unknown": "Échec de la connexion. Vérifiez les paramètres fournis.",
       "tfa_csrf_fallback": "Le point de terminaison d'authentification à deux facteurs de Bambu Lab rejette actuellement les demandes. Un code de vérification a été envoyé à votre adresse e-mail ou par téléphone - veuillez le saisir ci-dessous.",
       "incorrect_password": "Bambu Lab a rejeté le mot de passe. Il doit s'agir du mot de passe de votre compte Bambu Lab, qui est distinct de votre mot de passe Google, Apple ou Facebook. Si vous n'en avez pas, laissez le mot de passe vide pour vous connecter avec un code de vérification.",
-      "saved_login_failed": "Bambu Cloud n'a pas accepté la connexion enregistrée pour cette imprimante. Choisissez le cloud Bambu Lab pour vous reconnecter ou le mode Lan pour garder l'imprimante sur une connexion locale uniquement."
+      "saved_login_failed": "Bambu Cloud n'a pas accepté la connexion enregistrée pour cette imprimante. Choisissez le cloud Bambu Lab pour vous reconnecter ou le mode Lan pour garder l'imprimante sur une connexion locale uniquement.",
+      "panda_cannot_connect": "Aucun appareil de ce type n'a répondu à cette adresse. Vérifiez l'adresse IP ou le nom d'hôte et qu'il se trouve sur le même réseau.",
+      "panda_invalid_host": "Saisissez uniquement l'adresse IP ou le nom d'hôte, par exemple 192.168.1.50.",
+      "panda_duplicate_host": "Chaque appareil Panda a besoin de sa propre adresse."
     },
     "step": {
       "init": {
@@ -270,6 +280,26 @@
           "credential_source": "Source des informations d'identification :",
           "filament_inventory_interval": "Intervalle d'actualisation de l'inventaire des filaments (minutes) :"
         }
+      },
+      "panda_devices": {
+        "title": "Appareils BIQU Panda",
+        "description": "Entrez l'adresse IP ou le nom d'hôte de chaque appareil BIQU Panda pour l'afficher et le contrôler avec cette imprimante. Laissez un champ vide pour dissocier cet appareil.\n\nCes appareils n'ont pas de mot de passe sur leur connexion locale, utilisez-le donc uniquement sur un réseau de confiance. Le Panda Sense Pro n'est pas répertorié car il relève lui-même de Home Assistant via MQTT.",
+        "data": {
+          "panda_breath_host": "Chauffe-chambre Panda Breath",
+          "panda_status_host": "Statut Panda ou lumière Panda Aura",
+          "panda_pwr_host": "Interrupteur d'alimentation Panda PWR"
+        },
+        "data_description": {
+          "panda_breath_host": "Par exemple 192.168.1.50 ou PandaBreath.local",
+          "panda_pwr_host": "Généralement, c'est l'interrupteur sur lequel l'imprimante est branchée. La coupure de l'alimentation éteint l'imprimante."
+        }
+      },
+      "account_printers": {
+        "title": "Imprimantes sur votre compte Bambu",
+        "description": "Home Assistant vérifie votre compte Bambu une fois par jour pour les imprimantes qui ne sont pas encore configurées et vous propose chacune d'elles sous Découverte pour que vous puissiez les ajouter.\n\nActivez cette option pour les ajouter automatiquement, en mode cloud avec la connexion de cette imprimante. Le paramètre s'applique à chaque imprimante de ce compte Bambu.",
+        "data": {
+          "auto_add_account_printers": "Ajouter automatiquement de nouvelles imprimantes"
+        }
       }
     }
   },
@@ -354,20 +384,20 @@
       },
       "hotend_rack_lower": {
         "name": "Panier inférieur"
+      },
+      "retry_load_filament": {
+        "name": "Réessayez de charger le filament"
+      },
+      "done_load_filament": {
+        "name": "Filament chargé"
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "Ventilateur de refroidissement"
-      },
       "aux_fan": {
         "name": "Ventilateur auxiliaire"
       },
       "chamber_fan": {
         "name": "Ventilateur de la chambre"
-      },
-      "secondary_aux_fan": {
-        "name": "Ventilateur auxiliaire secondaire"
       },
       "part_fan": {
         "name": "Ventilateur partiel"
@@ -404,6 +434,9 @@
       },
       "pick_image": {
         "name": "Image des pièces sélectionnées"
+      },
+      "print_snapshot": {
+        "name": "Imprimer un instantané"
       }
     },
     "light": {
@@ -438,6 +471,21 @@
       },
       "ams_heater_max_runtime": {
         "name": "Durée de fonctionnement maximale du chauffage"
+      },
+      "print_snapshot_interval": {
+        "name": "Intervalle d'impression des instantanés"
+      },
+      "panda_breath_target_temperature": {
+        "name": "Température cible"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "Déclenchement de la température du lit en mode automatique"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "Température de séchage"
+      },
+      "panda_breath_drying_time": {
+        "name": "Temps de séchage"
       }
     },
     "select": {
@@ -462,6 +510,21 @@
         "state": {
           "main": "Caméra principale",
           "birdseye": "Caméra BirdsEye"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "Effet de lumière",
+        "state": {
+          "music": "Musique",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "Mode",
+        "state": {
+          "auto": "Auto",
+          "always_on": "Toujours allumé",
+          "filament_drying": "Séchage des filaments"
         }
       }
     },
@@ -503,9 +566,6 @@
       },
       "aux_fan_speed": {
         "name": "Vitesse du ventilateur auxiliaire"
-      },
-      "cooling_fan_speed": {
-        "name": "Vitesse du ventilateur de refroidissement"
       },
       "chamber_fan_speed": {
         "name": "Vitesse du ventilateur de la chambre"
@@ -1037,9 +1097,6 @@
       "target_chamber_temp": {
         "name": "Température cible de la chambre"
       },
-      "secondary_aux_fan_speed": {
-        "name": "Vitesse du ventilateur auxiliaire secondaire"
-      },
       "hotend_rack_hotend_used_time": {
         "name": "Hotend {hotend_id} temps utilisé"
       },
@@ -1330,6 +1387,98 @@
         "state": {
           "none": "Aucun"
         }
+      },
+      "makerworld_badges": {
+        "name": "Insignes"
+      },
+      "makerworld_featured_designs": {
+        "name": "Modèles en vedette"
+      },
+      "makerworld_contest_wins": {
+        "name": "Victoires du concours"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Niveaux d'adhésion des créateurs"
+      },
+      "makerworld_commercial_license": {
+        "name": "Statut de licence commerciale"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Espèces remboursables"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Solde du portefeuille"
+      },
+      "makerworld_wallet_income": {
+        "name": "Revenu total du portefeuille"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Portefeuille en attente de revenus"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Portefeuille transféré"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Retrait du portefeuille"
+      },
+      "makerworld_commission_income": {
+        "name": "Revenus de commissions"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Revenu de points exclusifs"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Modèle de revenus des ventes"
+      },
+      "panda_pwr_voltage": {
+        "name": "Tension"
+      },
+      "panda_pwr_current": {
+        "name": "Actuel"
+      },
+      "panda_pwr_power": {
+        "name": "Pouvoir"
+      },
+      "panda_pwr_energy": {
+        "name": "Énergie"
+      },
+      "panda_status_printer_state": {
+        "name": "État de l'imprimante"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "Température de la chambre"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "Température de l'élément chauffant"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "Temps de séchage restant"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "État du capteur de chauffage",
+        "state": {
+          "ok": "D'ACCORD",
+          "open_circuit": "Circuit ouvert",
+          "short_circuit": "Court-circuit"
+        }
+      },
+      "drying_blocked": {
+        "name": "Séchage bloqué par",
+        "state": {
+          "none": "Rien",
+          "task_occupied": "Une impression ou une autre tâche est en cours",
+          "insufficient_power": "Pas assez de puissance",
+          "ams_busy": "AMS est occupé",
+          "filament_at_ams_outlet": "Le filament est dans la prise AMS",
+          "initiating_drying": "Le séchage commence",
+          "not_supported_in_2d_mode": "Non disponible en mode 2D",
+          "drying_in_progress": "Déjà en train de sécher",
+          "upgrading": "Mise à jour du firmware en cours",
+          "insufficient_power_need_plugin_power": "Pas assez de puissance : alimentation enfichable nécessaire",
+          "closing_drying": "Le séchage s'arrête",
+          "filament_at_ams_outlet_manual_unload": "Le filament est dans la prise AMS : déchargez-le à la main",
+          "unknown": "Raison inconnue"
+        }
       }
     },
     "camera": {
@@ -1352,6 +1501,21 @@
       },
       "ams_heater_power": {
         "name": "Puissance de chauffage"
+      },
+      "panda_pwr_power_output": {
+        "name": "Puissance de sortie"
+      },
+      "panda_pwr_usb_output": {
+        "name": "Sortie USB"
+      },
+      "panda_status_idle_light": {
+        "name": "Lumière de ralenti"
+      },
+      "panda_breath_power": {
+        "name": "Chauffage"
+      },
+      "panda_breath_drying": {
+        "name": "Séchage des filaments"
       }
     },
     "update": {
@@ -1367,7 +1531,9 @@
         "lan": "Réseau local",
         "makerworld": "Compte MakerWorld",
         "ams_heater": "Chauffage ou sèche-linge AMS externe (prise intelligente)",
-        "filament_inventory": "Inventaire des filaments"
+        "filament_inventory": "Inventaire des filaments",
+        "panda_devices": "Appareils BIQU Panda (souffle, statut, PWR)",
+        "account_printers": "Imprimantes sur votre compte Bambu"
       }
     }
   },
@@ -1399,6 +1565,10 @@
     "file_cache_not_persistent": {
       "title": "Dossier multimédia non stocké de manière persistante",
       "description": "Le dossier multimédia de Home Assistant `{media_dir}` ne se trouve pas sur un volume monté, donc tout ce qu'il contient est perdu lorsque le conteneur est recréé, par exemple pour mettre à jour Home Assistant. Le fichier d'impression et le cache timelapse de Bambu Lab sont donc conservés dans `{cache_dir}`, où ils ne sont pas affichés dans le navigateur multimédia et sont inclus dans les sauvegardes de configuration.\n\nPour conserver le cache dans le dossier multimédia, mappez `{media_dir}` à un dossier sur l'hôte (pour Docker, ajoutez un volume tel que `-v /path/on/host:{media_dir}`) et redémarrez Home Assistant. Le cache y est déplacé automatiquement et ce message s'efface."
+    },
+    "printer_not_on_account": {
+      "title": "{name} n'est plus sur votre compte Bambu",
+      "description": "L'imprimante {name} ({serial}) ne figurait pas dans la liste des imprimantes de votre compte Bambu. Si vous l'avez supprimé du compte, supprimez son entrée de l'intégration de Bambu Lab. S'il vous appartient toujours, vérifiez qu'il est lié au même compte."
     }
   }
 }

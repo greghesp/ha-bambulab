@@ -5,6 +5,7 @@
       "event_print_canceled": "Print canceled",
       "event_print_failed": "Print failed",
       "event_print_finished": "Print finished",
+      "event_print_paused": "Print paused",
       "event_print_started": "Print started",
       "event_print_error": "Print error",
       "event_print_error_cleared": "Print error cleared",
@@ -16,8 +17,10 @@
     }
   },
   "config": {
+    "flow_title": "{name}",
     "abort": {
       "already_configured": "Device is already configured",
+      "already_configured_updated": "This printer is already set up. Its address and access code have been updated.",
       "no_printers": "Bambu Cloud reports no printers for this account. Check that this is the account the printer is bound to. If the printer is in LAN Only mode, add it using Lan Mode instead.",
       "device_not_found": "This printer is not in the Bambu Cloud account. Try again and log in with the account the printer is bound to.",
       "device_list_failed": "Failed to get the printer list from Bambu Cloud. Check the Home Assistant log and try again.",
@@ -51,6 +54,10 @@
       "tfa_csrf_fallback": "Bambu Lab's two factor authentication endpoint is currently rejecting requests. A verification code has been sent to your email or phone instead - please enter it below."
     },
     "step": {
+      "account_printer": {
+        "title": "Add {name}?",
+        "description": "The printer {name} ({model}) is on the Bambu account that Home Assistant already uses. Add it in cloud mode with the same sign-in?"
+      },
       "user": {
         "description": "Configuration via Bambu Lab cloud is simplest and fastest. Accounts that sign in with Google, Apple or Facebook can log in with a verification code instead of a password.\n\rYou can also reuse working authentication credentials from other printers. If found these will be listed by the email address.\n\rOr you can connect by manually providing the printer local connection details. This is required for a printer in Lan Mode.",
         "data": {
@@ -155,6 +162,9 @@
       "no_ams": "No AMS has been identified on this printer yet. Wait for the printer to connect and report its AMS units, then try again."
     },
     "error": {
+      "panda_cannot_connect": "No device of this type answered at that address. Check the IP address or host name and that it is on the same network.",
+      "panda_invalid_host": "Enter just the IP address or host name, for example 192.168.1.50.",
+      "panda_duplicate_host": "Each Panda device needs its own address.",
       "cannot_connect": "Failed to connect",
       "cannot_connect_cloud_timeout": "Timed out trying to connect to Bambu Lab cloud.",
       "cannot_connect_cloud_access_denied": "Access denied by Bambu Lab cloud.",
@@ -179,6 +189,26 @@
       "saved_login_failed": "Bambu Cloud did not accept the saved login for this printer. Choose Bambu Lab cloud to log in again, or Lan Mode to keep the printer on a local connection only."
     },
     "step": {
+      "panda_devices": {
+        "title": "BIQU Panda devices",
+        "description": "Enter the IP address or host name of each BIQU Panda device to show and control it with this printer. Leave a field empty to unlink that device.\n\nThese devices have no password on their local connection, so only use this on a network you trust. The Panda Sense Pro isn't listed because it reports to Home Assistant itself over MQTT.",
+        "data": {
+          "panda_breath_host": "Panda Breath chamber heater",
+          "panda_status_host": "Panda Status or Panda Aura light",
+          "panda_pwr_host": "Panda PWR power switch"
+        },
+        "data_description": {
+          "panda_breath_host": "For example 192.168.1.50 or PandaBreath.local",
+          "panda_pwr_host": "Usually the switch the printer is plugged into. Turning its power output off turns the printer off."
+        }
+      },
+      "account_printers": {
+        "title": "Printers on your Bambu account",
+        "description": "Home Assistant checks your Bambu account once a day for printers that aren't set up yet, and offers each one under Discovered for you to add.\n\nTurn this on to add them automatically instead, in cloud mode with this printer's sign-in. The setting applies to every printer on this Bambu account.",
+        "data": {
+          "auto_add_account_printers": "Add new printers automatically"
+        }
+      },
       "ams_heater": {
         "title": "External AMS heater or dryer",
         "description": "Add-on AMS heaters and dryers such as the SUNLU AMS Heater and EIBOS Series X (Dyas/Tetras) have no network connection, so Home Assistant controls one by switching the smart plug it is powered from.\n\nChoose that plug for each AMS that has a heater fitted, or leave it empty. Each linked AMS gets heater drying mode, heater power, humidity threshold, temperature cutoff and runtime limit entities.\n\nSet the heater or dryer itself to start heating when it is powered on, so switching the plug actually starts drying."
@@ -337,6 +367,12 @@
       "resume": {
         "name": "Resume"
       },
+      "retry_load_filament": {
+        "name": "Retry loading filament"
+      },
+      "done_load_filament": {
+        "name": "Filament loaded"
+      },
       "stop": {
         "name": "Stop"
       },
@@ -370,17 +406,11 @@
           }
         }
       },
-      "cooling_fan": {
-        "name": "Cooling fan"
-      },
       "aux_fan": {
         "name": "Aux fan"
       },
       "chamber_fan": {
         "name": "Chamber fan"
-      },
-      "secondary_aux_fan": {
-        "name": "Secondary aux fan"
       },
       "part_fan": {
         "name": "Part fan"
@@ -404,6 +434,9 @@
       },
       "pick_image": {
         "name": "Pick image"
+      },
+      "print_snapshot": {
+        "name": "Print snapshot"
       }
     },
     "light": {
@@ -418,6 +451,18 @@
       }
     },
     "number": {
+      "panda_breath_target_temperature": {
+        "name": "Target temperature"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "Auto mode bed temperature trigger"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "Drying temperature"
+      },
+      "panda_breath_drying_time": {
+        "name": "Drying time"
+      },
       "target_bed_temperature": {
         "name": "Bed target temperature"
       },
@@ -438,9 +483,27 @@
       },
       "ams_heater_max_runtime": {
         "name": "Heater maximum runtime"
+      },
+      "print_snapshot_interval": {
+        "name": "Print snapshot interval"
       }
     },
     "select": {
+      "panda_status_light_effect": {
+        "name": "Light effect",
+        "state": {
+          "music": "Music",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "Mode",
+        "state": {
+          "auto": "Auto",
+          "always_on": "Always on",
+          "filament_drying": "Filament drying"
+        }
+      },
       "printing_speed": {
         "name": "Printing speed",
         "state": {
@@ -466,6 +529,38 @@
       }
     },
     "sensor": {
+      "panda_pwr_voltage": {
+        "name": "Voltage"
+      },
+      "panda_pwr_current": {
+        "name": "Current"
+      },
+      "panda_pwr_power": {
+        "name": "Power"
+      },
+      "panda_pwr_energy": {
+        "name": "Energy"
+      },
+      "panda_status_printer_state": {
+        "name": "Printer state"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "Chamber temperature"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "Heater element temperature"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "Drying time remaining"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "Heater sensor status",
+        "state": {
+          "ok": "OK",
+          "open_circuit": "Open circuit",
+          "short_circuit": "Short circuit"
+        }
+      },
       "air_purifier_pm25": {
         "name": "PM2.5"
       },
@@ -492,6 +587,30 @@
       },
       "makerworld_points_exclusive": {
         "name": "Exclusive points"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Wallet balance"
+      },
+      "makerworld_wallet_income": {
+        "name": "Wallet total income"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Wallet pending income"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Wallet transferred"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Wallet withdrawing"
+      },
+      "makerworld_commission_income": {
+        "name": "Commission income"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Exclusive point income"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Model sales income"
       },
       "makerworld_boost_tokens": {
         "name": "Boost tokens"
@@ -531,6 +650,24 @@
       },
       "makerworld_level": {
         "name": "Level"
+      },
+      "makerworld_badges": {
+        "name": "Badges"
+      },
+      "makerworld_featured_designs": {
+        "name": "Featured models"
+      },
+      "makerworld_contest_wins": {
+        "name": "Contest wins"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Creator membership levels"
+      },
+      "makerworld_commercial_license": {
+        "name": "Commercial license status"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Redeemable cash"
       },
       "filament_inventory": {
         "name": "Filament inventory",
@@ -624,17 +761,11 @@
       "aux_fan_speed": {
         "name": "Aux fan speed"
       },
-      "cooling_fan_speed": {
-        "name": "Cooling fan speed"
-      },
       "chamber_fan_speed": {
         "name": "Chamber fan speed"
       },
       "heatbreak_fan_speed": {
         "name": "Heatbreak fan speed"
-      },
-      "secondary_aux_fan_speed": {
-        "name": "Secondary aux fan speed"
       },
       "part_fan_speed": {
         "name": "Part fan speed"
@@ -814,6 +945,24 @@
       },
       "gcode_file_downloaded": {
         "name": "Gcode file downloaded"
+      },
+      "drying_blocked": {
+        "name": "Drying blocked by",
+        "state": {
+          "none": "Nothing",
+          "task_occupied": "A print or other task is running",
+          "insufficient_power": "Not enough power",
+          "ams_busy": "AMS is busy",
+          "filament_at_ams_outlet": "Filament is in the AMS outlet",
+          "initiating_drying": "Drying is starting",
+          "not_supported_in_2d_mode": "Not available in 2D mode",
+          "drying_in_progress": "Already drying",
+          "upgrading": "Firmware update in progress",
+          "insufficient_power_need_plugin_power": "Not enough power: plug-in power needed",
+          "closing_drying": "Drying is stopping",
+          "filament_at_ams_outlet_manual_unload": "Filament is in the AMS outlet: unload it by hand",
+          "unknown": "Unknown reason"
+        }
       },
       "remaining_drying_time": {
         "name": "Remaining drying time"
@@ -1338,6 +1487,21 @@
       }
     },
     "switch": {
+      "panda_pwr_power_output": {
+        "name": "Power output"
+      },
+      "panda_pwr_usb_output": {
+        "name": "USB output"
+      },
+      "panda_status_idle_light": {
+        "name": "Idle light"
+      },
+      "panda_breath_power": {
+        "name": "Heater"
+      },
+      "panda_breath_drying": {
+        "name": "Filament drying"
+      },
       "camera": {
         "name": "Camera"
       },
@@ -1366,7 +1530,9 @@
         "bambu": "Bambu Lab cloud",
         "lan": "Lan Mode",
         "makerworld": "MakerWorld Account Statistics",
+        "panda_devices": "BIQU Panda devices (Breath, Status, PWR)",
         "ams_heater": "External AMS heater or dryer (smart plug)",
+        "account_printers": "Printers on your Bambu account",
         "filament_inventory": "Filament Inventory"
       }
     }
@@ -1399,6 +1565,10 @@
     "hybrid_mode_blocking": {
       "title": "Hybrid Connection Blocks Control",
       "description": "{device} is cloud connected but with local mqtt connection by the integration. This blocks setting temperatures and reprinting from history. Switch the connection to pure cloud to enable full control."
+    },
+    "printer_not_on_account": {
+      "title": "{name} is no longer on your Bambu account",
+      "description": "The printer {name} ({serial}) was not in your Bambu account's printer list. If you removed it from the account, delete its entry from the Bambu Lab integration. If it is still yours, check it is bound to the same account."
     }
   }
 }

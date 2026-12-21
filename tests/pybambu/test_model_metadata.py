@@ -284,6 +284,7 @@ def configured_job():
     current.plate_idx = 2
     current.gcode_file = "/data/Metadata/plate_2.gcode"
     current._collect_remote_files = MagicMock(return_value=[file()])
+    current._cached_model_file = MagicMock(return_value=None)
     current._remote_file_is_stable = MagicMock(return_value=True)
     return current
 
@@ -293,7 +294,7 @@ def test_fallback_forces_fresh_download_and_validates_archive(tmp_path):
     path = tmp_path / "model.3mf"
     path.write_bytes(archive())
     current._download_model_file_from_remote = MagicMock(return_value=str(path))
-    assert current._attempt_remote_model_download([source]) == str(path)
+    assert current._find_cached_model_by_title([source]) == str(path)
     assert (
         current._download_model_file_from_remote.call_args.kwargs["force_download"]
         is True
@@ -310,7 +311,7 @@ def test_job_change_during_full_download_does_not_return_old_archive(tmp_path):
         return str(path)
 
     current._download_model_file_from_remote = download
-    assert current._attempt_remote_model_download([source]) is None
+    assert current._find_cached_model_by_title([source]) is None
 
 
 def test_normal_filename_match_never_invokes_metadata_fallback(tmp_path):
@@ -561,7 +562,7 @@ def test_matching_title_cannot_hide_another_storage_candidate():
     usb = replace(file(), storage="udisk")
     current._collect_remote_files.return_value = [file(), usb]
     current._download_model_file_from_remote = MagicMock()
-    assert current._attempt_remote_model_download([Source()]) is None
+    assert current._find_cached_model_by_title([Source()]) is None
     current._download_model_file_from_remote.assert_not_called()
 
 
@@ -576,8 +577,59 @@ def test_same_title_and_plate_with_different_weights_never_uses_first_match(reve
         files, {"first.3mf": archive(grams="12"), "second.3mf": archive(grams="48")}
     )
     current._download_model_file_from_remote = MagicMock()
-    assert (
-        current._attempt_remote_model_download([source], allow_newest_fallback=False)
-        is None
-    )
+    assert current._find_cached_model_by_title([source]) is None
     current._download_model_file_from_remote.assert_not_called()
+
+
+def test_cache_hit_checks_for_uncached_reslice(tmp_path):
+    current = configured_job()
+    cached = tmp_path / "first.3mf"
+    cached.write_bytes(archive(grams="12"))
+    files = [file("first.3mf"), file("second.3mf")]
+    current._collect_remote_files.return_value = files
+    current._cached_model_file.side_effect = lambda item: (
+        str(cached) if item == files[0] else None
+    )
+    source = Source(
+        files, {"first.3mf": cached.read_bytes(), "second.3mf": archive(grams="48")}
+    )
+    current._download_model_file_from_remote = MagicMock()
+    assert current._find_cached_model_by_title([source]) is None
+    current._download_model_file_from_remote.assert_not_called()
+
+
+@pytest.mark.parametrize("changed", [True, False])
+def test_only_reuse_cache_when_selected_plate_is_verified(tmp_path, changed):
+    current, source = configured_job(), Source()
+    cached = tmp_path / "cached.3mf"
+    fresh = tmp_path / "fresh.3mf"
+    fresh.write_bytes(archive())
+    cached.write_bytes(archive(grams="97") if changed else archive())
+    current._cached_model_file.return_value = str(cached)
+    current._download_model_file_from_remote = MagicMock(return_value=str(fresh))
+    assert current._find_cached_model_by_title([source]) == str(
+        fresh if changed else cached
+    )
+    assert current._download_model_file_from_remote.call_count == int(changed)
+
+
+def test_disabled_downloads_do_not_trigger_remote_lookup():
+    current, source = configured_job(), Source()
+    current._client.model_download_enabled = False
+    assert current._find_cached_model_by_title([source]) is None
+    current._collect_remote_files.assert_not_called()
+    assert not source.calls
+
+
+def test_job_change_during_direct_read_aborts_title_search():
+    current = configured_job()
+    current._remote_media_sources = MagicMock(return_value=[Source()])
+    current._try_active_cover_from_printer = MagicMock(return_value=True)
+    current._attempt_remote_model_download = MagicMock(return_value=None)
+    current._attempt_direct_metadata_download = lambda: setattr(
+        current, "task_id", "next"
+    )
+    current._find_cached_model_by_title = MagicMock()
+    current._close_remote_media_sources = MagicMock()
+    assert not current._async_download_task_data_from_printer_worker()
+    current._find_cached_model_by_title.assert_not_called()

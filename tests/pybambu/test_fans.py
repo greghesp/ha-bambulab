@@ -1,12 +1,11 @@
 """Fan overrides must reflect commands actually accepted for publication."""
+
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
-
 from pybambu.const import FansEnum
 from pybambu.models import Fans
-
 
 CONTROLLABLE = (
     FansEnum.PART_COOLING,
@@ -116,7 +115,9 @@ def test_secondary_aux_fan_unlocks_when_the_airduct_mode_changes():
     assert fans.set_fan_speed(FansEnum.SECONDARY_AUXILIARY, 50) is True
 
 
-@pytest.mark.parametrize("fan", (FansEnum.PART_COOLING, FansEnum.AUXILIARY, FansEnum.CHAMBER))
+@pytest.mark.parametrize(
+    "fan", (FansEnum.PART_COOLING, FansEnum.AUXILIARY, FansEnum.CHAMBER)
+)
 def test_other_fans_are_unaffected_by_the_secondary_aux_lock(fan):
     fans, client = p2s_fans(mode=1)
 

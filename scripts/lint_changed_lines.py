@@ -114,8 +114,25 @@ def lint_findings(ruff, changed):
         path = os.path.relpath(d["filename"], REPO_ROOT).replace(os.sep, "/")
         start, end = d["location"]["row"], d["end_location"]["row"]
         if touches(changed.get(path, ()), start, end):
-            findings.append((path, start, end, f"ruff {d['code']}", d["message"]))
+            findings.append((path, start, end, f"ruff {d['code']}", lint_message(d)))
     return findings
+
+
+def lint_message(d):
+    """Ruff's message, plus its suggested fix and the rule's docs page."""
+    lines = [d["message"]]
+    if (fix := d.get("fix")) and fix.get("message"):
+        lines.append(f"Suggested fix: {fix['message']}")
+    if d.get("url"):
+        lines.append(f"Why, with examples: {d['url']}")
+    return "\n".join(lines)
+
+
+def diff_hunks(diff):
+    """Drop the ---/+++ file header from a unified diff, keeping the hunks."""
+    return "\n".join(
+        line for line in diff.splitlines() if not line.startswith(("--- ", "+++ "))
+    ).strip("\n")
 
 
 def blocks(lines):
@@ -158,19 +175,59 @@ def format_findings(ruff, changed, fix):
                         start,
                         end,
                         "ruff format",
-                        "Not formatted - run `python scripts/lint_changed_lines.py --fix`.",
+                        "Ruff would format these lines like this "
+                        "(- is yours, + is Ruff's):\n"
+                        f"{diff_hunks(result.stdout)}\n"
+                        "`python scripts/lint_changed_lines.py --fix` applies it.",
                     )
                 )
     return findings
 
 
+def annotation_escape(text, prop=False):
+    # GitHub workflow-command escaping; properties also escape : and ,
+    text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    if prop:
+        text = text.replace(":", "%3A").replace(",", "%2C")
+    return text
+
+
 def report(path, start, end, title, message):
+    where = f"{path}:{start}" if start == end else f"{path}:{start}-{end}"
+    # Plain text first, so the job log reads on its own: the ::error line
+    # below is turned into an annotation and shown without its file and line.
+    print(f"{where}: [{title}]")
+    print("\n".join(f"    {line}" for line in message.splitlines()))
     if IN_CI:
         print(
-            f"::error file={path},line={start},endLine={end},title={title}::{message}"
+            f"::error file={annotation_escape(path, True)},line={start},"
+            f"endLine={end},title={annotation_escape(title, True)}::"
+            f"{annotation_escape(message)}"
         )
-    else:
-        print(f"{path}:{start}: [{title}] {message}")
+    print()
+
+
+def write_step_summary(findings):
+    """Every finding as Markdown on the run's summary page.
+
+    GitHub shows at most 10 error annotations per step, so this is the one
+    place a PR with many findings can see all of them.
+    """
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not summary:
+        return
+    out = [f"## Ruff: {len(findings)} problem(s) on changed lines\n"]
+    for path, start, end, title, message in findings:
+        where = f"{path}:{start}" if start == end else f"{path}:{start}-{end}"
+        first, _, rest = message.partition("\n")
+        out.append(f"### `{where}` {title}\n\n{first}\n")
+        if title == "ruff format":
+            body, _, tail = rest.rpartition("\n")
+            out.append(f"```diff\n{body}\n```\n\n{tail}\n")
+        elif rest:
+            out.append("".join(f"- {line}\n" for line in rest.splitlines()))
+    with open(summary, "a", encoding="utf-8") as f:
+        f.write("\n".join(out) + "\n")
 
 
 def main():
@@ -197,8 +254,11 @@ def main():
     if fix:
         changed = changed_lines(base_ref)
     findings = format_problems + lint_findings(ruff, changed)
-    for finding in sorted(findings):
+    findings.sort()
+    for finding in findings:
         report(*finding)
+    if findings:
+        write_step_summary(findings)
 
     if findings:
         print(

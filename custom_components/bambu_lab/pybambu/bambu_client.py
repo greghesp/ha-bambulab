@@ -15,28 +15,27 @@ import struct
 import threading
 import time
 import uuid
-
 from dataclasses import dataclass
 from typing import Any
 
 import paho.mqtt.client as mqtt
 
 from .bambu_cloud import BambuCloud
-from .const import (
-    LOGGER,
-    Features,
-)
-from .models import Device, SlicerSettings
 from .commands import (
     GET_VERSION,
     PUSH_ALL,
     START_PUSH,
 )
+from .const import (
+    LOGGER,
+    Features,
+)
 from .mock_mqtt_client import MockMQTTClient
+from .models import Device, SlicerSettings
 from .utils import safe_json_loads
 
-class WatchdogThread(threading.Thread):
 
+class WatchdogThread(threading.Thread):
     def __init__(self, client):
         self._client = client
         self._watchdog_fired = False
@@ -52,7 +51,7 @@ class WatchdogThread(threading.Thread):
         self._last_received_data = time.time()
 
     def run(self):
-        self.setName(f"{self._client._device.info.device_type}-Watchdog-{threading.get_native_id()}")
+        self.name = f"{self._client._device.info.device_type}-Watchdog-{threading.get_native_id()}"
         LOGGER.debug("Watchdog thread started.")
 
         WATCHDOG_TIMER = 60
@@ -65,7 +64,9 @@ class WatchdogThread(threading.Thread):
                 break
             interval = time.time() - self._last_received_data
             if not self._watchdog_fired and (interval > WATCHDOG_TIMER):
-                LOGGER.debug(f"Watchdog fired. No data received for {math.floor(interval)} seconds for {self._client._serial}.")
+                LOGGER.debug(
+                    f"Watchdog fired. No data received for {math.floor(interval)} seconds for {self._client._serial}."
+                )
                 self._watchdog_fired = True
                 self._client._on_watchdog_fired()
             elif interval < WATCHDOG_TIMER:
@@ -101,7 +102,9 @@ def _stop_thread(thread: threading.Thread, name: str) -> None:
         return
     thread.join(timeout=THREAD_STOP_TIMEOUT)
     if thread.is_alive():
-        LOGGER.warning(f"{name} thread did not stop within {THREAD_STOP_TIMEOUT} seconds. Continuing without it.")
+        LOGGER.warning(
+            f"{name} thread did not stop within {THREAD_STOP_TIMEOUT} seconds. Continuing without it."
+        )
 
 
 class ChamberImageThread(threading.Thread):
@@ -115,12 +118,12 @@ class ChamberImageThread(threading.Thread):
         self._stop_event.set()
 
     def run(self):
-        self.setName(f"{self._client._device.info.device_type}-Chamber-{threading.get_native_id()}")
+        self.name = f"{self._client._device.info.device_type}-Chamber-{threading.get_native_id()}"
         LOGGER.debug("Chamber image thread started.")
 
         auth_data = bytearray()
 
-        username = 'bblp'
+        username = "bblp"
         access_code = self._client._access_code
         hostname = self._client._device.info.ip_address
         port = 6000
@@ -130,25 +133,25 @@ class ChamberImageThread(threading.Thread):
             retrying_slowly = connect_attempts > CHAMBER_FAST_CONNECT_ATTEMPTS
             LOGGER.log(logging.DEBUG if retrying_slowly else logging.ERROR, message)
 
-        auth_data += struct.pack("<I", 0x40)   # '@'\0\0\0
-        auth_data += struct.pack("<I", 0x3000) # \0'0'\0\0
-        auth_data += struct.pack("<I", 0)      # \0\0\0\0
-        auth_data += struct.pack("<I", 0)      # \0\0\0\0
+        auth_data += struct.pack("<I", 0x40)  # '@'\0\0\0
+        auth_data += struct.pack("<I", 0x3000)  # \0'0'\0\0
+        auth_data += struct.pack("<I", 0)  # \0\0\0\0
+        auth_data += struct.pack("<I", 0)  # \0\0\0\0
         for i in range(0, len(username)):
-            auth_data += struct.pack("<c", username[i].encode('ascii'))
-        for i in range(0, 32 - len(username)):
+            auth_data += struct.pack("<c", username[i].encode("ascii"))
+        for _i in range(0, 32 - len(username)):
             auth_data += struct.pack("<x")
         for i in range(0, len(access_code)):
-            auth_data += struct.pack("<c", access_code[i].encode('ascii'))
-        for i in range(0, 32 - len(access_code)):
+            auth_data += struct.pack("<c", access_code[i].encode("ascii"))
+        for _i in range(0, 32 - len(access_code)):
             auth_data += struct.pack("<x")
 
         ctx = self._client.local_tls_context
 
-        jpeg_start = bytearray([0xff, 0xd8, 0xff, 0xe0])
-        jpeg_end = bytearray([0xff, 0xd9])
+        jpeg_start = bytearray([0xFF, 0xD8, 0xFF, 0xE0])
+        jpeg_end = bytearray([0xFF, 0xD9])
 
-        read_chunk_size = 4096 # 4096 is the max we'll get even if we increase this.
+        read_chunk_size = 4096  # 4096 is the max we'll get even if we increase this.
 
         # Payload format for each image is:
         # 16 byte header:
@@ -171,7 +174,9 @@ class ChamberImageThread(threading.Thread):
             connect_attempts += 1
             sslSock = None
             try:
-                with socket.create_connection((hostname, port), timeout=CHAMBER_CONNECT_TIMEOUT) as sock:
+                with socket.create_connection(
+                    (hostname, port), timeout=CHAMBER_CONNECT_TIMEOUT
+                ) as sock:
                     try:
                         sslSock = ctx.wrap_socket(sock, server_hostname=hostname)
                         sslSock.write(auth_data)
@@ -182,7 +187,7 @@ class ChamberImageThread(threading.Thread):
                         LOGGER.debug(f"SOCKET STATUS: {status}")
                         if status != 0:
                             log_failure(f"Socket error: {status}")
-                    except socket.error as e:
+                    except OSError as e:
                         log_failure(f"Socket error: {e}")
                         # Sleep to allow printer to stabilize during boot when it may fail these connection attempts repeatedly.
                         if self._stop_event.wait(1):
@@ -195,11 +200,18 @@ class ChamberImageThread(threading.Thread):
                         try:
                             dr = sslSock.recv(read_chunk_size)
                             last_data_time = time.monotonic()
-                        except ssl.SSLWantReadError:
-                            if time.monotonic() - last_data_time > CHAMBER_STALL_TIMEOUT:
+                        except ssl.SSLWantReadError as err:
+                            if (
+                                time.monotonic() - last_data_time
+                                > CHAMBER_STALL_TIMEOUT
+                            ):
                                 if connect_attempts == 0:
-                                    LOGGER.warning(f"No chamber image data received for {CHAMBER_STALL_TIMEOUT} seconds, reconnecting.")
-                                raise TimeoutError("Chamber image connection stalled")
+                                    LOGGER.warning(
+                                        f"No chamber image data received for {CHAMBER_STALL_TIMEOUT} seconds, reconnecting."
+                                    )
+                                raise TimeoutError(
+                                    "Chamber image connection stalled"
+                                ) from err
                             if self._stop_event.wait(1):
                                 break
                             continue
@@ -208,7 +220,9 @@ class ChamberImageThread(threading.Thread):
                             img += dr
                             if len(img) > payload_size:
                                 # We got more data than we expected.
-                                LOGGER.error(f"Unexpected image payload received: {len(img)} > {payload_size}")
+                                LOGGER.error(
+                                    f"Unexpected image payload received: {len(img)} > {payload_size}"
+                                )
                                 # Reset buffer
                                 img = None
                             elif len(img) == payload_size:
@@ -232,16 +246,20 @@ class ChamberImageThread(threading.Thread):
                             # Reset connect_attempts now we know the connect was successful.
                             connect_attempts = 0
                             img = bytearray()
-                            payload_size = int.from_bytes(dr[0:3], byteorder='little')
+                            payload_size = int.from_bytes(dr[0:3], byteorder="little")
 
                         elif len(dr) == 0:
                             # This occurs if the wrong access code was provided.
-                            log_failure("Chamber image connection rejected by the printer. Check provided access code and IP address.")
+                            log_failure(
+                                "Chamber image connection rejected by the printer. Check provided access code and IP address."
+                            )
                             raise RuntimeError("Received no data unexpectedly.")
 
                         else:
                             log_failure(f"UNEXPECTED DATA RECEIVED: {len(dr)}")
-                            raise RuntimeError(f"Unexpected data chunk size received: {len(dr)}")
+                            raise RuntimeError(
+                                f"Unexpected data chunk size received: {len(dr)}"
+                            )
 
             except OSError as e:
                 if e.errno == 113 or isinstance(e, TimeoutError):
@@ -278,7 +296,9 @@ class MqttThread(threading.Thread):
         self._stop_event.set()
 
     def run(self):
-        self.setName(f"{self._client._device.info.device_type}-Mqtt-{threading.get_native_id()}")
+        self.name = (
+            f"{self._client._device.info.device_type}-Mqtt-{threading.get_native_id()}"
+        )
         LOGGER.debug("MQTT listener thread started.")
 
         exceptionSeen = ""
@@ -286,7 +306,11 @@ class MqttThread(threading.Thread):
         dnsRetryDelay = MQTT_DNS_RETRY_MIN_DELAY
         while not self._stop_event.is_set():
             try:
-                host = self._client.host if self._client._local_mqtt else self._client.bambu_cloud.cloud_mqtt_host
+                host = (
+                    self._client.host
+                    if self._client._local_mqtt
+                    else self._client.bambu_cloud.cloud_mqtt_host
+                )
                 if connectionSuccessful:
                     # Only log if we did successfully connect. A printer that is off will fail all connection attempts
                     # so this avoids repetitive debug spew.
@@ -308,12 +332,14 @@ class MqttThread(threading.Thread):
                 if exceptionSeen != "TimeoutError":
                     LOGGER.debug(f"TimeoutError: {e}.")
                 exceptionSeen = "TimeoutError"
+                self._client.on_connect_fail()
                 if self._stop_event.wait(5):
                     break
             except ConnectionError as e:
                 if exceptionSeen != "ConnectionError":
                     LOGGER.debug(f"ConnectionError: {e}.")
                 exceptionSeen = "ConnectionError"
+                self._client.on_connect_fail()
                 if self._stop_event.wait(5):
                     break
             except socket.gaierror as e:
@@ -340,6 +366,7 @@ class MqttThread(threading.Thread):
                 )
                 break
             except OSError as e:
+                self._client.on_connect_fail()
                 if e.errno == 113:
                     if exceptionSeen != "OSError113":
                         LOGGER.debug(f"OSError: {e}.")
@@ -368,7 +395,9 @@ class MqttThread(threading.Thread):
                 if connectionSuccessful:
                     # Only log if we did successfully connect. A printer that is off will fail all connection attempts
                     # so this avoids repetitive debug spew.
-                    LOGGER.debug("Sleeping for 5 seconds before trying to reconnect MQTT client.")
+                    LOGGER.debug(
+                        "Sleeping for 5 seconds before trying to reconnect MQTT client."
+                    )
                 self._client.client.disconnect()
             except Exception:
                 pass
@@ -407,6 +436,7 @@ class ImplicitFTP_TLS(ftplib.FTP_TLS):
     FTP_TLS subclass that automatically wraps sockets in SSL to support implicit FTPS.
     see https://stackoverflow.com/a/36049814
     """
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._sock = None
@@ -427,20 +457,21 @@ class ImplicitFTP_TLS(ftplib.FTP_TLS):
     Increases relability with some printers
     Courtesy @WolfwithSword
     """
+
     def ntransfercmd(self, cmd, rest=None):
         conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
         if self._prot_p:
             session = self.sock.session
             if isinstance(self.sock, ssl.SSLSocket):
                 session = self.sock.session
-            conn = self.context.wrap_socket(conn,
-                                            server_hostname=self.host,
-                                            session=session)
+            conn = self.context.wrap_socket(
+                conn, server_hostname=self.host, session=session
+            )
         return conn, size
-    
+
     def storbinary_no_unwrap(self, cmd, fp, blocksize=8192, callback=None, rest=None):
         """Version of storbinary that skips conn.unwrap() to avoid SSL timeout."""
-        self.voidcmd('TYPE I')
+        self.voidcmd("TYPE I")
         with self.transfercmd(cmd, rest) as conn:
             while True:
                 buf = fp.read(blocksize)
@@ -451,47 +482,55 @@ class ImplicitFTP_TLS(ftplib.FTP_TLS):
                     callback(buf)
             # SKIP conn.unwrap() which causes timeout
             conn.close()
-        return self.voidresp()    
+        return self.voidresp()
+
 
 @dataclass
 class BambuClient:
     """Initialize Bambu Client to connect to MQTT Broker"""
+
     _watchdog = None
     _camera = None
     _mqtt = None
     _usage_hours: float = 0
     _test_mode: bool = False
     _mock: bool = False
-    _last_error_code: int = 0
-    _connack_code: int | None = None
+    _last_error_code: mqtt.ReasonCode | int = 0
+    _connack_code: mqtt.ReasonCode | None = None
     client = None
 
     def __init__(self, config):
         self._config = config
-        self.host = config['host']
+        self.host = config["host"]
         self._callback = None
         self._test_mode = False
 
-        self._access_code = config.get('access_code', '')
-        self._auth_token = config.get('auth_token', '')
-        self._device_type = config.get('device_type', 'unknown').upper()
-        self._local_mqtt = config.get('local_mqtt', False)
-        self._serial = config.get('serial', '')
-        self._enable_camera = config.get('enable_camera', True) and (self.host != "")
-        self._enable_ftp = (self.host != "")
-        if self._serial.startswith('MOCK-'):
+        self._access_code = config.get("access_code", "")
+        self._auth_token = config.get("auth_token", "")
+        self._device_type = config.get("device_type", "unknown").upper()
+        self._local_mqtt = config.get("local_mqtt", False)
+        self._serial = config.get("serial", "")
+        self._enable_camera = config.get("enable_camera", True) and (self.host != "")
+        self._enable_ftp = self.host != ""
+        if self._serial.startswith("MOCK-"):
             self._enable_ftp = False
             self._enable_camera = False
             self._mock = True
-        self._usage_hours = config.get('usage_hours', 0)
-        self._username = config.get('username', '')
+        self._usage_hours = config.get("usage_hours", 0)
+        self._username = config.get("username", "")
         # 0 means no print models are downloaded from the printer at all; only cloud task data is used.
-        self._print_cache_count = max(-1, int(config.get('print_cache_count', 1)))
+        self._print_cache_count = max(-1, int(config.get("print_cache_count", 1)))
         # Total size limit for the print cache in MB. 0 means no size limit (count limit only).
-        self._print_cache_max_mb = max(0, int(config.get('print_cache_max_mb', 0)))
-        self._timelapse_cache_count = max(-1, int(config.get('timelapse_cache_count', 0)))
-        self._disable_ssl_verify = config.get('disable_ssl_verify', False)
-        self._cache_path = config.get('file_cache_path', f'/media/ha-bambulab/{self._serial}')
+        self._print_cache_max_mb = max(0, int(config.get("print_cache_max_mb", 0)))
+        self._timelapse_cache_count = max(
+            -1, int(config.get("timelapse_cache_count", 0))
+        )
+        self._disable_ssl_verify = config.get("disable_ssl_verify", False)
+        self._cache_path = config.get(
+            "file_cache_path", f"/media/ha-bambulab/{self._serial}"
+        )
+        # Shared by all printers so a custom filament learned on one names trays on the others.
+        self.custom_filament_store_path = config.get("custom_filament_store_path")
         self._tcp6000_media_supported = None
         self._tcp6000_media_storages = []
         self._tcp6000_media_probe_time = 0.0
@@ -504,25 +543,25 @@ class BambuClient:
         self._refreshed = False
         self._last_error_code = 0
         # The return code of the last CONNACK, or None before the first one.
-        self._connack_code: int | None = None
+        self._connack_code: mqtt.ReasonCode | None = None
         self._offline_timer: threading.Timer | None = None
         self._offline_lock = threading.Lock()
 
         self._device = Device(self)
         self.bambu_cloud = BambuCloud(
-            region = config.get('region', ''),
-            email = config.get('email', ''),
-            username = config.get('username', ''),
-            auth_token = config.get('auth_token', '')
+            region=config.get("region", ""),
+            email=config.get("email", ""),
+            username=config.get("username", ""),
+            auth_token=config.get("auth_token", ""),
         )
         self._loaded_slicer_settings = False
         self.slicer_settings = SlicerSettings(
             self,
             startup_delay=config.get("slicer_settings_startup_delay", 0),
         )
-        language = config.get('user_language', 'pt')
-        if 'zh' in language:
-            language = 'zh-CN'
+        language = config.get("user_language", "pt")
+        if "zh" in language:
+            language = "zh-CN"
         else:
             language = language[:2]
         self._user_language = language
@@ -530,7 +569,7 @@ class BambuClient:
     @property
     def settings(self):
         return self._config
-    
+
     @property
     def cache_path(self):
         return self._cache_path
@@ -588,7 +627,11 @@ class BambuClient:
         from .media_sources import TCP6000_PROBE_TTL_SECONDS
 
         now = time.time()
-        if not force and self._tcp6000_media_supported is not None and now - self._tcp6000_media_probe_time < TCP6000_PROBE_TTL_SECONDS:
+        if (
+            not force
+            and self._tcp6000_media_supported is not None
+            and now - self._tcp6000_media_probe_time < TCP6000_PROBE_TTL_SECONDS
+        ):
             return self._tcp6000_media_supported
         if self._mock or not self.ftp_enabled:
             self._tcp6000_media_supported = False
@@ -603,7 +646,9 @@ class BambuClient:
             try:
                 self._tcp6000_media_storages = source.probe()
                 self._tcp6000_media_supported = True
-                LOGGER.debug(f"TCP 6000 media probe succeeded: {self._tcp6000_media_storages}")
+                LOGGER.debug(
+                    f"TCP 6000 media probe succeeded: {self._tcp6000_media_storages}"
+                )
                 return True
             finally:
                 source.close()
@@ -619,7 +664,7 @@ class BambuClient:
         if self._local_mqtt:
             self.client.tls_set_context(self.local_tls_context)
             if self._disable_ssl_verify:
-                self.client.tls_insecure_set(True) 
+                self.client.tls_insecure_set(True)
         else:
             self.client.tls_set()
 
@@ -628,12 +673,16 @@ class BambuClient:
         if self._mock:
             self.client = MockMQTTClient(self._serial)
         else:
-            self.client = mqtt.Client(client_id=f"ha-bambulab-{uuid.uuid4()}",
-                                      protocol=mqtt.MQTTv311,
-                                      clean_session=True)
+            self.client = mqtt.Client(
+                callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+                client_id=f"ha-bambulab-{uuid.uuid4()}",
+                protocol=mqtt.MQTTv311,
+                clean_session=True,
+            )
             self.client.enable_logger()
         self._callback = callback
         self.client.on_connect = self.on_connect
+        self.client.on_connect_fail = self.on_connect_fail
         self.client.on_disconnect = self.on_disconnect
         self.client.on_message = self.on_message
         # Set reconnect polling back off. Starting at 1s doubling up to 30s between connection attempts.
@@ -661,21 +710,34 @@ class BambuClient:
         self.publish(GET_VERSION)
         self.publish(PUSH_ALL)
 
-    def on_connect(self,
-                   client_: mqtt.Client,
-                   userdata: None,
-                   flags: dict[str, Any],
-                   result_code: int,
-                   properties: mqtt.Properties | None = None, ):
+    def on_connect(
+        self,
+        client_: mqtt.Client,
+        userdata: None,
+        flags: dict[str, Any],
+        result_code: mqtt.ReasonCode,
+        properties: mqtt.Properties | None = None,
+    ):
         """Handle connection"""
         self._connack_code = result_code
         if result_code != 0:
             # The printer turned the connection away. paho closes it and calls on_disconnect next,
             # which needs this code: paho reports every refusal there as code 5.
-            LOGGER.debug(f"On Connect: Printer refused the connection: {result_code}")
+            LOGGER.debug(
+                f"On Connect: Printer refused the connection: {result_code.value}"
+            )
             return
-        LOGGER.debug(f"On Connect: Connected to printer: {result_code}")
+        LOGGER.debug(f"On Connect: Connected to printer: {result_code.value}")
         self._on_connect()
+
+    def on_connect_fail(
+        self, client_: mqtt.Client | None = None, userdata: None = None
+    ):
+        """Called when a connection attempt fails: by MqttThread for the first connection and
+        by paho for its own reconnects."""
+        if self._local_mqtt:
+            # The printer is off or its IP address changed. The coordinator finds out which.
+            self.callback("event_printer_unreachable")
 
     def start_camera(self):
         if not self._device.supports_feature(Features.CAMERA_RTSP):
@@ -683,12 +745,18 @@ class BambuClient:
                 if self._enable_camera and not self._test_mode:
                     if self._camera is not None and self._camera.is_alive():
                         LOGGER.debug("Chamber Image thread already running")
-                    elif self._device.info.ip_address != "" and self._device.info.ip_address != "0.0.0.0" and self._access_code != "":
+                    elif (
+                        self._device.info.ip_address != ""
+                        and self._device.info.ip_address != "0.0.0.0"
+                        and self._access_code != ""
+                    ):
                         LOGGER.debug("Starting Chamber Image thread")
                         self._camera = ChamberImageThread(self)
                         self._camera.start()
                     else:
-                        LOGGER.debug("Skipping camera setup as local access details not provided.")
+                        LOGGER.debug(
+                            "Skipping camera setup as local access details not provided."
+                        )
 
     def stop_camera(self):
         if self._camera is not None:
@@ -709,7 +777,10 @@ class BambuClient:
         self._device_confirmed = True
         LOGGER.debug("Device confirmed: first data payload received from printer")
 
-        if self._device.info.ip_address != "" and self._device.info.ip_address != "0.0.0.0":
+        if (
+            self._device.info.ip_address != ""
+            and self._device.info.ip_address != "0.0.0.0"
+        ):
             LOGGER.debug("Starting watchdog thread")
             self._watchdog = WatchdogThread(self)
             self._watchdog.start()
@@ -717,10 +788,14 @@ class BambuClient:
         # Start camera if enabled
         self.start_camera()
 
-    def on_disconnect(self,
-                      client_: mqtt.Client,
-                      userdata: None,
-                      result_code: int):
+    def on_disconnect(
+        self,
+        client_: mqtt.Client,
+        userdata: None,
+        disconnect_flags: mqtt.DisconnectProperties | None,
+        result_code: mqtt.ReasonCode,
+        properties: mqtt.Properties | None = None,
+    ):
         """Called when MQTT Disconnects"""
         if result_code == 5 and self._connack_code not in (None, 4, 5):
             # paho reports every refused connection as code 5, whatever reason the printer gave.
@@ -728,24 +803,30 @@ class BambuClient:
             # code was rejected. Anything else, such as 3 (server unavailable), says nothing about
             # the code and may clear up on the next attempt, so let paho keep retrying.
             LOGGER.debug(
-                f"On Disconnect: Printer refused the connection with code {self._connack_code}. Retrying."
+                f"On Disconnect: Printer refused the connection with code {self._connack_code.value}. Retrying."
             )
             self._on_disconnect()
             return
-        if (result_code == 0):
-            LOGGER.debug(f"On Disconnect: Printer disconnected cleanly")
+        if result_code == 0:
+            LOGGER.debug("On Disconnect: Printer disconnected cleanly")
         else:
             if self._last_error_code != result_code:
                 if result_code == 5:
-                    LOGGER.error(f"On Disconnect: Printer disconnected with Access Denied error. Check serial, access code and IP address.")
+                    LOGGER.error(
+                        "On Disconnect: Printer disconnected with Access Denied error. Check serial, access code and IP address."
+                    )
                     # Tell the integration layer the printer rejected the access code. The usual cause is a
                     # rotated code (a factory reset regenerates it), which the coordinator can recover from
                     # Bambu Cloud for cloud-linked printers - or surface as a repair issue for LAN setups.
                     self.callback("event_printer_access_denied")
                 else:
-                    LOGGER.debug(f"On Disconnect: Printer disconnected with error code: {result_code}")
+                    LOGGER.debug(
+                        f"On Disconnect: Printer disconnected with error code: {result_code.value}"
+                    )
             else:
-                LOGGER.debug(f"On Disconnect: Printer disconnected with error code: {result_code}")
+                LOGGER.debug(
+                    f"On Disconnect: Printer disconnected with error code: {result_code.value}"
+                )
         self._last_error_code = result_code
         # A clean disconnect is one we asked for and access denied won't resolve itself. Anything else
         # may be a momentary drop that paho recovers from straight away.
@@ -794,7 +875,9 @@ class BambuClient:
             if self._offline_timer is not None or not self._device.info.online:
                 # Already waiting or already offline. A repeated drop must not extend the wait.
                 return
-            self._offline_timer = threading.Timer(OFFLINE_GRACE_PERIOD, self._on_grace_period_expired)
+            self._offline_timer = threading.Timer(
+                OFFLINE_GRACE_PERIOD, self._on_grace_period_expired
+            )
             self._offline_timer.daemon = True
             self._offline_timer.start()
 
@@ -805,7 +888,9 @@ class BambuClient:
                 # The printer came back just as this timer fired.
                 return
             self._offline_timer = None
-            LOGGER.debug(f"Connection not restored within {OFFLINE_GRACE_PERIOD} seconds.")
+            LOGGER.debug(
+                f"Connection not restored within {OFFLINE_GRACE_PERIOD} seconds."
+            )
             self._device.info.set_online(False)
 
     def _on_watchdog_fired(self):
@@ -839,7 +924,7 @@ class BambuClient:
                 # X1 mqtt payload is inconsistent. Adjust it for consistent logging.
                 clean_msg = re.sub(r"\\n *", "", str(message.payload))
                 # And adjust all payload to be meet proper json syntax instead of being pythonized so I can feed it directly into an online json prettifier
-                clean_msg = re.sub(r"\'", "\"", str(clean_msg))
+                clean_msg = re.sub(r"\'", '"', str(clean_msg))
                 clean_msg = re.sub(r"True", "true", str(clean_msg))
                 clean_msg = re.sub(r"False", "false", str(clean_msg))
                 LOGGER.debug(f"Received data: {clean_msg}")
@@ -850,7 +935,7 @@ class BambuClient:
                 # device has connected/disconnected (e.g. turned on/off)
                 if json_data.get("event").get("event") == "client.connected":
                     LOGGER.debug("Client connected event received.")
-                    self._on_disconnect() # We aren't guaranteed to recieve a client.disconnected event.
+                    self._on_disconnect()  # We aren't guaranteed to recieve a client.disconnected event.
                     self._on_connect()
                 elif json_data.get("event").get("event") == "client.disconnected":
                     LOGGER.debug("Client disconnected event received.")
@@ -863,14 +948,16 @@ class BambuClient:
                 if json_data.get("print"):
                     self._device.print_update(data=json_data.get("print"))
                     if json_data.get("print").get("msg", 0) == 0:
-                        self._refreshed= False
-                elif json_data.get("info") and json_data.get("info").get("command") == "get_version":
+                        self._refreshed = False
+                elif (
+                    json_data.get("info")
+                    and json_data.get("info").get("command") == "get_version"
+                ):
                     self._device.info_update(data=json_data.get("info"))
                 elif json_data.get("system") and json_data.get("system").get("command"):
                     self._device.observe_system_command(data=json_data.get("system"))
                 elif json_data.get("update"):
                     self._device.info.name_update(data=json_data.get("update"))
-
 
         except Exception as e:
             LOGGER.error("An exception occurred processing a message:", exc_info=e)
@@ -951,7 +1038,7 @@ class BambuClient:
             if e.reason == "WRONG_VERSION_NUMBER":
                 self._report_ftps_cleartext_reply()
             raise
-        ftp.login(user='bblp', passwd=self._access_code)
+        ftp.login(user="bblp", passwd=self._access_code)
         ftp.prot_p()
         return ftp
 
@@ -986,24 +1073,32 @@ class BambuClient:
         self.received_info = False
         self.received_push = False
 
-        def try_on_connect(client_: mqtt.Client,
-                           userdata: None,
-                           flags: dict[str, Any],
-                           result_code: int,
-                           properties: mqtt.Properties | None = None, ):
+        def try_on_connect(
+            client_: mqtt.Client,
+            userdata: None,
+            flags: dict[str, Any],
+            result_code: mqtt.ReasonCode,
+            properties: mqtt.Properties | None = None,
+        ):
 
-            LOGGER.debug(f"try_on_connect: Connected to printer: {result_code}")
+            LOGGER.debug(f"try_on_connect: Connected to printer: {result_code.value}")
             self.subscribe_and_request_info()
 
-        def try_on_disconnect(client_: mqtt.Client,
-                              userdata: None,
-                              result_code: int):
+        def try_on_disconnect(
+            client_: mqtt.Client,
+            userdata: None,
+            disconnect_flags: mqtt.DisconnectProperties | None,
+            result_code: mqtt.ReasonCode,
+            properties: mqtt.Properties | None = None,
+        ):
             """Called when MQTT Disconnects"""
             LOGGER.debug("try_on_disconnect: Lost connection to the printer")
-            if (result_code == 0):
-                LOGGER.debug(f"Printer disconnected cleanly")
+            if result_code == 0:
+                LOGGER.debug("Printer disconnected cleanly")
             else:
-                LOGGER.warning(f"Printer disconnected with error code: {result_code}")
+                LOGGER.warning(
+                    f"Printer disconnected with error code: {result_code.value}"
+                )
                 result.put(result_code)
 
             try_disconnect()
@@ -1024,16 +1119,21 @@ class BambuClient:
             # X1 mqtt payload is inconsistent. Adjust it for consistent logging.
             clean_msg = re.sub(r"\\n *", "", str(message.payload))
             # And adjust all payload to be meet proper json syntax instead of being pythonized so I can feed it directly into an online json prettifier
-            clean_msg = re.sub(r"\'", "\"", str(clean_msg))
+            clean_msg = re.sub(r"\'", '"', str(clean_msg))
             clean_msg = re.sub(r"True", "true", str(clean_msg))
             clean_msg = re.sub(r"False", "false", str(clean_msg))
 
             LOGGER.debug(f"try_on_message: Got '{clean_msg}'")
-            if json_data.get("info") and json_data.get("info").get("command") == "get_version":
+            if (
+                json_data.get("info")
+                and json_data.get("info").get("command") == "get_version"
+            ):
                 LOGGER.debug("Got Version Command Data")
                 self._device.info_update(data=json_data.get("info"))
                 self.received_info = True
-            if (json_data.get('print', {}).get('command', '') == 'push_status') and (json_data.get('print', {}).get('msg', 0) == 0):
+            if (json_data.get("print", {}).get("command", "") == "push_status") and (
+                json_data.get("print", {}).get("msg", 0) == 0
+            ):
                 self._device.print_update(data=json_data.get("print"))
                 self.received_push = True
             # Observe system command is not needed here because it is not an initial message.
@@ -1045,7 +1145,9 @@ class BambuClient:
         if self._mock:
             self.client = MockMQTTClient(self._serial)
         else:
-            self.client = mqtt.Client()
+            self.client = mqtt.Client(
+                callback_api_version=mqtt.CallbackAPIVersion.VERSION2
+            )
         self.client.on_connect = try_on_connect
         self.client.on_disconnect = try_on_disconnect
         self.client.on_message = try_on_message
@@ -1073,7 +1175,8 @@ class BambuClient:
             return return_result
         except OSError as e:
             LOGGER.error(f"Connection test to '{host}' failed: {type(e)} Args: {e}")
-            return e.errno
+            # A socket timeout has no errno.
+            return -1 if isinstance(e, TimeoutError) else e.errno
         except queue.Empty:
             LOGGER.error(f"Connection test to '{host}' failed with timeout")
             return -1
@@ -1096,7 +1199,10 @@ class BambuClient:
         self.disconnect()
 
     def download_3mf_and_extract_metadata(self, model_file, thumbnail_cache_path=None):
-        return self._device.print_job.extract_3mf_metadata(model_file, thumbnail_cache_path=thumbnail_cache_path)
+        return self._device.print_job.extract_3mf_metadata(
+            model_file, thumbnail_cache_path=thumbnail_cache_path
+        )
+
 
 @functools.lru_cache(maxsize=1)
 def create_local_ssl_context():
@@ -1120,6 +1226,7 @@ def create_local_ssl_context():
     # handshake until timeout. TLS 1.2 is answered immediately, so cap it there.
     context.maximum_version = ssl.TLSVersion.TLSv1_2
     return context
+
 
 @functools.lru_cache(maxsize=1)
 def create_insecure_ssl_context():

@@ -1,4 +1,5 @@
 """Support for Bambu Lab through MQTT."""
+
 from __future__ import annotations
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
@@ -6,7 +7,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, LOGGER
+from .const import DOMAIN
 from .coordinator import BambuDataUpdateCoordinator
 from .definitions import (
     AMS_BINARY_SENSORS,
@@ -24,9 +25,9 @@ from .pybambu.const import Features
 
 
 async def async_setup_entry(
-        hass: HomeAssistant,
-        entry: ConfigEntry,
-        async_add_entities: AddEntitiesCallback,
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up BambuLab sensor based on a config entry."""
 
@@ -34,7 +35,7 @@ async def async_setup_entry(
     if not coordinator.get_model().has_full_printer_data:
         return
 
-    for sensor in PRINTER_BINARY_SENSORS:    
+    for sensor in PRINTER_BINARY_SENSORS:
         if sensor.exists_fn(coordinator):
             async_add_entities([BambuLabBinarySensor(coordinator, sensor)])
 
@@ -44,24 +45,32 @@ async def async_setup_entry(
             if ams_instance is None or not ams_instance.serial:
                 continue
             if sensor.exists_fn(coordinator, index):
-                async_add_entities([BambuLabAMSBinarySensor(coordinator, sensor, index)])
+                async_add_entities(
+                    [BambuLabAMSBinarySensor(coordinator, sensor, index)]
+                )
 
-    for sensor in VIRTUAL_TRAY_BINARY_SENSORS:    
+    for sensor in VIRTUAL_TRAY_BINARY_SENSORS:
         if sensor.exists_fn(coordinator):
             if coordinator.get_model().supports_feature(Features.DUAL_NOZZLES):
-                async_add_entities([BambuLabExternalSpoolBinarySensor(coordinator, sensor, 1, "")])  # Left
-                async_add_entities([BambuLabExternalSpoolBinarySensor(coordinator, sensor, 0, "2")]) # Right
+                async_add_entities(
+                    [BambuLabExternalSpoolBinarySensor(coordinator, sensor, 1, "")]
+                )  # Left
+                async_add_entities(
+                    [BambuLabExternalSpoolBinarySensor(coordinator, sensor, 0, "2")]
+                )  # Right
             else:
-                async_add_entities([BambuLabExternalSpoolBinarySensor(coordinator, sensor, 0, "")])
+                async_add_entities(
+                    [BambuLabExternalSpoolBinarySensor(coordinator, sensor, 0, "")]
+                )
 
 
 class BambuLabBinarySensor(BambuLabEntity, BinarySensorEntity):
     """Representation of a BambuLab binary sensor that is updated via MQTT."""
 
     def __init__(
-            self,
-            coordinator: BambuDataUpdateCoordinator,
-            description: BambuLabBinarySensorEntityDescription
+        self,
+        coordinator: BambuDataUpdateCoordinator,
+        description: BambuLabBinarySensorEntityDescription,
     ) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator=coordinator)
@@ -69,7 +78,7 @@ class BambuLabBinarySensor(BambuLabEntity, BinarySensorEntity):
         self.entity_description = description
         printer = self.coordinator.get_model().info
         self._attr_unique_id = f"{printer.serial}_{description.key}"
-    
+
     @property
     def is_on(self) -> bool:
         """Return if binary sensor is on."""
@@ -85,10 +94,10 @@ class BambuLabAMSBinarySensor(AMSEntity, BambuLabBinarySensor):
     """Representation of a BambuLab AMS binary sensor that is updated via MQTT."""
 
     def __init__(
-            self,
-            coordinator: BambuDataUpdateCoordinator,
-            description: BambuLabAMSBinarySensorEntityDescription,
-            index: int
+        self,
+        coordinator: BambuDataUpdateCoordinator,
+        description: BambuLabAMSBinarySensorEntityDescription,
+        index: int,
     ) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator=coordinator, description=description)
@@ -103,11 +112,11 @@ class BambuLabExternalSpoolBinarySensor(VirtualTrayEntity, BambuLabBinarySensor)
     """Representation of a BambuLab External Spool binary sensor that is updated via MQTT."""
 
     def __init__(
-            self,
-            coordinator: BambuDataUpdateCoordinator,
-            description: BambuLabBinarySensorEntityDescription,
-            index: int,
-            suffix: str
+        self,
+        coordinator: BambuDataUpdateCoordinator,
+        description: BambuLabBinarySensorEntityDescription,
+        index: int,
+        suffix: str,
     ) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator=coordinator, description=description)

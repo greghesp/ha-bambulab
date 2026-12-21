@@ -11,7 +11,10 @@ This just puts custom_components/bambu_lab on sys.path so tests can
 `import pybambu` as a top-level package, the same way Home Assistant imports
 it via a relative import from within the integration at runtime.
 """
+
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "custom_components", "bambu_lab"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "..", "custom_components", "bambu_lab")
+)

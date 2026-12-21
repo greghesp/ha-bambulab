@@ -28,9 +28,22 @@ def coordinator():
     client = MagicMock()
     client.publish.return_value = True
     purifier = AirPurifier(client)
-    purifier.info_update({"module": [{"name": "aps", "sn": "TEST-E1", "product_name": "E1 Air Purifier",
-                                     "hw_ver": "APS04", "sw_ver": "00.00.25.92"}]})
-    purifier.print_update({"aux": "2000000000", "device": {"aps": {"gear": 15, "pm": 3, "rpm": 3509}}})
+    purifier.info_update(
+        {
+            "module": [
+                {
+                    "name": "aps",
+                    "sn": "TEST-E1",
+                    "product_name": "E1 Air Purifier",
+                    "hw_ver": "APS04",
+                    "sw_ver": "00.00.25.92",
+                }
+            ]
+        }
+    )
+    purifier.print_update(
+        {"aux": "2000000000", "device": {"aps": {"gear": 15, "pm": 3, "rpm": 3509}}}
+    )
     coordinator = MagicMock()
     coordinator.last_update_success = True
     coordinator.get_model().air_purifier = purifier
@@ -38,7 +51,9 @@ def coordinator():
     coordinator.get_model().info.serial = "PRINTER"
     coordinator.get_model().has_full_printer_data = True
     coordinator.get_model().print_fun.mqtt_signature_required = False
-    coordinator.get_air_purifier_device.return_value = {"identifiers": {(DOMAIN, "TEST-E1")}}
+    coordinator.get_air_purifier_device.return_value = {
+        "identifiers": {(DOMAIN, "TEST-E1")}
+    }
     return coordinator
 
 
@@ -74,7 +89,9 @@ def test_sensors_belong_to_purifier_and_follow_availability(coordinator):
 
 
 def test_particulate_sensor_is_pm25(coordinator):
-    description = next(sensor for sensor in AIR_PURIFIER_SENSORS if sensor.key == "pm25")
+    description = next(
+        sensor for sensor in AIR_PURIFIER_SENSORS if sensor.key == "pm25"
+    )
     sensor = BambuLabAirPurifierSensor(coordinator, description)
     assert sensor.unique_id == "TEST-E1_pm25"
     assert sensor.translation_key == "air_purifier_pm25"
@@ -84,10 +101,17 @@ def test_particulate_sensor_is_pm25(coordinator):
     assert sensor.native_value == 3
 
 
-@pytest.mark.parametrize("gear,mode,on", [
-    (0, None, False), (1, "silent", True), (2, "standard", True),
-    (3, "max", True), (15, "auto", True), (99, None, None),
-])
+@pytest.mark.parametrize(
+    "gear,mode,on",
+    [
+        (0, None, False),
+        (1, "silent", True),
+        (2, "standard", True),
+        (3, "max", True),
+        (15, "auto", True),
+        (99, None, None),
+    ],
+)
 def test_fan_reports_modes_without_percentage_speed(coordinator, gear, mode, on):
     coordinator.get_model().air_purifier.gear = gear
     fan = BambuLabAirPurifierFan(coordinator)
@@ -96,8 +120,11 @@ def test_fan_reports_modes_without_percentage_speed(coordinator, gear, mode, on)
     assert fan.icon == "mdi:air-purifier"
     assert fan.is_on is on
     assert fan.preset_mode == mode
-    assert fan.supported_features == (FanEntityFeature.PRESET_MODE | FanEntityFeature.TURN_ON |
-                                      FanEntityFeature.TURN_OFF)
+    assert fan.supported_features == (
+        FanEntityFeature.PRESET_MODE
+        | FanEntityFeature.TURN_ON
+        | FanEntityFeature.TURN_OFF
+    )
     assert fan.state_attributes == {"preset_mode": mode}
 
 
@@ -110,13 +137,22 @@ def test_features_remain_stable_when_switching_modes(coordinator):
     assert fan.preset_mode == "standard"
 
 
-@pytest.mark.parametrize("mode,action", [("auto", "15"), ("silent", "1"), ("standard", "2"), ("max", "3")])
+@pytest.mark.parametrize(
+    "mode,action", [("auto", "15"), ("silent", "1"), ("standard", "2"), ("max", "3")]
+)
 def test_fan_presets_publish_the_requested_mode(coordinator, mode, action):
     fan = BambuLabAirPurifierFan(coordinator)
     fan.set_preset_mode(mode)
-    coordinator.get_model().air_purifier._client.publish.assert_called_once_with({"print": {
-        "sequence_id": "0", "command": "part_control", "module": "aps", "action": action,
-    }})
+    coordinator.get_model().air_purifier._client.publish.assert_called_once_with(
+        {
+            "print": {
+                "sequence_id": "0",
+                "command": "part_control",
+                "module": "aps",
+                "action": action,
+            }
+        }
+    )
 
 
 def test_turn_on_with_percentage_is_rejected_without_publishing(coordinator):
@@ -164,17 +200,31 @@ def test_same_printer_with_different_purifier_invalidates_old_entity(coordinator
 
 def test_restored_purifier_entities_survive_temporary_disconnect(coordinator):
     coordinator.config_entry.entry_id = "entry"
-    coordinator.hass.states.get.return_value = SimpleNamespace(attributes={"restored": True})
-    purifier_entity = SimpleNamespace(config_entry_id="entry", entity_id="fan.purifier", device_id="purifier")
-    other_entity = SimpleNamespace(config_entry_id="entry", entity_id="sensor.other", device_id="other")
+    coordinator.hass.states.get.return_value = SimpleNamespace(
+        attributes={"restored": True}
+    )
+    purifier_entity = SimpleNamespace(
+        config_entry_id="entry", entity_id="fan.purifier", device_id="purifier"
+    )
+    other_entity = SimpleNamespace(
+        config_entry_id="entry", entity_id="sensor.other", device_id="other"
+    )
     entities = MagicMock()
     entities.entities.values.return_value = [purifier_entity, other_entity]
     devices = MagicMock()
     devices.async_get.side_effect = lambda device_id: SimpleNamespace(
         model="E1 Air Purifier" if device_id == "purifier" else "Other"
     )
-    with patch("custom_components.bambu_lab.coordinator.er.async_get", return_value=entities), \
-         patch("custom_components.bambu_lab.coordinator.device_registry.async_get", return_value=devices):
+    with (
+        patch(
+            "custom_components.bambu_lab.coordinator.er.async_get",
+            return_value=entities,
+        ),
+        patch(
+            "custom_components.bambu_lab.coordinator.device_registry.async_get",
+            return_value=devices,
+        ),
+    ):
         BambuDataUpdateCoordinator._remove_dead_entities(coordinator)
     entities.async_remove.assert_called_once_with("sensor.other")
 
@@ -187,10 +237,12 @@ def test_platforms_create_child_entities_for_ready_purifier(coordinator):
     entry = SimpleNamespace(entry_id="entry", data={"serial": "PRINTER"})
     fans, sensors = [], []
     asyncio.run(setup_fans(hass, entry, fans.extend))
-    with patch("custom_components.bambu_lab.sensor._migrate_h3c_storage_entities"), \
-         patch("custom_components.bambu_lab.sensor.er.async_get"), \
-         patch("custom_components.bambu_lab.sensor.PRINTER_SENSORS", ()), \
-         patch("custom_components.bambu_lab.sensor.VIRTUAL_TRAY_SENSORS", ()):
+    with (
+        patch("custom_components.bambu_lab.sensor._migrate_h3c_storage_entities"),
+        patch("custom_components.bambu_lab.sensor.er.async_get"),
+        patch("custom_components.bambu_lab.sensor.PRINTER_SENSORS", ()),
+        patch("custom_components.bambu_lab.sensor.VIRTUAL_TRAY_SENSORS", ()),
+    ):
         asyncio.run(setup_sensors(hass, entry, sensors.extend))
     assert sum(isinstance(fan, BambuLabAirPurifierFan) for fan in fans) == 1
     assert sum(isinstance(sensor, BambuLabAirPurifierSensor) for sensor in sensors) == 2

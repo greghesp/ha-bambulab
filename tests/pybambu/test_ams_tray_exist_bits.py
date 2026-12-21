@@ -14,8 +14,10 @@ def _ams(ams_id, trays):
 
 def _ams_3h(ams_id=32):
     # Shape from the H3C diagnostics in #2305: 9 trays split over two drying zones.
-    zones = [{"zone_id": 0, "zone_slots": [5, 7]},
-             {"zone_id": 1, "zone_slots": [0, 1, 2, 3, 4, 6, 8]}]
+    zones = [
+        {"zone_id": 0, "zone_slots": [5, 7]},
+        {"zone_id": 1, "zone_slots": [0, 1, 2, 3, 4, 6, 8]},
+    ]
     trays = [_tray(t, **TestTrayExistBits.TAGGED) for t in range(9)]
     return {**_ams(ams_id, trays), "zone_info": zones}
 
@@ -31,15 +33,23 @@ class TestTrayExistBits(unittest.TestCase):
     def setUp(self):
         self.client = MagicMock()
         self.client.slicer_settings.custom_filaments = {}
+        self.client.slicer_settings.filaments = {}
         self.device = Device(self.client)
         self.client._device = self.device
 
     def push(self, ams_list, **ams_fields):
-        self.device.print_update({
-            "command": "push_status",
-            "msg": 0,
-            "ams": {"ams": ams_list, "tray_now": "255", "tray_tar": "255", **ams_fields},
-        })
+        self.device.print_update(
+            {
+                "command": "push_status",
+                "msg": 0,
+                "ams": {
+                    "ams": ams_list,
+                    "tray_now": "255",
+                    "tray_tar": "255",
+                    **ams_fields,
+                },
+            }
+        )
 
     def trays(self, ams_index):
         return self.device.ams.data[ams_index].tray
@@ -50,8 +60,12 @@ class TestTrayExistBits(unittest.TestCase):
 
     def test_untagged_spool_is_empty_but_exists(self):
         # P1S pushall: all four slots occupied, slot 2 holds an untagged third-party spool.
-        trays = [_tray(0, **self.TAGGED), _tray(1, **self.UNTAGGED),
-                 _tray(2, **self.TAGGED), _tray(3, **self.TAGGED)]
+        trays = [
+            _tray(0, **self.TAGGED),
+            _tray(1, **self.UNTAGGED),
+            _tray(2, **self.TAGGED),
+            _tray(3, **self.TAGGED),
+        ]
         self.push([_ams(0, trays)], tray_exist_bits="f", tray_is_bbl_bits="d")
 
         tray = self.trays(0)[1]
@@ -59,7 +73,10 @@ class TestTrayExistBits(unittest.TestCase):
         self.assertIs(tray.exists, True)
 
     def test_empty_slot_does_not_exist(self):
-        self.push([_ams(0, [_tray(i, **self.UNTAGGED) for i in range(4)])], tray_exist_bits="5")
+        self.push(
+            [_ams(0, [_tray(i, **self.UNTAGGED) for i in range(4)])],
+            tray_exist_bits="5",
+        )
         self.assertEqual([t.exists for t in self.trays(0)], [True, False, True, False])
 
     def test_multiple_ams_units_use_four_bits_each(self):
@@ -84,21 +101,26 @@ class TestTrayExistBits(unittest.TestCase):
         self.assertEqual([t.exists for t in self.trays(32)], [None] * 9)
 
     def test_four_slot_ams_still_decoded_next_to_ams_3h(self):
-        units = [_ams(0, [_tray(t, **self.TAGGED) for t in range(4)]),
-                 _ams_3h()]
+        units = [_ams(0, [_tray(t, **self.TAGGED) for t in range(4)]), _ams_3h()]
         self.push(units, tray_exist_bits="17e0000005")
 
         self.assertEqual([t.exists for t in self.trays(0)], [True, False, True, False])
         self.assertEqual([t.exists for t in self.trays(32)], [None] * 9)
 
     def test_presence_updates_when_spool_removed(self):
-        self.push([_ams(0, [_tray(i, **self.UNTAGGED) for i in range(4)])], tray_exist_bits="f")
+        self.push(
+            [_ams(0, [_tray(i, **self.UNTAGGED) for i in range(4)])],
+            tray_exist_bits="f",
+        )
         self.assertIs(self.trays(0)[1].exists, True)
         self.push([], tray_exist_bits="d")
         self.assertIs(self.trays(0)[1].exists, False)
 
     def test_malformed_bits_are_ignored(self):
-        self.push([_ams(0, [_tray(i, **self.UNTAGGED) for i in range(4)])], tray_exist_bits="zz")
+        self.push(
+            [_ams(0, [_tray(i, **self.UNTAGGED) for i in range(4)])],
+            tray_exist_bits="zz",
+        )
         self.assertEqual([t.exists for t in self.trays(0)], [None] * 4)
 
 

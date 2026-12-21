@@ -12,7 +12,8 @@
       "event_printer_missing_sdcard": "Chybí SD karta",
       "event_timelapse_downloaded": "Timelapse stažen",
       "event_print_layer_changed": "Vrstva tisku změněna",
-      "event_active_tray_changed": "Aktivní zásobník změněn"
+      "event_active_tray_changed": "Aktivní zásobník změněn",
+      "event_print_paused": "Tisk pozastaven"
     }
   },
   "config": {
@@ -25,7 +26,8 @@
       "reconfigure_not_supported": "Tímto způsobem lze překonfigurovat pouze položky účtu MakerWorld.",
       "reconfigure_successful": "Přihlašovací údaje MakerWorld byly aktualizovány.",
       "device_not_found": "Tato tiskárna není v účtu Bambu Cloud. Zkuste to znovu a přihlaste se pomocí účtu, ke kterému je tiskárna vázána.",
-      "device_list_failed": "Nepodařilo se získat seznam tiskáren z Bambu Cloud. Zkontrolujte protokol Home Assistant a zkuste to znovu."
+      "device_list_failed": "Nepodařilo se získat seznam tiskáren z Bambu Cloud. Zkontrolujte protokol Home Assistant a zkuste to znovu.",
+      "already_configured_updated": "Tato tiskárna je již nastavena. Jeho adresa a přístupový kód byly aktualizovány."
     },
     "error": {
       "cannot_connect": "Nepodařilo se připojit. Zkontrolujte přihlašovací údaje.",
@@ -142,8 +144,13 @@
           "credential_source": "Zdroj pověření:",
           "filament_inventory_interval": "Interval obnovy inventáře vláken (minuty):"
         }
+      },
+      "account_printer": {
+        "title": "Přidat {name}?",
+        "description": "Tiskárna {name} ({model}) je na účtu Bambu, který Home Assistant již používá. Přidat jej v cloudovém režimu se stejným přihlášením?"
       }
-    }
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {
@@ -176,7 +183,10 @@
       "tfaCode": "Je vyžadován 2FA kód. Zadejte jej nyní.",
       "tfa_csrf_fallback": "Koncový bod dvoufaktorové autentizace společnosti Bambu Lab aktuálně odmítá požadavky. Místo toho byl na váš e-mail nebo telefon odeslán ověřovací kód – zadejte jej níže.",
       "incorrect_password": "Bambu Lab heslo odmítla. Musí to být heslo vašeho účtu Bambu Lab, které je oddělené od vašeho hesla Google, Apple nebo Facebook. Pokud jej nemáte, ponechte heslo prázdné, abyste se mohli přihlásit pomocí ověřovacího kódu.",
-      "saved_login_failed": "Bambu Cloud nepřijal uložené přihlášení pro tuto tiskárnu. Chcete-li se znovu přihlásit, vyberte cloud Bambu Lab nebo režim LAN, chcete-li tiskárnu ponechat pouze na místním připojení."
+      "saved_login_failed": "Bambu Cloud nepřijal uložené přihlášení pro tuto tiskárnu. Chcete-li se znovu přihlásit, vyberte cloud Bambu Lab nebo režim LAN, chcete-li tiskárnu ponechat pouze na místním připojení.",
+      "panda_cannot_connect": "Na této adrese neodpovědělo žádné zařízení tohoto typu. Zkontrolujte IP adresu nebo název hostitele a zda je ve stejné síti.",
+      "panda_invalid_host": "Zadejte pouze IP adresu nebo název hostitele, například 192.168.1.50.",
+      "panda_duplicate_host": "Každé zařízení Panda potřebuje svou vlastní adresu."
     },
     "step": {
       "init": {
@@ -270,6 +280,26 @@
           "credential_source": "Zdroj pověření:",
           "filament_inventory_interval": "Interval obnovy inventáře vláken (minuty):"
         }
+      },
+      "panda_devices": {
+        "title": "Zařízení BIQU Panda",
+        "description": "Zadejte IP adresu nebo název hostitele každého zařízení BIQU Panda, které chcete zobrazit a ovládat pomocí této tiskárny. Chcete-li toto zařízení odpojit, nechte pole prázdné.\n\nTato zařízení nemají na svém místním připojení žádné heslo, takže jej používejte pouze v síti, které důvěřujete. Panda Sense Pro není uvedena, protože se sama hlásí Home Assistant přes MQTT.",
+        "data": {
+          "panda_breath_host": "Ohřívač dechu Panda",
+          "panda_status_host": "Panda Status nebo Panda Aura light",
+          "panda_pwr_host": "Vypínač Panda PWR"
+        },
+        "data_description": {
+          "panda_breath_host": "Například 192.168.1.50 nebo PandaBreath.local",
+          "panda_pwr_host": "Obvykle přepínač, do kterého je tiskárna zapojena. Vypnutím výstupního napájení se tiskárna vypne."
+        }
+      },
+      "account_printers": {
+        "title": "Tiskárny na vašem účtu Bambu",
+        "description": "Home Assistant jednou denně zkontroluje váš účet Bambu, zda neobsahuje tiskárny, které ještě nejsou nastaveny, a každou z nich vám nabídne k přidání v části Objeveno.\n\nZapněte toto, chcete-li je místo toho přidávat automaticky v cloudovém režimu s přihlášením této tiskárny. Nastavení platí pro každou tiskárnu na tomto účtu Bambu.",
+        "data": {
+          "auto_add_account_printers": "Přidat nové tiskárny automaticky"
+        }
       }
     }
   },
@@ -354,20 +384,20 @@
       },
       "hotend_rack_lower": {
         "name": "Spodní stojan"
+      },
+      "retry_load_filament": {
+        "name": "Zkuste načíst vlákno znovu"
+      },
+      "done_load_filament": {
+        "name": "Vlákno nabité"
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "Chladicí ventilátor"
-      },
       "aux_fan": {
         "name": "Pomocný ventilátor"
       },
       "chamber_fan": {
         "name": "Ventilátor komory"
-      },
-      "secondary_aux_fan": {
-        "name": "Sekundární pomocný ventilátor"
       },
       "part_fan": {
         "name": "Část ventilátoru"
@@ -404,6 +434,9 @@
       },
       "pick_image": {
         "name": "Vybrat obrázek"
+      },
+      "print_snapshot": {
+        "name": "Tisk snímku"
       }
     },
     "light": {
@@ -438,6 +471,21 @@
       },
       "ams_heater_max_runtime": {
         "name": "Maximální doba chodu ohřívače"
+      },
+      "print_snapshot_interval": {
+        "name": "Interval tisku snímku"
+      },
+      "panda_breath_target_temperature": {
+        "name": "Cílová teplota"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "Spouštěč teploty lůžka v automatickém režimu"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "Teplota sušení"
+      },
+      "panda_breath_drying_time": {
+        "name": "Doba schnutí"
       }
     },
     "select": {
@@ -462,6 +510,21 @@
         "state": {
           "main": "Hlavní fotoaparát",
           "birdseye": "Kamera BirdsEye"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "Světelný efekt",
+        "state": {
+          "music": "Hudba",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "Režim",
+        "state": {
+          "auto": "Auto",
+          "always_on": "Vždy zapnuto",
+          "filament_drying": "Sušení vlákna"
         }
       }
     },
@@ -507,9 +570,6 @@
       },
       "aux_fan_speed": {
         "name": "Rychlost pomocného ventilátoru"
-      },
-      "cooling_fan_speed": {
-        "name": "Rychlost chladicího ventilátoru"
       },
       "chamber_fan_speed": {
         "name": "Rychlost ventilátoru komory"
@@ -1008,9 +1068,6 @@
           "laser": "Laser"
         }
       },
-      "secondary_aux_fan_speed": {
-        "name": "Rychlost sekundárního pomocného ventilátoru"
-      },
       "drying_temperature": {
         "name": "Teplota sušení"
       },
@@ -1330,6 +1387,98 @@
         "state": {
           "none": "Žádný"
         }
+      },
+      "makerworld_badges": {
+        "name": "Odznaky"
+      },
+      "makerworld_featured_designs": {
+        "name": "Doporučené modely"
+      },
+      "makerworld_contest_wins": {
+        "name": "Soutěž vyhrává"
+      },
+      "makerworld_creator_membership_levels": {
+        "name": "Úrovně členství pro tvůrce"
+      },
+      "makerworld_commercial_license": {
+        "name": "Stav komerční licence"
+      },
+      "makerworld_cash_redeemable": {
+        "name": "Splatná hotovost"
+      },
+      "makerworld_wallet_balance": {
+        "name": "Zůstatek v peněžence"
+      },
+      "makerworld_wallet_income": {
+        "name": "Celkový příjem peněženky"
+      },
+      "makerworld_wallet_pending": {
+        "name": "Peněženka čekající na příjem"
+      },
+      "makerworld_wallet_transferred": {
+        "name": "Peněženka převedena"
+      },
+      "makerworld_wallet_withdrawing": {
+        "name": "Výběr peněženky"
+      },
+      "makerworld_commission_income": {
+        "name": "Příjem z provize"
+      },
+      "makerworld_exclusive_point_income": {
+        "name": "Exkluzivní bodový příjem"
+      },
+      "makerworld_model_sales_income": {
+        "name": "Modelový příjem z prodeje"
+      },
+      "panda_pwr_voltage": {
+        "name": "Napětí"
+      },
+      "panda_pwr_current": {
+        "name": "Proud"
+      },
+      "panda_pwr_power": {
+        "name": "Moc"
+      },
+      "panda_pwr_energy": {
+        "name": "Energie"
+      },
+      "panda_status_printer_state": {
+        "name": "Stav tiskárny"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "Teplota v komoře"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "Teplota topného článku"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "Zbývající doba sušení"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "Stav čidla topení",
+        "state": {
+          "ok": "OK",
+          "open_circuit": "Otevřený okruh",
+          "short_circuit": "Zkrat"
+        }
+      },
+      "drying_blocked": {
+        "name": "Sušení blokováno",
+        "state": {
+          "none": "Nic",
+          "task_occupied": "Probíhá tisk nebo jiná úloha",
+          "insufficient_power": "Nedostatek energie",
+          "ams_busy": "AMS je zaneprázdněn",
+          "filament_at_ams_outlet": "Vlákno je ve výstupu AMS",
+          "initiating_drying": "Začíná sušení",
+          "not_supported_in_2d_mode": "Není k dispozici v režimu 2D",
+          "drying_in_progress": "Již schne",
+          "upgrading": "Probíhá aktualizace firmwaru",
+          "insufficient_power_need_plugin_power": "Nedostatek energie: je potřeba zásuvné napájení",
+          "closing_drying": "Sušení se zastavuje",
+          "filament_at_ams_outlet_manual_unload": "Vlákno je ve výstupu AMS: vyjměte jej ručně",
+          "unknown": "Neznámý důvod"
+        }
       }
     },
     "camera": {
@@ -1352,6 +1501,21 @@
       },
       "ams_heater_power": {
         "name": "Výkon ohřívače"
+      },
+      "panda_pwr_power_output": {
+        "name": "Výstupní výkon"
+      },
+      "panda_pwr_usb_output": {
+        "name": "USB výstup"
+      },
+      "panda_status_idle_light": {
+        "name": "Nečinné světlo"
+      },
+      "panda_breath_power": {
+        "name": "Ohřívač"
+      },
+      "panda_breath_drying": {
+        "name": "Sušení vlákna"
       }
     },
     "update": {
@@ -1367,7 +1531,9 @@
         "lan": "LAN Režim",
         "makerworld": "Účet MakerWorld",
         "ams_heater": "Externí ohřívač nebo sušička AMS (chytrá zástrčka)",
-        "filament_inventory": "Inventář vláken"
+        "filament_inventory": "Inventář vláken",
+        "panda_devices": "Zařízení BIQU Panda (Breath, Status, PWR)",
+        "account_printers": "Tiskárny na vašem účtu Bambu"
       }
     }
   },
@@ -1399,6 +1565,10 @@
     "file_cache_not_persistent": {
       "title": "Složka médií není na trvalém úložišti",
       "description": "Složka médií `{media_dir}` aplikace Home Assistant není na připojeném svazku, takže při opětovném vytvoření kontejneru je vše v ní ztraceno, například při aktualizaci aplikace Home Assistant. Tiskový soubor Bambu Lab a mezipaměť timelapse jsou proto místo toho uchovávány v `{cache_dir}`, kde se nezobrazují v prohlížeči médií a jsou zahrnuty v zálohách konfigurace.\n\nChcete-li zachovat mezipaměť ve složce médií, namapujte `{media_dir}` na složku na hostiteli (pro Docker přidejte svazek, jako je `-v /cesta/na/hostitel:{media_dir}`) a restartujte Home Assistant. Mezipaměť se tam přesune automaticky a tato zpráva zmizí."
+    },
+    "printer_not_on_account": {
+      "title": "{name} již není na vašem účtu Bambu",
+      "description": "Tiskárna {name} ({serial}) nebyla v seznamu tiskáren vašeho účtu Bambu. Pokud jste jej odstranili z účtu, odstraňte jeho záznam z integrace Bambu Lab. Pokud je stále váš, zkontrolujte, zda je vázán na stejný účet."
     }
   }
 }

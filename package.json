@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "scripts": {
+    "tests": "bash tests/run_tests.sh"
+  }
+}

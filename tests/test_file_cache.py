@@ -4,10 +4,16 @@ file_cache.py has no Home Assistant imports, so it is loaded straight from its
 file here rather than through the custom_components package (whose __init__
 imports homeassistant).
 """
+
 import importlib.util
 from pathlib import Path
 
-_MODULE_PATH = Path(__file__).resolve().parents[1] / "custom_components" / "bambu_lab" / "file_cache.py"
+_MODULE_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "custom_components"
+    / "bambu_lab"
+    / "file_cache.py"
+)
 _spec = importlib.util.spec_from_file_location("bambu_file_cache", _MODULE_PATH)
 file_cache = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(file_cache)
@@ -77,7 +83,9 @@ def test_migrate_leaves_other_printers_legacy_cache(tmp_path):
     _write(root / SERIAL / "prints" / "a.3mf", b"a")
     _write(root / "OTHER" / "prints" / "b.3mf", b"b")
 
-    file_cache.migrate_legacy_cache(root / SERIAL, tmp_path / "media" / "ha-bambulab" / SERIAL)
+    file_cache.migrate_legacy_cache(
+        root / SERIAL, tmp_path / "media" / "ha-bambulab" / SERIAL
+    )
 
     assert not (root / SERIAL).exists()
     assert (root / "OTHER" / "prints" / "b.3mf").exists()
@@ -86,7 +94,9 @@ def test_migrate_leaves_other_printers_legacy_cache(tmp_path):
 def test_migrate_is_a_no_op_without_legacy_cache(tmp_path):
     new = tmp_path / "media" / "ha-bambulab" / SERIAL
 
-    file_cache.migrate_legacy_cache(tmp_path / "www" / "media" / "ha-bambulab" / SERIAL, new)
+    file_cache.migrate_legacy_cache(
+        tmp_path / "www" / "media" / "ha-bambulab" / SERIAL, new
+    )
 
     assert not new.exists()
 
@@ -214,6 +224,19 @@ def test_move_cache_dir_to_itself_is_a_no_op(tmp_path):
     file_cache.move_cache_dir(cache, cache)
 
     assert (cache / "prints" / "a.3mf").read_bytes() == b"a"
+
+
+def test_move_cache_dir_to_mount_alias_is_a_no_op(tmp_path):
+    cache = tmp_path / "config" / "media" / "ha-bambulab" / SERIAL
+    _write(cache / "timelapse" / "video.mp4", b"video")
+    alias_root = tmp_path / "media"
+    alias_root.parent.mkdir(parents=True, exist_ok=True)
+    alias_root.symlink_to(tmp_path / "config" / "media", target_is_directory=True)
+    alias = alias_root / "ha-bambulab" / SERIAL
+
+    file_cache.move_cache_dir(cache, alias)
+
+    assert (cache / "timelapse" / "video.mp4").read_bytes() == b"video"
 
 
 def test_migrate_other_moves_caches_of_printers_not_set_up(tmp_path):
