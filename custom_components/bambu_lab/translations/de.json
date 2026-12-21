@@ -406,9 +406,6 @@
           }
         }
       },
-      "aux_fan": {
-        "name": "Aux-Lüfter"
-      },
       "chamber_fan": {
         "name": "Druckraumlüfter"
       },
@@ -621,9 +618,6 @@
       },
       "nozzle_temp": {
         "name": "Temperatur der Düse"
-      },
-      "aux_fan_speed": {
-        "name": "Drehzahl des Aux-Lüfters"
       },
       "chamber_fan_speed": {
         "name": "Druckraumlüfterdrehzahl"

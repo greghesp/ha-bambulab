@@ -35,8 +35,17 @@ def _tray(client, **data):
 
 def test_printer_sensor_keys_are_unique():
     for model in Printers:
+        # A real Device, so supports_feature() runs its real table instead of
+        # returning a truthy mock for every feature.
+        client = MagicMock()
+        client._device_type = model
+        client.slicer_settings.custom_filaments = {}
+        device = Device(client)
+        client._device = device
+        device.info.device_type = model
+        device.info.sw_ver = "01.02.00.00"
         coordinator = MagicMock()
-        coordinator.get_model().info.device_type = model
+        coordinator.get_model.return_value = device
         keys = [
             sensor.key for sensor in PRINTER_SENSORS if sensor.exists_fn(coordinator)
         ]

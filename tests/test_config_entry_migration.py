@@ -54,8 +54,10 @@ def updated_versions(hass):
 
 def test_swaptek_legacy_ids_become_canonical():
     hass, registry = make_hass()
+    calls = []
 
     async def run_migrate(hass, entry_id, callback):
+        calls.append(entry_id)
         for old, new in _SWAPTEK_LEGACY_TO_CANONICAL.items():
             assert callback(legacy_registry_entry(old)) == {
                 "new_unique_id": f"TESTSERIAL_{new}"
@@ -68,6 +70,7 @@ def test_swaptek_legacy_ids_become_canonical():
         mp.setattr("custom_components.bambu_lab.er.async_migrate_entries", run_migrate)
         migrate(hass, dict(PRINTER_DATA))
 
+    assert calls, "the entity registry migration never ran"
     assert updated_versions(hass) == [3]
     registry.async_remove.assert_not_called()
 
