@@ -2651,6 +2651,13 @@ class TestX2D(unittest.TestCase):
         self.assertFalse(device.supports_feature(Features.HEATBED_LIGHT))
         self.assertFalse(device.supports_feature(Features.FIRE_ALARM_BUZZER))
 
+    def test_aux_fans_are_not_swapped(self):
+        device = Device(self.client)
+        device.info.device_type = Printers.X2D
+        device.info.sw_ver = "01.02.00.00"
+
+        self.assertFalse(device.supports_feature(Features.SWAPPED_AUX_FAN))
+
 
 class TestH2CHotendRack(unittest.TestCase):
     """Regression coverage for H2C Vortek telemetry."""

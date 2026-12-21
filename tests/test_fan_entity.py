@@ -15,7 +15,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.bambu_lab.definitions import PRINTER_SENSORS
 from custom_components.bambu_lab.fan import FANS, BambuLabFan
-from custom_components.bambu_lab.pybambu.const import FansEnum, Printers
+from custom_components.bambu_lab.pybambu.const import FansEnum, Features, Printers
 from custom_components.bambu_lab.sensor import BambuLabSensor
 
 
@@ -191,3 +191,49 @@ def test_secondary_aux_fan_can_be_turned_on_when_not_locked():
     fan.coordinator.get_model().fans.set_fan_speed.assert_called_once_with(
         FansEnum.SECONDARY_AUXILIARY, 50
     )
+
+
+@pytest.mark.parametrize("model", [Printers.P2S, Printers.X2D])
+@pytest.mark.parametrize(
+    "key,expected_translation,fan_type",
+    [
+        ("aux_fan", "left_aux_fan", FansEnum.AUXILIARY),
+        ("secondary_aux_fan", "right_aux_fan", FansEnum.SECONDARY_AUXILIARY),
+    ],
+)
+def test_default_aux_names_on_unswapped_printers(
+    model, key, expected_translation, fan_type
+):
+    """Without the swaptek feature the aux fans keep their default left/right names."""
+    coordinator = MagicMock()
+    coordinator.get_model().info.device_type = model
+    coordinator.get_model().supports_feature.side_effect = lambda feature: (
+        feature != Features.SWAPPED_AUX_FAN
+    )
+    description = next(d for d in FANS if d.key == key and d.exists_fn(coordinator))
+    fan = BambuLabFan(
+        coordinator, description, SimpleNamespace(data={"serial": "TESTSERIAL"})
+    )
+    assert fan.unique_id == f"TESTSERIAL_{key}"
+    assert fan.entity_description.translation_key == expected_translation
+
+    sensor = next(
+        d
+        for d in PRINTER_SENSORS
+        if d.key == key + "_speed" and d.exists_fn(coordinator)
+    )
+    assert sensor.translation_key == expected_translation + "_speed"
+
+
+def test_swaptek_printers_use_the_swapped_names():
+    """The swaptek feature flips the aux fan names to match the printer screen."""
+    coordinator = MagicMock()
+    coordinator.get_model().info.device_type = Printers.H3C
+    description = next(
+        d for d in FANS if d.key == "aux_fan" and d.exists_fn(coordinator)
+    )
+    assert description.translation_key == "right_aux_fan"
+    description = next(
+        d for d in FANS if d.key == "secondary_aux_fan" and d.exists_fn(coordinator)
+    )
+    assert description.translation_key == "left_aux_fan"

@@ -54,6 +54,7 @@ def test_hms_text_names_the_ams_3p():
     "feature",
     [
         Features.AUX_FAN,
+        Features.SWAPPED_AUX_FAN,
         Features.SECONDARY_AUX_FAN,
         Features.CHAMBER_FAN,
         Features.AIRDUCT_MODE,
@@ -89,6 +90,14 @@ def test_supported_features(device, feature):
 )
 def test_unsupported_features(device, feature):
     assert not device.supports_feature(feature)
+
+
+def test_aux_fans_are_not_swapped_on_other_printers():
+    """The aux = right swap is unique to the swaptek and P2 series."""
+    for model in (Printers.X1C, Printers.P1S, Printers.X2D):
+        device = make_device(model)
+        device.info.sw_ver = "01.02.00.00"
+        assert not device.supports_feature(Features.SWAPPED_AUX_FAN)
 
 
 def test_rtsp_camera_is_known_before_the_version_arrives():
