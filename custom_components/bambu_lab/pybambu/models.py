@@ -1050,6 +1050,14 @@ class Fans:
     _secondary_aux_fan_speed_override: int
     _secondary_aux_fan_speed_override_time: datetime
 
+    # Mapping of airduct part IDs to their corresponding FansEnum
+    _AIRDUCT_PART_TO_FAN = {
+        16: FansEnum.PART_COOLING,
+        32: FansEnum.AUXILIARY,
+        48: FansEnum.CHAMBER,
+        160: FansEnum.SECONDARY_AUXILIARY,
+    }
+
     def __init__(self, client):
         self._client = client
         self._aux_fan_speed_percentage = 0
@@ -1073,24 +1081,44 @@ class Fans:
         self._ams3h_chamber_fan_speed_percentage = None
         self._airduct_mode = None
         self._airduct_modes = {}
+        # FansEnum -> True once the fan's airduct part has been observed.
+        self._airduct_percentage_seen = {fan: False for fan in FansEnum}
+
+    def _update_fan_percentage_from_airduct(self, fan_enum: FansEnum, percentage: int):
+        """Update the fan percentage field and mark it as seen from airduct."""
+        if fan_enum == FansEnum.PART_COOLING:
+            self._cooling_fan_speed_percentage = percentage
+        elif fan_enum == FansEnum.AUXILIARY:
+            self._aux_fan_speed_percentage = percentage
+        elif fan_enum == FansEnum.CHAMBER:
+            self._chamber_fan_speed_percentage = percentage
+        elif fan_enum == FansEnum.SECONDARY_AUXILIARY:
+            self._secondary_aux_fan_speed_percentage = percentage
+        elif fan_enum == FansEnum.HEATBREAK:
+            self._heatbreak_fan_speed_percentage = percentage
+        # else: AMS3H_CHAMBER is handled separately
+        self._airduct_percentage_seen[fan_enum] = True
 
     def print_update(self, data) -> bool:
         old_data = f"{self.__dict__}"
 
         self._aux_fan_speed = data.get("big_fan1_speed", self._aux_fan_speed)
-        self._aux_fan_speed_percentage = fan_percentage(self._aux_fan_speed)
+        if not self._airduct_percentage_seen[FansEnum.AUXILIARY]:
+            self._aux_fan_speed_percentage = fan_percentage(self._aux_fan_speed)
         if self._aux_fan_speed_override_time is not None:
             delta = datetime.now() - self._aux_fan_speed_override_time
             if delta.seconds > 5:
                 self._aux_fan_speed_override_time = None
         self._chamber_fan_speed = data.get("big_fan2_speed", self._chamber_fan_speed)
-        self._chamber_fan_speed_percentage = fan_percentage(self._chamber_fan_speed)
+        if not self._airduct_percentage_seen[FansEnum.CHAMBER]:
+            self._chamber_fan_speed_percentage = fan_percentage(self._chamber_fan_speed)
         if self._chamber_fan_speed_override_time is not None:
             delta = datetime.now() - self._chamber_fan_speed_override_time
             if delta.seconds > 5:
                 self._chamber_fan_speed_override_time = None
         self._cooling_fan_speed = data.get("cooling_fan_speed", self._cooling_fan_speed)
-        self._cooling_fan_speed_percentage = fan_percentage(self._cooling_fan_speed)
+        if not self._airduct_percentage_seen[FansEnum.PART_COOLING]:
+            self._cooling_fan_speed_percentage = fan_percentage(self._cooling_fan_speed)
         if self._cooling_fan_speed_override_time is not None:
             delta = datetime.now() - self._cooling_fan_speed_override_time
             if delta.seconds > 5:
@@ -1098,7 +1126,10 @@ class Fans:
         self._heatbreak_fan_speed = data.get(
             "heatbreak_fan_speed", self._heatbreak_fan_speed
         )
-        self._heatbreak_fan_speed_percentage = fan_percentage(self._heatbreak_fan_speed)
+        if not self._airduct_percentage_seen[FansEnum.HEATBREAK]:
+            self._heatbreak_fan_speed_percentage = fan_percentage(
+                self._heatbreak_fan_speed
+            )
         airduct = data.get("device", {}).get("airduct", {}) or {}
         if "modeCur" in airduct:
             self._airduct_mode = airduct["modeCur"]
@@ -1111,16 +1142,14 @@ class Fans:
                 self._airduct_modes[mode["modeId"]] = mode
         airduct_parts = airduct.get("parts")
         if airduct_parts:
-            fan_part = next(
-                (item for item in airduct_parts if item.get("id") == 160), None
-            )
-            if fan_part is not None:
-                # airduct.parts[].state is already a percentage (0-100); write
-                # it directly into the percentage field. fan_percentage()
-                # expects a raw 0-15 PWM value and would multiply by ~6.67.
-                self._secondary_aux_fan_speed_percentage = fan_part.get(
-                    "state", self._secondary_aux_fan_speed_percentage
-                )
+            # Process all parts in the airduct payload
+            for part in airduct_parts:
+                fan_enum = self._AIRDUCT_PART_TO_FAN.get(part.get("id"))
+                state = part.get("state")
+                if fan_enum is not None and state is not None:
+                    self._update_fan_percentage_from_airduct(fan_enum, state)
+
+            # Handle AMS3H chamber fan (id 240) separately
             chamber_part = next(
                 (item for item in airduct_parts if item.get("id") == 240), None
             )
