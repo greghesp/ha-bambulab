@@ -47,7 +47,7 @@ from .models import (
     HotendRackEntity,
     VirtualTrayEntity,
 )
-from .pybambu.const import SWAPTEK_TOOL_COUNT, Features, Printers
+from .pybambu.const import Features, Printers
 
 
 def _migrate_h3c_storage_entities(registry, entry_id, printer):

@@ -852,6 +852,11 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
         # v3: fan entity unique_ids use the canonical description keys on every printer.
         # Only swaptek printers had remapped unique_ids, everyone else (including the X2D,
         # whose override was display-only) is already canonical and needs no registry changes.
+        # Account-level entries (MakerWorld, filament inventory) have no printer data to migrate.
+        if not _is_printer_entry(config_entry):
+            hass.config_entries.async_update_entry(config_entry, version=3)
+            LOGGER.debug("Migration to version %s successful", config_entry.version)
+            return True
         printer_type = config_entry.data["device_type"]
         if printer_type in SWAPTEK_TOOL_COUNT:
             serial = config_entry.data["serial"]
