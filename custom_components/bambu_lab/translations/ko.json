@@ -393,9 +393,6 @@
       }
     },
     "fan": {
-      "aux_fan": {
-        "name": "보조 팬"
-      },
       "chamber_fan": {
         "name": "챔버 팬"
       },
@@ -555,9 +552,6 @@
       },
       "nozzle_temp": {
         "name": "노즐 온도"
-      },
-      "aux_fan_speed": {
-        "name": "보조 팬 속도"
       },
       "chamber_fan_speed": {
         "name": "챔버 팬 속도"

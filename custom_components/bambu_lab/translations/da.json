@@ -393,9 +393,6 @@
       }
     },
     "fan": {
-      "aux_fan": {
-        "name": "Hjælpeblæser"
-      },
       "chamber_fan": {
         "name": "Kabineblæser"
       },
@@ -555,9 +552,6 @@
       },
       "nozzle_temp": {
         "name": "Dysetemperatur"
-      },
-      "aux_fan_speed": {
-        "name": "Hjælpeblæser hastighed"
       },
       "chamber_fan_speed": {
         "name": "Kabineblæser hastighed"

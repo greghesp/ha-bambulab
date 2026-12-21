@@ -393,9 +393,6 @@
       }
     },
     "fan": {
-      "aux_fan": {
-        "name": "พัดลม aux"
-      },
       "chamber_fan": {
         "name": "พัดลม"
       },
@@ -555,9 +552,6 @@
       },
       "nozzle_temp": {
         "name": "อุณหภูมิหัวฉีด"
-      },
-      "aux_fan_speed": {
-        "name": "ความเร็วพัดลม aux"
       },
       "chamber_fan_speed": {
         "name": "ความเร็วพัดลม"

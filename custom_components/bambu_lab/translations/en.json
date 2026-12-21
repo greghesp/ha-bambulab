@@ -406,9 +406,6 @@
           }
         }
       },
-      "aux_fan": {
-        "name": "Aux fan"
-      },
       "chamber_fan": {
         "name": "Chamber fan"
       },
@@ -757,9 +754,6 @@
       },
       "right_target_nozzle_temp": {
         "name": "Right nozzle target temperature"
-      },
-      "aux_fan_speed": {
-        "name": "Aux fan speed"
       },
       "chamber_fan_speed": {
         "name": "Chamber fan speed"

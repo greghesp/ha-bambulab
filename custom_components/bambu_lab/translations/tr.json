@@ -406,9 +406,6 @@
           }
         }
       },
-      "aux_fan": {
-        "name": "Yardımcı fan"
-      },
       "chamber_fan": {
         "name": "Hazne fanı"
       },
@@ -683,9 +680,6 @@
       },
       "right_target_nozzle_temp": {
         "name": "Sağ nozul hedef sıcaklığı"
-      },
-      "aux_fan_speed": {
-        "name": "Yardımcı fan hızı"
       },
       "chamber_fan_speed": {
         "name": "Hazne fanı hızı"
