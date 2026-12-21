@@ -436,37 +436,40 @@ timelapse of a finished print is in the local cache (FTP access and a timelapse
 cache count above 0 are required) and carries the video's local `path` and,
 when it is under `www`, its `/local/` `url`.
 
+The examples below are single automations. To use one, create a new automation,
+open the ⋮ menu, pick **Edit in YAML** and paste it in. To put one in
+`automations.yaml` instead, add `- ` before `alias` and indent the other lines
+by two spaces.
+
 Example: notify with the HMS error text.
 
 ```yaml
-automation:
-  - alias: "Bambu printer error"
-    trigger:
-      - platform: event
-        event_type: bambu_lab_event
-        event_data:
-          type: event_printer_error
-    action:
-      - service: notify.notify
-        data:
-          title: "Printer error on {{ trigger.event.data.name }}"
-          message: "{{ trigger.event.data.code }}: {{ trigger.event.data.error }}"
+alias: "Bambu printer error"
+triggers:
+  - trigger: event
+    event_type: bambu_lab_event
+    event_data:
+      type: event_printer_error
+actions:
+  - action: notify.notify
+    data:
+      title: "Printer error on {{ trigger.event.data.name }}"
+      message: "{{ trigger.event.data.code }}: {{ trigger.event.data.error }}"
 ```
 
 Example: notify when a print finishes.
 
 ```yaml
-automation:
-  - alias: "Bambu print finished"
-    trigger:
-      - platform: event
-        event_type: bambu_lab_event
-        event_data:
-          type: event_print_finished
-    action:
-      - service: notify.notify
-        data:
-          message: "{{ trigger.event.data.name }} has finished printing."
+alias: "Bambu print finished"
+triggers:
+  - trigger: event
+    event_type: bambu_lab_event
+    event_data:
+      type: event_print_finished
+actions:
+  - action: notify.notify
+    data:
+      message: "{{ trigger.event.data.name }} has finished printing."
 ```
 
 Example: send the timelapse with Telegram. Telegram reads the file from disk,
@@ -477,18 +480,17 @@ mounted volume, it is `/config/media/ha-bambulab` instead, and a repair issue
 explains how to mount the media folder.
 
 ```yaml
-automation:
-  - alias: "Bambu timelapse to Telegram"
-    trigger:
-      - platform: event
-        event_type: bambu_lab_event
-        event_data:
-          type: event_timelapse_downloaded
-    action:
-      - service: telegram_bot.send_video
-        data:
-          file: "{{ trigger.event.data.path }}"
-          caption: "Timelapse from {{ trigger.event.data.name }}"
+alias: "Bambu timelapse to Telegram"
+triggers:
+  - trigger: event
+    event_type: bambu_lab_event
+    event_data:
+      type: event_timelapse_downloaded
+actions:
+  - action: telegram_bot.send_video
+    data:
+      file: "{{ trigger.event.data.path }}"
+      caption: "Timelapse from {{ trigger.event.data.name }}"
 ```
 
 More in [Device Triggers](https://docs.page/greghesp/ha-bambulab/device-triggers).
