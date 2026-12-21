@@ -2866,9 +2866,142 @@ class TestFans(unittest.TestCase):
         self.client.publish.return_value = False
         self.assertFalse(self.fans.set_fan_speed(FansEnum.AMS3H_CHAMBER, 70))
 
+    def test_chamber_fan_reads_airduct_state(self):
+        # Chamber fan (id 48) should read from airduct.parts when available.
+        # The printer reports "big_fan2_speed": "2" but airduct.parts shows 10%,
+        # and HA should display the accurate 10% not the rounded 20%.
+        self.fans.print_update({"big_fan2_speed": "2"})
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.CHAMBER), 20)  # legacy path
 
-if __name__ == "__main__":
-    unittest.main()
+        # Now with airduct data, it should use that instead.
+        self.fans.print_update(
+            {
+                "device": {
+                    "airduct": {
+                        "parts": [{"func": 2, "id": 48, "state": 10, "tar_state": 10}]
+                    }
+                }
+            }
+        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.CHAMBER), 10)
+
+    def test_aux_fan_reads_airduct_state(self):
+        # Aux fan (id 32) should read from airduct.parts when available.
+        # The printer reports "big_fan1_speed": "11" but airduct.parts shows 70%,
+        # and HA should display the accurate 70% not the rounded 80%.
+        self.fans.print_update({"big_fan1_speed": "11"})
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AUXILIARY), 80)  # legacy path
+
+        # Now with airduct data, it should use that instead.
+        self.fans.print_update(
+            {
+                "device": {
+                    "airduct": {
+                        "parts": [{"func": 1, "id": 32, "state": 70, "tar_state": 70}]
+                    }
+                }
+            }
+        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AUXILIARY), 70)
+
+    def test_cooling_fan_reads_airduct_state(self):
+        # Part cooling fan (id 16) should read from airduct.parts when available.
+        # The printer reports "cooling_fan_speed": "15" but airduct.parts shows 100%,
+        # and they should match (raw 15 = 100%).
+        self.fans.print_update({"cooling_fan_speed": "15"})
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.PART_COOLING), 100)
+
+        # Now with airduct data, it should still be 100%.
+        self.fans.print_update(
+            {
+                "device": {
+                    "airduct": {
+                        "parts": [{"func": 0, "id": 16, "state": 100, "tar_state": 100}]
+                    }
+                }
+            }
+        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.PART_COOLING), 100)
+
+    def test_falls_back_to_legacy_when_airduct_never_seen(self):
+        # Without any airduct.parts data, fans should use legacy fan_percentage().
+        self.fans.print_update(
+            {"big_fan1_speed": "11", "big_fan2_speed": "2", "cooling_fan_speed": "15"}
+        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AUXILIARY), 80)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.CHAMBER), 20)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.PART_COOLING), 100)
+
+    def test_airduct_data_takes_precedence_over_legacy(self):
+        # Once airduct data is seen, it takes precedence even if legacy data continues.
+        self.fans.print_update({"big_fan2_speed": "2"})
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.CHAMBER), 20)
+
+        self.fans.print_update(
+            {"device": {"airduct": {"parts": [{"id": 48, "state": 10}]}}}
+        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.CHAMBER), 10)
+
+        # Legacy update comes in but should be ignored now.
+        self.fans.print_update({"big_fan2_speed": "5"})
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.CHAMBER), 10)
+
+    def test_h2c_fan_speed_reporting_scenario(self):
+        # Test the exact scenario from the H2C bug report:
+        # Chamber fan set to 10%, legacy reports raw "2" (which rounds to 20%),
+        # but airduct.parts shows accurate 10%.
+        self.fans.print_update(
+            {"big_fan2_speed": "2", "big_fan1_speed": "11", "cooling_fan_speed": "15"}
+        )
+
+        # Initially, before any airduct data, we get the legacy percentages
+        self.assertEqual(
+            self.fans.get_fan_speed(FansEnum.CHAMBER), 20
+        )  # legacy: raw 2 -> 20%
+        self.assertEqual(
+            self.fans.get_fan_speed(FansEnum.AUXILIARY), 80
+        )  # legacy: raw 11 -> 80%
+        self.assertEqual(
+            self.fans.get_fan_speed(FansEnum.PART_COOLING), 100
+        )  # legacy: raw 15 -> 100%
+
+        # Now the printer sends accurate airduct data
+        self.fans.print_update(
+            {
+                "device": {
+                    "airduct": {
+                        "parts": [
+                            {
+                                "func": 0,
+                                "id": 16,
+                                "range": 6553600,
+                                "state": 100,
+                                "tar_state": 100,
+                            },
+                            {
+                                "func": 1,
+                                "id": 32,
+                                "range": 6553600,
+                                "state": 70,
+                                "tar_state": 70,
+                            },
+                            {
+                                "func": 2,
+                                "id": 48,
+                                "range": 6553600,
+                                "state": 10,
+                                "tar_state": 10,
+                            },
+                        ]
+                    }
+                }
+            }
+        )
+
+        # Now we get the accurate percentages from airduct
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.CHAMBER), 10)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AUXILIARY), 70)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.PART_COOLING), 100)
 
 
 class TestModelNameMatching(unittest.TestCase):
