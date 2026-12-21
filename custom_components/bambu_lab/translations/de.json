@@ -406,17 +406,11 @@
           }
         }
       },
-      "cooling_fan": {
-        "name": "Bauteillüfter"
-      },
       "aux_fan": {
         "name": "Aux-Lüfter"
       },
       "chamber_fan": {
         "name": "Druckraumlüfter"
-      },
-      "secondary_aux_fan": {
-        "name": "Sekundärer Aux-Lüfter"
       },
       "part_fan": {
         "name": "Bauteillüfter"
@@ -630,9 +624,6 @@
       },
       "aux_fan_speed": {
         "name": "Drehzahl des Aux-Lüfters"
-      },
-      "cooling_fan_speed": {
-        "name": "Bauteillüfterdrehzahl"
       },
       "chamber_fan_speed": {
         "name": "Druckraumlüfterdrehzahl"
@@ -1158,9 +1149,6 @@
           "heating": "Heizung",
           "laser": "Laser"
         }
-      },
-      "secondary_aux_fan_speed": {
-        "name": "Drehzahl des sekundären Aux-Lüfters"
       },
       "drying_temperature": {
         "name": "Trocknungstemperatur"

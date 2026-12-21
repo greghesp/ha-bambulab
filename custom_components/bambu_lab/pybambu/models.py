@@ -365,37 +365,22 @@ class Device:
         a2_printers = {Printers.A2L}
         h2_printers = {Printers.H2C, Printers.H2D, Printers.H2DPRO, Printers.H2S}
         h3_printers = {Printers.H3C}
-        p3_printers = {Printers.P3C}
-        swaptek_printers = h3_printers | p3_printers
         p1_printers = {Printers.P1P, Printers.P1S}
         p2_printers = {Printers.P2S}
+        p3_printers = {Printers.P3C}
         x1_printer = {Printers.X1, Printers.X1C}
         x1e_printer = {Printers.X1E}  # Firmware versioning is independent of X1/X1C.
         x2_printers = {Printers.X2D}
+
+        swaptek_printers = h3_printers | p3_printers
         dual_nozzle_printers = {
             Printers.H2C,
             Printers.H2D,
             Printers.H2DPRO,
             Printers.X2D,
         }
+
         model = self.info.device_type
-        if model in swaptek_printers:
-            # Explicit support for reported telemetry. The H3C and P3C have one extruder,
-            # so never enable the H2C's left/right nozzle entities.
-            if feature == Features.HOTEND_RACK:
-                return bool(self.hotend_rack.hotends)
-            if feature in (Features.AMS_READ_RFID_COMMAND, Features.AMS_SWITCH_COMMAND):
-                return False
-            if feature == Features.ACTIVE_CHAMBER_HEATER:
-                # The P3C only reports its chamber temperature.
-                return model in h3_printers
-            if feature in (
-                Features.SECONDARY_AUX_FAN,
-                Features.AIRDUCT_MODE,
-                Features.CHAMBER_TEMPERATURE,
-                Features.CAMERA_RTSP,
-            ):
-                return True
 
         # First check known early feature check scenarios. These are features that can be checked as part of
         # processing the mqtt payload and so may be called before full initialization is complete as it processes
@@ -404,6 +389,7 @@ class Device:
             return model in (
                 h2_printers
                 | h3_printers
+                | p3_printers
                 | p2_printers
                 | x1_printer
                 | x1e_printer
@@ -425,6 +411,9 @@ class Device:
         # All following features should only be every checked after full initialization data is available.
         if feature == Features.AUX_FAN:
             return model not in (a1_printers | a2_printers)
+        elif feature == Features.SWAPPED_AUX_FAN:
+            # aux fan is on right, secondary on left (if present)
+            return model in (h3_printers | p2_printers | p3_printers)
         elif feature == Features.CHAMBER_FAN:
             # The P1P may not have a fan but we don't have a perfectly reliable way to detect that. The p1s upgrade
             # flag would largely be good though but not accessible here.
@@ -433,6 +422,7 @@ class Device:
             return model in (
                 h2_printers
                 | h3_printers
+                | p3_printers
                 | p2_printers
                 | x1_printer
                 | x1e_printer
@@ -449,8 +439,9 @@ class Device:
                 return self.supports_sw_version("01.07.50.18")
             return True
         elif feature == Features.AIRDUCT_MODE:
-            # Airduct mode (Filter/Heating and Cooling) is present on P2S and H2 series
-            return model in (h2_printers | h3_printers | p2_printers | x2_printers)
+            return model in (
+                h2_printers | h3_printers | p2_printers | p3_printers | x2_printers
+            )
         elif feature == Features.HYBRID_MODE_BLOCKS_CONTROL:
             if model in p1_printers:
                 # Not sure what the first version that did this was. At least this - could be earlier.
@@ -458,7 +449,9 @@ class Device:
             # Only the P1 firmware did this as far as I know. Not the A1.
             return False
         elif feature == Features.DOOR_SENSOR:
-            if model in (h2_printers | swaptek_printers | p2_printers | x2_printers):
+            if model in (
+                h2_printers | h3_printers | p3_printers | p2_printers | x2_printers
+            ):
                 return True
             if model in x1e_printer:
                 return self.supports_sw_version("01.01.02.00")
@@ -469,6 +462,8 @@ class Device:
             # Top glass cover sensor confirmed on the H2C (issue #1805). Assumed common to the H2 series.
             return model in h2_printers
         elif feature == Features.AMS_READ_RFID_COMMAND:
+            if model in swaptek_printers:
+                return False
             if model in a1_printers:
                 return self.supports_sw_version("01.06.00.00")
             if model in p1_printers:
@@ -490,13 +485,16 @@ class Device:
                 a1_printers
                 | a2_printers
                 | h2_printers
-                | swaptek_printers
+                | h3_printers
+                | p3_printers
                 | p2_printers
                 | x2_printers
             ):
                 return not self.print_fun.mqtt_signature_required
             return False
         elif feature == Features.AMS_SWITCH_COMMAND:
+            if model in swaptek_printers:
+                return False
             if model in p1_printers:
                 return self.supports_sw_version("01.02.99.10")
             if model in x1e_printer:
@@ -569,9 +567,12 @@ class Device:
         elif feature == Features.HEATBED_LIGHT:
             return model in (h2_printers | h3_printers)
         elif feature == Features.SECONDARY_AUX_FAN:
-            return model in (p2_printers | x2_printers)
+            return model in (h3_printers | p3_printers | p2_printers | x2_printers)
         elif feature == Features.HOTEND_RACK:
-            return model == Printers.H2C and len(self.hotend_rack.hotends) > 0
+            return (
+                model in (Printers.H2C, *swaptek_printers)
+                and len(self.hotend_rack.hotends) > 0
+            )
         elif feature == Features.ACTIVE_CHAMBER_HEATER:
             return model in (x1e_printer | h2_printers | h3_printers | x2_printers)
         return False
@@ -1069,7 +1070,7 @@ class Fans:
         self._secondary_aux_fan_speed = 0
         self._secondary_aux_fan_speed_override = 0
         self._secondary_aux_fan_speed_override_time = None
-        self._h3c_chamber_fan_speed_percentage = None
+        self._ams3h_chamber_fan_speed_percentage = None
         self._airduct_mode = None
         self._airduct_modes = {}
 
@@ -1126,7 +1127,7 @@ class Fans:
             if chamber_part is not None:
                 state = chamber_part.get("state")
                 if type(state) is int and state >= 0 and (state & 0xFF) <= 100:
-                    self._h3c_chamber_fan_speed_percentage = state & 0xFF
+                    self._ams3h_chamber_fan_speed_percentage = state & 0xFF
         if self._secondary_aux_fan_speed_override_time is not None:
             delta = datetime.now() - self._secondary_aux_fan_speed_override_time
             if delta.seconds > 5:
@@ -1136,8 +1137,8 @@ class Fans:
 
     def set_fan_speed(self, fan: FansEnum, percentage: int) -> bool:
         """Set fan speed"""
-        if fan == FansEnum.H3C_CHAMBER:
-            if not self.h3c_chamber_fan_controllable or not 0 <= percentage <= 100:
+        if fan == FansEnum.AMS3H_CHAMBER:
+            if not self.ams3h_chamber_fan_controllable or not 0 <= percentage <= 100:
                 return False
             percentage = round(percentage / 10) * 10
             return bool(
@@ -1182,7 +1183,7 @@ class Fans:
         return True
 
     @property
-    def h3c_chamber_fan_controllable(self) -> bool:
+    def ams3h_chamber_fan_controllable(self) -> bool:
         mode = self._airduct_modes.get(self._airduct_mode, {})
         return 240 in (mode.get("ctrl") or []) and 240 not in (mode.get("off") or [])
 
@@ -1214,8 +1215,8 @@ class Fans:
             if self._secondary_aux_fan_speed_override_time is not None:
                 return self._secondary_aux_fan_speed_override
             return self._secondary_aux_fan_speed_percentage
-        elif fan == FansEnum.H3C_CHAMBER:
-            return self._h3c_chamber_fan_speed_percentage
+        elif fan == FansEnum.AMS3H_CHAMBER:
+            return self._ams3h_chamber_fan_speed_percentage
 
 
 class FirmwareUpdateError(Exception):

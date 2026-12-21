@@ -393,17 +393,11 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "냉각 팬"
-      },
       "aux_fan": {
         "name": "보조 팬"
       },
       "chamber_fan": {
         "name": "챔버 팬"
-      },
-      "secondary_aux_fan": {
-        "name": "보조 보조 팬"
       },
       "part_fan": {
         "name": "부분 팬"
@@ -564,9 +558,6 @@
       },
       "aux_fan_speed": {
         "name": "보조 팬 속도"
-      },
-      "cooling_fan_speed": {
-        "name": "냉각 팬 속도"
       },
       "chamber_fan_speed": {
         "name": "챔버 팬 속도"
@@ -1076,9 +1067,6 @@
           "heating": "난방",
           "laser": "원자 램프"
         }
-      },
-      "secondary_aux_fan_speed": {
-        "name": "보조 보조 팬 속도"
       },
       "drying_temperature": {
         "name": "건조 온도"

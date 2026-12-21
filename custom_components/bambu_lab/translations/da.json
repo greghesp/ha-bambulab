@@ -393,17 +393,11 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "Køleblæser"
-      },
       "aux_fan": {
         "name": "Hjælpeblæser"
       },
       "chamber_fan": {
         "name": "Kabineblæser"
-      },
-      "secondary_aux_fan": {
-        "name": "Sekundær ekstra ventilator"
       },
       "part_fan": {
         "name": "Delvis ventilator"
@@ -564,9 +558,6 @@
       },
       "aux_fan_speed": {
         "name": "Hjælpeblæser hastighed"
-      },
-      "cooling_fan_speed": {
-        "name": "Køleblæser hastighed"
       },
       "chamber_fan_speed": {
         "name": "Kabineblæser hastighed"
@@ -1076,9 +1067,6 @@
           "heating": "Opvarmning",
           "laser": "Laser"
         }
-      },
-      "secondary_aux_fan_speed": {
-        "name": "Sekundær ekstra ventilatorhastighed"
       },
       "drying_temperature": {
         "name": "Tørretemperatur"

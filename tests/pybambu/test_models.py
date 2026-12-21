@@ -2651,6 +2651,13 @@ class TestX2D(unittest.TestCase):
         self.assertFalse(device.supports_feature(Features.HEATBED_LIGHT))
         self.assertFalse(device.supports_feature(Features.FIRE_ALARM_BUZZER))
 
+    def test_aux_fans_are_not_swapped(self):
+        device = Device(self.client)
+        device.info.device_type = Printers.X2D
+        device.info.sw_ver = "01.02.00.00"
+
+        self.assertFalse(device.supports_feature(Features.SWAPPED_AUX_FAN))
+
 
 class TestH2CHotendRack(unittest.TestCase):
     """Regression coverage for H2C Vortek telemetry."""
@@ -2752,27 +2759,27 @@ class TestFans(unittest.TestCase):
 
         self.assertEqual(self.fans.get_fan_speed(FansEnum.SECONDARY_AUXILIARY), 70)
 
-    def test_h3c_chamber_fan_reads_reported_speed_and_partial_updates(self):
-        self.assertIsNone(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER))
+    def test_ams3h_chamber_fan_reads_reported_speed_and_partial_updates(self):
+        self.assertIsNone(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER))
         self.fans.print_update(
             {"device": {"airduct": {"parts": [{"id": 240, "state": 70}]}}}
         )
-        self.assertEqual(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER), 70)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER), 70)
         self.fans.print_update(
             {"device": {"airduct": {"parts": [{"id": 160, "state": 80}]}}}
         )
-        self.assertEqual(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER), 70)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER), 70)
         self.fans.print_update(
             {"device": {"airduct": {"parts": [{"id": 240, "state": 256 + 60}]}}}
         )
-        self.assertEqual(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER), 60)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER), 60)
         for invalid in (None, -1, 101, "70", True):
             self.fans.print_update(
                 {"device": {"airduct": {"parts": [{"id": 240, "state": invalid}]}}}
             )
-            self.assertEqual(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER), 60)
+            self.assertEqual(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER), 60)
 
-    def test_h3c_chamber_fan_sends_verified_mqtt_command(self):
+    def test_ams3h_chamber_fan_sends_verified_mqtt_command(self):
         self.fans.print_update(
             {
                 "device": {
@@ -2787,7 +2794,7 @@ class TestFans(unittest.TestCase):
             }
         )
         self.client.publish.return_value = True
-        self.assertTrue(self.fans.set_fan_speed(FansEnum.H3C_CHAMBER, 60))
+        self.assertTrue(self.fans.set_fan_speed(FansEnum.AMS3H_CHAMBER, 60))
         self.client.publish.assert_called_once_with(
             {
                 "print": {
@@ -2799,19 +2806,19 @@ class TestFans(unittest.TestCase):
             }
         )
         # A published command is not proof of a physical state change.
-        self.assertEqual(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER), 70)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER), 70)
         self.fans.print_update(
             {"device": {"airduct": {"parts": [{"id": 240, "state": 60}]}}}
         )
-        self.assertEqual(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER), 60)
-        self.assertTrue(self.fans.set_fan_speed(FansEnum.H3C_CHAMBER, 70))
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER), 60)
+        self.assertTrue(self.fans.set_fan_speed(FansEnum.AMS3H_CHAMBER, 70))
         self.fans.print_update(
             {"device": {"airduct": {"parts": [{"id": 240, "state": 70}]}}}
         )
-        self.assertEqual(self.fans.get_fan_speed(FansEnum.H3C_CHAMBER), 70)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AMS3H_CHAMBER), 70)
 
-    def test_h3c_chamber_fan_requires_reported_manual_control(self):
-        self.assertFalse(self.fans.set_fan_speed(FansEnum.H3C_CHAMBER, 60))
+    def test_ams3h_chamber_fan_requires_reported_manual_control(self):
+        self.assertFalse(self.fans.set_fan_speed(FansEnum.AMS3H_CHAMBER, 60))
         self.fans.print_update(
             {
                 "device": {
@@ -2825,11 +2832,11 @@ class TestFans(unittest.TestCase):
                 }
             }
         )
-        self.assertTrue(self.fans.h3c_chamber_fan_controllable)
-        self.assertFalse(self.fans.set_fan_speed(FansEnum.H3C_CHAMBER, 101))
+        self.assertTrue(self.fans.ams3h_chamber_fan_controllable)
+        self.assertFalse(self.fans.set_fan_speed(FansEnum.AMS3H_CHAMBER, 101))
         self.fans.print_update({"device": {"airduct": {"modeCur": 1}}})
-        self.assertFalse(self.fans.h3c_chamber_fan_controllable)
-        self.assertFalse(self.fans.set_fan_speed(FansEnum.H3C_CHAMBER, 60))
+        self.assertFalse(self.fans.ams3h_chamber_fan_controllable)
+        self.assertFalse(self.fans.set_fan_speed(FansEnum.AMS3H_CHAMBER, 60))
         self.fans.print_update(
             {
                 "device": {
@@ -2842,10 +2849,10 @@ class TestFans(unittest.TestCase):
                 }
             }
         )
-        self.assertFalse(self.fans.h3c_chamber_fan_controllable)
+        self.assertFalse(self.fans.ams3h_chamber_fan_controllable)
         self.client.publish.assert_not_called()
 
-    def test_h3c_chamber_fan_reports_publish_failure(self):
+    def test_ams3h_chamber_fan_reports_publish_failure(self):
         self.fans.print_update(
             {
                 "device": {
@@ -2857,7 +2864,7 @@ class TestFans(unittest.TestCase):
             }
         )
         self.client.publish.return_value = False
-        self.assertFalse(self.fans.set_fan_speed(FansEnum.H3C_CHAMBER, 70))
+        self.assertFalse(self.fans.set_fan_speed(FansEnum.AMS3H_CHAMBER, 70))
 
 
 if __name__ == "__main__":

@@ -393,17 +393,11 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "Ventilador de refrigeració"
-      },
       "aux_fan": {
         "name": "Ventilador auxiliar"
       },
       "chamber_fan": {
         "name": "Ventilador de la carcassa"
-      },
-      "secondary_aux_fan": {
-        "name": "Ventilador auxiliar secundari"
       },
       "part_fan": {
         "name": "Ventilador parcial"
@@ -564,9 +558,6 @@
       },
       "aux_fan_speed": {
         "name": "Velocidad del ventilador auxiliar"
-      },
-      "cooling_fan_speed": {
-        "name": "Velocitat del ventilador de refredament"
       },
       "chamber_fan_speed": {
         "name": "Velocitat del ventilador de la carcassa"
@@ -1076,9 +1067,6 @@
           "heating": "Calefacció",
           "laser": "Làser"
         }
-      },
-      "secondary_aux_fan_speed": {
-        "name": "Velocitat del ventilador auxiliar secundari"
       },
       "drying_temperature": {
         "name": "Temperatura d'assecat"

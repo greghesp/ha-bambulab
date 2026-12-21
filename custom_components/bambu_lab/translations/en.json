@@ -406,17 +406,11 @@
           }
         }
       },
-      "cooling_fan": {
-        "name": "Cooling fan"
-      },
       "aux_fan": {
         "name": "Aux fan"
       },
       "chamber_fan": {
         "name": "Chamber fan"
-      },
-      "secondary_aux_fan": {
-        "name": "Secondary aux fan"
       },
       "part_fan": {
         "name": "Part fan"
@@ -767,17 +761,11 @@
       "aux_fan_speed": {
         "name": "Aux fan speed"
       },
-      "cooling_fan_speed": {
-        "name": "Cooling fan speed"
-      },
       "chamber_fan_speed": {
         "name": "Chamber fan speed"
       },
       "heatbreak_fan_speed": {
         "name": "Heatbreak fan speed"
-      },
-      "secondary_aux_fan_speed": {
-        "name": "Secondary aux fan speed"
       },
       "part_fan_speed": {
         "name": "Part fan speed"

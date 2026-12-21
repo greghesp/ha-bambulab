@@ -45,7 +45,7 @@ def test_fans_follow_bambu_studio_names():
     coordinator = make_coordinator()
     entry = SimpleNamespace(data={"serial": "TESTSERIAL"})
     fans = {d.key: d for d in FANS if d.exists_fn(coordinator)}
-    assert set(fans) == {"cooling_fan", "aux_fan", "secondary_aux_fan", "exhaust_fan"}
+    assert set(fans) == {"aux_fan", "chamber_fan", "cooling_fan", "secondary_aux_fan"}
     names = {
         key: BambuLabFan(coordinator, d, entry).translation_key
         for key, d in fans.items()
@@ -54,13 +54,13 @@ def test_fans_follow_bambu_studio_names():
         "cooling_fan": "part_fan",
         "aux_fan": "right_aux_fan",
         "secondary_aux_fan": "left_aux_fan",
-        "exhaust_fan": "exhaust_fan",
+        "chamber_fan": "exhaust_fan",
     }
 
 
 def test_exhaust_fan_command():
     coordinator = make_coordinator()
-    description = next(d for d in FANS if d.key == "exhaust_fan")
+    description = next(d for d in FANS if d.key == "chamber_fan")
     fan = BambuLabFan(
         coordinator, description, SimpleNamespace(data={"serial": "TESTSERIAL"})
     )
@@ -76,25 +76,27 @@ def test_exhaust_fan_command():
         ("cooling_fan_speed", "part_fan_speed"),
         ("aux_fan_speed", "right_aux_fan_speed"),
         ("secondary_aux_fan_speed", "left_aux_fan_speed"),
-        ("exhaust_fan_speed", "exhaust_fan_speed"),
+        ("chamber_fan_speed", "exhaust_fan_speed"),
     ],
 )
 def test_fan_speed_sensor_names(key, expected):
     coordinator = make_coordinator()
-    description = next(d for d in PRINTER_SENSORS if d.key == key)
+    description = next(
+        d for d in PRINTER_SENSORS if d.key == key and d.exists_fn(coordinator)
+    )
     sensor = BambuLabSensor(coordinator, description)
-    assert sensor.unique_id == f"TESTSERIAL_{expected}"
+    assert sensor.unique_id == f"TESTSERIAL_{key}"
     assert sensor.translation_key == expected
 
 
 def test_printer_sensors():
     keys = existing(PRINTER_SENSORS, make_coordinator())
     assert {
-        "exhaust_fan_speed",
+        "chamber_fan_speed",
         "external_storage_connection",
         "external_storage_total",
     } <= keys
-    assert not {"chamber_fan_speed", "h3c_chamber_fan_speed"} & keys
+    assert not {"ams3h_chamber_fan_speed"} & keys
 
 
 @pytest.mark.parametrize("model", list(TOOL_COUNTS))

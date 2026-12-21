@@ -78,6 +78,7 @@ class Features(IntEnum):
     AMS_DRYING_SETTINGS = (28,)
     TOP_COVER_SENSOR = (29,)
     AMS_REMOTE_DRYING = (30,)
+    SWAPPED_AUX_FAN = (31,)
 
 
 class FansEnum(IntEnum):
@@ -86,7 +87,7 @@ class FansEnum(IntEnum):
     CHAMBER = (3,)
     HEATBREAK = (4,)
     SECONDARY_AUXILIARY = (5,)
-    H3C_CHAMBER = (6,)
+    AMS3H_CHAMBER = (6,)
 
 
 class TempEnum(IntEnum):

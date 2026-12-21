@@ -393,17 +393,11 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "Ventoinha de arrefecimento"
-      },
       "aux_fan": {
         "name": "Ventoinha auxiliar"
       },
       "chamber_fan": {
         "name": "Ventoinha do compartimento"
-      },
-      "secondary_aux_fan": {
-        "name": "Ventoinha auxiliar secundária"
       },
       "part_fan": {
         "name": "Ventilador parcial"
@@ -587,9 +581,6 @@
       },
       "aux_fan_speed": {
         "name": "Velocidade da ventoinha auxiliar"
-      },
-      "cooling_fan_speed": {
-        "name": "Velocidade da ventoinha de arrefecimento"
       },
       "chamber_fan_speed": {
         "name": "Velocidade da ventoinha do compartimento"
@@ -1076,9 +1067,6 @@
             "name": "Nome do filamento"
           }
         }
-      },
-      "secondary_aux_fan_speed": {
-        "name": "Velocidade do ventilador auxiliar secundário"
       },
       "drying_temperature": {
         "name": "Temperatura de secagem"

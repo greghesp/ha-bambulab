@@ -393,17 +393,11 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "Ventilador de enfriamiento"
-      },
       "aux_fan": {
         "name": "Ventilador auxiliar"
       },
       "chamber_fan": {
         "name": "Ventilador de la carcasa"
-      },
-      "secondary_aux_fan": {
-        "name": "Ventilador auxiliar secundario"
       },
       "part_fan": {
         "name": "ventilador parcial"
@@ -564,9 +558,6 @@
       },
       "aux_fan_speed": {
         "name": "Velocidad del ventilador auxiliar"
-      },
-      "cooling_fan_speed": {
-        "name": "Velocidad del ventilador de enfriamiento"
       },
       "chamber_fan_speed": {
         "name": "Velocidad del ventilador de la carcasa"
@@ -1076,9 +1067,6 @@
           "heating": "Calefacción",
           "laser": "Láser"
         }
-      },
-      "secondary_aux_fan_speed": {
-        "name": "Velocidad del ventilador auxiliar secundario"
       },
       "drying_temperature": {
         "name": "Temperatura de secado"

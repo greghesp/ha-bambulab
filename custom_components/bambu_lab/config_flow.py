@@ -50,7 +50,7 @@ from .pybambu.bambu_cloud import (
     TfaCodeRequiredError,
 )
 
-CONFIG_VERSION = 2
+CONFIG_VERSION = 3
 
 # Options-flow menu choice for linking BIQU Panda devices (Breath, Status, PWR).
 PANDA_DEVICES_MODE = "panda_devices"
