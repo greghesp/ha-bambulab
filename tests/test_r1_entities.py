@@ -147,9 +147,7 @@ def test_printers_are_unaffected():
     sensors = _existing(PRINTER_SENSORS, coordinator)
     assert {"bed_temp", "nozzle_temp", "stage", "current_layer"} <= sensors
     assert not LASER_SENSOR_KEYS & sensors
-    assert not LASER_BINARY_SENSOR_KEYS & _existing(
-        PRINTER_BINARY_SENSORS, coordinator
-    )
+    assert not LASER_BINARY_SENSOR_KEYS & _existing(PRINTER_BINARY_SENSORS, coordinator)
     assert _existing(VIRTUAL_TRAY_SENSORS, coordinator) == {"external_spool"}
 
 
