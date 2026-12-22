@@ -14,7 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN, LOGGER
 from .coordinator import BambuDataUpdateCoordinator
 from .models import AirPurifierEntity, BambuLabEntity
-from .pybambu.const import FansEnum, Features, Printers
+from .pybambu.const import LASER_ENGRAVERS, FansEnum, Features, Printers
 
 
 @dataclass
@@ -107,6 +107,9 @@ async def async_setup_entry(
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     if not coordinator.get_model().has_full_printer_data:
+        return
+    if coordinator.get_model().info.device_type in LASER_ENGRAVERS:
+        # Read-only support for the R1 laser: no controls (#2552).
         return
 
     LOGGER.debug("FAN::async_setup_entry")

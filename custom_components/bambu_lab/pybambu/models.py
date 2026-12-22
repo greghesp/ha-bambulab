@@ -58,6 +58,8 @@ from .const import (
     AMS_STATUS_MAIN_IDLE,
     GCODE_STATE_OPTIONS,
     HMS_STATUS_CODES,
+    LASER_ENGRAVERS,
+    LASER_TASK_TYPES,
     LIVEVIEW_CAMERAS,
     LOGGER,
     NOZZLE_SIDES,
@@ -157,6 +159,7 @@ class Device:
         self.extruder = Extruder(client=client)
         self.extruder_tool = ExtruderTool(client=client)
         self.processing_2d = Processing2D(client=client)
+        self.laser = LaserStatus(client=client)
         self.hotend_rack = HotendRack(client=client)
         self.track_switch = FilamentTrackSwitch(client=client)
         self.air_purifier = AirPurifier(client=client)
@@ -199,6 +202,8 @@ class Device:
         send_event = send_event | self.print_fun.print_update(data=data)
         send_event = send_event | self.extruder_tool.print_update(data=data)
         send_event = send_event | self.processing_2d.print_update(data=data)
+        if self.is_laser_engraver:
+            send_event = send_event | self.laser.print_update(data=data)
         send_event = send_event | self.hotend_rack.print_update(data=data)
         send_event = send_event | self.track_switch.print_update(data=data)
         send_event = send_event | self.air_purifier.print_update(data=data)
@@ -381,6 +386,11 @@ class Device:
         }
 
         model = self.info.device_type
+
+        if model in LASER_ENGRAVERS:
+            # None of the printer features apply to a laser, and the ones that default to True
+            # for unknown models (fans, AMS commands) would add controls to it.
+            return False
 
         # First check known early feature check scenarios. These are features that can be checked as part of
         # processing the mqtt payload and so may be called before full initialization is complete as it processes
@@ -582,6 +592,10 @@ class Device:
             # This is an X1+ firmware version. Treat it as 01.08.02.00.
             return compare_version("01.08.02.00", version) >= 0
         return compare_version(self.info.sw_ver, version) >= 0
+
+    @property
+    def is_laser_engraver(self) -> bool:
+        return self.info.device_type in LASER_ENGRAVERS
 
     @property
     def is_core_xy(self) -> bool:
@@ -7187,6 +7201,9 @@ class HomeFlag:
         if self._device_type in SWAPTEK_TOOL_COUNT:
             # The legacy SD-card flag is not a USB/internal-storage health check.
             return "not_applicable"
+        if self._device_type in LASER_ENGRAVERS:
+            # The R1 has no SD card, and its home_flag bits don't match the printers' meanings.
+            return "not_applicable"
         if (self._value & Home_Flag_Values.SD_CARD_ABNORMAL) != 0:
             return "abnormal"
         if (self._value & Home_Flag_Values.SD_CARD_PRESENT) != 0:
@@ -7649,6 +7666,94 @@ class Processing2D:
         if not self.check_in_required:
             return None
         return self._stage.get("clock_in_time")
+
+
+class LaserStatus:
+    """Status the Bambu Lab R1 laser reports under print.device and print.task_info (#2552).
+
+    Read from captures of a single R1 on firmware 01.01.01.00. Only fields whose meaning held
+    across every capture are interpreted; the rest are passed through as raw values.
+    """
+
+    def __init__(self, client):
+        self._client = client
+        self.task_type: int | None = None
+        # 2D.cur_stage: the current step of a laser job.
+        self.stage_progress: int | None = None
+        self.stage_remaining_time: int | None = None
+        # device.fan: exhaust fan. Read 1600 through a job and ran on for ~46s after it.
+        self.exhaust_fan_speed: int | None = None
+        # device.water_cool
+        self.water_cooling_state: int | None = None
+        self.water_temperature: float | None = None
+        self.water_flow_rate: int | None = None
+        self.water_level: int | None = None
+        # device.fire_ext (Auto Fire Extinguishing System). Its "state" is deliberately not
+        # read: it sat at 2 and blipped to 6 for ~2s at the start of a job, and the
+        # extinguisher self-check didn't change it, so its meaning is unknown.
+        self.fire_extinguisher_connected: bool | None = None
+        self.fire_extinguisher_error: int | None = None
+        # device.laser.power: the fitted module's rating (55 on a 55 W R1), not live output.
+        self.laser_power: int | None = None
+
+    def print_update(self, data) -> bool:
+        old_data = f"{self.__dict__}"
+
+        task_info = data.get("task_info")
+        if isinstance(task_info, dict) and "task_type" in task_info:
+            self.task_type = task_info.get("task_type")
+
+        two_d = data.get("2D")
+        if isinstance(two_d, dict):
+            stage = two_d.get("cur_stage")
+            if isinstance(stage, dict):
+                self.stage_progress = stage.get("process", self.stage_progress)
+                self.stage_remaining_time = stage.get(
+                    "left_time", self.stage_remaining_time
+                )
+
+        device = data.get("device")
+        if isinstance(device, dict):
+            if "fan" in device:
+                self.exhaust_fan_speed = device.get("fan")
+            water_cool = device.get("water_cool")
+            if isinstance(water_cool, dict):
+                self.water_cooling_state = water_cool.get(
+                    "state", self.water_cooling_state
+                )
+                self.water_temperature = water_cool.get(
+                    "water_tmpr", self.water_temperature
+                )
+                self.water_flow_rate = water_cool.get("flow_rate", self.water_flow_rate)
+                self.water_level = water_cool.get("water_level", self.water_level)
+            fire_ext = device.get("fire_ext")
+            if isinstance(fire_ext, dict):
+                if "connect_flag" in fire_ext:
+                    self.fire_extinguisher_connected = fire_ext["connect_flag"] == 1
+                self.fire_extinguisher_error = fire_ext.get(
+                    "bot_err", self.fire_extinguisher_error
+                )
+            laser = device.get("laser")
+            if isinstance(laser, dict):
+                self.laser_power = laser.get("power", self.laser_power)
+
+        return old_data != f"{self.__dict__}"
+
+    @property
+    def task_type_name(self) -> str | None:
+        if self.task_type is None:
+            return None
+        return LASER_TASK_TYPES.get(self.task_type, "unknown")
+
+    @property
+    def fire_extinguisher_problem(self) -> bool | None:
+        """True when the extinguisher reports an error or is no longer connected."""
+        if self.fire_extinguisher_connected is None:
+            return None
+        return (
+            not self.fire_extinguisher_connected
+            or (self.fire_extinguisher_error or 0) != 0
+        )
 
 
 class Extruder:

@@ -33,7 +33,7 @@ from .ams_heater import (
 from .const import DOMAIN, LOGGER
 from .coordinator import BambuDataUpdateCoordinator
 from .models import AMSEntity, BambuLabEntity
-from .pybambu.const import Features, Printers, TempEnum
+from .pybambu.const import LASER_ENGRAVERS, Features, Printers, TempEnum
 
 
 @dataclass
@@ -127,6 +127,9 @@ async def async_setup_entry(
 
     async_add_entities(panda_entities.platform_entities("number", coordinator))
     if not coordinator.get_model().has_full_printer_data:
+        return
+    if coordinator.get_model().info.device_type in LASER_ENGRAVERS:
+        # Read-only support for the R1 laser: no controls (#2552).
         return
 
     LOGGER.debug("NUMBER::async_setup_entry")

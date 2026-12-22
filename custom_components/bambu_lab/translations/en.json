@@ -352,6 +352,12 @@
       },
       "right_extruder_filament_state": {
         "name": "Right extruder filament"
+      },
+      "fire_extinguisher_connected": {
+        "name": "Fire extinguisher"
+      },
+      "fire_extinguisher_problem": {
+        "name": "Fire extinguisher error"
       }
     },
     "button": {
@@ -1473,6 +1479,39 @@
       },
       "hotend_rack_printtool_used_time": {
         "name": "PrintTool {tool_number} print time"
+      },
+      "laser_task_type": {
+        "name": "Task type",
+        "state": {
+          "laser_job": "Laser job",
+          "calibration": "Calibration",
+          "idle": "Idle",
+          "unknown": "Unknown"
+        }
+      },
+      "laser_stage_progress": {
+        "name": "Stage progress"
+      },
+      "laser_stage_remaining_time": {
+        "name": "Stage time remaining"
+      },
+      "laser_exhaust_fan": {
+        "name": "Exhaust fan"
+      },
+      "water_cooling_state": {
+        "name": "Water cooling state"
+      },
+      "water_temperature": {
+        "name": "Water temperature"
+      },
+      "water_flow_rate": {
+        "name": "Water flow rate"
+      },
+      "water_level": {
+        "name": "Water level"
+      },
+      "laser_power_rating": {
+        "name": "Laser power rating"
       }
     },
     "camera": {

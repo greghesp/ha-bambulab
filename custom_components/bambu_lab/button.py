@@ -19,7 +19,7 @@ from .pybambu.commands import (
     RESUME,
     STOP,
 )
-from .pybambu.const import SWAPTEK_TOOL_COUNT, Features
+from .pybambu.const import LASER_ENGRAVERS, SWAPTEK_TOOL_COUNT, Features
 
 PAUSE_BUTTON_DESCRIPTION = ButtonEntityDescription(
     key="pause",
@@ -98,6 +98,9 @@ async def async_setup_entry(
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     if not coordinator.get_model().has_full_printer_data:
+        return
+    if coordinator.get_model().info.device_type in LASER_ENGRAVERS:
+        # Read-only support for the R1 laser: no controls (#2552).
         return
 
     LOGGER.debug("BUTTON::async_setup_entry")

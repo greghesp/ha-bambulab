@@ -467,6 +467,7 @@ def get_printer_type(modules, default):
         "Bambu Lab H2D Pro": "H2DPRO",
         "Bambu Lab H2S": "H2S",
         "Bambu Lab X2D": "X2D",
+        "Bambu Lab R1": "R1",
     }
 
     for product_name, code in product_map.items():

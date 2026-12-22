@@ -14,6 +14,7 @@ from .const import (
 from .coordinator import BambuDataUpdateCoordinator
 from .definitions import BambuLabUpdateEntityDescription
 from .models import BambuLabEntity
+from .pybambu.const import LASER_ENGRAVERS
 from .pybambu.models import FirmwareUpdateError
 
 FIRMWARE_UPDATE_DESCRIPTION = BambuLabUpdateEntityDescription(
@@ -30,6 +31,9 @@ async def async_setup_entry(
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     if not coordinator.get_model().has_full_printer_data:
+        return
+    if coordinator.get_model().info.device_type in LASER_ENGRAVERS:
+        # Read-only support for the R1 laser: no controls (#2552).
         return
 
     LOGGER.debug("UPDATE::async_setup_entry")

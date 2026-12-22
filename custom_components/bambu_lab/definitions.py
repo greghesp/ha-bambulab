@@ -24,6 +24,7 @@ from homeassistant.const import (
     UnitOfInformation,
     UnitOfLength,
     UnitOfMass,
+    UnitOfPower,
     UnitOfTemperature,
     UnitOfTime,
 )
@@ -53,6 +54,8 @@ from .pybambu.const import (
     AMS_STATUS_OPTIONS,
     CURRENT_STAGE_OPTIONS,
     GCODE_STATE_OPTIONS,
+    LASER_ENGRAVERS,
+    LASER_TASK_TYPE_OPTIONS,
     PRINT_TYPE_OPTIONS,
     RACK_AMS_SLOT_COUNT,
     SDCARD_STATUS,
@@ -72,6 +75,10 @@ def fan_to_percent(speed):
 
 def _is_swaptek(coordinator):
     return coordinator.get_model().info.device_type in SWAPTEK_TOOL_COUNT
+
+
+def _is_laser(coordinator):
+    return coordinator.get_model().info.device_type in LASER_ENGRAVERS
 
 
 def _has_external_storage_capacity(coordinator):
@@ -374,8 +381,9 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         translation_key="processing_material",
         icon="mdi:texture-box",
         value_fn=lambda self: self.coordinator.get_model().processing_2d.material,
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
-            Features.EXTRUDER_TOOL
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().supports_feature(Features.EXTRUDER_TOOL)
+            or _is_laser(coordinator)
         ),
     ),
     BambuLabSensorEntityDescription(
@@ -390,8 +398,9 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         available_fn=lambda self: (
             self.coordinator.get_model().processing_2d.check_in_required
         ),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(
-            Features.EXTRUDER_TOOL
+        exists_fn=lambda coordinator: (
+            coordinator.get_model().supports_feature(Features.EXTRUDER_TOOL)
+            or _is_laser(coordinator)
         ),
     ),
     BambuLabSensorEntityDescription(
@@ -1242,6 +1251,163 @@ VIRTUAL_TRAY_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
 )
 
 
+# Bambu Lab R1 laser (#2552). Read-only: built from one R1's captures on firmware 01.01.01.00.
+# Raw values are passed through where the captures didn't pin down a meaning or a unit.
+LASER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
+    BambuLabSensorEntityDescription(
+        key="laser_task_type",
+        translation_key="laser_task_type",
+        icon="mdi:laser-pointer",
+        device_class=SensorDeviceClass.ENUM,
+        options=LASER_TASK_TYPE_OPTIONS,
+        value_fn=lambda self: self.coordinator.get_model().laser.task_type_name,
+    ),
+    BambuLabSensorEntityDescription(
+        key="laser_stage_progress",
+        translation_key="laser_stage_progress",
+        icon="mdi:progress-clock",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda self: self.coordinator.get_model().laser.stage_progress,
+    ),
+    BambuLabSensorEntityDescription(
+        key="laser_stage_remaining_time",
+        translation_key="laser_stage_remaining_time",
+        icon="mdi:timer-sand",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        value_fn=lambda self: self.coordinator.get_model().laser.stage_remaining_time,
+    ),
+    BambuLabSensorEntityDescription(
+        # device.fan. Units unknown: 1600 while a job runs, 944 as it winds down, then 0.
+        key="laser_exhaust_fan",
+        translation_key="laser_exhaust_fan",
+        icon="mdi:fan",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda self: self.coordinator.get_model().laser.exhaust_fan_speed,
+    ),
+    BambuLabSensorEntityDescription(
+        # device.water_cool.state, raw: seen 1 idle, 2 while running, 4 briefly after.
+        key="water_cooling_state",
+        translation_key="water_cooling_state",
+        icon="mdi:water-pump",
+        value_fn=lambda self: self.coordinator.get_model().laser.water_cooling_state,
+    ),
+    BambuLabSensorEntityDescription(
+        key="water_temperature",
+        translation_key="water_temperature",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        suggested_display_precision=1,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda self: self.coordinator.get_model().laser.water_temperature,
+    ),
+    BambuLabSensorEntityDescription(
+        # device.water_cool.flow_rate. Units unknown: 0 idle, about 2000 while running.
+        key="water_flow_rate",
+        translation_key="water_flow_rate",
+        icon="mdi:waves-arrow-right",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda self: self.coordinator.get_model().laser.water_flow_rate,
+    ),
+    BambuLabSensorEntityDescription(
+        # device.water_cool.water_level, raw. Read 0 in every capture.
+        key="water_level",
+        translation_key="water_level",
+        icon="mdi:waves",
+        value_fn=lambda self: self.coordinator.get_model().laser.water_level,
+    ),
+    BambuLabSensorEntityDescription(
+        # device.laser.power: the module's rated power, a fixed hardware value like the
+        # nozzle diameter on the printers. It isn't the live output level.
+        key="laser_power_rating",
+        translation_key="laser_power_rating",
+        icon="mdi:laser-pointer",
+        native_unit_of_measurement=UnitOfPower.WATT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda self: self.coordinator.get_model().laser.laser_power,
+    ),
+)
+
+LASER_BINARY_SENSORS: tuple[BambuLabBinarySensorEntityDescription, ...] = (
+    BambuLabBinarySensorEntityDescription(
+        key="fire_extinguisher_connected",
+        translation_key="fire_extinguisher_connected",
+        icon="mdi:fire-extinguisher",
+        device_class=BinarySensorDeviceClass.CONNECTIVITY,
+        is_on_fn=lambda self: (
+            self.coordinator.get_model().laser.fire_extinguisher_connected
+        ),
+    ),
+    BambuLabBinarySensorEntityDescription(
+        # device.fire_ext.bot_err. 0 in every capture; a non-zero value has not been seen yet.
+        key="fire_extinguisher_problem",
+        translation_key="fire_extinguisher_problem",
+        icon="mdi:fire-extinguisher",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        is_on_fn=lambda self: (
+            self.coordinator.get_model().laser.fire_extinguisher_problem
+        ),
+        extra_attributes=lambda self: {
+            "error_code": self.coordinator.get_model().laser.fire_extinguisher_error
+        },
+    ),
+)
+
+# Printer entities that also mean something on a laser. Everything else (temperatures,
+# fans, AMS, layers, filament, nozzles, storage) is left out for it.
+LASER_PRINTER_SENSOR_KEYS = frozenset(
+    {
+        "mqtt_mode",
+        "wifi_signal",
+        "print_status",
+        "print_progress",
+        "remaining_time",
+        "end_time",
+        "subtask_name",
+        "print_type",
+        "name",
+        "processing_material",
+        "check_in_remaining",
+        "ip_address",
+        "serial",
+    }
+)
+LASER_PRINTER_BINARY_SENSOR_KEYS = frozenset(
+    {"hms", "print_error", "online", "firmware_update"}
+)
+
+
+def _gate_for_laser(descriptions, laser_keys=frozenset()):
+    """Limit printer descriptions to laser_keys on a laser. Printers are unaffected."""
+    return tuple(
+        replace(
+            description,
+            exists_fn=lambda coordinator, *args, fn=description.exists_fn, key=description.key: (
+                key in laser_keys and fn(coordinator, *args)
+                if _is_laser(coordinator)
+                else fn(coordinator, *args)
+            ),
+        )
+        for description in descriptions
+    )
+
+
+def _laser_only(descriptions):
+    return tuple(replace(d, exists_fn=_is_laser) for d in descriptions)
+
+
+PRINTER_SENSORS = _gate_for_laser(
+    PRINTER_SENSORS, LASER_PRINTER_SENSOR_KEYS
+) + _laser_only(LASER_SENSORS)
+PRINTER_BINARY_SENSORS = _gate_for_laser(
+    PRINTER_BINARY_SENSORS, LASER_PRINTER_BINARY_SENSOR_KEYS
+) + _laser_only(LASER_BINARY_SENSORS)
+VIRTUAL_TRAY_SENSORS = _gate_for_laser(VIRTUAL_TRAY_SENSORS)
+VIRTUAL_TRAY_BINARY_SENSORS = _gate_for_laser(VIRTUAL_TRAY_BINARY_SENSORS)
+AMS_BINARY_SENSORS = _gate_for_laser(AMS_BINARY_SENSORS)
+
+
 def _ams_connected_nozzle(model, index: int) -> str | None:
     connected_nozzle = model.ams.data[index].connected_nozzle
     if connected_nozzle != "track_switch":
@@ -1553,6 +1719,8 @@ for _zone in range(2):
                 },
             ),
         )
+
+AMS_SENSORS = _gate_for_laser(AMS_SENSORS)
 
 
 HOTEND_RACK_SENSORS: tuple[BambuLabHotendRackSensorEntityDescription, ...] = (

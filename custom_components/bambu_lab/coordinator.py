@@ -58,6 +58,7 @@ from .pybambu.const import (
     AMS_MODELS,
     AMS_MODELS_AND_EXTERNAL_SPOOL,
     AMS_PLACEHOLDER_SERIALS,
+    LASER_ENGRAVERS,
     Features,
 )
 from .pybambu.utils import (
@@ -505,6 +506,12 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             write_action = False
 
         if write_action:
+            if self.get_model().info.device_type in LASER_ENGRAVERS:
+                # Support for the R1 laser is read-only for now (#2552).
+                LOGGER.error(
+                    f"Service call '{service_call_name}' is not supported on a laser. Its support is read-only."
+                )
+                return False
             if self.get_model().print_fun.mqtt_signature_required:
                 LOGGER.error(
                     "Printer firmware requires mqtt encryption. All control actions are blocked."

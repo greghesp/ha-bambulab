@@ -54,9 +54,10 @@ def test_each_fan_and_sensor_key_exists_once_per_model(model):
         keys = [d.key for d in descriptions if d.exists_fn(coordinator)]
         assert len(keys) == len(set(keys)), f"duplicate keys on {model}"
 
-    # A1-series printers have no fans; the rest have the chamber fan. This
-    # also proves the feature table really ran rather than a permissive mock.
-    has_fans = model not in (Printers.A1, Printers.A1MINI, Printers.A2L)
+    # A1-series printers have no fans and the R1 laser has no controls; the rest
+    # have the chamber fan. This also proves the feature table really ran rather
+    # than a permissive mock.
+    has_fans = model not in (Printers.A1, Printers.A1MINI, Printers.A2L, Printers.R1)
     chamber_fan = next(d for d in FANS if d.key == "chamber_fan")
     assert chamber_fan.exists_fn(coordinator) is has_fans, f"chamber fan on {model}"
 
