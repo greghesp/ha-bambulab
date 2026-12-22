@@ -16,7 +16,12 @@ from pybambu.models import PrintJob
 
 
 def archive(
-    title="Sample project", plate=2, program=b"G1 X1\n", grams="12.3", checksum=True
+    title="Sample project",
+    plate=2,
+    program=b"G1 X1\n",
+    grams="12.3",
+    checksum=True,
+    cover=None,
 ):
     output = io.BytesIO()
     with ZipFile(output, "w") as zipped:
@@ -29,6 +34,8 @@ def archive(
             f'<config><plate><metadata key="index" value="{plate}"/><metadata key="weight" value="{grams}"/></plate></config>',
         )
         zipped.writestr(f"Metadata/plate_{plate}.gcode", program)
+        if cover:
+            zipped.writestr(f"Metadata/plate_{plate}.png", cover)
         if checksum:
             zipped.writestr(
                 f"Metadata/plate_{plate}.gcode.md5", hashlib.md5(program).hexdigest()
@@ -284,6 +291,7 @@ def configured_job():
     current.plate_idx = 2
     current.gcode_file = "/data/Metadata/plate_2.gcode"
     current._collect_remote_files = MagicMock(return_value=[file()])
+    current._read_active_metadata_file = MagicMock(return_value=None)
     current._cached_model_file = MagicMock(return_value=None)
     current._remote_file_is_stable = MagicMock(return_value=True)
     return current
@@ -633,3 +641,134 @@ def test_job_change_during_direct_read_aborts_title_search():
     current._close_remote_media_sources = MagicMock()
     assert not current._async_download_task_data_from_printer_worker()
     current._find_cached_model_by_title.assert_not_called()
+
+
+def live_md5(program):
+    return (
+        hashlib.md5(program, usedforsecurity=False).hexdigest().upper().encode() + b"\n"
+    )
+
+
+def cover_response(image):
+    buf = io.BytesIO()
+    with ZipFile(buf, "w") as zipped:
+        zipped.writestr("Metadata/plate_2.png", image)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("cache", [(), (0,), (0, 1)])
+def test_live_checksum_finds_running_slice_with_same_cover(tmp_path, cache):
+    current = configured_job()
+    current._client.cache_path = tmp_path
+    (tmp_path / "prints").mkdir()
+    (tmp_path / "prints" / "active-cover.png").write_bytes(b"same")
+    current._read_active_metadata_file.return_value = live_md5(b"second")
+    files = [file("a.3mf"), file("b.3mf")]
+    source = Source(
+        files,
+        {
+            files[0].name: archive(program=b"first", grams="12", cover=b"same"),
+            files[1].name: archive(program=b"second", grams="48", cover=b"same"),
+        },
+    )
+    current._collect_remote_files.return_value = files
+    paths = [tmp_path / f.name for f in files]
+    for i in cache:
+        paths[i].write_bytes(source.values[files[i].name])
+    current._cached_model_file.side_effect = lambda f: (
+        str(tmp_path / f.name) if (tmp_path / f.name).exists() else None
+    )
+    source.model_cover = MagicMock(return_value=cover_response(b"same"))
+
+    def download(client, entry, *, force_download):
+        assert client is source and entry == files[1] and force_download
+        paths[1].write_bytes(source.values[entry.name])
+        return str(paths[1])
+
+    current._download_model_file_from_remote = MagicMock(side_effect=download)
+    assert current._find_cached_model_by_title([source], cover_loaded=True) == str(
+        paths[1]
+    )
+    assert current._download_model_file_from_remote.call_count == int(1 not in cache)
+    assert source.model_cover.call_count == int(1 not in cache)
+    if 1 in cache:
+        assert not source.calls
+    current._read_active_metadata_file.assert_called_with(
+        source, "/data/Metadata/plate_2.gcode.md5"
+    )
+
+
+@pytest.mark.parametrize(
+    "conflict", ["program", "cover", "accounting", "missing_checksum"]
+)
+def test_live_evidence_cannot_hide_other_conflicts(tmp_path, conflict):
+    current = configured_job()
+    current._client.cache_path = tmp_path
+    (tmp_path / "prints").mkdir()
+    (tmp_path / "prints" / "active-cover.png").write_bytes(b"same")
+    current._read_active_metadata_file.return_value = (
+        None if conflict == "missing_checksum" else live_md5(b"first")
+    )
+    files = [file("a.3mf"), file("b.3mf")]
+    source = Source(
+        files,
+        {
+            files[0].name: archive(
+                program=b"second" if conflict == "program" else b"first", grams="12"
+            ),
+            files[1].name: archive(
+                program=b"first" if conflict == "accounting" else b"second", grams="48"
+            ),
+        },
+    )
+    current._collect_remote_files.return_value = files
+    source.model_cover = MagicMock(
+        return_value=cover_response(b"different" if conflict == "cover" else b"same")
+    )
+    current._download_model_file_from_remote = MagicMock()
+    assert current._find_cached_model_by_title([source], cover_loaded=True) is None
+    current._download_model_file_from_remote.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "change", ["program", "checksum_disappears", "downloaded_cover"]
+)
+def test_recheck_live_evidence_after_download(tmp_path, change):
+    current, source = configured_job(), Source()
+    current._client.cache_path = tmp_path
+    (tmp_path / "prints").mkdir()
+    (tmp_path / "prints" / "active-cover.png").write_bytes(b"same")
+    source.model_cover = MagicMock(return_value=cover_response(b"same"))
+    before = live_md5(b"G1 X1\n")
+    after = (
+        live_md5(b"other")
+        if change == "program"
+        else None
+        if change == "checksum_disappears"
+        else before
+    )
+    current._read_active_metadata_file.side_effect = [before, after]
+    path = tmp_path / "model.3mf"
+    path.write_bytes(
+        archive(cover=b"other" if change == "downloaded_cover" else b"same")
+    )
+    current._download_model_file_from_remote = MagicMock(return_value=str(path))
+    assert current._find_cached_model_by_title([source], cover_loaded=True) is None
+    current._download_model_file_from_remote.assert_called_once()
+
+
+def test_cover_uses_one_bounded_member_request():
+    entry = file()
+    source = protocol(
+        [({"result": 0, "reply": {"path": entry.path, "size": 3}}, b"zip")]
+    )
+    assert source.model_cover(entry, 2, timeout=1) == b"zip"
+    source._send_ctrl_request.assert_called_once_with(
+        2,
+        {
+            "paths": [entry.path + "#Metadata/plate_2.png"],
+            "zip": True,
+            "storage": "emmc",
+        },
+    )
+    assert source._read_matching_reply.call_args.kwargs["max_payload"] < 9 * 1024 * 1024

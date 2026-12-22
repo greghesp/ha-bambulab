@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import os
@@ -2866,9 +2867,142 @@ class TestFans(unittest.TestCase):
         self.client.publish.return_value = False
         self.assertFalse(self.fans.set_fan_speed(FansEnum.AMS3H_CHAMBER, 70))
 
+    def test_chamber_fan_reads_airduct_state(self):
+        # Chamber fan (id 48) should read from airduct.parts when available.
+        # The printer reports "big_fan2_speed": "2" but airduct.parts shows 10%,
+        # and HA should display the accurate 10% not the rounded 20%.
+        self.fans.print_update({"big_fan2_speed": "2"})
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.CHAMBER), 20)  # legacy path
 
-if __name__ == "__main__":
-    unittest.main()
+        # Now with airduct data, it should use that instead.
+        self.fans.print_update(
+            {
+                "device": {
+                    "airduct": {
+                        "parts": [{"func": 2, "id": 48, "state": 10, "tar_state": 10}]
+                    }
+                }
+            }
+        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.CHAMBER), 10)
+
+    def test_aux_fan_reads_airduct_state(self):
+        # Aux fan (id 32) should read from airduct.parts when available.
+        # The printer reports "big_fan1_speed": "11" but airduct.parts shows 70%,
+        # and HA should display the accurate 70% not the rounded 80%.
+        self.fans.print_update({"big_fan1_speed": "11"})
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AUXILIARY), 80)  # legacy path
+
+        # Now with airduct data, it should use that instead.
+        self.fans.print_update(
+            {
+                "device": {
+                    "airduct": {
+                        "parts": [{"func": 1, "id": 32, "state": 70, "tar_state": 70}]
+                    }
+                }
+            }
+        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AUXILIARY), 70)
+
+    def test_cooling_fan_reads_airduct_state(self):
+        # Part cooling fan (id 16) should read from airduct.parts when available.
+        # The printer reports "cooling_fan_speed": "15" but airduct.parts shows 100%,
+        # and they should match (raw 15 = 100%).
+        self.fans.print_update({"cooling_fan_speed": "15"})
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.PART_COOLING), 100)
+
+        # Now with airduct data, it should still be 100%.
+        self.fans.print_update(
+            {
+                "device": {
+                    "airduct": {
+                        "parts": [{"func": 0, "id": 16, "state": 100, "tar_state": 100}]
+                    }
+                }
+            }
+        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.PART_COOLING), 100)
+
+    def test_falls_back_to_legacy_when_airduct_never_seen(self):
+        # Without any airduct.parts data, fans should use legacy fan_percentage().
+        self.fans.print_update(
+            {"big_fan1_speed": "11", "big_fan2_speed": "2", "cooling_fan_speed": "15"}
+        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AUXILIARY), 80)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.CHAMBER), 20)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.PART_COOLING), 100)
+
+    def test_airduct_data_takes_precedence_over_legacy(self):
+        # Once airduct data is seen, it takes precedence even if legacy data continues.
+        self.fans.print_update({"big_fan2_speed": "2"})
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.CHAMBER), 20)
+
+        self.fans.print_update(
+            {"device": {"airduct": {"parts": [{"id": 48, "state": 10}]}}}
+        )
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.CHAMBER), 10)
+
+        # Legacy update comes in but should be ignored now.
+        self.fans.print_update({"big_fan2_speed": "5"})
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.CHAMBER), 10)
+
+    def test_h2c_fan_speed_reporting_scenario(self):
+        # Test the exact scenario from the H2C bug report:
+        # Chamber fan set to 10%, legacy reports raw "2" (which rounds to 20%),
+        # but airduct.parts shows accurate 10%.
+        self.fans.print_update(
+            {"big_fan2_speed": "2", "big_fan1_speed": "11", "cooling_fan_speed": "15"}
+        )
+
+        # Initially, before any airduct data, we get the legacy percentages
+        self.assertEqual(
+            self.fans.get_fan_speed(FansEnum.CHAMBER), 20
+        )  # legacy: raw 2 -> 20%
+        self.assertEqual(
+            self.fans.get_fan_speed(FansEnum.AUXILIARY), 80
+        )  # legacy: raw 11 -> 80%
+        self.assertEqual(
+            self.fans.get_fan_speed(FansEnum.PART_COOLING), 100
+        )  # legacy: raw 15 -> 100%
+
+        # Now the printer sends accurate airduct data
+        self.fans.print_update(
+            {
+                "device": {
+                    "airduct": {
+                        "parts": [
+                            {
+                                "func": 0,
+                                "id": 16,
+                                "range": 6553600,
+                                "state": 100,
+                                "tar_state": 100,
+                            },
+                            {
+                                "func": 1,
+                                "id": 32,
+                                "range": 6553600,
+                                "state": 70,
+                                "tar_state": 70,
+                            },
+                            {
+                                "func": 2,
+                                "id": 48,
+                                "range": 6553600,
+                                "state": 10,
+                                "tar_state": 10,
+                            },
+                        ]
+                    }
+                }
+            }
+        )
+
+        # Now we get the accurate percentages from airduct
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.CHAMBER), 10)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.AUXILIARY), 70)
+        self.assertEqual(self.fans.get_fan_speed(FansEnum.PART_COOLING), 100)
 
 
 class TestModelNameMatching(unittest.TestCase):
@@ -3098,7 +3232,7 @@ class TestModelTitleMatching(unittest.TestCase):
         )
         return self.print_job._find_cached_model_by_title([self.source])
 
-    def write_3mf(self, path, title, plates=(1,), gcode="; gcode"):
+    def write_3mf(self, path, title, plates=(1,), gcode="; gcode", extra=()):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with ZipFile(path, "w") as archive:
             archive.writestr(
@@ -3113,9 +3247,13 @@ class TestModelTitleMatching(unittest.TestCase):
             )
             for plate in plates:
                 archive.writestr(f"Metadata/plate_{plate}.gcode", gcode)
+            for name, data in extra:
+                archive.writestr(name, data)
         return path
 
-    def remote(self, path, modified_hour, title=None, plates=(1,), gcode="; gcode"):
+    def remote(
+        self, path, modified_hour, title=None, plates=(1,), gcode="; gcode", extra=()
+    ):
         """A printer file; with a title, its 3mf is also put in the print cache."""
         size = 0
         local = None
@@ -3125,6 +3263,7 @@ class TestModelTitleMatching(unittest.TestCase):
                 title,
                 plates,
                 gcode,
+                extra,
             )
             size = os.path.getsize(local)
         remote_file = RemoteMediaFile(
@@ -3264,10 +3403,73 @@ class TestModelTitleMatching(unittest.TestCase):
             self.run_worker(direct_metadata=True), ["name"] * 12 + ["direct"]
         )
 
+    def test_unique_cached_title_cannot_overwrite_different_live_cover(self):
+        job = self.print_job
+        job._subtask_name = "Example project"
+        job.gcode_file = "/data/Metadata/plate_2.gcode"
+        job.plate_idx = 2
+        remote, cached = self.remote(
+            "/version-a.3mf",
+            12,
+            "Example project",
+            plates=(2,),
+            extra=[("Metadata/plate_2.png", b"version-a")],
+        )
+        job._collect_remote_files = MagicMock(return_value=[remote])
+        cover = Path(self.tmp.name) / "prints" / "active-cover.png"
+        cover.parent.mkdir(parents=True, exist_ok=True)
+        cover.write_bytes(b"version-b")
+        self.assertIsNone(
+            job._find_cached_model_by_title([self.source], cover_loaded=True)
+        )
+        cover.write_bytes(b"version-a")
+        self.assertEqual(
+            job._find_cached_model_by_title([self.source], cover_loaded=True), cached
+        )
+
+    def test_live_plate_checksum_distinguishes_same_title_and_plate(self):
+        job = self.print_job
+        job._subtask_name = "Example project"
+        job.gcode_file = "/data/Metadata/plate_1.gcode"
+        job.plate_idx = 1
+        tcp = MagicMock()
+        tcp.name = Tcp6000MediaSource.name
+
+        def checksum(program):
+            return hashlib.md5(program.encode(), usedforsecurity=False).hexdigest()
+
+        job._read_active_metadata_file = MagicMock(
+            return_value=checksum("version-b").upper().encode()
+        )
+        files = []
+        for name in ("version-a", "version-b"):
+            remote, cached = self.remote(
+                f"/{name}.3mf",
+                12,
+                "Example project",
+                plates=(1,),
+                gcode=name,
+                extra=[("Metadata/plate_1.gcode.md5", checksum(name))],
+            )
+            files.append(remote)
+            job._collect_remote_files = MagicMock(return_value=files)
+            tcp.list_files.return_value = files
+            tcp.model_metadata.side_effect = lambda entry, *a, **k: Path(
+                job._cached_model_file(entry)
+            ).read_bytes()
+            result = job._find_cached_model_by_title([self.source, tcp])
+            self.assertEqual(result, cached if name == "version-b" else None)
+
     def test_worker_loads_the_weight_from_the_title_match(self):
         self.client._device.supports_feature.return_value = True
         job = self.print_job
-        remote_file, _ = self.remote("/Eck.gcode.3mf", 12, title="Eck Baumnapf")
+        remote_file, _ = self.remote(
+            "/Eck.gcode.3mf",
+            12,
+            title="Eck Baumnapf",
+            extra=[("Metadata/plate_1.png", b"active")],
+        )
+        (Path(self.tmp.name) / "prints" / "active-cover.png").write_bytes(b"active")
         job._subtask_name = "Eck Baumnapf"
         job.gcode_file = "/data/Metadata/plate_1.gcode"
         job.plate_idx = 1

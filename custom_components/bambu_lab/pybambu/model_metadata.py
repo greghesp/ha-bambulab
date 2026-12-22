@@ -135,11 +135,18 @@ class StoredModelSelection:
     plate: int
     fingerprint: tuple[str, str]
 
-    def validate_archive(self, filename: str | Path) -> None:
+    def validate_archive(
+        self, filename: str | Path, active_cover: bytes | None = None
+    ) -> None:
         """Check the downloaded bytes, including the actual selected program."""
         with ZipFile(filename) as archive:
             if _fingerprint(archive, self.title, self.plate) != self.fingerprint:
                 raise ValueError("Downloaded model metadata changed")
+            if (
+                active_cover
+                and _member(archive, f"Metadata/plate_{self.plate}.png") != active_cover
+            ):
+                raise ValueError("Active plate cover differs")
             entries = [
                 entry
                 for entry in archive.infolist()
@@ -165,11 +172,60 @@ class StoredModelLookup:
         self.fingerprints = {}
         self.started = 0
 
+    @staticmethod
+    def _unchanged(job, stamp, source, listing, deadline):
+        if time.monotonic() >= deadline or stamp != job_identity(job):
+            return False
+        refreshed = source.list_files(
+            "model",
+            [".3mf"],
+            require_complete=True,
+            timeout=max(0.1, deadline - time.monotonic()),
+        )
+        return listing == frozenset(
+            file_identity(f) for f in refreshed
+        ) and stamp == job_identity(job)
+
+    @staticmethod
+    def _cached_match(job, files, stamp, title, plate, checksum, cover, deadline):
+        """Only a complete cache and a live program match can skip member requests."""
+        matches = []
+        try:
+            for file in files:
+                if time.monotonic() >= deadline or stamp != job_identity(job):
+                    return None
+                path = job._cached_model_file(file)
+                if not path or file.size <= 0:
+                    return None
+                with ZipFile(path) as archive:
+                    observed, plates = _identity(archive)
+                    if normalized_title(observed) != title or plate not in plates:
+                        continue
+                    fingerprint = _fingerprint(archive, title, plate)
+                    if fingerprint[0] == checksum:
+                        if (
+                            cover
+                            and _member(archive, f"Metadata/plate_{plate}.png") != cover
+                        ):
+                            return None
+                        matches.append(
+                            StoredModelSelection(file, stamp, title, plate, fingerprint)
+                        )
+        except Exception as error:
+            LOGGER.debug("Incomplete stored model cache: %s", type(error).__name__)
+            return None
+        if matches and len({match.fingerprint for match in matches}) == 1:
+            return matches[0]
+        return None
+
     def select(
         self,
         job,
         source: Tcp6000MediaSource,
         discovered: list[RemoteMediaFile] | None = None,
+        *,
+        active_checksum: str | None = None,
+        active_cover: bytes | None = None,
     ) -> StoredModelSelection | None:
         stamp = job_identity(job)
         title, plate = (
@@ -208,6 +264,21 @@ class StoredModelLookup:
             ):
                 return None
             listing = frozenset(file_identity(file) for file in files)
+            if active_checksum:
+                cached = self._cached_match(
+                    job,
+                    files,
+                    stamp,
+                    title,
+                    plate,
+                    active_checksum,
+                    active_cover,
+                    deadline,
+                )
+                if cached is not None:
+                    if not self._unchanged(job, stamp, source, listing, deadline):
+                        return None
+                    return cached
             if (
                 self.job != stamp
                 or self.listing != listing
@@ -243,6 +314,8 @@ class StoredModelLookup:
                         plate,
                     )
                     self.started = time.monotonic()
+                if active_checksum and self.fingerprints[key][0] != active_checksum:
+                    continue
                 matches.append(file)
             if (
                 not matches
@@ -250,18 +323,25 @@ class StoredModelLookup:
                 != 1
             ):
                 return None
+            # The thumbnail can veto an otherwise unique candidate. It cannot
+            # resolve conflicting accounting or select between different programs.
+            if active_cover:
+                if time.monotonic() >= deadline or stamp != job_identity(job):
+                    return None
+                payload = source.model_cover(
+                    matches[0], plate, timeout=max(0.1, deadline - time.monotonic())
+                )
+                if len(payload) > MAX_METADATA_BYTES:
+                    return None
+                with ZipFile(io.BytesIO(payload)) as archive:
+                    if (
+                        len(archive.infolist()) != 1
+                        or _member(archive, f"Metadata/plate_{plate}.png")
+                        != active_cover
+                    ):
+                        return None
             # A new file during the scan may introduce another same-title slice.
-            if time.monotonic() >= deadline or stamp != job_identity(job):
-                return None
-            refreshed = source.list_files(
-                "model",
-                [".3mf"],
-                require_complete=True,
-                timeout=max(0.1, deadline - time.monotonic()),
-            )
-            if listing != frozenset(
-                file_identity(file) for file in refreshed
-            ) or stamp != job_identity(job):
+            if not self._unchanged(job, stamp, source, listing, deadline):
                 self.listing = None
                 return None
             selected = matches[0]

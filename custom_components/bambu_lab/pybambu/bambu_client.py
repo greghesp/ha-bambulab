@@ -367,19 +367,12 @@ class MqttThread(threading.Thread):
                 break
             except OSError as e:
                 self._client.on_connect_fail()
-                if e.errno == 113:
-                    if exceptionSeen != "OSError113":
-                        LOGGER.debug(f"OSError: {e}.")
-                    exceptionSeen = "OSError113"
-                    if self._stop_event.wait(5):
-                        break
-                else:
+                if exceptionSeen != f"OSError{e.errno}":
                     LOGGER.error("A listener loop thread exception occurred:")
                     LOGGER.error(f"Exception. Type: {type(e)} Args: {e}")
-                    if self._stop_event.wait(
-                        1
-                    ):  # Avoid a tight loop if this is a persistent error.
-                        break
+                exceptionSeen = f"OSError{e.errno}"
+                if self._stop_event.wait(5):
+                    break
             except Exception as e:
                 LOGGER.error("A listener loop thread exception occurred:")
                 LOGGER.error(f"Exception. Type: {type(e)} Args: {e}")

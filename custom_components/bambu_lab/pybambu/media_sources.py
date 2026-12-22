@@ -631,7 +631,7 @@ class Tcp6000MediaSource(RemoteMediaSource):
         timeout: float = 10.0,
     ) -> bytes:
         """Read the same zipped model members as Studio's SUB_FILE command."""
-        from .model_metadata import MAX_METADATA_BYTES, METADATA_MEMBERS
+        from .model_metadata import METADATA_MEMBERS
 
         if not remote_file.path or "#" in remote_file.path:
             raise RemoteMediaError("Invalid model metadata path")
@@ -645,6 +645,30 @@ class Tcp6000MediaSource(RemoteMediaSource):
             request["paths"].append(
                 remote_file.path + f"#Metadata/plate_{plate}.gcode.md5"
             )
+        return self._model_members(remote_file, request, timeout)
+
+    def model_cover(
+        self, remote_file: RemoteMediaFile, plate: int, timeout: float
+    ) -> bytes:
+        """Read only the selected plate image before fetching a full model."""
+        if (
+            not remote_file.path
+            or "#" in remote_file.path
+            or type(plate) is not int
+            or not 0 < plate <= 1000
+        ):
+            raise RemoteMediaError("Invalid model cover request")
+        request = {
+            "paths": [remote_file.path + f"#Metadata/plate_{plate}.png"],
+            "zip": True,
+        }
+        return self._model_members(remote_file, request, timeout)
+
+    def _model_members(
+        self, remote_file: RemoteMediaFile, request: dict, timeout: float
+    ) -> bytes:
+        from .model_metadata import MAX_METADATA_BYTES
+
         if remote_file.storage:
             request["storage"] = remote_file.storage
         sequence = self._send_ctrl_request(2, request)

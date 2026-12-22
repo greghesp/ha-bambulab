@@ -1053,6 +1053,14 @@ class Fans:
     _secondary_aux_fan_speed_override: int
     _secondary_aux_fan_speed_override_time: datetime
 
+    # Mapping of airduct part IDs to their corresponding FansEnum
+    _AIRDUCT_PART_TO_FAN = {
+        16: FansEnum.PART_COOLING,
+        32: FansEnum.AUXILIARY,
+        48: FansEnum.CHAMBER,
+        160: FansEnum.SECONDARY_AUXILIARY,
+    }
+
     def __init__(self, client):
         self._client = client
         self._aux_fan_speed_percentage = 0
@@ -1076,24 +1084,44 @@ class Fans:
         self._ams3h_chamber_fan_speed_percentage = None
         self._airduct_mode = None
         self._airduct_modes = {}
+        # FansEnum -> True once the fan's airduct part has been observed.
+        self._airduct_percentage_seen = {fan: False for fan in FansEnum}
+
+    def _update_fan_percentage_from_airduct(self, fan_enum: FansEnum, percentage: int):
+        """Update the fan percentage field and mark it as seen from airduct."""
+        if fan_enum == FansEnum.PART_COOLING:
+            self._cooling_fan_speed_percentage = percentage
+        elif fan_enum == FansEnum.AUXILIARY:
+            self._aux_fan_speed_percentage = percentage
+        elif fan_enum == FansEnum.CHAMBER:
+            self._chamber_fan_speed_percentage = percentage
+        elif fan_enum == FansEnum.SECONDARY_AUXILIARY:
+            self._secondary_aux_fan_speed_percentage = percentage
+        elif fan_enum == FansEnum.HEATBREAK:
+            self._heatbreak_fan_speed_percentage = percentage
+        # else: AMS3H_CHAMBER is handled separately
+        self._airduct_percentage_seen[fan_enum] = True
 
     def print_update(self, data) -> bool:
         old_data = f"{self.__dict__}"
 
         self._aux_fan_speed = data.get("big_fan1_speed", self._aux_fan_speed)
-        self._aux_fan_speed_percentage = fan_percentage(self._aux_fan_speed)
+        if not self._airduct_percentage_seen[FansEnum.AUXILIARY]:
+            self._aux_fan_speed_percentage = fan_percentage(self._aux_fan_speed)
         if self._aux_fan_speed_override_time is not None:
             delta = datetime.now() - self._aux_fan_speed_override_time
             if delta.seconds > 5:
                 self._aux_fan_speed_override_time = None
         self._chamber_fan_speed = data.get("big_fan2_speed", self._chamber_fan_speed)
-        self._chamber_fan_speed_percentage = fan_percentage(self._chamber_fan_speed)
+        if not self._airduct_percentage_seen[FansEnum.CHAMBER]:
+            self._chamber_fan_speed_percentage = fan_percentage(self._chamber_fan_speed)
         if self._chamber_fan_speed_override_time is not None:
             delta = datetime.now() - self._chamber_fan_speed_override_time
             if delta.seconds > 5:
                 self._chamber_fan_speed_override_time = None
         self._cooling_fan_speed = data.get("cooling_fan_speed", self._cooling_fan_speed)
-        self._cooling_fan_speed_percentage = fan_percentage(self._cooling_fan_speed)
+        if not self._airduct_percentage_seen[FansEnum.PART_COOLING]:
+            self._cooling_fan_speed_percentage = fan_percentage(self._cooling_fan_speed)
         if self._cooling_fan_speed_override_time is not None:
             delta = datetime.now() - self._cooling_fan_speed_override_time
             if delta.seconds > 5:
@@ -1101,7 +1129,10 @@ class Fans:
         self._heatbreak_fan_speed = data.get(
             "heatbreak_fan_speed", self._heatbreak_fan_speed
         )
-        self._heatbreak_fan_speed_percentage = fan_percentage(self._heatbreak_fan_speed)
+        if not self._airduct_percentage_seen[FansEnum.HEATBREAK]:
+            self._heatbreak_fan_speed_percentage = fan_percentage(
+                self._heatbreak_fan_speed
+            )
         airduct = data.get("device", {}).get("airduct", {}) or {}
         if "modeCur" in airduct:
             self._airduct_mode = airduct["modeCur"]
@@ -1114,16 +1145,14 @@ class Fans:
                 self._airduct_modes[mode["modeId"]] = mode
         airduct_parts = airduct.get("parts")
         if airduct_parts:
-            fan_part = next(
-                (item for item in airduct_parts if item.get("id") == 160), None
-            )
-            if fan_part is not None:
-                # airduct.parts[].state is already a percentage (0-100); write
-                # it directly into the percentage field. fan_percentage()
-                # expects a raw 0-15 PWM value and would multiply by ~6.67.
-                self._secondary_aux_fan_speed_percentage = fan_part.get(
-                    "state", self._secondary_aux_fan_speed_percentage
-                )
+            # Process all parts in the airduct payload
+            for part in airduct_parts:
+                fan_enum = self._AIRDUCT_PART_TO_FAN.get(part.get("id"))
+                state = part.get("state")
+                if fan_enum is not None and state is not None:
+                    self._update_fan_percentage_from_airduct(fan_enum, state)
+
+            # Handle AMS3H chamber fan (id 240) separately
             chamber_part = next(
                 (item for item in airduct_parts if item.get("id") == 240), None
             )
@@ -2898,7 +2927,7 @@ class PrintJob:
         return None
 
     def _find_cached_model_by_title(
-        self, sources: list[RemoteMediaSource]
+        self, sources: list[RemoteMediaSource], *, cover_loaded: bool = False
     ) -> str | None:
         """Resolve a stored print by title only after filename and direct FTPS misses.
 
@@ -2922,14 +2951,49 @@ class PrintJob:
         tcp = next(
             (item for item in sources if item.name == Tcp6000MediaSource.name), None
         )
-        if tcp is not None:
-            return self._resolve_stored_model(tcp, remote_files)
 
-        plate_match = re.search(r"plate_(\d+)\.gcode", self.gcode_file or "")
+        plate_match = re.search(
+            r"(?:^|/)plate_(\d+)\.gcode$",
+            (self.gcode_file or "").replace("\\", "/"),
+            re.IGNORECASE,
+        )
         if plate_match:
             plate = plate_match.group(1)
         else:
             plate = str(self.plate_idx) if self.plate_idx else ""
+
+        # Different projects can share both a title and a plate number. Even a
+        # unique cache hit may be the wrong file if the current one isn't cached.
+        active_cover = None
+        if plate and cover_loaded:
+            try:
+                active_cover = (
+                    Path(self._client.cache_path) / "prints" / "active-cover.png"
+                ).read_bytes()
+            except OSError:
+                return None
+
+        if tcp is not None:
+            directory = (self.gcode_file or "").replace("\\", "/").rpartition("/")[0]
+            checksum_path = (
+                f"{directory}/plate_{plate}.gcode.md5"
+                if plate_match and directory
+                else None
+            )
+            active_checksum = self._active_program_checksum(tcp, checksum_path)
+            if stamp != job_identity(self):
+                return None
+            path = self._resolve_stored_model(
+                tcp, remote_files, active_checksum, active_cover
+            )
+            if not path or stamp != job_identity(self):
+                return None
+            # A different slice can start with the same title and plate during the search.
+            if checksum_path:
+                latest = self._active_program_checksum(tcp, checksum_path)
+                if latest != active_checksum:
+                    return None
+            return path if stamp == job_identity(self) else None
 
         matches: dict[frozenset[tuple[str, int]], str] = {}
         for remote_file in sort_newest_first(remote_files):
@@ -2939,6 +3003,10 @@ class PrintJob:
             try:
                 if model_title(path) != title:
                     continue
+                if active_cover:
+                    with ZipFile(path) as archive:
+                        if archive.read(f"Metadata/plate_{plate}.png") != active_cover:
+                            continue
                 checksums = model_gcode_checksums(path, plate)
             except Exception as e:
                 LOGGER.debug(f"Could not read the Title of {path}: {e}")
@@ -2963,13 +3031,32 @@ class PrintJob:
         os.utime(path, None)
         return path
 
-    def _resolve_stored_model(
-        self, source: Tcp6000MediaSource, remote_files: list[RemoteMediaFile]
+    def _active_program_checksum(
+        self, source: Tcp6000MediaSource, path: str | None
     ) -> str | None:
-        """Read small members first and fetch at most one verified model."""
+        if path:
+            data = self._read_active_metadata_file(source, path)
+            if data and re.fullmatch(rb"[0-9a-fA-F]{32}", data.strip()):
+                return data.strip().lower().decode("ascii")
+        return None
+
+    def _resolve_stored_model(
+        self,
+        source: Tcp6000MediaSource,
+        remote_files: list[RemoteMediaFile],
+        active_checksum: str | None,
+        active_cover: bytes | None,
+    ) -> str | None:
+        """Reuse a verified cache hit or download at most one selected model."""
         if not hasattr(self, "_stored_model_lookup"):
             self._stored_model_lookup = StoredModelLookup()
-        selection = self._stored_model_lookup.select(self, source, remote_files)
+        selection = self._stored_model_lookup.select(
+            self,
+            source,
+            remote_files,
+            active_checksum=active_checksum,
+            active_cover=active_cover,
+        )
         if selection is None or selection.job != job_identity(self):
             return None
 
@@ -2977,7 +3064,7 @@ class PrintJob:
         cached = self._cached_model_file(selection.file)
         if cached:
             try:
-                selection.validate_archive(cached)
+                selection.validate_archive(cached, active_cover)
             except Exception as error:
                 LOGGER.debug("Stored model cache mismatch: %s", type(error).__name__)
             else:
@@ -2992,7 +3079,7 @@ class PrintJob:
         if path is None:
             return None
         try:
-            selection.validate_archive(path)
+            selection.validate_archive(path, active_cover)
         except Exception as error:
             LOGGER.debug(
                 "Stored model changed during download: %s", type(error).__name__
@@ -4248,7 +4335,9 @@ class PrintJob:
                 if stamp != job_identity(self):
                     return False
                 if not metadata_loaded:
-                    model_file_path = self._find_cached_model_by_title(sources)
+                    model_file_path = self._find_cached_model_by_title(
+                        sources, cover_loaded=cover_loaded
+                    )
                 if stamp != job_identity(self):
                     return False
                 if not metadata_loaded and model_file_path is None:

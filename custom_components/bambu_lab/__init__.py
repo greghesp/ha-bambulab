@@ -6,6 +6,7 @@ import os
 import uuid
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any
 
 from aiohttp import web
 from homeassistant.components.diagnostics import async_redact_data
@@ -795,7 +796,15 @@ _SWAPTEK_LEGACY_TO_CANONICAL = {
     "left_aux_fan_speed": "secondary_aux_fan_speed",
     "exhaust_fan": "chamber_fan",
     "exhaust_fan_speed": "chamber_fan_speed",
+    "h3c_chamber_fan": "ams3h_chamber_fan",
     "h3c_chamber_fan_speed": "ams3h_chamber_fan_speed",
+}
+
+# Entities that now default to disabled. Existing users who still have them
+# enabled get them disabled once on upgrade.
+_DISABLED_BY_DEFAULT_KEYS = {
+    "gcode_file",
+    "gcode_file_downloaded",
 }
 
 
@@ -849,17 +858,19 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
         LOGGER.debug("Migration to version %s successful", config_entry.version)
 
     if config_entry.version == 2:
-        # v3: fan entity unique_ids use the canonical description keys on every printer.
-        # Only swaptek printers had remapped unique_ids, everyone else (including the X2D,
-        # whose override was display-only) is already canonical and needs no registry changes.
-        # Account-level entries (MakerWorld, filament inventory) have no printer data to migrate.
         if not _is_printer_entry(config_entry):
             hass.config_entries.async_update_entry(config_entry, version=3)
             LOGGER.debug("Migration to version %s successful", config_entry.version)
             return True
+
         printer_type = config_entry.data["device_type"]
+        serial = config_entry.data["serial"]
+
+        # v3: fan entity unique_ids use the canonical description keys on every printer.
+        # Only swaptek printers had remapped unique_ids, everyone else (including the X2D,
+        # whose override was display-only) is already canonical and needs no registry changes.
+        # Account-level entries (MakerWorld, filament inventory) have no printer data to migrate.
         if printer_type in SWAPTEK_TOOL_COUNT:
-            serial = config_entry.data["serial"]
             id_map = {
                 f"{serial}_{old}": f"{serial}_{new}"
                 for old, new in _SWAPTEK_LEGACY_TO_CANONICAL.items()
@@ -888,7 +899,27 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
 
             await er.async_migrate_entries(hass, config_entry.entry_id, _migrate)
 
+        # Disable entities that are now disabled by default, but only if the
+        # user still has them enabled (disabled_by is None). Entities the user
+        # or integration already disabled are left alone.
+        disable_ids = {f"{serial}_{key}" for key in _DISABLED_BY_DEFAULT_KEYS}
+
+        @callback
+        def _disable_if_enabled(reg_entry: er.RegistryEntry) -> dict[str, Any] | None:
+            if reg_entry.unique_id not in disable_ids:
+                return None
+            if reg_entry.disabled_by is not None:
+                return None
+            LOGGER.debug("Disabling %s on upgrade", reg_entry.entity_id)
+            return {"disabled_by": er.RegistryEntryDisabler.INTEGRATION}
+
+        await er.async_migrate_entries(hass, config_entry.entry_id, _disable_if_enabled)
+
         hass.config_entries.async_update_entry(config_entry, version=3)
         LOGGER.debug("Migration to version %s successful", config_entry.version)
+
+    # When adding the next version, structure is as:
+    # if config_entry.version == 3:
+    # not elif so that each upgrade step runs serially to upgrade from 1 to 2 to 3 to 4.
 
     return True

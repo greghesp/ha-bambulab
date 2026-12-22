@@ -393,9 +393,6 @@
       }
     },
     "fan": {
-      "aux_fan": {
-        "name": "Wentylator pomocniczy"
-      },
       "chamber_fan": {
         "name": "Wentylator obudowy"
       },
@@ -555,9 +552,6 @@
       },
       "nozzle_temp": {
         "name": "Temperatura dyszy"
-      },
-      "aux_fan_speed": {
-        "name": "Prędkość wentylatora pomocniczego"
       },
       "chamber_fan_speed": {
         "name": "Prędkość wentylatora obudowy"
