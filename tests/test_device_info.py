@@ -13,6 +13,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from custom_components.bambu_lab.const import BRAND, DOMAIN
 from custom_components.bambu_lab.coordinator import BambuDataUpdateCoordinator
 from custom_components.bambu_lab.makerworld import MakerWorldDataUpdateCoordinator
+from custom_components.bambu_lab.panda_devices import PANDA_KINDS
 
 # HA 2026.8 added via_device_id; older versions only take the via_device tuple.
 HAS_VIA_DEVICE_ID = "via_device_id" in DeviceInfo.__annotations__
@@ -57,6 +58,39 @@ def test_child_device_is_linked_to_printer(caplog):
         assert device == _rack_device(via_device_id="printer-device-id")
     else:
         assert device == _rack_device(via_device=(DOMAIN, "PRINTER"))
+    _assert_no_deprecated_access(caplog)
+
+
+@pytest.mark.parametrize("kind", PANDA_KINDS)
+def test_panda_device_is_linked_to_printer(caplog, kind):
+    caplog.set_level(logging.WARNING)
+    coordinator = _coordinator(SimpleNamespace(id="printer-device-id"))
+    coordinator.panda_devices = {
+        kind: SimpleNamespace(
+            host="panda.local",
+            firmware_version="V1.0",
+            state=SimpleNamespace(firmware_version="V1.0"),
+        )
+    }
+
+    device = coordinator.get_panda_device(kind)
+
+    spec = PANDA_KINDS[kind]
+    via = (
+        {"via_device_id": "printer-device-id"}
+        if HAS_VIA_DEVICE_ID
+        else {"via_device": (DOMAIN, "PRINTER")}
+    )
+    assert device == DeviceInfo(
+        identifiers={(DOMAIN, f"PRINTER_{spec.identifier_suffix}")},
+        name=f"H2D_PRINTER_{spec.identifier_suffix}",
+        model=spec.model,
+        manufacturer="BIQU",
+        # Panda Status doesn't report a firmware version.
+        sw_version="" if kind == "status" else "V1.0",
+        configuration_url="http://panda.local/",
+        **via,
+    )
     _assert_no_deprecated_access(caplog)
 
 
