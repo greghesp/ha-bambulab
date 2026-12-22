@@ -14,7 +14,7 @@ from .const import DOMAIN, LOGGER, Options
 from .coordinator import BambuDataUpdateCoordinator
 from .definitions import BambuLabSensorEntityDescription
 from .models import BambuLabEntity
-from .pybambu.const import Features
+from .pybambu.const import LASER_ENGRAVERS, Features
 
 CHAMBER_IMAGE_SENSOR = BambuLabSensorEntityDescription(
     key="p1p_camera",
@@ -50,6 +50,9 @@ async def async_setup_entry(
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][config_entry.entry_id]
     if not coordinator.get_model().has_full_printer_data:
+        return
+    if coordinator.get_model().info.device_type in LASER_ENGRAVERS:
+        # Read-only support for the R1 laser: no controls (#2552).
         return
 
     LOGGER.debug("IMAGE::async_setup_entry")

@@ -9,7 +9,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN
 from .coordinator import BambuDataUpdateCoordinator
 from .models import BambuLabEntity
-from .pybambu.const import Features
+from .pybambu.const import LASER_ENGRAVERS, Features
 
 
 async def async_setup_entry(
@@ -17,6 +17,9 @@ async def async_setup_entry(
 ) -> None:
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     if not coordinator.get_model().has_full_printer_data:
+        return
+    if coordinator.get_model().info.device_type in LASER_ENGRAVERS:
+        # Read-only support for the R1 laser: no controls (#2552).
         return
 
     entities_to_add: list = []

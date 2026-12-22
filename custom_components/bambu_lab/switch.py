@@ -14,7 +14,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from .const import DOMAIN, LOGGER, Options
 from .coordinator import BambuDataUpdateCoordinator
 from .models import AMSEntity, BambuLabEntity
-from .pybambu.const import Features
+from .pybambu.const import LASER_ENGRAVERS, Features
 
 PROMPT_SOUND_SWITCH_DESCRIPTION = SwitchEntityDescription(
     key="prompt_sound",
@@ -47,6 +47,9 @@ async def async_setup_entry(
 
     async_add_entities(panda_entities.platform_entities("switch", coordinator))
     if not coordinator.get_model().has_full_printer_data:
+        return
+    if coordinator.get_model().info.device_type in LASER_ENGRAVERS:
+        # Read-only support for the R1 laser: no controls (#2552).
         return
 
     LOGGER.debug("SWITCH::async_setup_entry")
