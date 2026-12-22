@@ -2921,11 +2921,11 @@ class PrintJob:
         return None
 
     def _find_cached_model_by_title(
-        self, sources: list[RemoteMediaSource]
+        self, sources: list[RemoteMediaSource], *, cover_loaded: bool = False
     ) -> str | None:
         """Last resort when no file name matches the task name: the printer can report the 3mf Title
         as the task name, so compare it with the Title of the 3mf files already in the print cache.
-        Nothing is downloaded, so it only helps when the print cache is on and holds the file. The
+        No 3mf is downloaded. Compare cached candidates with live plate metadata when available. The
         file must hold the printing plate, and files that would print differently are not told
         apart: no weight is better than another job's weight."""
         if not self._client.model_download_enabled:
@@ -2945,6 +2945,30 @@ class PrintJob:
         else:
             plate = str(self.plate_idx) if self.plate_idx else ""
 
+        # Different projects can share both a title and a plate number. Even a
+        # unique cache hit may be the wrong file if the current one isn't cached.
+        active_cover = None
+        if plate and cover_loaded:
+            try:
+                active_cover = (
+                    Path(self._client.cache_path) / "prints" / "active-cover.png"
+                ).read_bytes()
+            except OSError:
+                return None
+
+        active_checksum = None
+        if plate_match:
+            directory = self.gcode_file.replace("\\", "/").rpartition("/")[0]
+            for source in sources:
+                if source.name != Tcp6000MediaSource.name or not directory:
+                    continue
+                data = self._read_active_metadata_file(
+                    source, f"{directory}/plate_{plate}.gcode.md5"
+                )
+                if data and re.fullmatch(rb"[0-9a-fA-F]{32}", data.strip()):
+                    active_checksum = data.strip().lower()
+                    break
+
         matches: dict[frozenset[tuple[str, int]], str] = {}
         for remote_file in sort_newest_first(remote_files):
             path = self._cached_model_file(remote_file)
@@ -2953,6 +2977,15 @@ class PrintJob:
             try:
                 if model_title(path) != title:
                     continue
+                if active_cover or active_checksum:
+                    with ZipFile(path) as archive:
+                        base = f"Metadata/plate_{plate}"
+                        if active_cover and archive.read(f"{base}.png") != active_cover:
+                            continue
+                        if active_checksum:
+                            checksum = archive.read(f"{base}.gcode.md5").strip().lower()
+                            if checksum != active_checksum:
+                                continue
                 checksums = model_gcode_checksums(path, plate)
             except Exception as e:
                 LOGGER.debug(f"Could not read the Title of {path}: {e}")
@@ -4187,7 +4220,9 @@ class PrintJob:
                 # TCP 6000, which can be the pick image alone. The last two need the sources still open.
                 metadata_loaded = self._attempt_direct_metadata_download()
                 if not metadata_loaded:
-                    model_file_path = self._find_cached_model_by_title(sources)
+                    model_file_path = self._find_cached_model_by_title(
+                        sources, cover_loaded=cover_loaded
+                    )
                 if not metadata_loaded and model_file_path is None:
                     metadata_loaded = self._try_active_metadata_from_printer(sources)
         finally:
