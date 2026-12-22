@@ -6,6 +6,7 @@ import os
 import uuid
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any
 
 from aiohttp import web
 from homeassistant.components.diagnostics import async_redact_data
@@ -805,6 +806,7 @@ _DISABLED_BY_DEFAULT_KEYS = {
     "gcode_file",
     "gcode_file_downloaded",
 }
+
 
 async def async_migrate_entry(hass, config_entry: ConfigEntry):
     """Migrate old entry."""
