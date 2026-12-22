@@ -1516,8 +1516,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             manufacturer="BIQU",
             sw_version=(firmware_version(kind, client) if client else None) or "",
             configuration_url=f"http://{client.host}/" if client else None,
+            **self._via_device(),
         )
-        self._set_via_device(device_info)
         return device_info
 
     def get_hotend_rack_device(self):
