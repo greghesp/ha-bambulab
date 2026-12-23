@@ -21,9 +21,7 @@ Each fan has a fan entity you can switch and set the speed of, and a fan speed s
 | Secondary aux | P2S, P3C, X2D, H3C          |
 | Heatbreak     | Fan speed sensor only       |
 
-<Info>On the X2D these are named to match the printer screen: Part fan, Left aux fan, Right aux fan (secondary aux) and Exhaust fan (chamber).</Info>
-
-<Info>On the H3C these are named Part fan, Right aux fan, Left aux fan, Exhaust fan and Chamber fan. The P3C has the same fans except the Chamber fan.</Info>
+<Info>The fans are named to match the printer screen on every printer: Left aux fan and Right aux fan. Which physical fan each one is varies by model. On the H3C there is also a separate Chamber fan next to the Exhaust fan.</Info>
 
 ## Temperatures
 
@@ -432,6 +430,8 @@ Total Usage, listed under Print Data, is also a diagnostic entity.
 |         | X1/P2S/P3C/X2D/H2/H3 - Make sure to enable "LAN Only Liveview" on your printer. It does not require LAN Only mode |
 
 <Info>If you have more than 6 P1/A1/A1 Mini/A2L printers and only the first 6 camera feeds show in your browser, see [Only 6 camera feeds show](/issues#only-6-camera-feeds-show).</Info>
+
+<Info>On X1/P2S/P3C/X2D/H2/H3 printers (especially X1), if the live view stutters or the feed is unreliable, see [Camera Relay](/camera-relay).</Info>
 
 On P1/A1 printers the chamber image is pushed by the printer rather than pulled
 on demand, so the connection stays open for as long as the printer is

@@ -3,7 +3,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from pybambu.media_sources import RemoteMediaFile
 from pybambu.models import PrintJob
@@ -36,13 +36,17 @@ class TestLastTimelapse(unittest.TestCase):
         self.print_job._close_remote_media_sources = MagicMock()
         self.print_job._remote_file_is_stable = MagicMock(return_value=True)
         self.print_job._download_timelapse_thumbnail = MagicMock()
-        self.print_job._remote_file_aliases = MagicMock(side_effect=lambda candidates, selected: [selected])
-        self.print_job._download_remote_file_atomic = MagicMock(side_effect=self._write_local)
+        self.print_job._remote_file_aliases = MagicMock(
+            side_effect=lambda candidates, selected: [selected]
+        )
+        self.print_job._download_remote_file_atomic = MagicMock(
+            side_effect=self._write_local
+        )
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def _write_local(self, source, remote_file, local_path):
+    def _write_local(self, source, remote_file, local_path, progress_callback=None):
         local_path.parent.mkdir(parents=True, exist_ok=True)
         local_path.write_bytes(b"data")
 
@@ -62,6 +66,39 @@ class TestLastTimelapse(unittest.TestCase):
         self.assertEqual(self.print_job.last_timelapse_path, str(expected))
         self.assertTrue(expected.exists())
         self.assertIn("event_timelapse_downloaded", self._callbacks())
+
+    def test_download_progress_is_throttled_and_logs_completion(self):
+        remote = _remote_file()
+        self.print_job._collect_remote_files = MagicMock(return_value=[remote])
+
+        def download(source, remote_file, local_path, progress_callback=None):
+            for percentage in (0, 20, 50, 60, 100):
+                progress_callback(percentage)
+            self._write_local(source, remote_file, local_path)
+
+        self.print_job._download_remote_file_atomic = MagicMock(side_effect=download)
+        with (
+            patch(
+                "pybambu.models.time.monotonic",
+                side_effect=[0.0, 1.0, 9.0, 10.0, 10.1],
+            ),
+            patch("pybambu.models.LOGGER.debug") as debug,
+        ):
+            self.print_job._async_download_timelapse()
+
+        messages = [
+            call.args[0]
+            for call in debug.call_args_list
+            if call.args and call.args[0].startswith("Timelapse download progress:")
+        ]
+        self.assertEqual(
+            [
+                "Timelapse download progress: 0%",
+                "Timelapse download progress: 60%",
+                "Timelapse download progress: 100%",
+            ],
+            messages,
+        )
 
     def test_cached_file_still_records_path(self):
         remote = _remote_file()
@@ -85,7 +122,9 @@ class TestLastTimelapse(unittest.TestCase):
 
     def test_failed_download_fires_no_event(self):
         self.print_job._collect_remote_files = MagicMock(return_value=[_remote_file()])
-        self.print_job._download_remote_file_atomic = MagicMock(side_effect=OSError("boom"))
+        self.print_job._download_remote_file_atomic = MagicMock(
+            side_effect=OSError("boom")
+        )
 
         self.print_job._async_download_timelapse()
 
@@ -107,7 +146,9 @@ class TestLastTimelapse(unittest.TestCase):
         self.assertEqual(self.print_job.last_timelapse_path, str(newer))
 
     def test_prune_clears_path_when_file_is_gone(self):
-        self.print_job.last_timelapse_path = str(self.cache / "timelapse" / "missing.mp4")
+        self.print_job.last_timelapse_path = str(
+            self.cache / "timelapse" / "missing.mp4"
+        )
 
         self.print_job.prune_timelapse_files()
 

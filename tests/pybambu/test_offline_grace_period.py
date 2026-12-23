@@ -3,6 +3,8 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
+import paho.mqtt.client as mqtt
+from paho.mqtt.reasoncodes import PacketTypes
 from pybambu.bambu_client import BambuClient
 
 CONN_LOST = 7
@@ -15,11 +17,13 @@ class TestOfflineGracePeriod(unittest.TestCase):
     """A connection that drops and comes straight back must not flip the printer offline (#1871)."""
 
     def setUp(self):
-        self.client = BambuClient({
-            'host': '192.0.2.10',
-            'serial': 'TESTSERIAL123',
-            'enable_camera': False,
-        })
+        self.client = BambuClient(
+            {
+                "host": "192.0.2.10",
+                "serial": "TESTSERIAL123",
+                "enable_camera": False,
+            }
+        )
         self.client.client = MagicMock()
         self.client.client.publish.return_value.rc = 0
         self.client.slicer_settings = MagicMock()
@@ -47,10 +51,14 @@ class TestOfflineGracePeriod(unittest.TestCase):
         self.client.on_message(None, None, message)
 
     def _drop(self, result_code=CONN_LOST):
-        self.client.on_disconnect(client_=None, userdata=None, result_code=result_code)
+        rc = mqtt.ReasonCode(PacketTypes.DISCONNECT, "Success")
+        rc.value = result_code
+        self.client.on_disconnect(None, None, None, rc)
 
     def _reconnect(self):
-        self.client.on_connect(None, None, {}, 0)
+        self.client.on_connect(
+            None, None, {}, mqtt.ReasonCode(PacketTypes.CONNACK, "Success")
+        )
 
     def _wait_past_grace_period(self):
         time.sleep(GRACE_PERIOD * 3)

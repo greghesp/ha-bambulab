@@ -1,4 +1,5 @@
 """Image platform."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -11,9 +12,9 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, LOGGER, Options
 from .coordinator import BambuDataUpdateCoordinator
-from .models import BambuLabEntity
 from .definitions import BambuLabSensorEntityDescription
-from .pybambu.const import Features
+from .models import BambuLabEntity
+from .pybambu.const import LASER_ENGRAVERS, Features
 
 CHAMBER_IMAGE_SENSOR = BambuLabSensorEntityDescription(
     key="p1p_camera",
@@ -28,16 +29,16 @@ CHAMBER_IMAGE_SENSOR = BambuLabSensorEntityDescription(
 )
 
 COVER_IMAGE_SENSOR = BambuLabSensorEntityDescription(
-        key="cover_image",
-        translation_key="cover_image",
-        value_fn=lambda self: self.coordinator.get_model().print_job.get_cover_image()
-    )
+    key="cover_image",
+    translation_key="cover_image",
+    value_fn=lambda self: self.coordinator.get_model().print_job.get_cover_image(),
+)
 
 PICK_IMAGE_SENSOR = BambuLabSensorEntityDescription(
-        key="pick_image",
-        translation_key="pick_image",
-        value_fn=lambda self: self.coordinator.get_model().print_job.get_pick_image()
-    )
+    key="pick_image",
+    translation_key="pick_image",
+    value_fn=lambda self: self.coordinator.get_model().print_job.get_pick_image(),
+)
 
 
 async def async_setup_entry(
@@ -49,6 +50,9 @@ async def async_setup_entry(
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][config_entry.entry_id]
     if not coordinator.get_model().has_full_printer_data:
+        return
+    if coordinator.get_model().info.device_type in LASER_ENGRAVERS:
+        # Read-only support for the R1 laser: no controls (#2552).
         return
 
     LOGGER.debug("IMAGE::async_setup_entry")
@@ -99,7 +103,7 @@ class CoverImage(DispatchedImageEntity, ImageEntity, BambuLabEntity):
         self,
         hass: HomeAssistant,
         coordinator: BambuDataUpdateCoordinator,
-        description: BambuLabSensorEntityDescription
+        description: BambuLabSensorEntityDescription,
     ) -> None:
         """Initialize the image entity."""
         super().__init__(hass=hass)
@@ -129,8 +133,11 @@ class CoverImage(DispatchedImageEntity, ImageEntity, BambuLabEntity):
 
     @property
     def available(self) -> bool:
-        return self.coordinator.get_model().cover_image.get_last_update_time() != None
-    
+        return (
+            self.coordinator.get_model().cover_image.get_last_update_time() is not None
+        )
+
+
 class ChamberImage(DispatchedImageEntity, ImageEntity, BambuLabEntity):
     """Representation of an image entity."""
 
@@ -140,7 +147,7 @@ class ChamberImage(DispatchedImageEntity, ImageEntity, BambuLabEntity):
         self,
         hass: HomeAssistant,
         coordinator: BambuDataUpdateCoordinator,
-        description: BambuLabSensorEntityDescription
+        description: BambuLabSensorEntityDescription,
     ) -> None:
         """Initialize the image entity."""
         super().__init__(hass=hass)
@@ -154,7 +161,7 @@ class ChamberImage(DispatchedImageEntity, ImageEntity, BambuLabEntity):
     def image(self) -> bytes | None:
         """Return bytes of image."""
         return self.coordinator.get_model().chamber_image.get_image()
-    
+
     @property
     def image_last_updated(self) -> datetime | None:
         """The time when the image was last updated."""
@@ -180,7 +187,7 @@ class PickImage(DispatchedImageEntity, ImageEntity, BambuLabEntity):
         self,
         hass: HomeAssistant,
         coordinator: BambuDataUpdateCoordinator,
-        description: BambuLabSensorEntityDescription
+        description: BambuLabSensorEntityDescription,
     ) -> None:
         """Initialize the image entity."""
         super().__init__(hass=hass)

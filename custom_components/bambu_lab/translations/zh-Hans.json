@@ -12,7 +12,8 @@
       "event_printer_missing_sdcard": "缺少 SD 卡",
       "event_timelapse_downloaded": "游戏中时光倒流下载",
       "event_print_layer_changed": "打印层已更改",
-      "event_active_tray_changed": "活动托盘已更改"
+      "event_active_tray_changed": "活动托盘已更改",
+      "event_print_paused": "打印暂停"
     }
   },
   "config": {
@@ -143,8 +144,13 @@
           "credential_source": "凭证来源：",
           "filament_inventory_interval": "耗材库存刷新间隔（分钟）："
         }
+      },
+      "account_printer": {
+        "title": "添加{name}？",
+        "description": "打印机 {name} ({model}) 位于 Home Assistant 已使用的 Bambu 帐户上。使用相同的登录方式在云模式下添加它？"
       }
-    }
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {
@@ -177,7 +183,10 @@
       "cannot_connect_cloud_unknown": "连接到 Bambu Lab 云时出现未知错误。",
       "cannot_connect_local_unknown": "连接失败。检查提供的设置。",
       "incorrect_password": "Bambu Lab 拒绝了密码。这必须是您的 Bambu Lab 帐户密码，该密码与您的 Google、Apple 或 Facebook 密码分开。如果没有，请将密码留空以使用验证码登录。",
-      "saved_login_failed": "Bambu Cloud 不接受为此打印机保存的登录信息。选择 Bambu Lab 云重新登录，或选择 LAN 模式以仅将打印机保持在本地连接。"
+      "saved_login_failed": "Bambu Cloud 不接受为此打印机保存的登录信息。选择 Bambu Lab 云重新登录，或选择 LAN 模式以仅将打印机保持在本地连接。",
+      "panda_cannot_connect": "没有该类型的设备在该地址应答。检查 IP 地址或主机名并确保其位于同一网络中。",
+      "panda_invalid_host": "仅输入 IP 地址或主机名，例如 192.168.1.50。",
+      "panda_duplicate_host": "每个 Panda 设备都需要自己的地址。"
     },
     "step": {
       "init": {
@@ -270,6 +279,26 @@
           "username": "班布帐号：",
           "credential_source": "凭证来源：",
           "filament_inventory_interval": "耗材库存刷新间隔（分钟）："
+        }
+      },
+      "panda_devices": {
+        "title": "BIQU 熊猫设备",
+        "description": "输入每个 BIQU Panda 设备的 IP 地址或主机名，以使用该打印机显示和控制它。将字段留空以取消该设备的链接。\n\n这些设备的本地连接没有密码，因此只能在您信任的网络上使用。 Panda Sense Pro 未列出，因为它通过 MQTT 向 Home Assistant 本身报告。",
+        "data": {
+          "panda_breath_host": "熊猫呼吸室加热器",
+          "panda_status_host": "熊猫状态或熊猫光环灯",
+          "panda_pwr_host": "熊猫PWR电源开关"
+        },
+        "data_description": {
+          "panda_breath_host": "例如 192.168.1.50 或 PandaBreath.local",
+          "panda_pwr_host": "通常是打印机插入的开关。关闭电源输出会关闭打印机。"
+        }
+      },
+      "account_printers": {
+        "title": "您的 Bambu 帐户上的打印机",
+        "description": "Home Assistant 每天检查一次您的 Bambu 帐户中是否有尚未设置的打印机，并在“已发现”下提供每台打印机供您添加。\n\n打开此选项可在云模式下通过此打印机登录自动添加它们。该设置适用于该 Bambu 帐户上的每台打印机。",
+        "data": {
+          "auto_add_account_printers": "自动添加新打印机"
         }
       }
     }
@@ -364,17 +393,8 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "冷却风扇"
-      },
-      "aux_fan": {
-        "name": "辅助风扇"
-      },
       "chamber_fan": {
         "name": "打印仓风扇"
-      },
-      "secondary_aux_fan": {
-        "name": "辅助辅助风扇"
       },
       "part_fan": {
         "name": "部分风扇"
@@ -451,6 +471,18 @@
       },
       "print_snapshot_interval": {
         "name": "打印快照间隔"
+      },
+      "panda_breath_target_temperature": {
+        "name": "目标温度"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "自动模式床温触发"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "干燥温度"
+      },
+      "panda_breath_drying_time": {
+        "name": "干燥时间"
       }
     },
     "select": {
@@ -475,6 +507,21 @@
         "state": {
           "main": "主摄像头",
           "birdseye": "俯视摄像头"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "光效",
+        "state": {
+          "music": "音乐",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "模式",
+        "state": {
+          "auto": "汽车",
+          "always_on": "始终开启",
+          "filament_drying": "长丝干燥"
         }
       }
     },
@@ -505,12 +552,6 @@
       },
       "nozzle_temp": {
         "name": "喷嘴温度"
-      },
-      "aux_fan_speed": {
-        "name": "辅助风扇速度"
-      },
-      "cooling_fan_speed": {
-        "name": "冷却风扇速度"
       },
       "chamber_fan_speed": {
         "name": "打印仓风扇速度"
@@ -1021,9 +1062,6 @@
           "laser": "激光"
         }
       },
-      "secondary_aux_fan_speed": {
-        "name": "辅助风扇转速"
-      },
       "drying_temperature": {
         "name": "干燥温度"
       },
@@ -1385,6 +1423,56 @@
       },
       "makerworld_model_sales_income": {
         "name": "模型销售收入"
+      },
+      "panda_pwr_voltage": {
+        "name": "电压"
+      },
+      "panda_pwr_current": {
+        "name": "当前的"
+      },
+      "panda_pwr_power": {
+        "name": "力量"
+      },
+      "panda_pwr_energy": {
+        "name": "活力"
+      },
+      "panda_status_printer_state": {
+        "name": "打印机状态"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "箱体温度"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "加热元件温度"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "剩余干燥时间"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "加热器传感器状态",
+        "state": {
+          "ok": "好的",
+          "open_circuit": "开路",
+          "short_circuit": "短路"
+        }
+      },
+      "drying_blocked": {
+        "name": "干燥受阻",
+        "state": {
+          "none": "没有什么",
+          "task_occupied": "打印或其他任务正在运行",
+          "insufficient_power": "电量不足",
+          "ams_busy": "AMS 正忙",
+          "filament_at_ams_outlet": "灯丝位于 AMS 出口中",
+          "initiating_drying": "干燥开始",
+          "not_supported_in_2d_mode": "在 2D 模式下不可用",
+          "drying_in_progress": "已经干燥",
+          "upgrading": "固件更新正在进行中",
+          "insufficient_power_need_plugin_power": "电量不足：需要插入电源",
+          "closing_drying": "干燥停止",
+          "filament_at_ams_outlet_manual_unload": "灯丝位于 AMS 出口：手动卸载",
+          "unknown": "原因不明"
+        }
       }
     },
     "camera": {
@@ -1407,6 +1495,21 @@
       },
       "ams_heater_power": {
         "name": "加热器功率"
+      },
+      "panda_pwr_power_output": {
+        "name": "功率输出"
+      },
+      "panda_pwr_usb_output": {
+        "name": "USB输出"
+      },
+      "panda_status_idle_light": {
+        "name": "闲置灯"
+      },
+      "panda_breath_power": {
+        "name": "加热器"
+      },
+      "panda_breath_drying": {
+        "name": "长丝干燥"
       }
     },
     "update": {
@@ -1422,7 +1525,9 @@
         "lan": "局域网模式",
         "makerworld": "创客世界账户",
         "ams_heater": "外部 AMS 加热器或干燥器（智能插头）",
-        "filament_inventory": "长丝库存"
+        "filament_inventory": "长丝库存",
+        "panda_devices": "BIQU Panda 设备（呼吸、状态、PWR）",
+        "account_printers": "您的 Bambu 帐户上的打印机"
       }
     }
   },
@@ -1454,6 +1559,10 @@
     "file_cache_not_persistent": {
       "title": "媒体文件夹不在持久存储上",
       "description": "Home Assistant 的媒体文件夹“{media_dir}”不在已安装的卷上，因此在重新创建容器（例如更新 Home Assistant）时，其中的任何内容都会丢失。因此，Bambu Lab 打印文件和延时拍摄缓存保存在“{cache_dir}”中，它不会显示在媒体浏览器中，而是包含在配置备份中。\n\n要将缓存保留在媒体文件夹中，请将“{media_dir}”映射到主机上的文件夹（对于 Docker，添加一个卷，例如“-v /path/on/host:{media_dir}”）并重新启动 Home Assistant。缓存会自动移动到那里，并且此消息将被清除。"
+    },
+    "printer_not_on_account": {
+      "title": "{name} 不再在您的 Bambu 帐户中",
+      "description": "打印机 {name} ({serial}) 不在您的 Bambu 帐户的打印机列表中。如果您将其从帐户中删除，请从 Bambu Lab 集成中删除其条目。如果它仍然是您的，请检查它是否绑定到同一个帐户。"
     }
   }
 }

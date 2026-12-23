@@ -24,7 +24,9 @@ class TestStageActionPlan(unittest.TestCase):
         self.assertEqual(self.stage.attributes["step"], 1)
         self.assertEqual(self.stage.attributes["total_steps"], 11)
         self.assertEqual(self.stage.attributes["planned_stages"][0], "cooling_chamber")
-        self.assertEqual(self.stage.attributes["planned_stages"][-1], "print_calibration_lines")
+        self.assertEqual(
+            self.stage.attributes["planned_stages"][-1], "print_calibration_lines"
+        )
 
         self.stage.print_update({"stg_cur": 4})
         self.assertEqual(self.stage.step, 5)

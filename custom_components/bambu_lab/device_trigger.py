@@ -1,10 +1,10 @@
 """Provides device triggers for NEW_NAME."""
+
 from __future__ import annotations
 
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant.components.device_automation import DEVICE_TRIGGER_BASE_SCHEMA
 from homeassistant.components.homeassistant.triggers import event as event_trigger
 from homeassistant.const import (
@@ -17,13 +17,14 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.helpers.trigger import TriggerActionType, TriggerInfo
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN, LOGGER
+from .const import DOMAIN
 
 TRIGGER_TYPES = {
     "event_active_tray_changed",
     "event_print_canceled",
     "event_print_failed",
     "event_print_finished",
+    "event_print_paused",
     "event_print_started",
     "event_print_error",
     "event_print_error_cleared",
@@ -39,6 +40,7 @@ TRIGGER_SCHEMA = DEVICE_TRIGGER_BASE_SCHEMA.extend(
         vol.Required(CONF_TYPE): vol.In(TRIGGER_TYPES),
     }
 )
+
 
 async def async_get_triggers(
     hass: HomeAssistant, device_id: str

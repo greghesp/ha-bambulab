@@ -4,6 +4,7 @@ Several endpoints feed one picture of the account - see BambuCloud for each
 one's response shape: the public creator profile, the points ledger, the boost
 token counts and the creator wallet.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -15,7 +16,7 @@ def as_int(value) -> int | None:
         return None
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -144,8 +145,8 @@ class MakerWorldProfile:
         business in an entity state, an attribute, or the diagnostics download
         a user later attaches to an issue."""
         counts = data.get("MWCount") or {}
-        personal = data.get('personal') or {}
-        user_level = personal.get('userLevel') or {}
+        personal = data.get("personal") or {}
+        user_level = personal.get("userLevel") or {}
         points = points or {}
         boosts = boosts or {}
         cash = cash or {}

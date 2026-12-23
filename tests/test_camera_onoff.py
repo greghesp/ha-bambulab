@@ -7,6 +7,7 @@ cover the on/off switch that stops and restarts it.
 
 Optional entity checks: run in a Home Assistant Python environment.
 """
+
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import MagicMock

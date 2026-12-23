@@ -3,7 +3,6 @@
 from unittest.mock import MagicMock
 
 import pytest
-
 from p3c_payload import AMS_3P_INFO, AMS_INDEX, TOOL_COUNT, p3c_payload
 from pybambu.const import AMS_DRYING_MODELS, AMS_MODELS, Features, Printers
 from pybambu.models import AMSInstance, AMSTray, Device
@@ -51,24 +50,54 @@ def test_hms_text_names_the_ams_3p():
     assert "AMS 3P" in get_HMS_error_text("0300_A100_0001_0001", Printers.P3C, "en")
 
 
-@pytest.mark.parametrize("feature", [
-    Features.AUX_FAN, Features.SECONDARY_AUX_FAN, Features.CHAMBER_FAN, Features.AIRDUCT_MODE,
-    Features.CHAMBER_TEMPERATURE, Features.CAMERA_RTSP, Features.DOOR_SENSOR, Features.HOTEND_RACK,
-    Features.AMS, Features.PROMPT_SOUND, Features.AMS_DRYING_SETTINGS,
-])
+@pytest.mark.parametrize(
+    "feature",
+    [
+        Features.AUX_FAN,
+        Features.SWAPPED_AUX_FAN,
+        Features.SECONDARY_AUX_FAN,
+        Features.CHAMBER_FAN,
+        Features.AIRDUCT_MODE,
+        Features.CHAMBER_TEMPERATURE,
+        Features.CAMERA_RTSP,
+        Features.DOOR_SENSOR,
+        Features.HOTEND_RACK,
+        Features.AMS,
+        Features.PROMPT_SOUND,
+        Features.AMS_DRYING_SETTINGS,
+    ],
+)
 def test_supported_features(device, feature):
     device.print_fun.print_update({"fun": "0"})
     assert device.supports_feature(feature)
 
 
-@pytest.mark.parametrize("feature", [
-    Features.ACTIVE_CHAMBER_HEATER, Features.HEATBED_LIGHT, Features.CHAMBER_LIGHT_2,
-    Features.TOP_COVER_SENSOR, Features.DUAL_NOZZLES, Features.CAMERA_IMAGE, Features.EXTRUDER_TOOL,
-    Features.FIRE_ALARM_BUZZER, Features.AMS_READ_RFID_COMMAND, Features.AMS_SWITCH_COMMAND,
-    Features.K_VALUE,
-])
+@pytest.mark.parametrize(
+    "feature",
+    [
+        Features.ACTIVE_CHAMBER_HEATER,
+        Features.HEATBED_LIGHT,
+        Features.CHAMBER_LIGHT_2,
+        Features.TOP_COVER_SENSOR,
+        Features.DUAL_NOZZLES,
+        Features.CAMERA_IMAGE,
+        Features.EXTRUDER_TOOL,
+        Features.FIRE_ALARM_BUZZER,
+        Features.AMS_READ_RFID_COMMAND,
+        Features.AMS_SWITCH_COMMAND,
+        Features.K_VALUE,
+    ],
+)
 def test_unsupported_features(device, feature):
     assert not device.supports_feature(feature)
+
+
+def test_aux_fans_are_not_swapped_on_other_printers():
+    """The aux = right swap is unique to the swaptek and P2 series."""
+    for model in (Printers.X1C, Printers.P1S, Printers.X2D):
+        device = make_device(model)
+        device.info.sw_ver = "01.02.00.00"
+        assert not device.supports_feature(Features.SWAPPED_AUX_FAN)
 
 
 def test_rtsp_camera_is_known_before_the_version_arrives():
@@ -88,14 +117,30 @@ def test_has_seven_printtools(device):
 
 
 def test_printtool_addresses_past_the_seventh_are_ignored(device):
-    device.hotend_rack.print_update({"device": {"nozzle": {
-        "exist": 0x1FF0000, "info": [{"addr_id": 7, "id": 23, "temp": 99}]}}})
+    device.hotend_rack.print_update(
+        {
+            "device": {
+                "nozzle": {
+                    "exist": 0x1FF0000,
+                    "info": [{"addr_id": 7, "id": 23, "temp": 99}],
+                }
+            }
+        }
+    )
     assert sorted(device.hotend_rack.hotends) == list(range(16, 16 + TOOL_COUNT))
 
 
 def test_mounted_printtool_is_found_by_address(device):
-    device.hotend_rack.print_update({"device": {"nozzle": {
-        "exist": 0x7F0000, "info": [{"addr_id": 6, "id": 0, "temp": 220}]}}})
+    device.hotend_rack.print_update(
+        {
+            "device": {
+                "nozzle": {
+                    "exist": 0x7F0000,
+                    "info": [{"addr_id": 6, "id": 0, "temp": 220}],
+                }
+            }
+        }
+    )
     assert device.hotend_rack.mounted_slot_id == 22
 
 
@@ -105,7 +150,9 @@ def test_printtool_is_linked_to_its_ams_3p_slot(device):
 
 def test_h3c_still_has_nine_printtools():
     h3c = make_device(Printers.H3C)
-    h3c.hotend_rack.print_update({"device": {"nozzle": {"exist": 0x1FF0000, "info": []}}})
+    h3c.hotend_rack.print_update(
+        {"device": {"nozzle": {"exist": 0x1FF0000, "info": []}}}
+    )
     assert sorted(h3c.hotend_rack.hotends) == list(range(16, 25))
 
 
@@ -130,13 +177,17 @@ def test_missing_ams_3p_identity_is_requested_again():
     assert device.ams.data == {}
     device._client.publish.reset_mock()
     device.print_update({**status, "command": "push_status"})
-    assert any("get_version" in str(call) for call in device._client.publish.call_args_list)
+    assert any(
+        "get_version" in str(call) for call in device._client.publish.call_args_list
+    )
 
 
 def test_ams_3p_with_an_explicit_id():
     device = make_device()
     version, _ = p3c_payload()
-    modules = [{**m, "id": AMS_INDEX} if m["name"] == "n11a" else m for m in version["module"]]
+    modules = [
+        {**m, "id": AMS_INDEX} if m["name"] == "n11a" else m for m in version["module"]
+    ]
     device.info_update({**version, "module": modules})
     assert device.ams.data[AMS_INDEX].model == "AMS 3P"
     assert len(device.ams.data[AMS_INDEX].tray) == TOOL_COUNT
@@ -146,7 +197,9 @@ def test_ams_3p_with_an_explicit_id():
 def test_an_unusable_explicit_id_falls_back_to_the_status(bad_id):
     device = make_device()
     version, status = p3c_payload()
-    modules = [{**m, "id": bad_id} if m["name"] == "n11a" else m for m in version["module"]]
+    modules = [
+        {**m, "id": bad_id} if m["name"] == "n11a" else m for m in version["module"]
+    ]
     load(device, payload=({**version, "module": modules}, status))
     assert device.ams.data[AMS_INDEX].serial == "TEST-AMS3P"
 
@@ -155,21 +208,47 @@ def test_ams_3p_beside_an_external_ams():
     """The optional buffer connects up to four other AMS units to PrintTool 1."""
     device = make_device()
     version, status = p3c_payload()
-    modules = [*version["module"],
-               {"name": "n3f/0", "sn": "TEST-AMS2", "sw_ver": "1", "hw_ver": "N3F05"}]
-    units = [{"id": "0", "info": "2003",
-              "tray": [{"id": str(tray), "tray_type": "PLA", "state": 11} for tray in range(4)]},
-             *status["ams"]["ams"]]
-    load(device, payload=({**version, "module": modules},
-                          {**status, "ams": {**status["ams"], "ams": units}}))
-    assert {index: (ams.model, len(ams.tray)) for index, ams in device.ams.data.items()} == {
-        0: ("AMS 2 Pro", 4), AMS_INDEX: ("AMS 3P", TOOL_COUNT)}
+    modules = [
+        *version["module"],
+        {"name": "n3f/0", "sn": "TEST-AMS2", "sw_ver": "1", "hw_ver": "N3F05"},
+    ]
+    units = [
+        {
+            "id": "0",
+            "info": "2003",
+            "tray": [
+                {"id": str(tray), "tray_type": "PLA", "state": 11} for tray in range(4)
+            ],
+        },
+        *status["ams"]["ams"],
+    ]
+    load(
+        device,
+        payload=(
+            {**version, "module": modules},
+            {**status, "ams": {**status["ams"], "ams": units}},
+        ),
+    )
+    assert {
+        index: (ams.model, len(ams.tray)) for index, ams in device.ams.data.items()
+    } == {0: ("AMS 2 Pro", 4), AMS_INDEX: ("AMS 3P", TOOL_COUNT)}
 
 
 def test_external_spool_is_shown_on_its_slot(device):
     """vir_slot 255 - k is PrintTool k's external spool, as on the H3C."""
-    device.ams.print_update({"vir_slot": [
-        {"id": "249", "state": 267, "tray_type": "TPU", "tray_info_idx": "GFU00", "tray_color": "FF0000FF"}]})
+    device.ams.print_update(
+        {
+            "vir_slot": [
+                {
+                    "id": "249",
+                    "state": 267,
+                    "tray_type": "TPU",
+                    "tray_info_idx": "GFU00",
+                    "tray_color": "FF0000FF",
+                }
+            ]
+        }
+    )
     assert device.ams.data[AMS_INDEX].tray[6].type == "TPU"
 
 
@@ -182,23 +261,64 @@ def test_ams_3p_has_no_dryer_of_its_own():
 @pytest.mark.parametrize("info,count", [(AMS_3P_INFO, 7), ("240002006", 9)])
 def test_unidentified_unit_has_the_slots_of_its_type(info, count):
     device = make_device()
-    device.ams.print_update({"ams": {"ams": [{"id": "36", "info": info, "zone_info": [{"zone_id": 0}],
-                                              "tray": [{"id": "0", "state": 0}]}]}})
+    device.ams.print_update(
+        {
+            "ams": {
+                "ams": [
+                    {
+                        "id": "36",
+                        "info": info,
+                        "zone_info": [{"zone_id": 0}],
+                        "tray": [{"id": "0", "state": 0}],
+                    }
+                ]
+            }
+        }
+    )
     assert len(device.ams.data[36].tray) == count
 
 
 def test_unit_grown_to_nine_slots_before_its_type_was_known_is_trimmed():
     device = make_device()
-    device.ams.print_update({"ams": {"ams": [
-        {"id": "36", "zone_info": [{"zone_id": 0}], "tray": [{"id": "6", "state": 0}]}]}})
-    device.ams.info_update({"module": [
-        {"name": "n11a", "id": 36, "sn": "TEST-AMS3P", "sw_ver": "1", "hw_ver": "N11A05"}]})
+    device.ams.print_update(
+        {
+            "ams": {
+                "ams": [
+                    {
+                        "id": "36",
+                        "zone_info": [{"zone_id": 0}],
+                        "tray": [{"id": "6", "state": 0}],
+                    }
+                ]
+            }
+        }
+    )
+    device.ams.info_update(
+        {
+            "module": [
+                {
+                    "name": "n11a",
+                    "id": 36,
+                    "sn": "TEST-AMS3P",
+                    "sw_ver": "1",
+                    "hw_ver": "N11A05",
+                }
+            ]
+        }
+    )
     assert len(device.ams.data[36].tray) == TOOL_COUNT
 
 
-@pytest.mark.parametrize("model,index,count", [
-    ("AMS 3P", 36, 7), ("AMS 3H", 32, 9), ("AMS", 0, 4), ("AMS HT", 128, 1), ("Unknown", 1, 4),
-])
+@pytest.mark.parametrize(
+    "model,index,count",
+    [
+        ("AMS 3P", 36, 7),
+        ("AMS 3H", 32, 9),
+        ("AMS", 0, 4),
+        ("AMS HT", 128, 1),
+        ("Unknown", 1, 4),
+    ],
+)
 def test_instance_slot_counts(model, index, count):
     trays = AMSInstance(MagicMock(), model, index).tray
     assert len(trays) == count
@@ -208,10 +328,26 @@ def test_instance_slot_counts(model, index, count):
 def test_ams_3h_module_without_an_id_is_identified_from_the_status():
     """H3C firmware 01.00.02.00 reports a bare "n10a" (#2305)."""
     h3c = make_device(Printers.H3C)
-    h3c.ams.print_update({"ams": {"ams": [
-        {"id": "32", "info": "240002006", "zone_info": [{"zone_id": 0, "zone_slots": [5, 7]}]}]}})
-    h3c.ams.info_update({"module": [
-        {"name": "n10a", "sn": "TEST-AMS3H", "sw_ver": "1", "hw_ver": "N10A05"}]})
+    h3c.ams.print_update(
+        {
+            "ams": {
+                "ams": [
+                    {
+                        "id": "32",
+                        "info": "240002006",
+                        "zone_info": [{"zone_id": 0, "zone_slots": [5, 7]}],
+                    }
+                ]
+            }
+        }
+    )
+    h3c.ams.info_update(
+        {
+            "module": [
+                {"name": "n10a", "sn": "TEST-AMS3H", "sw_ver": "1", "hw_ver": "N10A05"}
+            ]
+        }
+    )
     assert h3c.ams.data[32].model == "AMS 3H"
     assert h3c.ams.data[32].serial == "TEST-AMS3H"
     assert len(h3c.ams.data[32].tray) == 9

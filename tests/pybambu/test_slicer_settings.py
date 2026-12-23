@@ -21,21 +21,29 @@ class TestGetSlicerSettings(unittest.TestCase):
             self.assertEqual(self.cloud.get_slicer_settings(), {"filament": {}})
 
     def test_401_raises_cloud_auth_error(self):
-        with patch.object(self.cloud, "_get", side_effect=PermissionError(401, "unauthorized")):
+        with patch.object(
+            self.cloud, "_get", side_effect=PermissionError(401, "unauthorized")
+        ):
             with self.assertRaises(CloudAuthError):
                 self.cloud.get_slicer_settings()
 
     def test_403_raises_cloud_auth_error(self):
-        with patch.object(self.cloud, "_get", side_effect=PermissionError(403, "forbidden")):
+        with patch.object(
+            self.cloud, "_get", side_effect=PermissionError(403, "forbidden")
+        ):
             with self.assertRaises(CloudAuthError):
                 self.cloud.get_slicer_settings()
 
     def test_429_returns_none(self):
-        with patch.object(self.cloud, "_get", side_effect=PermissionError(429, "too many requests")):
+        with patch.object(
+            self.cloud, "_get", side_effect=PermissionError(429, "too many requests")
+        ):
             self.assertIsNone(self.cloud.get_slicer_settings())
 
     def test_500_returns_none(self):
-        with patch.object(self.cloud, "_get", side_effect=PermissionError(500, "server error")):
+        with patch.object(
+            self.cloud, "_get", side_effect=PermissionError(500, "server error")
+        ):
             self.assertIsNone(self.cloud.get_slicer_settings())
 
     def test_cloudflare_block_returns_none(self):
@@ -96,13 +104,15 @@ def _events(client):
 
 SETTINGS = {
     "filament": {
-        "private": [{
-            "filament_id": "P1",
-            "name": "My PLA @BBL X1C",
-            "filament_vendor": "Acme",
-            "filament_type": "PLA",
-            "nozzle_temperature": [190, 230],
-        }]
+        "private": [
+            {
+                "filament_id": "P1",
+                "name": "My PLA @BBL X1C",
+                "filament_vendor": "Acme",
+                "filament_type": "PLA",
+                "nozzle_temperature": [190, 230],
+            }
+        ]
     }
 }
 
@@ -124,7 +134,9 @@ class TestSlicerSettingsUpdate(unittest.TestCase):
         settings.update()
         self.assertIn("P1", settings.filaments)
         self.assertEqual(settings.filaments["P1"].name, "My PLA")
-        self.assertEqual(_events(client), ["event_printer_bambu_authentication_succeeded"])
+        self.assertEqual(
+            _events(client), ["event_printer_bambu_authentication_succeeded"]
+        )
 
     def test_auth_rejection_reports_failure_without_retry(self, sleep):
         client = _client(CloudAuthError(401))
@@ -138,12 +150,17 @@ class TestSlicerSettingsUpdate(unittest.TestCase):
         settings.update()
         self.assertEqual(client.bambu_cloud.get_slicer_settings.call_count, 3)
         self.assertIn("P1", settings.filaments)
-        self.assertEqual(_events(client), ["event_printer_bambu_authentication_succeeded"])
+        self.assertEqual(
+            _events(client), ["event_printer_bambu_authentication_succeeded"]
+        )
 
     def test_persistent_transient_error_never_reports_auth_failure(self, sleep):
         client = _client(lambda: None)
         SlicerSettings(client).update()
-        self.assertEqual(client.bambu_cloud.get_slicer_settings.call_count, SlicerSettings.MAX_ATTEMPTS)
+        self.assertEqual(
+            client.bambu_cloud.get_slicer_settings.call_count,
+            SlicerSettings.MAX_ATTEMPTS,
+        )
         self.assertNotIn("event_printer_bambu_authentication_failed", _events(client))
 
     def test_no_token_skips_cloud(self, sleep):
@@ -200,7 +217,17 @@ class TestCustomFilamentsSurviveRefresh(unittest.TestCase):
     def test_refresh_replaces_the_dict_a_reader_is_iterating(self, sleep):
         # Home Assistant iterates filaments on its event loop while this runs on a thread.
         held = self.settings.filaments
-        self._refresh([{"filament": {"private": [{**SETTINGS["filament"]["private"][0], "filament_id": "P2"}]}}])
+        self._refresh(
+            [
+                {
+                    "filament": {
+                        "private": [
+                            {**SETTINGS["filament"]["private"][0], "filament_id": "P2"}
+                        ]
+                    }
+                }
+            ]
+        )
         self.assertEqual(list(held), ["P1"])
         self.assertEqual(list(self.settings.filaments), ["P2"])
 

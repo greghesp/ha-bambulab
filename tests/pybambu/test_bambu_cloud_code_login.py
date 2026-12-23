@@ -29,7 +29,7 @@ class FakeBambuCloud(BambuCloud):
         self.answers = answers
         self.requests = []
 
-    def _post(self, urlenum, json, headers={}, return400=False):
+    def _post(self, urlenum, json, headers=None, return400=False):
         self.requests.append((urlenum, json))
         response = self.answers[urlenum]
         self._test_response(response, return400)
@@ -65,10 +65,12 @@ class TestLoginWithoutPassword(unittest.TestCase):
         )
 
     def test_code_completes_the_login(self):
-        cloud = FakeBambuCloud({
-            BambuUrl.EMAIL_CODE: _response(200, {}),
-            BambuUrl.LOGIN: _response(200, {"accessToken": "token"}),
-        })
+        cloud = FakeBambuCloud(
+            {
+                BambuUrl.EMAIL_CODE: _response(200, {}),
+                BambuUrl.LOGIN: _response(200, {"accessToken": "token"}),
+            }
+        )
         with self.assertRaises(CodeRequiredError):
             cloud.login("Europe", EMAIL, "")
 
@@ -88,28 +90,35 @@ class TestLoginWithoutPassword(unittest.TestCase):
 
 
 class TestIncorrectPassword(unittest.TestCase):
-
     def test_both_observed_error_codes_raise_incorrect_password(self):
         # Code 2 was reported on #1877, code 1 on #1496.
         for code in (1, 2):
             with self.subTest(code=code):
-                cloud = FakeBambuCloud({
-                    BambuUrl.LOGIN: _response(400, {"code": code, "error": "Incorrect password"}),
-                })
+                cloud = FakeBambuCloud(
+                    {
+                        BambuUrl.LOGIN: _response(
+                            400, {"code": code, "error": "Incorrect password"}
+                        ),
+                    }
+                )
                 with self.assertRaises(IncorrectPasswordError):
                     cloud.login("Europe", EMAIL, "wrong")
 
     def test_other_400_stays_a_permission_error(self):
-        cloud = FakeBambuCloud({
-            BambuUrl.LOGIN: _response(400, {"code": 7, "error": "Something else"}),
-        })
+        cloud = FakeBambuCloud(
+            {
+                BambuUrl.LOGIN: _response(400, {"code": 7, "error": "Something else"}),
+            }
+        )
         with self.assertRaises(PermissionError):
             cloud.login("Europe", EMAIL, "password")
 
     def test_correct_password_still_logs_in(self):
-        cloud = FakeBambuCloud({
-            BambuUrl.LOGIN: _response(200, {"accessToken": "token"}),
-        })
+        cloud = FakeBambuCloud(
+            {
+                BambuUrl.LOGIN: _response(200, {"accessToken": "token"}),
+            }
+        )
 
         cloud.login("Europe", EMAIL, "password")
 

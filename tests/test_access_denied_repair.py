@@ -78,6 +78,8 @@ def _coordinator(options):
     coordinator = object.__new__(BambuDataUpdateCoordinator)
     coordinator._shutdown = False
     coordinator._access_denied_handled = False
+    coordinator._listening_for_printer = False
+    coordinator._announcement_listener = None
     coordinator._hass = coordinator.hass = MagicMock()
     coordinator._hass.async_add_executor_job = AsyncMock(
         side_effect=lambda func, *args: func(*args)

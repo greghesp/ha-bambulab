@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
 from pybambu.media_sources import Ftps990MediaSource, RemoteMediaFile
@@ -41,8 +41,8 @@ class TestModelSelectionForRepeatedTaskName(unittest.TestCase):
     def test_older_cache_file_with_the_task_name_is_not_selected(self):
         self.print_job._subtask_name = "Kostka"
         self.print_job.gcode_file = "Kostka.gcode.3mf"
-        older = self.remote("/cache/Kostka.3mf", datetime(2026, 10, 1, tzinfo=timezone.utc))
-        current = self.remote("/Kostka.gcode.3mf", datetime(2026, 10, 20, tzinfo=timezone.utc))
+        older = self.remote("/cache/Kostka.3mf", datetime(2026, 10, 1, tzinfo=UTC))
+        current = self.remote("/Kostka.gcode.3mf", datetime(2026, 10, 20, tzinfo=UTC))
 
         selected = self.print_job._select_model_file(
             [older, current], self.print_job._model_filenames_to_try()
@@ -51,26 +51,36 @@ class TestModelSelectionForRepeatedTaskName(unittest.TestCase):
         self.assertEqual(selected.path, "/Kostka.gcode.3mf")
 
     def test_newest_of_identically_named_files_wins(self):
-        older = self.remote("/cache/Kostka.gcode.3mf", datetime(2026, 10, 1, tzinfo=timezone.utc), size=2000)
-        newer = self.remote("/Kostka.gcode.3mf", datetime(2026, 10, 20, tzinfo=timezone.utc))
+        older = self.remote(
+            "/cache/Kostka.gcode.3mf", datetime(2026, 10, 1, tzinfo=UTC), size=2000
+        )
+        newer = self.remote("/Kostka.gcode.3mf", datetime(2026, 10, 20, tzinfo=UTC))
 
-        selected = self.print_job._select_model_file([older, newer], ["Kostka.gcode.3mf"])
+        selected = self.print_job._select_model_file(
+            [older, newer], ["Kostka.gcode.3mf"]
+        )
 
         self.assertEqual(selected.path, "/Kostka.gcode.3mf")
 
     def test_a_file_without_a_timestamp_does_not_lose_on_recency(self):
-        dated = self.remote("/Kostka.gcode.3mf", datetime(2026, 10, 20, tzinfo=timezone.utc), size=2000)
+        dated = self.remote(
+            "/Kostka.gcode.3mf", datetime(2026, 10, 20, tzinfo=UTC), size=2000
+        )
         undated = self.remote("/cache/Kostka.gcode.3mf", None)
 
-        selected = self.print_job._select_model_file([dated, undated], ["Kostka.gcode.3mf"])
+        selected = self.print_job._select_model_file(
+            [dated, undated], ["Kostka.gcode.3mf"]
+        )
 
         self.assertEqual(selected.path, "/cache/Kostka.gcode.3mf")
 
     def test_cache_copy_still_breaks_a_timestamp_tie(self):
-        modified = datetime(2026, 10, 20, tzinfo=timezone.utc)
+        modified = datetime(2026, 10, 20, tzinfo=UTC)
         root = self.remote("/Kostka.gcode.3mf", modified, size=2000)
         cache = self.remote("/cache/Kostka.gcode.3mf", modified)
 
-        selected = self.print_job._select_model_file([root, cache], ["Kostka.gcode.3mf"])
+        selected = self.print_job._select_model_file(
+            [root, cache], ["Kostka.gcode.3mf"]
+        )
 
         self.assertEqual(selected.path, "/cache/Kostka.gcode.3mf")

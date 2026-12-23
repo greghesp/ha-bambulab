@@ -1,40 +1,38 @@
-import os
-
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.core import HomeAssistant, callback
 from io import BytesIO
-from PIL import Image, ImageDraw
-
-from .const import DOMAIN, LOGGER, Options
-from .models import BambuLabEntity
-from .pybambu.const import Features
-from .pybambu.utils import async_resolve_ipv4, get_authenticated_rtsp_url
-from .definitions import BambuLabSensorEntityDescription
 
 from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.components.stream import Stream
 from homeassistant.components.stream.const import CONF_USE_WALLCLOCK_AS_TIMESTAMPS
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from PIL import Image, ImageDraw
 
+from .const import DOMAIN, LOGGER, Options
 from .coordinator import BambuDataUpdateCoordinator
+from .definitions import BambuLabSensorEntityDescription
+from .models import BambuLabEntity
+from .pybambu.const import Features
+from .pybambu.utils import async_resolve_ipv4, get_authenticated_rtsp_url
 
 CHAMBER_CAMERA_SENSOR = BambuLabSensorEntityDescription(
-        key="p1p_camera",
-        translation_key="p1p_camera",
-        value_fn=lambda self: self.coordinator.get_model().get_camera_image(),
-        exists_fn=lambda coordinator: coordinator.get_model().supports_feature(Features.CAMERA_IMAGE) and
-                                      not coordinator.get_option_enabled(Options.IMAGECAMERA)
-    )
+    key="p1p_camera",
+    translation_key="p1p_camera",
+    value_fn=lambda self: self.coordinator.get_model().get_camera_image(),
+    exists_fn=lambda coordinator: (
+        coordinator.get_model().supports_feature(Features.CAMERA_IMAGE)
+        and not coordinator.get_option_enabled(Options.IMAGECAMERA)
+    ),
+)
+
 
 async def async_setup_entry(
-        hass: HomeAssistant,
-        entry: ConfigEntry,
-        async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
 
     coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
 
-    LOGGER.debug(f"CAMERA::async_setup_entry")
+    LOGGER.debug("CAMERA::async_setup_entry")
 
     # NOTE: We intentionally do NOT gate on has_full_printer_data here.
     #
@@ -80,7 +78,7 @@ async def async_setup_entry(
 
 
 class BambuLabRtspCamera(BambuLabEntity, Camera):
-    """ Defined the Camera """
+    """Defined the Camera"""
 
     _attr_translation_key = "camera"
     _attr_icon = "mdi:camera"
@@ -88,9 +86,7 @@ class BambuLabRtspCamera(BambuLabEntity, Camera):
     _attr_brand = "Bambu Lab"
 
     def __init__(
-            self,
-            coordinator: BambuDataUpdateCoordinator,
-            config_entry: ConfigEntry
+        self, coordinator: BambuDataUpdateCoordinator, config_entry: ConfigEntry
     ) -> None:
         """Initialize the sensor."""
 
@@ -183,24 +179,33 @@ class BambuLabRtspCamera(BambuLabEntity, Camera):
 
         # Draw the line (upper part of exclamation mark)
         draw.rectangle(
-            [center_x - mark_width // 2, center_y - mark_height // 2,
-            center_x + mark_width // 2, center_y + mark_height // 2],
-            fill=(255, 0, 0)
+            [
+                center_x - mark_width // 2,
+                center_y - mark_height // 2,
+                center_x + mark_width // 2,
+                center_y + mark_height // 2,
+            ],
+            fill=(255, 0, 0),
         )
 
         # Draw the dot below the line with spacing
         dot_radius = mark_width
         dot_center_y = center_y + mark_height // 2 + spacing + dot_radius
         draw.ellipse(
-            [center_x - dot_radius, dot_center_y - dot_radius,
-            center_x + dot_radius, dot_center_y + dot_radius],
-            fill=(255, 0, 0)
+            [
+                center_x - dot_radius,
+                dot_center_y - dot_radius,
+                center_x + dot_radius,
+                dot_center_y + dot_radius,
+            ],
+            fill=(255, 0, 0),
         )
 
         # Convert image to bytes
         buf = BytesIO()
         img.save(buf, format="JPEG")
         return buf.getvalue()
+
 
 class BambuLabImageCamera(BambuLabEntity, Camera):
     """Camera from chamber image"""
@@ -230,7 +235,9 @@ class BambuLabImageCamera(BambuLabEntity, Camera):
         """Return whether the chamber image thread is running."""
         return self.coordinator.client.camera_enabled
 
-    def camera_image(self, width: int | None = None, height: int | None = None) -> bytes | None:
+    def camera_image(
+        self, width: int | None = None, height: int | None = None
+    ) -> bytes | None:
         # Do not serve the last frame captured before the camera was turned off:
         # a stale image would look like a live view of a printer we stopped
         # watching. Returning None fails the request instead.

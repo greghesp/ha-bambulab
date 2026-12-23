@@ -6,6 +6,7 @@ import os
 import uuid
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any
 
 from aiohttp import web
 from homeassistant.components.diagnostics import async_redact_data
@@ -16,9 +17,16 @@ from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
     SupportsResponse,
+    callback,
 )
-from homeassistant.helpers import entity_platform
+from homeassistant.helpers import (
+    entity_registry as er,
+)
+from homeassistant.helpers import (
+    issue_registry,
+)
 
+from .account_discovery import account_issue_id, start_account_discovery
 from .ams_heater_controller import async_setup_ams_heaters
 from .config_flow import CONFIG_VERSION
 from .const import (
@@ -48,181 +56,187 @@ from .frontend import BambuLabCardRegistration
 from .log_redaction import install_logging_filter, register_auth_token, register_serial
 from .makerworld import create_makerworld_coordinator
 from .pybambu.bambu_cloud import BambuCloud
+from .pybambu.const import SWAPTEK_TOOL_COUNT
 from .pybambu.utils import normalize_service_target
 
 
 class PrintHistoryAPIView(HomeAssistantView):
     """API endpoint for print history data from all printers."""
-    
+
     url = "/api/bambu_lab/print_history"
     name = "api:bambu_lab:print_history"
     requires_auth = True
-    
+
     def __init__(self, hass: HomeAssistant):
         """Initialize the view."""
         self.hass = hass
-    
+
     async def get(self, request: web.Request) -> web.Response:
         """Handle GET request for print history from all printers."""
         try:
             # Get query parameters for filtering
-            serial_filter = request.query.get('serial')  # Optional filter by serial
-            
+            serial_filter = request.query.get("serial")  # Optional filter by serial
+
             all_files = []
             total_size_bytes = 0
-            
+
             # Iterate through all coordinators
             for entry_id in self.hass.data[DOMAIN]:
                 if entry_id == SERVICE_CALL_FUTURES:
                     continue
-                
+
                 coordinator = self.hass.data[DOMAIN][entry_id]
                 printer_info = coordinator.get_model().info
-                
+
                 # Apply serial filter if provided
                 if serial_filter and printer_info.serial != serial_filter:
                     continue
-                
+
                 # Get cached files for this printer
                 try:
-                    files = await coordinator.get_cached_files(file_type='prints')
-                    
+                    files = await coordinator.get_cached_files(file_type="prints")
+
                     # Get the device ID from the device registry
                     hadevice = coordinator.get_ha_printer_device()
                     device_id = hadevice.id if hadevice else None
-                    
-                    # Get printer name from device registry or use device_type as fallback
-                    printer_name = hadevice.name if hadevice and hadevice.name else printer_info.device_type
-                    
+
+                    printer_name = coordinator.printer_display_name()
+
                     # Add printer information to each file entry
                     for file_info in files:
-                        total_size_bytes = total_size_bytes + file_info['size']
-                        file_info.update({
-                            "printer_serial": printer_info.serial,
-                            "printer_device_id": device_id,
-                            "printer_name": printer_name,
-                            "printer_model": printer_info.device_type,  # Add printer model
-                        })
+                        total_size_bytes = total_size_bytes + file_info["size"]
+                        file_info.update(
+                            {
+                                "printer_serial": printer_info.serial,
+                                "printer_device_id": device_id,
+                                "printer_name": printer_name,
+                                "printer_model": printer_info.device_type,  # Add printer model
+                            }
+                        )
                         all_files.append(file_info)
-                        
+
                 except Exception as e:
-                    LOGGER.error(f"Error getting files for printer {printer_info.serial}: {e}")
+                    LOGGER.error(
+                        f"Error getting files for printer {printer_info.serial}: {e}"
+                    )
                     continue
-            
+
             # Sort by modification time (newest first)
-            all_files.sort(key=lambda x: x.get('modified', 0), reverse=True)
-            
+            all_files.sort(key=lambda x: x.get("modified", 0), reverse=True)
+
             # Format the response
             response_data = {
                 "files": all_files,
                 "total_files": len(all_files),
                 "total_size_bytes": total_size_bytes,
                 "total_printers": len(set(f["printer_serial"] for f in all_files)),
-                "timestamp": datetime.now().isoformat()
+                "timestamp": datetime.now().isoformat(),
             }
-            
+
             if serial_filter:
                 response_data["filtered_by_serial"] = serial_filter
-            
-            LOGGER.debug(f"Print history response: {len(all_files)} files from {response_data['total_printers']} printers")
-            
+
+            LOGGER.debug(
+                f"Print history response: {len(all_files)} files from {response_data['total_printers']} printers"
+            )
+
             return web.json_response(response_data)
-            
+
         except Exception as e:
             LOGGER.error(f"Error in print history API: {e}")
-            return web.json_response(
-                {"error": "Internal server error"}, 
-                status=500
-            )
+            return web.json_response({"error": "Internal server error"}, status=500)
 
 
 class VideoAPIView(HomeAssistantView):
     """API endpoint for video data from all printers."""
-    
+
     url = "/api/bambu_lab/videos"
     name = "api:bambu_lab:videos"
     requires_auth = True
-    
+
     def __init__(self, hass: HomeAssistant):
         """Initialize the view."""
         self.hass = hass
-    
+
     async def get(self, request: web.Request) -> web.Response:
         """Handle GET request for videos from all printers."""
         try:
             # Get query parameters for filtering
-            serial_filter = request.query.get('serial')  # Optional filter by serial
-            
+            serial_filter = request.query.get("serial")  # Optional filter by serial
+
             all_videos = []
             total_size_bytes = 0
-           
+
             # Iterate through all coordinators
             for entry_id in self.hass.data[DOMAIN]:
                 if entry_id == SERVICE_CALL_FUTURES:
                     continue
-                
+
                 coordinator = self.hass.data[DOMAIN][entry_id]
                 printer_info = coordinator.get_model().info
-                
+
                 # Apply serial filter if provided
                 if serial_filter and printer_info.serial != serial_filter:
                     continue
-                
+
                 # Get cached files for this printer (videos)
                 try:
-                    files = await coordinator.get_cached_files(file_type='timelapse')
-                    
+                    files = await coordinator.get_cached_files(file_type="timelapse")
+
                     # Get the device ID from the device registry
                     hadevice = coordinator.get_ha_printer_device()
                     device_id = hadevice.id if hadevice else None
-                    
-                    # Get printer name from device registry or use device_type as fallback
-                    printer_name = hadevice.name if hadevice and hadevice.name else printer_info.device_type
-                    
+
+                    printer_name = coordinator.printer_display_name()
+
                     # Add printer information to each video entry
                     for file_info in files:
-                        total_size_bytes = total_size_bytes + file_info['size']
-                        file_info.update({
-                            "printer_serial": printer_info.serial,
-                            "printer_device_id": device_id,
-                            "printer_name": printer_name,
-                            "printer_model": printer_info.device_type,  # Add printer model
-                        })
+                        total_size_bytes = total_size_bytes + file_info["size"]
+                        file_info.update(
+                            {
+                                "printer_serial": printer_info.serial,
+                                "printer_device_id": device_id,
+                                "printer_name": printer_name,
+                                "printer_model": printer_info.device_type,  # Add printer model
+                            }
+                        )
                         all_videos.append(file_info)
-                        
+
                 except Exception as e:
-                    LOGGER.error(f"Error getting videos for printer {printer_info.serial}: {e}")
+                    LOGGER.error(
+                        f"Error getting videos for printer {printer_info.serial}: {e}"
+                    )
                     continue
-            
+
             # Sort by modification time (newest first)
-            all_videos.sort(key=lambda x: x.get('modified', 0), reverse=True)
-            
+            all_videos.sort(key=lambda x: x.get("modified", 0), reverse=True)
+
             # Format the response
             response_data = {
                 "videos": all_videos,
                 "total_videos": len(all_videos),
                 "total_size_bytes": total_size_bytes,
                 "total_printers": len(set(v["printer_serial"] for v in all_videos)),
-                "timestamp": datetime.now().isoformat()
+                "timestamp": datetime.now().isoformat(),
             }
-            
+
             if serial_filter:
                 response_data["filtered_by_serial"] = serial_filter
-            
-            LOGGER.debug(f"Video response: {len(all_videos)} videos from {response_data['total_printers']} printers")
-            
+
+            LOGGER.debug(
+                f"Video response: {len(all_videos)} videos from {response_data['total_printers']} printers"
+            )
+
             return web.json_response(response_data)
-            
+
         except Exception as e:
             LOGGER.error(f"Error in video API: {e}")
-            return web.json_response(
-                {"error": "Internal server error"}, 
-                status=500
-            )
+            return web.json_response({"error": "Internal server error"}, status=500)
 
 
 class FileCacheFileView(HomeAssistantView):
     """API endpoint for serving any cached file (media or raw)."""
+
     url = "/api/bambu_lab/file_cache/{serial}/{filepath:.*}"
     name = "api:bambu_lab:file_cache_file"
     requires_auth = True
@@ -231,7 +245,9 @@ class FileCacheFileView(HomeAssistantView):
         LOGGER.debug(f"FileCacheFileView initialized with URL: {self.url}")
         self.hass = hass
 
-    async def get(self, request: web.Request, serial: str, filepath: str) -> web.Response:
+    async def get(
+        self, request: web.Request, serial: str, filepath: str
+    ) -> web.Response:
         try:
             # Find the coordinator for this serial
             coordinator = None
@@ -250,7 +266,9 @@ class FileCacheFileView(HomeAssistantView):
             # Get the file cache directory
             cache_dir = coordinator.get_file_cache_directory()
             if not cache_dir:
-                return web.json_response({"error": "File cache not enabled"}, status=400)
+                return web.json_response(
+                    {"error": "File cache not enabled"}, status=400
+                )
 
             # Construct the full file path
             full_path = Path(cache_dir) / filepath
@@ -267,16 +285,16 @@ class FileCacheFileView(HomeAssistantView):
 
             content_type, _ = mimetypes.guess_type(str(full_path))
             if not content_type:
-                content_type = 'application/octet-stream'
+                content_type = "application/octet-stream"
 
             # FileResponse streams the file and honours Range requests, so the
             # cards can play cached timelapses from here (via a signed path)
             # rather than from the public /local/ URL. The cache is private,
             # so browsers may cache it but shared caches must not.
             headers = {
-                'Content-Type': content_type,
-                'Cache-Control': 'private, max-age=3600',
-                'Content-Disposition': f'attachment; filename="{os.path.basename(filepath)}"',
+                "Content-Type": content_type,
+                "Cache-Control": "private, max-age=3600",
+                "Content-Disposition": f'attachment; filename="{os.path.basename(filepath)}"',
             }
             return web.FileResponse(full_path, headers=headers)
         except Exception as e:
@@ -321,6 +339,7 @@ def _resolve_cached_print_upload_paths(
 
 class EnsureCacheFileAPIView(HomeAssistantView):
     """API endpoint to ensure a cache file is present on the target printer via FTP."""
+
     url = "/api/bambu_lab/ensure_cache_file"
     name = "api:bambu_lab:ensure_cache_file"
     requires_auth = True
@@ -334,9 +353,16 @@ class EnsureCacheFileAPIView(HomeAssistantView):
             serial = data.get("serial")
             cache_path = data.get("cache_path")
             expected_size = data.get("expected_size")
-            LOGGER.info(f"EnsureCacheFileAPIView called: serial={serial}, cache_path={cache_path}, expected_size={expected_size}")
+            LOGGER.info(
+                f"EnsureCacheFileAPIView called: serial={serial}, cache_path={cache_path}, expected_size={expected_size}"
+            )
             if not serial or not cache_path or expected_size is None:
-                return web.json_response({"error": "Missing required parameters: serial, cache_path, expected_size"}, status=400)
+                return web.json_response(
+                    {
+                        "error": "Missing required parameters: serial, cache_path, expected_size"
+                    },
+                    status=400,
+                )
 
             # Find the coordinator for this serial
             coordinator = None
@@ -348,7 +374,9 @@ class EnsureCacheFileAPIView(HomeAssistantView):
                     coordinator = coord
                     break
             if not coordinator:
-                return web.json_response({"error": f"Printer with serial {serial} not found"}, status=404)
+                return web.json_response(
+                    {"error": f"Printer with serial {serial} not found"}, status=404
+                )
 
             model = coordinator.get_model()
             base_cache_path = Path(coordinator.get_file_cache_directory()).parent
@@ -365,37 +393,63 @@ class EnsureCacheFileAPIView(HomeAssistantView):
             )
 
             # Check if file exists and matches size
-            present = await model.print_job.async_ftp_file_check(remote_path, expected_size)
+            present = await model.print_job.async_ftp_file_check(
+                remote_path, expected_size
+            )
             if present:
-                return web.json_response({"status": "present", "detail": "File already present with expected size."})
+                return web.json_response(
+                    {
+                        "status": "present",
+                        "detail": "File already present with expected size.",
+                    }
+                )
             else:
                 # Now check the legacy path without <file_size>- in the fiulename and use that if we find a match.
                 legacy_remote_path = Path(remote_path)
                 if legacy_remote_path.name.startswith(f"{expected_size}-"):
-                    legacy_remote_path = legacy_remote_path.parent / legacy_remote_path.name.removeprefix(f"{expected_size}-")
+                    legacy_remote_path = (
+                        legacy_remote_path.parent
+                        / legacy_remote_path.name.removeprefix(f"{expected_size}-")
+                    )
                     LOGGER.debug(f"Checking legacy remote path: {legacy_remote_path}")
-                    present = await model.print_job.async_ftp_file_check(str(legacy_remote_path), expected_size)
+                    present = await model.print_job.async_ftp_file_check(
+                        str(legacy_remote_path), expected_size
+                    )
                     if present:
-                        return web.json_response({"status": "use_legacy_path", "detail": str(legacy_remote_path)})
+                        return web.json_response(
+                            {
+                                "status": "use_legacy_path",
+                                "detail": str(legacy_remote_path),
+                            }
+                        )
 
             def ha_progress_callback(progress_data):
                 # Schedule the event fire on the event loop thread
-                self.hass.loop.call_soon_threadsafe(self.hass.bus.async_fire, "bambu_upload_progress", progress_data)
+                self.hass.loop.call_soon_threadsafe(
+                    self.hass.bus.async_fire, "bambu_upload_progress", progress_data
+                )
 
             # If not present, upload
             uploaded = await model.print_job.async_ftp_upload_file(
                 str(local_path), remote_path, progress_callback=ha_progress_callback
             )
             if uploaded:
-                return web.json_response({"status": "uploaded", "detail": "File uploaded to printer."})
+                return web.json_response(
+                    {"status": "uploaded", "detail": "File uploaded to printer."}
+                )
             else:
-                return web.json_response({"status": "error", "detail": "Failed to upload file to printer."}, status=500)
+                return web.json_response(
+                    {"status": "error", "detail": "Failed to upload file to printer."},
+                    status=500,
+                )
         except Exception as e:
             LOGGER.error(f"Error in ensure_cache_file API: {e}")
             return web.json_response({"error": "Internal server error"}, status=500)
 
 
-async def async_call_service(hass: HomeAssistant, service: str, data: dict, timeout: float = 15):
+async def async_call_service(
+    hass: HomeAssistant, service: str, data: dict, timeout: float = 15
+):
     """Fire a service call at the coordinators and wait for the target printer's result.
 
     Each call gets its own future, keyed by an id sent with the event, so calls that overlap
@@ -410,16 +464,20 @@ async def async_call_service(hass: HomeAssistant, service: str, data: dict, time
 
     try:
         result = await asyncio.wait_for(future, timeout=timeout)
-        if service in ('extrude_retract', 'get_filament_data'):
+        if service in ("extrude_retract", "get_filament_data"):
             # Only report result for service calls that return a result to avoid confusion.
             if isinstance(result, (list, dict, tuple)):
-                LOGGER.debug("Service call result: %s with length %d", type(result).__name__, len(result))
+                LOGGER.debug(
+                    "Service call result: %s with length %d",
+                    type(result).__name__,
+                    len(result),
+                )
             else:
                 LOGGER.debug("Service call result: %s", result)
         else:
             LOGGER.debug("Service call complete.")
         return result
-    except asyncio.TimeoutError:
+    except TimeoutError:
         LOGGER.error(f"Service call '{service}' timed out")
         return None
     finally:
@@ -487,7 +545,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await coordinator.async_refresh()
         await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
         hass.services.async_register(
-            DOMAIN, "get_filament_inventory", async_get_filament_inventory,
+            DOMAIN,
+            "get_filament_inventory",
+            async_get_filament_inventory,
             supports_response=SupportsResponse.ONLY,
         )
         return True
@@ -511,7 +571,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry=entry,
         slicer_settings_startup_delay=_slicer_settings_startup_delay(hass, entry),
     )
+    # Constructing the client doesn't read the learned filaments file, as that
+    # open() would be a blocking call in the event loop (#2539). Read it here in
+    # the executor instead, so the persisted names are in memory before the
+    # first refresh resolves tray names from them.
+    await hass.async_add_executor_job(coordinator.client.slicer_settings.learned.load)
     await coordinator.async_config_entry_first_refresh()
+    # Other printers on this entry's Bambu account are offered under Discovered.
+    start_account_discovery(hass, entry, coordinator)
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     coordinator.ams_heaters = async_setup_ams_heaters(hass, entry, coordinator)
@@ -557,17 +624,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     }
     for command in services:
         hass.services.async_register(
-            DOMAIN,
-            command,
-            handle_service_call,
-            supports_response=services[command]
+            DOMAIN, command, handle_service_call, supports_response=services[command]
         )
 
     # Set up all platforms for this device/entry.
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Reload entry when its updated.
-    #entry.async_on_unload(entry.add_update_listener(async_reload_entry))
+    # entry.async_on_unload(entry.add_update_listener(async_reload_entry))
 
     # Now that we've finished initialization fully, start the MQTT connection so that any necessary
     # sensor reinitialization happens entirely after the initial setup.
@@ -577,22 +641,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     return True
 
+
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload the Bambu Lab integration."""
     LOGGER.debug("async_unload_entry")
 
     if entry.data.get(ENTRY_TYPE) == ENTRY_TYPE_MAKERWORLD:
-        unloaded = await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR])
+        unloaded = await hass.config_entries.async_unload_platforms(
+            entry, [Platform.SENSOR]
+        )
         coordinator = hass.data.get(MAKERWORLD_DATA, {}).pop(entry.entry_id, None)
         if coordinator is not None:
             await coordinator.async_shutdown()
         return unloaded
 
     if entry.data.get(ENTRY_TYPE) == ENTRY_TYPE_FILAMENT_INVENTORY:
-        unloaded = await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR])
+        unloaded = await hass.config_entries.async_unload_platforms(
+            entry, [Platform.SENSOR]
+        )
         if not unloaded:
             return False
-        coordinator = hass.data.get(FILAMENT_INVENTORY_DATA, {}).pop(entry.entry_id, None)
+        coordinator = hass.data.get(FILAMENT_INVENTORY_DATA, {}).pop(
+            entry.entry_id, None
+        )
         if coordinator is not None:
             await coordinator.async_shutdown()
         if not hass.data.get(FILAMENT_INVENTORY_DATA):
@@ -621,11 +692,16 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     LOGGER.debug("async_unload_entry Done")
     return True
 
+
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Clean up after a removed config entry."""
     LOGGER.debug("async_remove_entry")
     if _is_printer_entry(entry):
         await _async_unregister_unused_cards(hass, entry)
+    serial = getattr(entry, "data", {}).get("serial")
+    if serial:
+        issue_registry.async_delete_issue(hass, DOMAIN, account_issue_id(serial))
+
 
 async def _async_migrate_other_legacy_file_caches(
     hass: HomeAssistant, entry: ConfigEntry
@@ -659,7 +735,11 @@ async def _async_migrate_other_legacy_file_caches(
 
 
 def _is_printer_entry(entry: ConfigEntry) -> bool:
-    return entry.data.get(ENTRY_TYPE) not in (ENTRY_TYPE_MAKERWORLD, ENTRY_TYPE_FILAMENT_INVENTORY)
+    return entry.data.get(ENTRY_TYPE) not in (
+        ENTRY_TYPE_MAKERWORLD,
+        ENTRY_TYPE_FILAMENT_INVENTORY,
+    )
+
 
 def _wants_cards(entry: ConfigEntry) -> bool:
     """Whether this entry asks for the cards. They are shared by all printers."""
@@ -685,14 +765,19 @@ async def _async_update_card_registration(hass: HomeAssistant) -> None:
         LOGGER.exception("Failed to remove the Bambu Lab cards")
 
 
-async def _async_unregister_unused_cards(hass: HomeAssistant, entry: ConfigEntry) -> None:
+async def _async_unregister_unused_cards(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> None:
     """Remove the cards unless another enabled printer still wants them."""
-    entries = hass.config_entries.async_entries(DOMAIN, include_ignore=False, include_disabled=False)
+    entries = hass.config_entries.async_entries(
+        DOMAIN, include_ignore=False, include_disabled=False
+    )
     if any(
         other.entry_id != entry.entry_id and _wants_cards(other) for other in entries
     ):
         return
     await BambuLabCardRegistration(hass).async_unregister()
+
 
 async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Reload the config entry when it changed."""
@@ -700,18 +785,42 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await async_unload_entry(hass, entry)
     await async_setup_entry(hass, entry)
 
+
+# Map swaptek keys back to the canonical description keys.
+_SWAPTEK_LEGACY_TO_CANONICAL = {
+    "part_fan": "cooling_fan",
+    "right_aux_fan": "aux_fan",
+    "left_aux_fan": "secondary_aux_fan",
+    "part_fan_speed": "cooling_fan_speed",
+    "right_aux_fan_speed": "aux_fan_speed",
+    "left_aux_fan_speed": "secondary_aux_fan_speed",
+    "exhaust_fan": "chamber_fan",
+    "exhaust_fan_speed": "chamber_fan_speed",
+    "h3c_chamber_fan": "ams3h_chamber_fan",
+    "h3c_chamber_fan_speed": "ams3h_chamber_fan_speed",
+}
+
+# Entities that now default to disabled. Existing users who still have them
+# enabled get them disabled once on upgrade.
+_DISABLED_BY_DEFAULT_KEYS = {
+    "gcode_file",
+    "gcode_file_downloaded",
+}
+
+
 async def async_migrate_entry(hass, config_entry: ConfigEntry):
     """Migrate old entry."""
     LOGGER.debug(f"async_migrate_entry {config_entry.version}")
     if config_entry.version > CONFIG_VERSION:
         # This means the user has downgraded from a future version
         return False
-    
+
     if config_entry.version == CONFIG_VERSION:
         # This means the major version still matches. We don't currently use minor versions.
         return True
 
     LOGGER.debug("config_entry migration from version %s", config_entry.version)
+
     if config_entry.version == 1:
         old_data = {**config_entry.data}
         LOGGER.debug(f"OLD DATA: {async_redact_data(old_data, TO_REDACT)}")
@@ -722,25 +831,95 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
         # "host": "us.mqtt.bambulab.com" / Local IP address
         # "username": username,
         # "access_code": authToken / access_code depending if local mqtt or not
-        
-        data = {
-                "device_type": old_data['device_type'],
-                "serial": old_data['serial']
-        }
+
+        data = {"device_type": old_data["device_type"], "serial": old_data["serial"]}
         options = {
-                "region": "",
-                "email": "",
-                "username": old_data['username'] if (old_data.get('username', 'bblp') != "bblp") else "",
-                "name": old_data['device_type'], # Default device name to model name
-                "host": old_data['host'] if (old_data['host'] != "us.mqtt.bambulab.com") else "",
-                "local_mqtt": (old_data['host'] != "us.mqtt.bambulab.com"),
-                "auth_token": old_data['access_code'] if (old_data['host'] == "us.mqtt.bambulab.com") else "",
-                "access_code": old_data['access_code'] if (old_data['host'] != "us.mqtt.bambulab.com") else ""
+            "region": "",
+            "email": "",
+            "username": old_data["username"]
+            if (old_data.get("username", "bblp") != "bblp")
+            else "",
+            "name": old_data["device_type"],  # Default device name to model name
+            "host": old_data["host"]
+            if (old_data["host"] != "us.mqtt.bambulab.com")
+            else "",
+            "local_mqtt": (old_data["host"] != "us.mqtt.bambulab.com"),
+            "auth_token": old_data["access_code"]
+            if (old_data["host"] == "us.mqtt.bambulab.com")
+            else "",
+            "access_code": old_data["access_code"]
+            if (old_data["host"] != "us.mqtt.bambulab.com")
+            else "",
         }
 
-        config_entry.version = CONFIG_VERSION
-        hass.config_entries.async_update_entry(config_entry, data=data, options=options)
-
+        hass.config_entries.async_update_entry(
+            config_entry, data=data, options=options, version=2
+        )
         LOGGER.debug("Migration to version %s successful", config_entry.version)
+
+    if config_entry.version == 2:
+        if not _is_printer_entry(config_entry):
+            hass.config_entries.async_update_entry(config_entry, version=3)
+            LOGGER.debug("Migration to version %s successful", config_entry.version)
+            return True
+
+        printer_type = config_entry.data["device_type"]
+        serial = config_entry.data["serial"]
+
+        # v3: fan entity unique_ids use the canonical description keys on every printer.
+        # Only swaptek printers had remapped unique_ids, everyone else (including the X2D,
+        # whose override was display-only) is already canonical and needs no registry changes.
+        # Account-level entries (MakerWorld, filament inventory) have no printer data to migrate.
+        if printer_type in SWAPTEK_TOOL_COUNT:
+            id_map = {
+                f"{serial}_{old}": f"{serial}_{new}"
+                for old, new in _SWAPTEK_LEGACY_TO_CANONICAL.items()
+            }
+            registry = er.async_get(hass)
+
+            @callback
+            def _migrate(reg_entry: er.RegistryEntry) -> dict[str, str] | None:
+                new_uid = id_map.get(reg_entry.unique_id)
+                if new_uid is None:
+                    return None
+                if registry.async_get_entity_id(
+                    reg_entry.domain, reg_entry.platform, new_uid
+                ):
+                    # A canonical entity already exists (e.g. created by a dev
+                    # build); drop the stale legacy one rather than collide.
+                    registry.async_remove(reg_entry.entity_id)
+                    return None
+                LOGGER.debug(
+                    "Migrating %s unique_id %s -> %s",
+                    reg_entry.entity_id,
+                    reg_entry.unique_id,
+                    new_uid,
+                )
+                return {"new_unique_id": new_uid}
+
+            await er.async_migrate_entries(hass, config_entry.entry_id, _migrate)
+
+        # Disable entities that are now disabled by default, but only if the
+        # user still has them enabled (disabled_by is None). Entities the user
+        # or integration already disabled are left alone.
+        disable_ids = {f"{serial}_{key}" for key in _DISABLED_BY_DEFAULT_KEYS}
+
+        @callback
+        def _disable_if_enabled(reg_entry: er.RegistryEntry) -> dict[str, Any] | None:
+            if reg_entry.unique_id not in disable_ids:
+                return None
+            if reg_entry.disabled_by is not None:
+                return None
+            LOGGER.debug("Disabling %s on upgrade", reg_entry.entity_id)
+            return {"disabled_by": er.RegistryEntryDisabler.INTEGRATION}
+
+        await er.async_migrate_entries(hass, config_entry.entry_id, _disable_if_enabled)
+
+        hass.config_entries.async_update_entry(config_entry, version=3)
+        LOGGER.debug("Migration to version %s successful", config_entry.version)
+
+    # When adding the next version, structure is as:
+    # if config_entry.version == 3:
+    # not elif so that each upgrade step runs serially to upgrade from 1 to 2 to 3 to 4.
 
     return True

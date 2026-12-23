@@ -5,17 +5,14 @@ import logging
 import os
 import pathlib
 
-from packaging.version import parse
-
-from homeassistant.core import HomeAssistant
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import __version__
+from homeassistant.core import HomeAssistant
 
+from ..const import BAMBU_LAB_CARDS, URL_BASE
 from ..pybambu.utils import (
     compare_version,
 )
-
-from ..const import BAMBU_LAB_CARDS, URL_BASE, LOGGER
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -76,17 +73,18 @@ class BambuLabCardRegistration:
         except Exception:
             _LOGGER.exception("Failed to register the Bambu Lab cards")
 
-    # install card 
+    # install card
     async def async_register_bambu_path(self):
         """Register custom cards path if not already registered"""
         try:
             await self.hass.http.async_register_static_paths(
                 [StaticPathConfig(URL_BASE, pathlib.Path(__file__).parent, False)]
             )
-            _LOGGER.debug("Registered Bambu Lab path from %s", pathlib.Path(__file__).parent)
+            _LOGGER.debug(
+                "Registered Bambu Lab path from %s", pathlib.Path(__file__).parent
+            )
         except RuntimeError:
             _LOGGER.debug("Bambu Lab static path already registered")
-
 
     async def async_load_lovelace_resources(self) -> None:
         """Load the resources now instead of waiting for a browser to do it.
@@ -136,37 +134,49 @@ class BambuLabCardRegistration:
             for res in bambu_resources:
                 if self.get_resource_path(res["url"]) == url:
                     card_registered = True
-                    #check version
+                    # check version
                     if self.get_resource_version(res["url"]) != card.get("version"):
-
                         # Update card version
-                        _LOGGER.debug("Updating %s to version %s", card.get("name"), card.get("version"))
-                        await self.lovelace_resources.async_update_item(res.get("id"), {
-                            "res_type":"module",
-                            "url":url + "?v=" + card.get("version")
-                        })
+                        _LOGGER.debug(
+                            "Updating %s to version %s",
+                            card.get("name"),
+                            card.get("version"),
+                        )
+                        await self.lovelace_resources.async_update_item(
+                            res.get("id"),
+                            {
+                                "res_type": "module",
+                                "url": url + "?v=" + card.get("version"),
+                            },
+                        )
 
                         # Remove old gzipped files
                         await self.async_remove_gzip_files()
                     else:
-                        _LOGGER.debug("%s already registered as version %s", card.get("name"), card.get("version"))
+                        _LOGGER.debug(
+                            "%s already registered as version %s",
+                            card.get("name"),
+                            card.get("version"),
+                        )
 
             if not card_registered:
-                _LOGGER.debug("Registering %s as version %s", card.get("name"), card.get("version"))
-                await self.lovelace_resources.async_create_item({
-                    "res_type":"module",
-                    "url":url + "?v=" + card.get("version")
-                })
+                _LOGGER.debug(
+                    "Registering %s as version %s",
+                    card.get("name"),
+                    card.get("version"),
+                )
+                await self.lovelace_resources.async_create_item(
+                    {"res_type": "module", "url": url + "?v=" + card.get("version")}
+                )
 
     def get_resource_path(self, url: str):
         return url.split("?")[0]
-    
+
     def get_resource_version(self, url: str):
         try:
             return url.split("?")[1].replace("v=", "")
         except Exception:
             return 0
-        
 
     async def async_unregister(self):
         # Unload lovelace module resource
@@ -176,7 +186,7 @@ class BambuLabCardRegistration:
                 url = f"{URL_BASE}/{card.get('filename')}"
                 bambu_resources = [
                     resource
-                     for resource in self.lovelace_resources.async_items()
+                    for resource in self.lovelace_resources.async_items()
                     if str(resource["url"]).startswith(url)
                 ]
 
@@ -197,7 +207,9 @@ class BambuLabCardRegistration:
         _LOGGER.debug(gzip_files)
         for file in gzip_files:
             try:
-                if os.path.getmtime(f"{path}/{file}") < os.path.getmtime(f"{path}/{file.replace('.gz','')}"):
+                if os.path.getmtime(f"{path}/{file}") < os.path.getmtime(
+                    f"{path}/{file.replace('.gz', '')}"
+                ):
                     _LOGGER.debug(f"Removing older gzip file - {file}")
                     os.remove(f"{path}/{file}")
             except Exception:

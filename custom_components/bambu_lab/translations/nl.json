@@ -12,7 +12,8 @@
       "event_printer_missing_sdcard": "Ontbrekende SD-kaart",
       "event_timelapse_downloaded": "Time-lapse gedownload",
       "event_print_layer_changed": "Printlaag gewijzigd",
-      "event_active_tray_changed": "Actieve lade gewijzigd"
+      "event_active_tray_changed": "Actieve lade gewijzigd",
+      "event_print_paused": "Afdrukken onderbroken"
     }
   },
   "config": {
@@ -143,8 +144,13 @@
           "credential_source": "Referentiebron:",
           "filament_inventory_interval": "Vernieuwingsinterval voor filamentinventaris (minuten):"
         }
+      },
+      "account_printer": {
+        "title": "{name} toevoegen?",
+        "description": "De printer {name} ({model}) staat op het Bambu-account dat Home Assistant al gebruikt. Voeg het toe in de cloudmodus met dezelfde login?"
       }
-    }
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {
@@ -177,7 +183,10 @@
       "cannot_connect_local_unknown": "Kan geen verbinding maken. Controleer de opgegeven instellingen.",
       "tfa_csrf_fallback": "Het tweefactorauthenticatie-eindpunt van Bambu Lab wijst momenteel verzoeken af. Er is in plaats daarvan een verificatiecode naar uw e-mailadres of telefoon verzonden. Voer deze hieronder in.",
       "incorrect_password": "Bambu Lab heeft het wachtwoord afgewezen. Dit moet het wachtwoord van uw Bambu Lab-account zijn, dat gescheiden is van uw Google-, Apple- of Facebook-wachtwoord. Als u er geen heeft, laat u het wachtwoord leeg om in te loggen met een verificatiecode.",
-      "saved_login_failed": "Bambu Cloud heeft de opgeslagen login voor deze printer niet geaccepteerd. Kies Bambu Lab cloud om opnieuw in te loggen, of Lan Mode om de printer alleen op een lokale verbinding te houden."
+      "saved_login_failed": "Bambu Cloud heeft de opgeslagen login voor deze printer niet geaccepteerd. Kies Bambu Lab cloud om opnieuw in te loggen, of Lan Mode om de printer alleen op een lokale verbinding te houden.",
+      "panda_cannot_connect": "Geen enkel apparaat van dit type antwoordde op dat adres. Controleer het IP-adres of de hostnaam en of deze zich op hetzelfde netwerk bevinden.",
+      "panda_invalid_host": "Voer alleen het IP-adres of de hostnaam in, bijvoorbeeld 192.168.1.50.",
+      "panda_duplicate_host": "Elk Panda-apparaat heeft een eigen adres nodig."
     },
     "step": {
       "init": {
@@ -270,6 +279,26 @@
           "username": "Bambu-account:",
           "credential_source": "Referentiebron:",
           "filament_inventory_interval": "Vernieuwingsinterval voor filamentinventaris (minuten):"
+        }
+      },
+      "panda_devices": {
+        "title": "BIQU Panda-apparaten",
+        "description": "Voer het IP-adres of de hostnaam van elk BIQU Panda-apparaat in om het met deze printer weer te geven en te bedienen. Laat een veld leeg om dat apparaat te ontkoppelen.\n\nDeze apparaten hebben geen wachtwoord op hun lokale verbinding, dus gebruik dit alleen op een netwerk dat u vertrouwt. De Panda Sense Pro wordt niet vermeld omdat deze via MQTT aan Home Assistant zelf rapporteert.",
+        "data": {
+          "panda_breath_host": "Panda Ademkamerverwarmer",
+          "panda_status_host": "Panda Status of Panda Aura licht",
+          "panda_pwr_host": "Panda PWR-stroomschakelaar"
+        },
+        "data_description": {
+          "panda_breath_host": "Bijvoorbeeld 192.168.1.50 of PandaBreath.local",
+          "panda_pwr_host": "Meestal is dit de schakelaar waarop de printer is aangesloten. Als u de stroomuitvoer uitschakelt, wordt de printer uitgeschakeld."
+        }
+      },
+      "account_printers": {
+        "title": "Printers op uw Bambu-account",
+        "description": "Home Assistant controleert uw Bambu-account één keer per dag op printers die nog niet zijn ingesteld, en biedt u onder Ontdekt elke printer aan die u kunt toevoegen.\n\nSchakel dit in om ze in plaats daarvan automatisch toe te voegen, in de cloudmodus met de aanmelding van deze printer. De instelling geldt voor elke printer op dit Bambu-account.",
+        "data": {
+          "auto_add_account_printers": "Voeg automatisch nieuwe printers toe"
         }
       }
     }
@@ -364,17 +393,8 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "Koelingsventilator"
-      },
-      "aux_fan": {
-        "name": "Aux-ventilator"
-      },
       "chamber_fan": {
         "name": "Kamerventilator"
-      },
-      "secondary_aux_fan": {
-        "name": "Secundaire hulpventilator"
       },
       "part_fan": {
         "name": "Gedeeltelijk ventilator"
@@ -451,6 +471,18 @@
       },
       "print_snapshot_interval": {
         "name": "Momentopname-interval afdrukken"
+      },
+      "panda_breath_target_temperature": {
+        "name": "Doeltemperatuur"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "Automatische bedtemperatuurtrigger"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "Droogtemperatuur"
+      },
+      "panda_breath_drying_time": {
+        "name": "Droogtijd"
       }
     },
     "select": {
@@ -475,6 +507,21 @@
         "state": {
           "main": "Hoofdcamera",
           "birdseye": "BirdsEye-camera"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "Lichteffect",
+        "state": {
+          "music": "Muziek",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "Modus",
+        "state": {
+          "auto": "Auto",
+          "always_on": "Altijd aan",
+          "filament_drying": "Drogen van filamenten"
         }
       }
     },
@@ -505,12 +552,6 @@
       },
       "nozzle_temp": {
         "name": "Nozzle-temperatuur"
-      },
-      "aux_fan_speed": {
-        "name": "Snelheid aux-ventilator"
-      },
-      "cooling_fan_speed": {
-        "name": "Snelheid koelventilator"
       },
       "chamber_fan_speed": {
         "name": "Snelheid kamerventilator"
@@ -1021,9 +1062,6 @@
           "laser": "Laser"
         }
       },
-      "secondary_aux_fan_speed": {
-        "name": "Snelheid secundaire hulpventilator"
-      },
       "drying_temperature": {
         "name": "Droogtemperatuur"
       },
@@ -1385,6 +1423,56 @@
       },
       "makerworld_model_sales_income": {
         "name": "Model verkoopinkomsten"
+      },
+      "panda_pwr_voltage": {
+        "name": "Spanning"
+      },
+      "panda_pwr_current": {
+        "name": "Huidig"
+      },
+      "panda_pwr_power": {
+        "name": "Stroom"
+      },
+      "panda_pwr_energy": {
+        "name": "Energie"
+      },
+      "panda_status_printer_state": {
+        "name": "Printerstatus"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "Kamertemperatuur"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "Temperatuur verwarmingselement"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "Resterende droogtijd"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "Status verwarmingssensor",
+        "state": {
+          "ok": "OK",
+          "open_circuit": "Open circuit",
+          "short_circuit": "Kortsluiting"
+        }
+      },
+      "drying_blocked": {
+        "name": "Drogen geblokkeerd door",
+        "state": {
+          "none": "Niets",
+          "task_occupied": "Er wordt een afdruk- of andere taak uitgevoerd",
+          "insufficient_power": "Niet genoeg kracht",
+          "ams_busy": "AMS heeft het druk",
+          "filament_at_ams_outlet": "Er zit filament in de AMS-uitgang",
+          "initiating_drying": "Het drogen begint",
+          "not_supported_in_2d_mode": "Niet beschikbaar in 2D-modus",
+          "drying_in_progress": "Is al aan het drogen",
+          "upgrading": "Firmware-update wordt uitgevoerd",
+          "insufficient_power_need_plugin_power": "Niet genoeg stroom: stekkervoeding nodig",
+          "closing_drying": "Het drogen stopt",
+          "filament_at_ams_outlet_manual_unload": "Filament bevindt zich in de AMS-uitlaat: verwijder het met de hand",
+          "unknown": "Onbekende reden"
+        }
       }
     },
     "camera": {
@@ -1407,6 +1495,21 @@
       },
       "ams_heater_power": {
         "name": "Verwarming vermogen"
+      },
+      "panda_pwr_power_output": {
+        "name": "Vermogen"
+      },
+      "panda_pwr_usb_output": {
+        "name": "USB-uitgang"
+      },
+      "panda_status_idle_light": {
+        "name": "Inactief licht"
+      },
+      "panda_breath_power": {
+        "name": "Verwarming"
+      },
+      "panda_breath_drying": {
+        "name": "Drogen van filamenten"
       }
     },
     "update": {
@@ -1422,7 +1525,9 @@
         "lan": "Lan-modus",
         "makerworld": "MakerWorld-account",
         "ams_heater": "Externe AMS verwarming of droger (smart plug)",
-        "filament_inventory": "Filamentinventaris"
+        "filament_inventory": "Filamentinventaris",
+        "panda_devices": "BIQU Panda-apparaten (Adem, Status, PWR)",
+        "account_printers": "Printers op uw Bambu-account"
       }
     }
   },
@@ -1454,6 +1559,10 @@
     "file_cache_not_persistent": {
       "title": "Mediamap staat niet op permanente opslag",
       "description": "De mediamap `{media_dir}` van Home Assistant staat niet op een gekoppeld volume, dus alles daarin gaat verloren wanneer de container opnieuw wordt gemaakt, bijvoorbeeld om Home Assistant bij te werken. Het afdrukbestand en de timelapse-cache van Bambu Lab worden daarom in plaats daarvan bewaard in `{cache_dir}`, waar het niet wordt weergegeven in de mediabrowser en wordt opgenomen in configuratieback-ups.\n\nOm de cache in de mediamap te behouden, wijst u `{media_dir}` toe aan een map op de host (voor Docker voegt u een volume toe zoals `-v /path/on/host:{media_dir}`) en start u Home Assistant opnieuw. De cache wordt daar automatisch naartoe verplaatst en dit bericht verdwijnt."
+    },
+    "printer_not_on_account": {
+      "title": "{name} staat niet meer op je Bambu-account",
+      "description": "De printer {name} ({serial}) stond niet in de printerlijst van uw Bambu-account. Als je het uit het account hebt verwijderd, verwijder dan de vermelding ervan uit de Bambu Lab-integratie. Als het nog steeds van jou is, controleer dan of het aan hetzelfde account is gekoppeld."
     }
   }
 }

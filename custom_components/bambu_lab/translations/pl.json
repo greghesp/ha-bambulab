@@ -12,7 +12,8 @@
       "event_printer_missing_sdcard": "Brakująca karta SD",
       "event_timelapse_downloaded": "Pobrano timelapse",
       "event_print_layer_changed": "Warstwa wydruku została zmieniona",
-      "event_active_tray_changed": "Zmieniono aktywną tacę"
+      "event_active_tray_changed": "Zmieniono aktywną tacę",
+      "event_print_paused": "Drukowanie wstrzymane"
     }
   },
   "config": {
@@ -143,8 +144,13 @@
           "credential_source": "Źródło uwierzytelnienia:",
           "filament_inventory_interval": "Interwał odświeżania zapasów żarnika (w minutach):"
         }
+      },
+      "account_printer": {
+        "title": "Dodać {name}?",
+        "description": "Drukarka {name} ({model}) znajduje się na koncie Bambu, z którego korzysta już Home Assistant. Dodać go w trybie chmury z tym samym loginem?"
       }
-    }
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "abort": {
@@ -177,7 +183,10 @@
       "cannot_connect_local_unknown": "Nie udało się połączyć. Sprawdź podane ustawienia.",
       "tfa_csrf_fallback": "Punkt końcowy uwierzytelniania dwuskładnikowego Bambu Lab aktualnie odrzuca żądania. Zamiast tego na Twój adres e-mail lub telefon został wysłany kod weryfikacyjny – wpisz go poniżej.",
       "incorrect_password": "Bambu Lab odrzucił hasło. Musi to być hasło do konta Bambu Lab, które jest odrębne od hasła do Google, Apple lub Facebooka. Jeśli go nie masz, pozostaw hasło puste, aby zalogować się przy użyciu kodu weryfikacyjnego.",
-      "saved_login_failed": "Bambu Cloud nie zaakceptował zapisanego loginu dla tej drukarki. Wybierz chmurę Bambu Lab, aby zalogować się ponownie, lub tryb LAN, aby drukarka pozostawała tylko w połączeniu lokalnym."
+      "saved_login_failed": "Bambu Cloud nie zaakceptował zapisanego loginu dla tej drukarki. Wybierz chmurę Bambu Lab, aby zalogować się ponownie, lub tryb LAN, aby drukarka pozostawała tylko w połączeniu lokalnym.",
+      "panda_cannot_connect": "Żadne urządzenie tego typu nie odpowiedziało pod tym adresem. Sprawdź adres IP lub nazwę hosta i czy znajduje się w tej samej sieci.",
+      "panda_invalid_host": "Wpisz tylko adres IP lub nazwę hosta, na przykład 192.168.1.50.",
+      "panda_duplicate_host": "Każde urządzenie Panda potrzebuje własnego adresu."
     },
     "step": {
       "init": {
@@ -270,6 +279,26 @@
           "username": "Konto Bambu:",
           "credential_source": "Źródło uwierzytelnienia:",
           "filament_inventory_interval": "Interwał odświeżania zapasów żarnika (w minutach):"
+        }
+      },
+      "panda_devices": {
+        "title": "Urządzenia BIQU Panda",
+        "description": "Wprowadź adres IP lub nazwę hosta każdego urządzenia BIQU Panda, aby wyświetlać je i sterować nimi za pomocą tej drukarki. Pozostaw pole puste, aby odłączyć to urządzenie.\n\nTe urządzenia nie mają hasła do połączenia lokalnego, więc używaj go tylko w zaufanej sieci. Panda Sense Pro nie znajduje się na liście, ponieważ raportuje do samego Home Assistant poprzez MQTT.",
+        "data": {
+          "panda_breath_host": "Ogrzewacz komory Panda Breath",
+          "panda_status_host": "Lampka statusu Pandy lub Aury Pandy",
+          "panda_pwr_host": "Przełącznik zasilania Panda PWR"
+        },
+        "data_description": {
+          "panda_breath_host": "Na przykład 192.168.1.50 lub PandaBreath.local",
+          "panda_pwr_host": "Zwykle jest to przełącznik, do którego podłączona jest drukarka. Wyłączenie wyjścia zasilania powoduje wyłączenie drukarki."
+        }
+      },
+      "account_printers": {
+        "title": "Drukarki na Twoim koncie Bambu",
+        "description": "Home Assistant raz dziennie sprawdza Twoje konto Bambu pod kątem drukarek, które nie są jeszcze skonfigurowane, i oferuje każdą z nich w sekcji Odkryte do dodania.\n\nWłącz tę opcję, aby zamiast tego dodawać je automatycznie w trybie chmury po zalogowaniu się na tę drukarkę. To ustawienie dotyczy każdej drukarki na tym koncie Bambu.",
+        "data": {
+          "auto_add_account_printers": "Automatycznie dodawaj nowe drukarki"
         }
       }
     }
@@ -364,17 +393,8 @@
       }
     },
     "fan": {
-      "cooling_fan": {
-        "name": "Wentylator chłodzący"
-      },
-      "aux_fan": {
-        "name": "Wentylator pomocniczy"
-      },
       "chamber_fan": {
         "name": "Wentylator obudowy"
-      },
-      "secondary_aux_fan": {
-        "name": "Dodatkowy wentylator pomocniczy"
       },
       "part_fan": {
         "name": "Część fana"
@@ -451,6 +471,18 @@
       },
       "print_snapshot_interval": {
         "name": "Drukuj interwał migawki"
+      },
+      "panda_breath_target_temperature": {
+        "name": "Temperatura docelowa"
+      },
+      "panda_breath_auto_trigger_bed_temperature": {
+        "name": "Wyzwalacz temperatury łóżka w trybie automatycznym"
+      },
+      "panda_breath_drying_temperature": {
+        "name": "Temperatura suszenia"
+      },
+      "panda_breath_drying_time": {
+        "name": "Czas suszenia"
       }
     },
     "select": {
@@ -475,6 +507,21 @@
         "state": {
           "main": "Główny aparat",
           "birdseye": "Kamera BirdsEye"
+        }
+      },
+      "panda_status_light_effect": {
+        "name": "Efekt świetlny",
+        "state": {
+          "music": "Muzyka",
+          "h2d": "H2D"
+        }
+      },
+      "panda_breath_mode": {
+        "name": "Tryb",
+        "state": {
+          "auto": "Automatyczny",
+          "always_on": "Zawsze włączone",
+          "filament_drying": "Suszenie włókien"
         }
       }
     },
@@ -505,12 +552,6 @@
       },
       "nozzle_temp": {
         "name": "Temperatura dyszy"
-      },
-      "aux_fan_speed": {
-        "name": "Prędkość wentylatora pomocniczego"
-      },
-      "cooling_fan_speed": {
-        "name": "Prędkość wentylatora chłodzącego"
       },
       "chamber_fan_speed": {
         "name": "Prędkość wentylatora obudowy"
@@ -1021,9 +1062,6 @@
           "laser": "Laser"
         }
       },
-      "secondary_aux_fan_speed": {
-        "name": "Prędkość dodatkowego wentylatora dodatkowego"
-      },
       "drying_temperature": {
         "name": "Temperatura suszenia"
       },
@@ -1385,6 +1423,56 @@
       },
       "makerworld_model_sales_income": {
         "name": "Modelowy dochód ze sprzedaży"
+      },
+      "panda_pwr_voltage": {
+        "name": "Woltaż"
+      },
+      "panda_pwr_current": {
+        "name": "Aktualny"
+      },
+      "panda_pwr_power": {
+        "name": "Moc"
+      },
+      "panda_pwr_energy": {
+        "name": "Energia"
+      },
+      "panda_status_printer_state": {
+        "name": "Stan drukarki"
+      },
+      "panda_breath_chamber_temperature": {
+        "name": "Temperatura komory"
+      },
+      "panda_breath_heater_temperature": {
+        "name": "Temperatura elementu grzejnego"
+      },
+      "panda_breath_drying_remaining_time": {
+        "name": "Pozostały czas suszenia"
+      },
+      "panda_breath_heater_sensor_status": {
+        "name": "Stan czujnika nagrzewnicy",
+        "state": {
+          "ok": "OK",
+          "open_circuit": "Obwód otwarty",
+          "short_circuit": "Zwarcie"
+        }
+      },
+      "drying_blocked": {
+        "name": "Suszenie zablokowane przez",
+        "state": {
+          "none": "Nic",
+          "task_occupied": "Trwa drukowanie lub inne zadanie",
+          "insufficient_power": "Za mało mocy",
+          "ams_busy": "AMS jest zajęty",
+          "filament_at_ams_outlet": "Filament znajduje się w gniazdku AMS",
+          "initiating_drying": "Rozpoczyna się suszenie",
+          "not_supported_in_2d_mode": "Niedostępne w trybie 2D",
+          "drying_in_progress": "Już suszę",
+          "upgrading": "Trwa aktualizacja oprogramowania sprzętowego",
+          "insufficient_power_need_plugin_power": "Za mało mocy: potrzebne zasilanie z wtyczki",
+          "closing_drying": "Suszenie zostaje zatrzymane",
+          "filament_at_ams_outlet_manual_unload": "Filament znajduje się w wylocie AMS: wyładuj go ręcznie",
+          "unknown": "Nieznany powód"
+        }
       }
     },
     "camera": {
@@ -1407,6 +1495,21 @@
       },
       "ams_heater_power": {
         "name": "Moc grzejnika"
+      },
+      "panda_pwr_power_output": {
+        "name": "Moc wyjściowa"
+      },
+      "panda_pwr_usb_output": {
+        "name": "Wyjście USB"
+      },
+      "panda_status_idle_light": {
+        "name": "Światło bezczynności"
+      },
+      "panda_breath_power": {
+        "name": "Podgrzewacz"
+      },
+      "panda_breath_drying": {
+        "name": "Suszenie włókien"
       }
     },
     "update": {
@@ -1422,7 +1525,9 @@
         "lan": "Tryb Lan",
         "makerworld": "Konto MakerWorld",
         "ams_heater": "Zewnętrzny grzejnik lub suszarka AMS (inteligentna wtyczka)",
-        "filament_inventory": "Inwentarz włókien"
+        "filament_inventory": "Inwentarz włókien",
+        "panda_devices": "Urządzenia BIQU Panda (Breath, Status, PWR)",
+        "account_printers": "Drukarki na Twoim koncie Bambu"
       }
     }
   },
@@ -1454,6 +1559,10 @@
     "file_cache_not_persistent": {
       "title": "Folder multimediów nie znajduje się w pamięci trwałej",
       "description": "Folder multimediów Home Assistant `{media_dir}` nie znajduje się na zamontowanym woluminie, więc wszystko, co się w nim znajduje, zostanie utracone po ponownym utworzeniu kontenera, na przykład w celu aktualizacji Home Assistant. Dlatego plik wydruku Bambu Lab i pamięć podręczna timelapse są przechowywane w `{cache_dir}`, gdzie nie są wyświetlane w przeglądarce multimediów i są uwzględniane w kopiach zapasowych konfiguracji.\n\nAby zachować pamięć podręczną w folderze multimediów, zmapuj `{media_dir}` do folderu na hoście (w przypadku Dockera dodaj wolumin taki jak `-v /path/on/host:{media_dir}`) i uruchom ponownie Home Assistant. Pamięć podręczna zostanie tam przeniesiona automatycznie, a komunikat zostanie usunięty."
+    },
+    "printer_not_on_account": {
+      "title": "{name} nie jest już na Twoim koncie Bambu",
+      "description": "Drukarki {name} ({serial}) nie było na liście drukarek na Twoim koncie Bambu. Jeżeli usunąłeś go z konta, usuń jego wpis z integracji Bambu Lab. Jeśli nadal należy do Ciebie, sprawdź, czy jest powiązany z tym samym kontem."
     }
   }
 }

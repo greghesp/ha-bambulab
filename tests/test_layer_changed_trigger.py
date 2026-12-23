@@ -12,10 +12,20 @@ pytest.importorskip("homeassistant")
 
 from custom_components.bambu_lab.const import DOMAIN
 from custom_components.bambu_lab.coordinator import BambuDataUpdateCoordinator
-from custom_components.bambu_lab.device_trigger import TRIGGER_SCHEMA, TRIGGER_TYPES, async_get_triggers
+from custom_components.bambu_lab.device_trigger import (
+    TRIGGER_SCHEMA,
+    TRIGGER_TYPES,
+    async_get_triggers,
+)
 
 EVENT = "event_print_layer_changed"
-TRANSLATIONS = Path(__file__).parents[1] / "custom_components" / "bambu_lab" / "translations" / "en.json"
+TRANSLATIONS = (
+    Path(__file__).parents[1]
+    / "custom_components"
+    / "bambu_lab"
+    / "translations"
+    / "en.json"
+)
 
 
 @pytest.fixture
@@ -42,7 +52,13 @@ def test_event_carries_the_layer(coordinator):
     BambuDataUpdateCoordinator.event_handler_internal(coordinator, EVENT)
     coordinator._hass.bus.async_fire.assert_called_once_with(
         f"{DOMAIN}_event",
-        {"device_id": "device-id", "name": "Printer", "type": EVENT, "layer": 5, "total_layers": 70},
+        {
+            "device_id": "device-id",
+            "name": "Printer",
+            "type": EVENT,
+            "layer": 5,
+            "total_layers": 70,
+        },
     )
 
 
@@ -62,5 +78,7 @@ def test_event_is_skipped_before_device_is_registered(coordinator):
 
 
 def test_every_trigger_has_an_english_name():
-    names = json.loads(TRANSLATIONS.read_text(encoding="utf-8"))["device_automation"]["trigger_type"]
+    names = json.loads(TRANSLATIONS.read_text(encoding="utf-8"))["device_automation"][
+        "trigger_type"
+    ]
     assert set(names) == TRIGGER_TYPES

@@ -2,6 +2,7 @@
 
 Run in a Home Assistant Python environment; skips when Home Assistant is absent.
 """
+
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -19,16 +20,29 @@ DEVELOPER_MODE_ON = {"flag3": 0x228F}
 
 @pytest.fixture
 def coordinator(monkeypatch):
-    for registry in (coordinator_module.device_registry, coordinator_module.issue_registry):
+    for registry in (
+        coordinator_module.device_registry,
+        coordinator_module.issue_registry,
+    ):
         monkeypatch.setattr(registry, "async_get", MagicMock())
-    monkeypatch.setattr(coordinator_module.device_registry, "async_entries_for_config_entry", lambda *_: [])
+    monkeypatch.setattr(
+        coordinator_module.device_registry,
+        "async_entries_for_config_entry",
+        lambda *_: [],
+    )
 
     coordinator = object.__new__(BambuDataUpdateCoordinator)
     coordinator._shutdown = False
     coordinator._controls_set_up = False
+    # event_printer_ready stops listening for the printer's address announcements.
+    coordinator._listening_for_printer = False
+    coordinator._announcement_listener = None
     coordinator._hass = coordinator.hass = MagicMock()
     coordinator.config_entry = SimpleNamespace(
-        entry_id="entry", data={"serial": "TESTSERIAL", "device_type": "A1MINI"}, options={})
+        entry_id="entry",
+        data={"serial": "TESTSERIAL", "device_type": "A1MINI"},
+        options={},
+    )
     coordinator.client = MagicMock()
     coordinator.client.get_device().ams.data = {}
     coordinator._reinitialize_sensors = MagicMock()
@@ -58,7 +72,9 @@ def test_turning_developer_mode_off_rebuilds_the_entities(coordinator, print_fun
     coordinator._reinitialize_sensors.assert_called_once_with()
 
 
-def test_startup_with_developer_mode_off_sets_up_the_entities_once(coordinator, print_fun):
+def test_startup_with_developer_mode_off_sets_up_the_entities_once(
+    coordinator, print_fun
+):
     print_fun.print_update(DEVELOPER_MODE_OFF)
     coordinator.event_handler_internal("event_printer_ready")
 

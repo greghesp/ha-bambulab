@@ -4,6 +4,7 @@ Translation findings, including missing/stale keys and placeholder errors, are
 informational warnings and do not block merging. Reports are deterministic and
 overwritten on each run. Source translations are never modified.
 """
+
 import glob
 import json
 import os
@@ -11,14 +12,21 @@ import sys
 from string import Formatter
 
 TRANSLATIONS_DIR = os.path.normpath(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
-                 "custom_components", "bambu_lab", "translations")
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "..",
+        "custom_components",
+        "bambu_lab",
+        "translations",
+    )
 )
 
 # Marker so the workflow's comment step can find-and-update its own previous
 # comment on later pushes, instead of piling up a new one each time.
 COMMENT_MARKER = "<!-- translation-parity-check -->"
-COMMENT_OUTPUT_PATH = os.environ.get("COMMENT_OUTPUT_PATH", "translation_parity_comment.md")
+COMMENT_OUTPUT_PATH = os.environ.get(
+    "COMMENT_OUTPUT_PATH", "translation_parity_comment.md"
+)
 
 
 def flatten(d, prefix=""):
@@ -56,7 +64,9 @@ def placeholder_errors(english, translated):
             continue
         if key not in translated:
             if expected:
-                errors[key] = f"missing translation with placeholders {sorted(expected)}"
+                errors[key] = (
+                    f"missing translation with placeholders {sorted(expected)}"
+                )
             continue
         if not isinstance(translated[key], str):
             errors[key] = "translation must be a string"
@@ -73,7 +83,9 @@ def placeholder_errors(english, translated):
 
 def build_markdown(summary_rows, any_drift):
     if not any_drift:
-        return "## Translation parity\n\nAll locales match `en.json`. :white_check_mark:\n"
+        return (
+            "## Translation parity\n\nAll locales match `en.json`. :white_check_mark:\n"
+        )
 
     lines = [
         "## Translation parity",
@@ -84,7 +96,9 @@ def build_markdown(summary_rows, any_drift):
         "| --- | --- | --- | --- |",
     ]
     for filename, missing, extra, errors in summary_rows:
-        lines.append(f"| `{filename}` | {len(missing)} | {len(extra)} | {len(errors)} |")
+        lines.append(
+            f"| `{filename}` | {len(missing)} | {len(extra)} | {len(errors)} |"
+        )
     for filename, _, _, errors in summary_rows:
         for key, message in errors.items():
             lines.append(f"\n- `{filename}:{key}`: {message}")
@@ -116,7 +130,7 @@ def main():
         other_keys = set(translated)
 
         missing = sorted(en_keys - other_keys)  # in en.json, not in this locale
-        extra = sorted(other_keys - en_keys)    # in this locale, not in en.json (stale)
+        extra = sorted(other_keys - en_keys)  # in this locale, not in en.json (stale)
         errors = placeholder_errors(english, translated)
 
         if not missing and not extra and not errors:
@@ -126,16 +140,22 @@ def main():
         summary_rows.append((filename, missing, extra, errors))
 
         if missing:
-            print(f"::warning file={os.path.relpath(filepath)}::"
-                  f"{filename} is missing {len(missing)} key(s) present in en.json: "
-                  f"{', '.join(missing[:5])}{', ...' if len(missing) > 5 else ''}")
+            print(
+                f"::warning file={os.path.relpath(filepath)}::"
+                f"{filename} is missing {len(missing)} key(s) present in en.json: "
+                f"{', '.join(missing[:5])}{', ...' if len(missing) > 5 else ''}"
+            )
         if extra:
-            print(f"::warning file={os.path.relpath(filepath)}::"
-                  f"{filename} has {len(extra)} stale key(s) no longer in en.json: "
-                  f"{', '.join(extra[:5])}{', ...' if len(extra) > 5 else ''}")
+            print(
+                f"::warning file={os.path.relpath(filepath)}::"
+                f"{filename} has {len(extra)} stale key(s) no longer in en.json: "
+                f"{', '.join(extra[:5])}{', ...' if len(extra) > 5 else ''}"
+            )
         for key, message in errors.items():
-            print(f"::warning file={os.path.relpath(filepath)}::"
-                  f"{filename}:{key}: {message}")
+            print(
+                f"::warning file={os.path.relpath(filepath)}::"
+                f"{filename}:{key}: {message}"
+            )
 
     markdown = build_markdown(summary_rows, any_drift)
 

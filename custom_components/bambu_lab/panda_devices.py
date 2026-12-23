@@ -95,9 +95,16 @@ def async_update_panda_device(coordinator, kind: str) -> None:
     if client is None:
         return
     dev_reg = device_registry.async_get(coordinator.hass)
-    device = dev_reg.async_get_device(
-        identifiers={device_identifier(coordinator, kind)}
-    )
+    identifier = device_identifier(coordinator, kind)
+    if hasattr(dev_reg, "async_get_device_by_identifier"):
+        device = dev_reg.async_get_device_by_identifier(
+            identifier, config_entry_id=coordinator.config_entry.entry_id
+        )
+    else:
+        device = dev_reg.async_get_device(
+            identifiers={identifier},
+            config_entry_id=coordinator.config_entry.entry_id,
+        )
     if device is None:
         return
     changes = {}
@@ -121,9 +128,16 @@ def async_setup_panda_devices(
     for kind, spec in PANDA_KINDS.items():
         host = str(entry.options.get(spec.option, "") or "").strip()
         if not host:
-            device = dev_reg.async_get_device(
-                identifiers={device_identifier(coordinator, kind)}
-            )
+            identifier = device_identifier(coordinator, kind)
+            if hasattr(dev_reg, "async_get_device_by_identifier"):
+                device = dev_reg.async_get_device_by_identifier(
+                    identifier, config_entry_id=entry.entry_id
+                )
+            else:
+                device = dev_reg.async_get_device(
+                    identifiers={identifier},
+                    config_entry_id=entry.entry_id,
+                )
             if device is not None:
                 dev_reg.async_remove_device(device.id)
             continue

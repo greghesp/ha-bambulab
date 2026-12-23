@@ -6,6 +6,7 @@ it on later has to trigger another look.
 
 Optional entity checks: run in a Home Assistant Python environment.
 """
+
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -26,8 +27,8 @@ class _Harness:
 
     def __init__(self, rtsp_url: str | None) -> None:
         self.provider = MagicMock()
-        self.provider.async_is_supported.side_effect = (
-            lambda source: source.startswith("rtsps:")
+        self.provider.async_is_supported.side_effect = lambda source: source.startswith(
+            "rtsps:"
         )
         self.provider.async_register_camera = AsyncMock()
         self.provider.async_unregister_camera = AsyncMock()

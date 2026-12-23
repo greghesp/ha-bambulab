@@ -1,4 +1,5 @@
 """P1P printers fitted with the P1S upgrade kit report it via home_flag bits."""
+
 from unittest.mock import MagicMock
 
 from pybambu.const import Home_Flag_Values

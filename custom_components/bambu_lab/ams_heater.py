@@ -9,6 +9,7 @@ using the AMS's own humidity and temperature readings.
 It deliberately has no Home Assistant imports so it can be unit tested in the
 lightweight test suite.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -70,7 +71,7 @@ def _to_float(raw) -> float | None:
         return None
     try:
         return float(raw)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -97,7 +98,9 @@ def normalize_temperature(raw) -> float | None:
     return value
 
 
-def _runtime_exceeded(settings: HeaterSettings, heater_on: bool, on_for_hours: float) -> bool:
+def _runtime_exceeded(
+    settings: HeaterSettings, heater_on: bool, on_for_hours: float
+) -> bool:
     if settings.max_runtime_hours <= 0:
         return False
     return heater_on and on_for_hours >= settings.max_runtime_hours
@@ -122,7 +125,10 @@ def decide(
         return HeaterDecision(False, REASON_PRINTER_OFFLINE)
     if reading.humidity is None:
         return HeaterDecision(False, REASON_NO_HUMIDITY)
-    if reading.temperature is not None and reading.temperature >= settings.max_temperature:
+    if (
+        reading.temperature is not None
+        and reading.temperature >= settings.max_temperature
+    ):
         return HeaterDecision(False, REASON_OVER_TEMPERATURE)
     if locked_out or _runtime_exceeded(settings, heater_on, on_for_hours):
         return HeaterDecision(False, REASON_MAX_RUNTIME)
@@ -133,6 +139,12 @@ def decide(
     return HeaterDecision(heater_on, REASON_HOLDING)
 
 
-def should_clear_lockout(settings: HeaterSettings, reading: HeaterReading, locked_out: bool) -> bool:
+def should_clear_lockout(
+    settings: HeaterSettings, reading: HeaterReading, locked_out: bool
+) -> bool:
     """A max-runtime lockout ends once the AMS has dried to the off threshold."""
-    return locked_out and reading.humidity is not None and reading.humidity <= settings.humidity_off
+    return (
+        locked_out
+        and reading.humidity is not None
+        and reading.humidity <= settings.humidity_off
+    )
