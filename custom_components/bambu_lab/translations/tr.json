@@ -352,6 +352,12 @@
       },
       "right_extruder_filament_state": {
         "name": "Sağ ekstrüder filamenti"
+      },
+      "fire_extinguisher_connected": {
+        "name": "Yangın söndürücü"
+      },
+      "fire_extinguisher_problem": {
+        "name": "Yangın söndürücü hatası"
       }
     },
     "button": {
@@ -1473,6 +1479,39 @@
           "filament_at_ams_outlet_manual_unload": "Filament AMS çıkışında: elle boşaltın",
           "unknown": "Bilinmeyen sebep"
         }
+      },
+      "laser_task_type": {
+        "name": "Görev türü",
+        "state": {
+          "laser_job": "Lazer işi",
+          "calibration": "Kalibrasyon",
+          "idle": "Boşta",
+          "unknown": "Bilinmiyor"
+        }
+      },
+      "laser_stage_progress": {
+        "name": "Aşama ilerlemesi"
+      },
+      "laser_stage_remaining_time": {
+        "name": "Kalan etap süresi"
+      },
+      "laser_exhaust_fan": {
+        "name": "Egzoz fanı"
+      },
+      "water_cooling_state": {
+        "name": "Su soğutma durumu"
+      },
+      "water_temperature": {
+        "name": "Su sıcaklığı"
+      },
+      "water_flow_rate": {
+        "name": "Su akış hızı"
+      },
+      "water_level": {
+        "name": "Su seviyesi"
+      },
+      "laser_power_rating": {
+        "name": "Lazer gücü derecesi"
       }
     },
     "camera": {

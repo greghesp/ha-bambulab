@@ -352,6 +352,12 @@
       },
       "p1s_upgrade_installed": {
         "name": "Установлен комплект обновления P1S"
+      },
+      "fire_extinguisher_connected": {
+        "name": "Огнетушитель"
+      },
+      "fire_extinguisher_problem": {
+        "name": "Ошибка огнетушителя"
       }
     },
     "button": {
@@ -1473,6 +1479,39 @@
           "filament_at_ams_outlet_manual_unload": "Нить накала находится в розетке AMS: выньте ее вручную.",
           "unknown": "Неизвестная причина"
         }
+      },
+      "laser_task_type": {
+        "name": "Тип задачи",
+        "state": {
+          "laser_job": "Лазерная работа",
+          "calibration": "Калибровка",
+          "idle": "Праздный",
+          "unknown": "Неизвестный"
+        }
+      },
+      "laser_stage_progress": {
+        "name": "Прогресс этапа"
+      },
+      "laser_stage_remaining_time": {
+        "name": "Оставшееся время этапа"
+      },
+      "laser_exhaust_fan": {
+        "name": "Вытяжной вентилятор"
+      },
+      "water_cooling_state": {
+        "name": "Состояние водяного охлаждения"
+      },
+      "water_temperature": {
+        "name": "Температура воды"
+      },
+      "water_flow_rate": {
+        "name": "Расход воды"
+      },
+      "water_level": {
+        "name": "Уровень воды"
+      },
+      "laser_power_rating": {
+        "name": "Номинальная мощность лазера"
       }
     },
     "camera": {
