@@ -52,7 +52,7 @@ class _ProcessorServices:
         return self.answers.get(domain)
 
 
-def _make_coordinator(services, client=None, domains=None):
+def _make_coordinator(services, client=None, domains=None, local_mqtt=True):
     """A coordinator driven off a worker thread, the way the client calls it."""
     loop = asyncio.new_event_loop()
     loop_thread = threading.Thread(target=loop.run_forever, daemon=True)
@@ -60,6 +60,7 @@ def _make_coordinator(services, client=None, domains=None):
     coordinator = object.__new__(BambuDataUpdateCoordinator)
     coordinator.hass = SimpleNamespace(services=services, loop=loop, data={})
     coordinator._last_rewrite_error = None
+    coordinator._local_mqtt = local_mqtt
     coordinator._payload_processor_domains = (
         list(domains) if domains is not None else sorted(services.answers)
     )
@@ -92,7 +93,13 @@ def _call(coordinator, loop, loop_thread, payload, to_printer=True, stop=True):
     return outcome.result()
 
 
-def _run(services, domains=None, payload='{"print": {"layer": 1}}', to_printer=True):
+def _run(
+    services,
+    domains=None,
+    payload='{"print": {"layer": 1}}',
+    to_printer=True,
+    local_mqtt=True,
+):
     """Call _rewrite_payload with a stand-in services object.
 
     Returns (published, handled, services): what the coordinator sent to the client.
@@ -104,7 +111,7 @@ def _run(services, domains=None, payload='{"print": {"layer": 1}}', to_printer=T
         handle_received=handled.append,
     )
     coordinator, loop, loop_thread = _make_coordinator(
-        services, client=client, domains=domains
+        services, client=client, domains=domains, local_mqtt=local_mqtt
     )
     _call(coordinator, loop, loop_thread, payload, to_printer)
     return published, handled, services
@@ -129,6 +136,7 @@ def _failing_coordinator(error, domains=("aaa",)):
         services=SimpleNamespace(async_call=fail), loop=loop
     )
     coordinator._last_rewrite_error = None
+    coordinator._local_mqtt = True
     coordinator._payload_processor_domains = list(domains)
     coordinator.client = SimpleNamespace(
         _serial="TESTSERIAL",
@@ -171,6 +179,19 @@ def test_no_processor_service_sends_the_original_to_the_client():
 
     assert published == ['{"print": {"layer": 1}}']
     assert handled == []
+
+
+def test_without_local_mqtt_the_processors_are_skipped():
+    services = _ProcessorServices(
+        answers={"aaa": {"payload": '{"print": {"layer": 2}}'}}
+    )
+
+    published, handled, _ = _run(services, local_mqtt=False)
+
+    # The proxy is the client's own, so skipping the processors must still deliver.
+    assert published == ['{"print": {"layer": 1}}']
+    assert handled == []
+    assert services.calls == []
 
 
 def test_a_modified_answer_is_what_goes_to_the_client():

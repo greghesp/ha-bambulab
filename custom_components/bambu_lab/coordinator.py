@@ -217,6 +217,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # Cached domains offering the bambu_lab_process_mqtt_payload service, refreshed
         # at startup and on service_registered/service_removed, see _discover_payload_processors.
         self._payload_processor_domains: list[str] = []
+        # Whether this entry talks to the printer's own MQTT broker directly. Processors
+        # only see payloads over local MQTT; see _rewrite_payload.
+        self._local_mqtt = bool(config.get("local_mqtt", False))
         self.client.set_json_proxy(self._rewrite_payload)
         remove_legacy_makerworld_device(hass, entry)
         remove_legacy_filament_inventory_entity(hass, entry)
@@ -297,8 +300,11 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         _process_with_processors for what each one sees and what happens to its
         answer. When no processor has an answer - none registered, unhappy, slow, or
         declining - the coordinator sends the original payload to the client itself.
+
+        Payloads through the Bambu Cloud broker are not offered to processors. The integration
+        must be configured for local mqtt to enable this feature.
         """
-        if not self._payload_processor_domains:
+        if not self._payload_processor_domains or not self._local_mqtt:
             self._deliver_text(payload, to_printer)
             return
 
