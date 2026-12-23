@@ -154,46 +154,27 @@ def migrate_other_legacy_file_caches(
     migrate_other_legacy_caches(legacy_cache_root(hass.config.config_dir), root, skip)
 
 
-def _valid_answers(result) -> list[dict]:
-    """The well-formed answer dicts in a processor's response, in order.
+def _valid_answer(result):
+    """The modified payload in a processor's response, or None.
 
-    A response carries "payloads": a list of answer dicts. A "modified" or "added"
-    answer carries a JSON string payload under "payload"; an "added" answer also
-    carries "to_printer", a bool saying which way it goes, since a payload a processor
-    adds to a report may well have to go to the printer. "unchanged" is the payload
-    the processor saw, carried under nothing. Anything else - an unknown kind,
-    malformed text - is dropped one answer at a time, with an error.
+    A response carries an optional "payload": a JSON string the processor wants in
+    place of the one it was offered. Anything else - malformed text, something that
+    is not JSON - is treated as no modification, with an error.
     """
-    answers = (result or {}).get("payloads")
-    if not isinstance(answers, list):
-        return []
-    valid = []
-    for answer in answers:
-        if not isinstance(answer, dict):
-            continue
-        kind = answer.get("kind")
-        if kind not in ("modified", "added", "unchanged"):
-            LOGGER.error(f"Payload processor returned an unknown answer (kind {kind})")
-            continue
-        if kind == "unchanged":
-            valid.append(answer)
-            continue
-        if kind == "added" and not isinstance(answer.get("to_printer"), bool):
-            LOGGER.error(
-                f"Payload processor returned an {kind} answer without to_printer"
-            )
-            continue
-        text = answer.get("payload")
-        if not isinstance(text, str):
-            LOGGER.error(f"Payload processor returned a {kind} answer without text")
-            continue
-        try:
-            json.loads(text)
-        except ValueError:
-            LOGGER.error("Payload processor returned something that is not JSON")
-            continue
-        valid.append(answer)
-    return valid
+    if not isinstance(result, dict):
+        return None
+    text = result.get("payload")
+    if text is None:
+        return None
+    if not isinstance(text, str):
+        LOGGER.error("Payload processor returned an answer without text")
+        return None
+    try:
+        json.loads(text)
+    except ValueError:
+        LOGGER.error("Payload processor returned something that is not JSON")
+        return None
+    return text
 
 
 class BambuDataUpdateCoordinator(DataUpdateCoordinator):
@@ -314,11 +295,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         event loop and awaited with its own timeout: a slow or unhappy processor must never
         stall MQTT traffic. Processors are called in domain order; see
         _process_with_processors for what each one sees and what happens to its
-        answers. When no processor has an answer - none registered, unhappy, slow, or
+        answer. When no processor has an answer - none registered, unhappy, slow, or
         declining - the coordinator sends the original payload to the client itself.
-
-        Only the original payload and the modified version of it travel down the
-        chain: a processor's "added" answer never reaches the other processors.
         """
         if not self._payload_processor_domains:
             self._deliver_text(payload, to_printer)
@@ -326,11 +304,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
 
         # The payload in flight.
         current = payload
-        # Added answers a processor produced; delivered at the end, they are never
-        # offered to the remaining processors.
-        extras: list[tuple[str, bool]] = []
         for domain in self._payload_processor_domains:
-            outcome = self._process_with_processors(domain, current, to_printer, extras)
+            outcome = self._process_with_processors(domain, current, to_printer)
             if outcome is None:
                 # The payload was passed straight to the client (a processor failed
                 # or timed out); the chain ends here.
@@ -338,20 +313,17 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             current = outcome
         else:
             self._deliver_text(current, to_printer)
-        for text, direction in extras:
-            self._deliver_text(text, direction)
 
     def _process_with_processors(
-        self, domain: str, payload: str, to_printer: bool, extras
+        self, domain: str, payload: str, to_printer: bool
     ):
         """Offer the payload to one processor.
 
-        Returns the payload for the chain to continue with; a failed or timing-out
-        processor delivers the payload it was offered to the client itself and
-        returns None, ending the chain. "Added" answers are collected into extras
-        for the coordinator to deliver: they never travel down the chain to the
-        other processors. Processors are called with the printer's serial so a service
-        serving several printers can tell whose payload it is.
+        Returns the modified payload for the chain to continue with, or the payload
+        unchanged when the processor declines; a failed or timing-out processor
+        delivers the payload it was offered to the client itself and returns None,
+        ending the chain. Processors are called with the printer's serial so a
+        service serving several printers can tell whose payload it is.
         """
 
         async def call_processor():
@@ -398,19 +370,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             self._deliver_text(payload, to_printer)
             return None
 
-        for answer in _valid_answers(result):
-            kind = answer["kind"]
-            if kind == "added":
-                # Added alongside the payload the processor saw, and in whichever
-                # direction the processor wants: it need not match the payload it was
-                # offered, so a processor answering a report can add a command for the
-                # printer.
-                extras.append((answer["payload"], answer["to_printer"]))
-            elif kind == "modified":
-                # The version the chain continues with.
-                payload = answer["payload"]
-            # "unchanged": the payload stays as the chain has it.
-        return payload
+        modified = _valid_answer(result)
+        return modified if modified is not None else payload
 
     def _deliver_text(self, payload: str, to_printer: bool) -> None:
         """Deliver a payload to the client: to the printer, or as if the printer sent it."""

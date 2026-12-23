@@ -2,10 +2,9 @@
 
 Payload processors are any integration's bambu_lab_process_mqtt_payload service. They are
 called serially, each only ever seeing the original payload or the modified version the
-previous processors returned; their "added" answers never travel down the chain. An
-"added" answer is delivered in whichever direction it names, which need not be the one
-its payload was travelling. When no processor answers (none registered, unhappy, slow,
-or declining) the printer's own payload goes on unchanged.
+previous processors returned. A processor answers with an optional "payload": the
+replacement for the payload it was offered. When no processor answers (none registered,
+unhappy, slow, or declining) the printer's own payload goes on unchanged.
 """
 
 import asyncio
@@ -140,7 +139,7 @@ def _failing_coordinator(error, domains=("aaa",)):
 
 
 def test_an_outgoing_payload_is_marked_as_such_to_the_processors():
-    services = _ProcessorServices(answers={"aaa": {"payloads": []}})
+    services = _ProcessorServices(answers={"aaa": {}})
 
     _run(services, to_printer=True)
     _run(services, to_printer=False)
@@ -176,11 +175,7 @@ def test_no_processor_service_sends_the_original_to_the_client():
 
 def test_a_modified_answer_is_what_goes_to_the_client():
     services = _ProcessorServices(
-        answers={
-            "aaa": {
-                "payloads": [{"kind": "modified", "payload": '{"print": {"layer": 2}}'}]
-            }
-        }
+        answers={"aaa": {"payload": '{"print": {"layer": 2}}'}}
     )
 
     published, handled, _ = _run(services)
@@ -191,11 +186,7 @@ def test_a_modified_answer_is_what_goes_to_the_client():
 
 def test_a_from_printer_answer_is_fed_straight_back_into_the_client():
     services = _ProcessorServices(
-        answers={
-            "aaa": {
-                "payloads": [{"kind": "modified", "payload": '{"print": {"layer": 5}}'}]
-            }
-        }
+        answers={"aaa": {"payload": '{"print": {"layer": 5}}'}}
     )
 
     published, handled, _ = _run(services, to_printer=False)
@@ -206,7 +197,7 @@ def test_a_from_printer_answer_is_fed_straight_back_into_the_client():
     assert handled[0].topic == "device/TESTSERIAL/report"
 
 
-@pytest.mark.parametrize("result", [{"payloads": []}, {}, None])
+@pytest.mark.parametrize("result", [{}, None])
 def test_a_processor_that_declines_sends_the_original_to_the_client(result):
     published, handled, _ = _run(_ProcessorServices(answers={"aaa": result}))
 
@@ -214,7 +205,7 @@ def test_a_processor_that_declines_sends_the_original_to_the_client(result):
     assert handled == []
 
 
-@pytest.mark.parametrize("result", [{"payloads": []}, {}, None])
+@pytest.mark.parametrize("result", [{}, None])
 def test_a_declining_processor_sends_the_original_back_for_from_printer_payloads(
     result,
 ):
@@ -228,9 +219,7 @@ def test_a_declining_processor_sends_the_original_back_for_from_printer_payloads
 
 
 def test_a_non_json_answer_falls_back_to_the_original():
-    services = _ProcessorServices(
-        answers={"aaa": {"payloads": [{"kind": "modified", "payload": "not json"}]}}
-    )
+    services = _ProcessorServices(answers={"aaa": {"payload": "not json"}})
 
     published, _, _ = _run(services)
 
@@ -294,12 +283,8 @@ def test_an_error_that_changes_and_changes_back_is_logged_each_time(monkeypatch)
 def test_processors_are_called_in_domain_order_chaining_the_modifications():
     services = _ProcessorServices(
         answers={
-            "bbb": {
-                "payloads": [{"kind": "modified", "payload": '{"print": {"layer": 3}}'}]
-            },
-            "aaa": {
-                "payloads": [{"kind": "modified", "payload": '{"print": {"layer": 2}}'}]
-            },
+            "bbb": {"payload": '{"print": {"layer": 3}}'},
+            "aaa": {"payload": '{"print": {"layer": 2}}'},
         }
     )
 
@@ -314,10 +299,8 @@ def test_processors_are_called_in_domain_order_chaining_the_modifications():
 def test_a_declining_processor_leaves_the_modified_payload_for_the_next_one():
     services = _ProcessorServices(
         answers={
-            "aaa": {
-                "payloads": [{"kind": "modified", "payload": '{"print": {"layer": 2}}'}]
-            },
-            "bbb": {"payloads": []},
+            "aaa": {"payload": '{"print": {"layer": 2}}'},
+            "bbb": {},
         }
     )
 
@@ -330,138 +313,22 @@ def test_a_declining_processor_leaves_the_modified_payload_for_the_next_one():
 def test_an_unchanged_payload_is_offered_to_the_next_processors():
     services = _ProcessorServices(
         answers={
-            "aaa": {
-                "payloads": [
-                    {"kind": "unchanged"},
-                    {
-                        "kind": "added",
-                        "to_printer": True,
-                        "payload": '{"info": {"seen": 1}}',
-                    },
-                ]
-            },
-            "bbb": {
-                "payloads": [
-                    {"kind": "modified", "payload": '{"print": {"layer": 43}}'}
-                ]
-            },
+            "aaa": {},
+            "bbb": {"payload": '{"print": {"layer": 43}}'},
         }
     )
 
     published, _, _ = _run(services)
 
-    # The unchanged answer leaves the payload as aaa saw it; bbb modifies it.
+    # The declining answer leaves the payload as aaa saw it; bbb modifies it.
     assert services.calls[1][1]["payload"] == '{"print": {"layer": 1}}'
-    assert sorted(published) == sorted(
-        ['{"print": {"layer": 43}}', '{"info": {"seen": 1}}']
-    )
-
-
-def test_an_added_payload_is_delivered_and_not_passed_to_other_processors():
-    services = _ProcessorServices(
-        answers={
-            "aaa": {
-                "payloads": [
-                    {"kind": "modified", "payload": '{"print": {"layer": 2}}'},
-                    {
-                        "kind": "added",
-                        "to_printer": True,
-                        "payload": '{"info": {"added": 1}}',
-                    },
-                ]
-            },
-            "bbb": {"payloads": []},
-        }
-    )
-
-    published, _, _ = _run(services)
-
-    # bbb only saw the modified payload, never the added one.
-    assert services.calls[1][1]["payload"] == '{"print": {"layer": 2}}'
-    assert sorted(published) == sorted(
-        ['{"print": {"layer": 2}}', '{"info": {"added": 1}}']
-    )
-
-
-def test_an_added_payload_can_go_the_other_way_from_the_payload_it_was_offered():
-    services = _ProcessorServices(
-        answers={
-            "aaa": {
-                "payloads": [
-                    {
-                        "kind": "added",
-                        "to_printer": True,
-                        "payload": '{"print": {"command": "start"}}',
-                    },
-                ]
-            },
-        }
-    )
-
-    published, handled, services2 = _run(services, to_printer=False)
-
-    # A report from the printer could produce a command for the printer.
-    assert services2.calls[0][1]["to_printer"] is False
-    assert published == ['{"print": {"command": "start"}}']
-    # The report itself still goes on, unmodified.
-    assert len(handled) == 1
-
-
-def test_an_added_answer_without_a_direction_is_dropped(monkeypatch):
-    services = _ProcessorServices(
-        answers={
-            "aaa": {
-                "payloads": [
-                    {"kind": "added", "payload": '{"info": {"added": 1}}'},
-                    {"kind": "modified", "payload": '{"print": {"layer": 2}}'},
-                ]
-            },
-        }
-    )
-    errors: list[str] = []
-    monkeypatch.setattr(
-        "custom_components.bambu_lab.coordinator.LOGGER.error",
-        lambda message, *args: errors.append(message % args if args else message),
-    )
-
-    published, handled, _ = _run(services)
-
-    assert published == ['{"print": {"layer": 2}}']
-    assert handled == []
-    assert any("to_printer" in error for error in errors)
-
-
-def test_an_unknown_kind_is_dropped_and_the_other_answers_still_apply(monkeypatch):
-    services = _ProcessorServices(
-        answers={
-            "aaa": {
-                "payloads": [
-                    {"kind": "unknown", "payload": '{"info": {"extra": 1}}'},
-                    {"kind": "modified", "payload": '{"print": {"layer": 2}}'},
-                ]
-            },
-            "bbb": {"payloads": []},
-        }
-    )
-    errors: list[str] = []
-    monkeypatch.setattr(
-        "custom_components.bambu_lab.coordinator.LOGGER.error",
-        lambda message, *args: errors.append(message % args if args else message),
-    )
-
-    published, _, _ = _run(services)
-
-    assert services.calls[1][1]["payload"] == '{"print": {"layer": 2}}'
-    assert published == ['{"print": {"layer": 2}}']
-    assert any("unknown" in error for error in errors)
+    assert published == ['{"print": {"layer": 43}}']
 
 
 def test_a_failing_later_processor_sends_what_it_was_offered_and_stops_the_chain():
     services = _ProcessorServices(
         answers={
-            "aaa": {
-                "payloads": [{"kind": "modified", "payload": '{"print": {"layer": 2}}'}]
-            },
+            "aaa": {"payload": '{"print": {"layer": 2}}'},
         },
         errors={"bbb": RuntimeError("boom")},
         services={

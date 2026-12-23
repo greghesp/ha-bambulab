@@ -615,7 +615,6 @@ class BambuClient:
             LOGGER.debug(
                 f"Sent {self._describe_sent(payload)} to topic device/{self._serial}/request"
             )
-            LOGGER.debug(f"SENT: {payload}")
             return True
 
         LOGGER.error(f"Failed to send message to topic device/{self._serial}/request")

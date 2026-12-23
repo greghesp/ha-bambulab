@@ -2795,8 +2795,7 @@ class PrintJob:
             # The names of the files that didn't match are left out on purpose: they are
             # the user's file names, and logging them is more than a debug message needs.
             LOGGER.debug(
-                f"No model candidate matched task name '{self._subtask_name}' "
-                f"(tried {filenames_to_try})."
+                f"No model candidate matched task name '{self._subtask_name}'"
             )
         return []
 
