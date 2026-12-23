@@ -5,7 +5,6 @@ import copy
 import json
 import os
 import re
-import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -34,10 +33,8 @@ from .const import (
     LOGGERFORHA,
     OPTION_NAME,
     PLATFORMS,
-    PROXY_DATA_REWRITE_SYNC,
-    PROXY_DOMAIN,
-    PROXY_REWRITE_TIMEOUT,
-    PROXY_SERVICE_REWRITE_JSON,
+    PROCESS_PAYLOAD_SERVICE,
+    PROCESS_PAYLOAD_TIMEOUT,
     SERVICE_CALL_EVENT,
     SERVICE_CALL_FUTURES,
     SERVICE_CALL_ID,
@@ -157,6 +154,48 @@ def migrate_other_legacy_file_caches(
     migrate_other_legacy_caches(legacy_cache_root(hass.config.config_dir), root, skip)
 
 
+def _valid_answers(result) -> list[dict]:
+    """The well-formed answer dicts in a processor's response, in order.
+
+    A response carries "payloads": a list of answer dicts. A "modified" or "added"
+    answer carries a JSON string payload under "payload"; an "added" answer also
+    carries "to_printer", a bool saying which way it goes, since a payload a processor
+    adds to a report may well have to go to the printer. "unchanged" is the payload
+    the processor saw, carried under nothing. Anything else - an unknown kind,
+    malformed text - is dropped one answer at a time, with an error.
+    """
+    answers = (result or {}).get("payloads")
+    if not isinstance(answers, list):
+        return []
+    valid = []
+    for answer in answers:
+        if not isinstance(answer, dict):
+            continue
+        kind = answer.get("kind")
+        if kind not in ("modified", "added", "unchanged"):
+            LOGGER.error(f"Payload processor returned an unknown answer (kind {kind})")
+            continue
+        if kind == "unchanged":
+            valid.append(answer)
+            continue
+        if kind == "added" and not isinstance(answer.get("to_printer"), bool):
+            LOGGER.error(
+                f"Payload processor returned an {kind} answer without is_to_printer"
+            )
+            continue
+        text = answer.get("payload")
+        if not isinstance(text, str):
+            LOGGER.error(f"Payload processor returned a {kind} answer without text")
+            continue
+        try:
+            json.loads(text)
+        except ValueError:
+            LOGGER.error("Payload processor returned something that is not JSON")
+            continue
+        valid.append(answer)
+    return valid
+
+
 class BambuDataUpdateCoordinator(DataUpdateCoordinator):
     hass: HomeAssistant
     _updatedDevice: bool
@@ -192,8 +231,11 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # sensor entity is enabled in the entity registry.
         config["download_gcode"] = self._gcode_file_entity_enabled(config["serial"])
         self.client = BambuClient(config)
-        # The last rewrite proxy failure logged, so a repeating failure isn't logged per payload.
+        # The last payload processor failure logged, so a repeating failure isn't logged per payload.
         self._last_rewrite_error: str | None = None
+        # Cached domains offering the bambu_lab_process_mqtt_payload service, refreshed
+        # at startup and on service_registered/service_removed, see _discover_payload_processors.
+        self._payload_processor_domains: list[str] = []
         self.client.set_json_proxy(self._rewrite_payload)
         remove_legacy_makerworld_device(hass, entry)
         remove_legacy_filament_inventory_entity(hass, entry)
@@ -226,91 +268,140 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         self._service_call_listener = self.hass.bus.async_listen(
             SERVICE_CALL_EVENT, self._handle_service_call_event
         )
+        self._discover_payload_processors()
+        self.hass.bus.async_listen(
+            "service_registered", self._handle_service_registered
+        )
+        self.hass.bus.async_listen("service_removed", self._handle_service_removed)
+
+    @callback
+    def _discover_payload_processors(self) -> None:
+        """Cache the domains offering the payload processor service, sorted by domain."""
+        try:
+            services = self.hass.services.async_services()
+        except Exception as err:
+            self._log_rewrite_error(f"Payload processor discovery failed: {err}")
+            return
+        self._payload_processor_domains = sorted(
+            domain
+            for domain, domain_services in services.items()
+            if PROCESS_PAYLOAD_SERVICE in domain_services
+        )
+
+    @callback
+    def _handle_service_registered(self, event: Event) -> None:
+        """Add a domain to the cached processors when it registers the service."""
+        if (
+            event.data.get("service") == PROCESS_PAYLOAD_SERVICE
+            and event.data.get("domain") not in self._payload_processor_domains
+        ):
+            self._payload_processor_domains.append(event.data["domain"])
+            self._payload_processor_domains.sort()
+
+    @callback
+    def _handle_service_removed(self, event: Event) -> None:
+        """Drop a domain from the cached processors when it unregisters the service."""
+        if (
+            event.data.get("service") == PROCESS_PAYLOAD_SERVICE
+            and event.data.get("domain") in self._payload_processor_domains
+        ):
+            self._payload_processor_domains.remove(event.data["domain"])
 
     def _rewrite_payload(self, payload: str, is_to_printer: bool) -> None:
-        """Ask the JSON rewrite proxy, if loaded, to answer for a JSON payload.
+        """Offer a JSON payload to the registered payload processors, serially.
 
-        Runs on paho's network threads, so the proxy's service call is pushed onto the event loop
-        and awaited with its own timeout: a slow or unhappy proxy must never stall MQTT traffic.
-        The answers drive the client directly: to-printer payloads go to the printer through
-        publish_to_printer, from-printer payloads through handle_received. When the proxy has no
-        answer - unloaded, unhappy, slow, or an empty answer list - the coordinator sends the
-        original payload to the client itself, so the return value is not consulted.
+        Runs on paho's network threads, so each processor's service call is pushed onto the
+        event loop and awaited with its own timeout: a slow or unhappy processor must never
+        stall MQTT traffic. Processors are called in domain order; see
+        _process_with_processors for what each one sees and what happens to its
+        answers. When no processor has an answer - none registered, unhappy, slow, or
+        declining - the coordinator sends the original payload to the client itself.
+
+        Only the original payload and the modified version of it travel down the
+        chain: a processor's "added" answer never reaches the other processors.
         """
-        rewrite_sync = self.hass.data.get(PROXY_DOMAIN, {}).get(PROXY_DATA_REWRITE_SYNC)
-
-        # Calling the service from the event loop thread would deadlock: this caller
-        # blocks the loop while waiting for a coroutine that must run on it. Use the
-        # proxy's direct synchronous callable instead. The rewrite is quick (cert parse
-        # plus one RSA sign), so running it inline is acceptable here.
-        if (
-            threading.current_thread() is threading.main_thread()
-            and rewrite_sync is not None
-        ):
-            self._rewrite_payload_direct(rewrite_sync, payload, is_to_printer)
+        if not self._payload_processor_domains:
+            self._deliver_text(payload, is_to_printer)
             return
 
-        if not self.hass.services.has_service(PROXY_DOMAIN, PROXY_SERVICE_REWRITE_JSON):
-            self._pass_original_to_client(payload, is_to_printer)
-            return
+        # The payload in flight.
+        current = payload
+        # Added answers a processor produced; delivered at the end, they are never
+        # offered to the remaining processors.
+        extras: list[tuple[str, bool]] = []
+        for domain in self._payload_processor_domains:
+            outcome = self._process_with_processors(
+                domain, current, is_to_printer, extras
+            )
+            if outcome is None:
+                # The payload was passed straight to the client (a processor failed
+                # or timed out); the chain ends here.
+                break
+            current = outcome
+        else:
+            self._deliver_text(current, is_to_printer)
+        for text, to_printer in extras:
+            self._deliver_text(text, to_printer)
 
+    def _process_with_processors(
+        self, domain: str, payload: str, is_to_printer: bool, extras
+    ):
+        """Offer the payload to one processor.
+
+        Returns the payload for the chain to continue with; a failed or timing-out
+        processor delivers the payload it was offered to the client itself and
+        returns None, ending the chain. "Added" answers are collected into extras
+        for the coordinator to deliver: they never travel down the chain to the
+        other processors. Processors are called with the printer's serial so a service
+        serving several printers can tell whose payload it is.
+        """
+        future = asyncio.run_coroutine_threadsafe(
+            self.hass.services.async_call(
+                domain,
+                PROCESS_PAYLOAD_SERVICE,
+                {
+                    "serial": self.client._serial,
+                    "is_to_printer": is_to_printer,
+                    "payload": payload,
+                },
+                blocking=True,
+                return_response=True,
+            ),
+            self.hass.loop,
+        )
         try:
-            result = asyncio.run_coroutine_threadsafe(
-                self.hass.services.async_call(
-                    PROXY_DOMAIN,
-                    PROXY_SERVICE_REWRITE_JSON,
-                    {
-                        "payload": payload,
-                        "is_to_printer": is_to_printer,
-                    },
-                    blocking=True,
-                    return_response=True,
-                ),
-                self.hass.loop,
-            ).result(timeout=PROXY_REWRITE_TIMEOUT)
+            result = future.result(timeout=PROCESS_PAYLOAD_TIMEOUT)
         except TimeoutError:
+            future.cancel()
             self._log_rewrite_error(
-                f"JSON rewrite proxy did not answer within {PROXY_REWRITE_TIMEOUT} seconds; "
-                "sending the original payload."
+                f"Payload processor {domain} did not answer within "
+                f"{PROCESS_PAYLOAD_TIMEOUT} seconds; sending the original payload."
             )
-            self._pass_original_to_client(payload, is_to_printer)
-            return
-        except Exception as err:
-            self._log_rewrite_error(
-                f"JSON rewrite proxy failed, sending the original: {err}"
-            )
-            self._pass_original_to_client(payload, is_to_printer)
-            return
-
+            self._deliver_text(payload, is_to_printer)
+            return None
         if isinstance(result, Exception):
             self._log_rewrite_error(
-                f"JSON rewrite proxy failed, sending the original: {result}"
+                f"Payload processor {domain} failed, sending the original: {result}"
             )
-            self._pass_original_to_client(payload, is_to_printer)
-            return
+            self._deliver_text(payload, is_to_printer)
+            return None
 
-        self._apply_answers(result, payload, is_to_printer)
+        for answer in _valid_answers(result):
+            kind = answer["kind"]
+            if kind == "added":
+                # Added alongside the payload the processor saw, and in whichever
+                # direction the processor wants: it need not match the payload it was
+                # offered, so a processor answering a report can add a command for the
+                # printer.
+                extras.append((answer["payload"], answer["to_printer"]))
+            elif kind == "modified":
+                # The version the chain continues with.
+                payload = answer["payload"]
+            # "unchanged": the payload stays as the chain has it.
+        return payload
 
-    def _rewrite_payload_direct(
-        self, rewrite_sync, payload: str, is_to_printer: bool
-    ) -> None:
-        """Rewrite a payload via the proxy's direct synchronous callable.
-
-        Used when the caller is already on the event loop thread, where the proxy service
-        call would deadlock. Takes charge of the payload the same way the service call does.
-        """
-        try:
-            result = rewrite_sync(payload, is_to_printer)
-        except Exception as err:
-            self._log_rewrite_error(
-                f"JSON rewrite proxy failed, sending the original: {err}"
-            )
-            self._pass_original_to_client(payload, is_to_printer)
-            return
-        self._apply_answers(result, payload, is_to_printer)
-
-    def _pass_original_to_client(self, payload: str, is_to_printer: bool) -> None:
-        """Give a payload the proxy could not answer for to the client unchanged."""
+    def _deliver_text(self, payload: str, is_to_printer: bool) -> None:
+        """Deliver a payload to the client: to the printer, or as if the printer sent it."""
         if is_to_printer:
             self.client.publish_to_printer(payload)
         else:
@@ -321,56 +412,11 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 )
             )
 
-    def _apply_answers(self, result, original: str, is_to_printer: bool) -> None:
-        """Drive the client with the proxy's answers.
-
-        The response carries "payloads": a list of {"payload": ..., "is_to_printer": ...}
-        answers. Each answer says where it goes: is_to_printer True published to the
-        printer, False handled as if the printer had sent it. Malformed answers are
-        dropped one by one; when no valid answer is left, the original payload goes on
-        unchanged.
-        """
-        answers = (result or {}).get("payloads")
-        if not isinstance(answers, list) or not answers:
-            # An empty answer list means the proxy could not process the payload (bad JSON,
-            # missing signing material, not its payload to rewrite), so the original goes
-            # on unchanged.
-            self._pass_original_to_client(original, is_to_printer)
-            return
-        answered = False
-        for answer in answers:
-            if not isinstance(answer, dict):
-                continue
-            payload = answer.get("payload")
-            if not isinstance(payload, str):
-                continue
-            try:
-                json.loads(payload)
-            except ValueError:
-                self._log_rewrite_error(
-                    "JSON rewrite proxy returned something that is not JSON; "
-                    "leaving that answer out."
-                )
-                continue
-            answered = True
-            if answer.get("is_to_printer"):
-                self.client.publish_to_printer(payload)
-            else:
-                self.client.handle_received(
-                    SimpleNamespace(
-                        payload=payload.encode(),
-                        topic=f"device/{self.client._serial}/report",
-                    )
-                )
-        if not answered:
-            # Every answer was malformed; fall back to the original payload.
-            self._pass_original_to_client(original, is_to_printer)
-
     def _log_rewrite_error(self, message: str) -> None:
-        """Log a rewrite proxy failure, but not one that just repeats the previous one.
+        """Log a payload processor failure, but not one that just repeats the previous one.
 
         Called on paho's network threads. Only a message that differs from the last one logged
-        is logged, so a persistently failing proxy doesn't log a line per payload, while an
+        is logged, so a persistently failing processor doesn't log a line per payload, while an
         error that changes - and one that changes back - is logged again.
         """
         if message != self._last_rewrite_error:

@@ -9,14 +9,13 @@ from homeassistant.const import Platform
 
 # Integration domain
 DOMAIN = "bambu_lab"
-# Separate integration that may rewrite the JSON payloads this one exchanges with a printer.
-PROXY_DOMAIN = "bambu_mqtt_proxy"
-PROXY_SERVICE_REWRITE_JSON = "rewrite_json"
-# hass.data[PROXY_DOMAIN] key holding the proxy's direct synchronous callable. Used when the
-# caller is already on the event loop thread, where a service call would deadlock.
-PROXY_DATA_REWRITE_SYNC = "rewrite_sync"
-# Seconds to wait for the proxy's answer before falling back to the original payload.
-PROXY_REWRITE_TIMEOUT = 10
+# Service any integration registers to process the JSON payloads this one exchanges
+# with a printer. Registered services are enumerated at startup and watched for
+# registration/removal, then called serially per payload, each only ever seeing the
+# original payload or the modified version the previous processors returned.
+PROCESS_PAYLOAD_SERVICE = "bambu_lab_process_mqtt_payload"
+# Seconds to wait for each processor's answer before falling back to the original payload.
+PROCESS_PAYLOAD_TIMEOUT = 10
 ENTRY_TYPE = "entry_type"
 ENTRY_TYPE_MAKERWORLD = "makerworld"
 ENTRY_TYPE_FILAMENT_INVENTORY = "filament_inventory"

@@ -147,7 +147,7 @@ class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
             storage="udisk",
         )
 
-    def test_logs_file_names_when_nothing_matches(self):
+    def test_logs_the_task_name_but_not_the_file_names(self):
         files = [self._file("other.gcode.3mf"), self._file("unrelated.3mf")]
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
@@ -162,10 +162,11 @@ class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
             if "No model candidate matched" in r.getMessage()
         )
         self.assertIn("06_Stjerner_til_krans", message)
-        self.assertIn("/other.gcode.3mf", message)
-        self.assertIn("/unrelated.3mf", message)
+        # The user's file names stay out of the log.
+        self.assertNotIn("/other.gcode.3mf", message)
+        self.assertNotIn("/unrelated.3mf", message)
 
-    def test_caps_the_number_of_names_logged(self):
+    def test_logs_nothing_about_the_remote_files(self):
         files = [self._file(f"model_{i}.gcode.3mf") for i in range(45)]
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
@@ -178,7 +179,8 @@ class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
             for r in logs.records
             if "No model candidate matched" in r.getMessage()
         )
-        self.assertIn("and 5 more", message)
+        self.assertNotIn("model_0", message)
+        self.assertNotIn("more", message)
 
     def test_no_log_when_a_candidate_matches(self):
         files = [self._file("06_Stjerner_til_krans.gcode.3mf")]
