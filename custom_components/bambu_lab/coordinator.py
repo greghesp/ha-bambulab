@@ -314,9 +314,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         else:
             self._deliver_text(current, to_printer)
 
-    def _process_with_processors(
-        self, domain: str, payload: str, to_printer: bool
-    ):
+    def _process_with_processors(self, domain: str, payload: str, to_printer: bool):
         """Offer the payload to one processor.
 
         Returns the modified payload for the chain to continue with, or the payload

@@ -2794,9 +2794,7 @@ class PrintJob:
         if remote_files:
             # The names of the files that didn't match are left out on purpose: they are
             # the user's file names, and logging them is more than a debug message needs.
-            LOGGER.debug(
-                f"No model candidate matched task name '{self._subtask_name}'"
-            )
+            LOGGER.debug(f"No model candidate matched task name '{self._subtask_name}'")
         return []
 
     def _model_cache_paths(self, remote_file: RemoteMediaFile) -> tuple[Path, Path]:

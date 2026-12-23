@@ -22,13 +22,8 @@ send_json:
     Send a raw JSON command to the 3D printer. The command is sent as-is,
     without any of the wrapping the other command services add. Success is
     whether the command was sent, not whether the printer acknowledged it.
-  response:
-    fields:
-      result:
-        description: Whether the command was sent to the printer.
-        example: true
-        selector:
-          boolean:
+  target: {}
+  response: {}
   fields:
     device_id:
       name: Bambu Printer
@@ -55,7 +50,7 @@ send_json:
       example: '{"pushing": {"command": "get_version"}}'
       selector:
         text:
-          multiline:
+          multiline: true
 
 print_project_file:
   name: Print 3MF project file
