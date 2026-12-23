@@ -352,6 +352,12 @@
       },
       "p1s_upgrade_installed": {
         "name": "P1S-upgradekit geïnstalleerd"
+      },
+      "fire_extinguisher_connected": {
+        "name": "Brandblusser"
+      },
+      "fire_extinguisher_problem": {
+        "name": "Fout met brandblusser"
       }
     },
     "button": {
@@ -1473,6 +1479,39 @@
           "filament_at_ams_outlet_manual_unload": "Filament bevindt zich in de AMS-uitlaat: verwijder het met de hand",
           "unknown": "Onbekende reden"
         }
+      },
+      "laser_task_type": {
+        "name": "Taaktype",
+        "state": {
+          "laser_job": "Laser klus",
+          "calibration": "Kalibratie",
+          "idle": "Inactief",
+          "unknown": "Onbekend"
+        }
+      },
+      "laser_stage_progress": {
+        "name": "Fasevoortgang"
+      },
+      "laser_stage_remaining_time": {
+        "name": "Resterende podiumtijd"
+      },
+      "laser_exhaust_fan": {
+        "name": "Afzuigventilator"
+      },
+      "water_cooling_state": {
+        "name": "Waterkoeling staat"
+      },
+      "water_temperature": {
+        "name": "Watertemperatuur"
+      },
+      "water_flow_rate": {
+        "name": "Waterdebiet"
+      },
+      "water_level": {
+        "name": "Waterniveau"
+      },
+      "laser_power_rating": {
+        "name": "Laservermogen"
       }
     },
     "camera": {

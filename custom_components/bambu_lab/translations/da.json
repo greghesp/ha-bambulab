@@ -352,6 +352,12 @@
       },
       "p1s_upgrade_installed": {
         "name": "P1S opgraderingssæt installeret"
+      },
+      "fire_extinguisher_connected": {
+        "name": "Brandslukker"
+      },
+      "fire_extinguisher_problem": {
+        "name": "Brandslukker fejl"
       }
     },
     "button": {
@@ -1473,6 +1479,39 @@
           "filament_at_ams_outlet_manual_unload": "Filament er i AMS-udløbet: aflæs det med hånden",
           "unknown": "Ukendt årsag"
         }
+      },
+      "laser_task_type": {
+        "name": "Opgavetype",
+        "state": {
+          "laser_job": "Laser job",
+          "calibration": "Kalibrering",
+          "idle": "Ledig",
+          "unknown": "Ukendt"
+        }
+      },
+      "laser_stage_progress": {
+        "name": "Etapefremskridt"
+      },
+      "laser_stage_remaining_time": {
+        "name": "Scenetid tilbage"
+      },
+      "laser_exhaust_fan": {
+        "name": "Udstødningsventilator"
+      },
+      "water_cooling_state": {
+        "name": "Vandkølende tilstand"
+      },
+      "water_temperature": {
+        "name": "Vandtemperatur"
+      },
+      "water_flow_rate": {
+        "name": "Vandgennemstrømningshastighed"
+      },
+      "water_level": {
+        "name": "Vandstand"
+      },
+      "laser_power_rating": {
+        "name": "Laserstyrke"
       }
     },
     "camera": {

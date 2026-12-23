@@ -352,6 +352,12 @@
       },
       "p1s_upgrade_installed": {
         "name": "P1S 업그레이드 키트 설치됨"
+      },
+      "fire_extinguisher_connected": {
+        "name": "소화기"
+      },
+      "fire_extinguisher_problem": {
+        "name": "소화기 오류"
       }
     },
     "button": {
@@ -1473,6 +1479,39 @@
           "filament_at_ams_outlet_manual_unload": "필라멘트가 AMS 배출구에 있습니다. 손으로 빼냅니다.",
           "unknown": "알 수 없는 이유"
         }
+      },
+      "laser_task_type": {
+        "name": "작업 유형",
+        "state": {
+          "laser_job": "레이저 작업",
+          "calibration": "구경 측정",
+          "idle": "게으른",
+          "unknown": "알려지지 않은"
+        }
+      },
+      "laser_stage_progress": {
+        "name": "스테이지 진행"
+      },
+      "laser_stage_remaining_time": {
+        "name": "남은 스테이지 시간"
+      },
+      "laser_exhaust_fan": {
+        "name": "배기팬"
+      },
+      "water_cooling_state": {
+        "name": "수냉 상태"
+      },
+      "water_temperature": {
+        "name": "수온"
+      },
+      "water_flow_rate": {
+        "name": "물 흐름율"
+      },
+      "water_level": {
+        "name": "수위"
+      },
+      "laser_power_rating": {
+        "name": "레이저 출력 등급"
       }
     },
     "camera": {

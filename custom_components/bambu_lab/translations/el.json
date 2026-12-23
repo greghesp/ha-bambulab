@@ -352,6 +352,12 @@
       },
       "p1s_upgrade_installed": {
         "name": "Εγκατεστημένο κιτ αναβάθμισης P1S"
+      },
+      "fire_extinguisher_connected": {
+        "name": "Πυροσβεστήρας"
+      },
+      "fire_extinguisher_problem": {
+        "name": "Σφάλμα πυροσβεστήρα"
       }
     },
     "button": {
@@ -1473,6 +1479,39 @@
           "filament_at_ams_outlet_manual_unload": "Το νήμα βρίσκεται στην έξοδο AMS: ξεφορτώστε το με το χέρι",
           "unknown": "Άγνωστος λόγος"
         }
+      },
+      "laser_task_type": {
+        "name": "Τύπος εργασίας",
+        "state": {
+          "laser_job": "Εργασία με λέιζερ",
+          "calibration": "Διαμέτρηση",
+          "idle": "Αεργος",
+          "unknown": "Αγνωστος"
+        }
+      },
+      "laser_stage_progress": {
+        "name": "Σκηνική πρόοδος"
+      },
+      "laser_stage_remaining_time": {
+        "name": "Υπολειπόμενος χρόνος σκηνής"
+      },
+      "laser_exhaust_fan": {
+        "name": "Ανεμιστήρας εξάτμισης"
+      },
+      "water_cooling_state": {
+        "name": "Κατάσταση ψύξης νερού"
+      },
+      "water_temperature": {
+        "name": "Θερμοκρασία νερού"
+      },
+      "water_flow_rate": {
+        "name": "Ρυθμός ροής νερού"
+      },
+      "water_level": {
+        "name": "Στάθμη νερού"
+      },
+      "laser_power_rating": {
+        "name": "Αξιολόγηση ισχύος λέιζερ"
       }
     },
     "camera": {

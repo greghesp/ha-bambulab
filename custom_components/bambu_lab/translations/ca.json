@@ -352,6 +352,12 @@
       },
       "p1s_upgrade_installed": {
         "name": "Kit d'actualització P1S instal·lat"
+      },
+      "fire_extinguisher_connected": {
+        "name": "Extintor d'incendis"
+      },
+      "fire_extinguisher_problem": {
+        "name": "Error de l'extintor"
       }
     },
     "button": {
@@ -1473,6 +1479,39 @@
           "filament_at_ams_outlet_manual_unload": "El filament es troba a la sortida de l'AMS: descarregueu-lo a mà",
           "unknown": "Motiu desconegut"
         }
+      },
+      "laser_task_type": {
+        "name": "Tipus de tasca",
+        "state": {
+          "laser_job": "Treball làser",
+          "calibration": "Calibració",
+          "idle": "Inactiu",
+          "unknown": "Desconegut"
+        }
+      },
+      "laser_stage_progress": {
+        "name": "Progrés d'etapa"
+      },
+      "laser_stage_remaining_time": {
+        "name": "Restant temps d'etapa"
+      },
+      "laser_exhaust_fan": {
+        "name": "Ventilador d'escapament"
+      },
+      "water_cooling_state": {
+        "name": "Estat de refrigeració per aigua"
+      },
+      "water_temperature": {
+        "name": "Temperatura de l'aigua"
+      },
+      "water_flow_rate": {
+        "name": "Caudal d'aigua"
+      },
+      "water_level": {
+        "name": "Nivell de l'aigua"
+      },
+      "laser_power_rating": {
+        "name": "Potència del làser"
       }
     },
     "camera": {

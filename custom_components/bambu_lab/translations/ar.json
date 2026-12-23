@@ -352,6 +352,12 @@
       },
       "right_extruder_filament_state": {
         "name": "خيط الباثق الأيمن"
+      },
+      "fire_extinguisher_connected": {
+        "name": "طفاية حريق"
+      },
+      "fire_extinguisher_problem": {
+        "name": "خطأ في طفاية الحريق"
       }
     },
     "button": {
@@ -1473,6 +1479,39 @@
           "filament_at_ams_outlet_manual_unload": "الفتيل موجود في منفذ AMS: قم بتفريغه يدويًا",
           "unknown": "سبب غير معروف"
         }
+      },
+      "laser_task_type": {
+        "name": "نوع المهمة",
+        "state": {
+          "laser_job": "شغل ليزر",
+          "calibration": "معايرة",
+          "idle": "عاطل",
+          "unknown": "مجهول"
+        }
+      },
+      "laser_stage_progress": {
+        "name": "تقدم المرحلة"
+      },
+      "laser_stage_remaining_time": {
+        "name": "الوقت المتبقي للمرحلة"
+      },
+      "laser_exhaust_fan": {
+        "name": "مروحة العادم"
+      },
+      "water_cooling_state": {
+        "name": "حالة تبريد الماء"
+      },
+      "water_temperature": {
+        "name": "درجة حرارة الماء"
+      },
+      "water_flow_rate": {
+        "name": "معدل تدفق المياه"
+      },
+      "water_level": {
+        "name": "مستوى الماء"
+      },
+      "laser_power_rating": {
+        "name": "تصنيف قوة الليزر"
       }
     },
     "camera": {
