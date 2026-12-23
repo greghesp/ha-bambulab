@@ -2352,6 +2352,26 @@ class TestPrintErrors(unittest.TestCase):
         )
         self.assertTrue(self.print_error.on)
 
+    def test_error_code_without_leading_zero(self):
+        """Codes that use all eight hex digits are not shifted."""
+        self.client._device.info.device_type = Printers.P1S
+        self.client.user_language = "en"
+
+        data = {"print_error": 302022657}  # 0x12008001
+        result = self.print_error.print_update(data)
+
+        self.assertFalse(result)
+        self.client.callback.assert_called_once_with("event_print_error")
+
+        self.assertDictEqual(
+            self.print_error.error,
+            {
+                "code": "1200_8001",
+                "error": "Cutting the filament failed. Please check to see if the cutter is stuck. Refer to the Assistant for solutions.",
+            },
+        )
+        self.assertTrue(self.print_error.on)
+
     def test_error_cleared(self):
         """Error state is cleared when the error is resolved."""
         self.client._device.info.device_type = Printers.P1P
