@@ -5,6 +5,8 @@ name: Translation parity
 
 on:
   push:
+    branches:
+      - main
     paths:
       - "custom_components/bambu_lab/translations/**"
       - "scripts/check_translation_parity.py"
