@@ -19,8 +19,10 @@ pytest.importorskip("homeassistant")
 
 from pybambu.bambu_client import BambuClient
 
-from custom_components.bambu_lab.const import PROCESS_PAYLOAD_SERVICE
-from custom_components.bambu_lab.coordinator import BambuDataUpdateCoordinator
+from custom_components.bambu_lab.payload_processors import (
+    PROCESS_PAYLOAD_SERVICE,
+    PayloadProcessor,
+)
 
 
 class _ProcessorServices:
@@ -53,32 +55,32 @@ class _ProcessorServices:
 
 
 def _make_coordinator(services, client=None, domains=None, local_mqtt=True):
-    """A coordinator driven off a worker thread, the way the client calls it."""
+    """A PayloadProcessor driven off a worker thread, the way the client calls it."""
     loop = asyncio.new_event_loop()
     loop_thread = threading.Thread(target=loop.run_forever, daemon=True)
     loop_thread.start()
-    coordinator = object.__new__(BambuDataUpdateCoordinator)
-    coordinator.hass = SimpleNamespace(services=services, loop=loop, data={})
-    coordinator._last_rewrite_error = None
-    coordinator._local_mqtt = local_mqtt
-    coordinator._payload_processor_domains = (
+    processor = object.__new__(PayloadProcessor)
+    processor.hass = SimpleNamespace(services=services, loop=loop, data={})
+    processor._last_rewrite_error = None
+    processor.local_mqtt = local_mqtt
+    processor.domains = (
         list(domains) if domains is not None else sorted(services.answers)
     )
     if client is not None:
-        coordinator.client = client
-    return coordinator, loop, loop_thread
+        processor.client = client
+    return processor, loop, loop_thread
 
 
 def _settle(outcome, coordinator, payload, to_printer):
     """Runs off the event loop, so the call the coordinator makes onto it can complete."""
     try:
-        outcome.set_result(coordinator._rewrite_payload(payload, to_printer))
+        outcome.set_result(coordinator(payload, to_printer))
     except Exception as err:  # noqa: BLE001
         outcome.set_exception(err)
 
 
 def _call(coordinator, loop, loop_thread, payload, to_printer=True, stop=True):
-    """Call _rewrite_payload from a worker thread and wait for its answer."""
+    """Call the proxy from a worker thread and wait for its answer."""
     outcome: Future = Future()
     worker = threading.Thread(
         target=lambda: _settle(outcome, coordinator, payload, to_printer)
@@ -89,7 +91,7 @@ def _call(coordinator, loop, loop_thread, payload, to_printer=True, stop=True):
         loop.call_soon_threadsafe(loop.stop)
         loop_thread.join(timeout=5)
         loop.close()
-    assert outcome.done(), "_rewrite_payload did not answer"
+    assert outcome.done(), "the proxy did not answer"
     return outcome.result()
 
 
@@ -100,7 +102,7 @@ def _run(
     to_printer=True,
     local_mqtt=True,
 ):
-    """Call _rewrite_payload with a stand-in services object.
+    """Call the proxy with a stand-in services object.
 
     Returns (published, handled, services): what the coordinator sent to the client.
     """
@@ -118,7 +120,7 @@ def _run(
 
 
 def _failing_coordinator(error, domains=("aaa",)):
-    """A coordinator whose service call raises on the event loop, to drive _rewrite_payload.
+    """A processor whose service call raises on the event loop, to drive the proxy.
 
     A failing service raises on the event loop; the coordinator captures the failure
     into a string there, because Home Assistant exception messages translate lazily and
@@ -131,13 +133,13 @@ def _failing_coordinator(error, domains=("aaa",)):
     async def fail(*args, **kwargs):
         raise error
 
-    coordinator = object.__new__(BambuDataUpdateCoordinator)
+    coordinator = object.__new__(PayloadProcessor)
     coordinator.hass = SimpleNamespace(
         services=SimpleNamespace(async_call=fail), loop=loop
     )
     coordinator._last_rewrite_error = None
-    coordinator._local_mqtt = True
-    coordinator._payload_processor_domains = list(domains)
+    coordinator.local_mqtt = True
+    coordinator.domains = list(domains)
     coordinator.client = SimpleNamespace(
         _serial="TESTSERIAL",
         publish_to_printer=lambda payload: None,

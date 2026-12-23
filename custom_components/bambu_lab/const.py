@@ -9,13 +9,6 @@ from homeassistant.const import Platform
 
 # Integration domain
 DOMAIN = "bambu_lab"
-# Service any integration registers to process the JSON payloads this one exchanges
-# with a printer. Registered services are enumerated at startup and watched for
-# registration/removal, then called serially per payload, each only ever seeing the
-# original payload or the modified version the previous processors returned.
-PROCESS_PAYLOAD_SERVICE = "bambu_lab_process_mqtt_payload"
-# Seconds to wait for each processor's answer before falling back to the original payload.
-PROCESS_PAYLOAD_TIMEOUT = 10
 ENTRY_TYPE = "entry_type"
 ENTRY_TYPE_MAKERWORLD = "makerworld"
 ENTRY_TYPE_FILAMENT_INVENTORY = "filament_inventory"
