@@ -584,11 +584,37 @@ class BambuClient:
         if self._callback is not None:
             self._callback(event)
 
+    def _describe_sent(self, payload):
+        """What to log for a published payload: its command, or the payload itself.
+
+        The command is a string "command" at the top level, or one in a single
+        top-level section such as "print", "security" or "info". When it can't be
+        identified, the full payload is logged so nothing about the publish is
+        lost.
+        """
+        try:
+            data = json.loads(payload) if isinstance(payload, str) else payload
+            if isinstance(data, dict):
+                if isinstance(data.get("command"), str):
+                    return f"command '{data['command']}'"
+                sections = [
+                    value
+                    for value in data.values()
+                    if isinstance(value, dict) and isinstance(value.get("command"), str)
+                ]
+                if len(sections) == 1:
+                    return f"command '{sections[0]['command']}'"
+        except ValueError:
+            pass
+        return str(payload)
+
     def publish_to_printer(self, payload):
         """Publish a JSON payload the proxy produced to the printer's request topic."""
         result = self.client.publish(f"device/{self._serial}/request", payload)
         if result.rc == 0:
-            LOGGER.debug(f"Sent {payload} to topic device/{self._serial}/request")
+            LOGGER.debug(
+                f"Sent {self._describe_sent(payload)} to topic device/{self._serial}/request"
+            )
             return True
 
         LOGGER.error(f"Failed to send message to topic device/{self._serial}/request")
@@ -632,10 +658,12 @@ class BambuClient:
         if self._ask_proxy(payload, True):
             # The proxy is in charge, including of whatever publish reports back.
             return True
-            
+
         result = self.client.publish(f"device/{self._serial}/request", payload)
         if result.rc == 0:
-            LOGGER.debug(f"Sent {msg} to topic device/{self._serial}/request")
+            LOGGER.debug(
+                f"Sent {self._describe_sent(msg)} to topic device/{self._serial}/request"
+            )
             return True
 
         LOGGER.error(f"Failed to send message to topic device/{self._serial}/request")
