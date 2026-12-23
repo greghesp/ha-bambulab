@@ -584,6 +584,63 @@ class BambuClient:
         if self._callback is not None:
             self._callback(event)
 
+    def publish_to_printer(self, payload):
+        """Publish a JSON payload the proxy produced to the printer's request topic."""
+        result = self.client.publish(f"device/{self._serial}/request", payload)
+        if result.rc == 0:
+            LOGGER.debug(f"Sent {payload} to topic device/{self._serial}/request")
+            return True
+
+        LOGGER.error(f"Failed to send message to topic device/{self._serial}/request")
+        return False
+
+    def set_json_proxy(self, proxy):
+        """Install the callable the coordinator hands JSON payloads to.
+
+        The proxy is called with a JSON payload (str) and whether it is on its way to the
+        printer (bool), and it drives this client itself with whatever the rewrite service
+        answered: publish_to_printer to send payloads to the printer, handle_received
+        to process payloads as if the printer had sent them. Once called it is in charge
+        of the payload; only an exception out of the proxy lets the payload through as if
+        there were no proxy at all.
+        """
+        self._json_proxy = proxy
+
+    def _ask_proxy(self, payload, is_to_printer):
+        """Offer a payload to the proxy, returning whether it failed to take charge.
+
+        A proxy that is installed and does not raise is in charge of the payload whatever
+        it returns. Only an exception behaves as if there were no proxy, and then only
+        that once per distinct failure.
+        """
+        proxy = getattr(self, "_json_proxy", None)
+        if proxy is None:
+            return False
+        try:
+            proxy(payload, is_to_printer)
+            return True
+        except Exception as e:
+            failure = f"JSON rewrite proxy failed: {type(e)}: {e}"
+            if failure != getattr(self, "_last_proxy_failure", None):
+                self._last_proxy_failure = failure
+                LOGGER.error(failure)
+            return False
+
+    def _publish_proxied(self, msg):
+        """Publish a message, giving the JSON proxy the first word on it."""
+        payload = json.dumps(msg)
+        if self._ask_proxy(payload, True):
+            # The proxy is in charge, including of whatever publish reports back.
+            return True
+            
+        result = self.client.publish(f"device/{self._serial}/request", payload)
+        if result.rc == 0:
+            LOGGER.debug(f"Sent {msg} to topic device/{self._serial}/request")
+            return True
+
+        LOGGER.error(f"Failed to send message to topic device/{self._serial}/request")
+        return False
+
     def set_camera_enabled(self, enable):
         self._enable_camera = enable and (self.host != "")
         if self._enable_camera:
@@ -896,6 +953,17 @@ class BambuClient:
 
     def on_message(self, client, userdata, message):
         """Return the payload when received"""
+        if self._ask_proxy(message.payload.decode("utf-8", "replace"), False):
+            # The proxy is in charge and drives the client with the answers.
+            return
+        self.handle_received(message)
+
+    def handle_received(self, message):
+        """Process a payload from the printer (or one the proxy produced on its behalf).
+
+        The proxy calls this with the payloads it wants processed as received, so it must
+        not go back through on_message: that would offer them to the proxy again.
+        """
         try:
             if self.client is None:
                 # We have been shut down. Drop any messages we receive late.
@@ -963,14 +1031,7 @@ class BambuClient:
 
     def publish(self, msg):
         """Publish a custom message"""
-        result = self.client.publish(f"device/{self._serial}/request", json.dumps(msg))
-        status = result.rc
-        if status == 0:
-            LOGGER.debug(f"Sent {msg} to topic device/{self._serial}/request")
-            return True
-
-        LOGGER.error(f"Failed to send message to topic device/{self._serial}/request")
-        return False
+        return self._publish_proxied(msg)
 
     async def refresh(self):
         """Force refresh data"""

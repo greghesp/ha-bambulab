@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
 import os
 import re
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -31,6 +34,10 @@ from .const import (
     LOGGERFORHA,
     OPTION_NAME,
     PLATFORMS,
+    PROXY_DATA_REWRITE_SYNC,
+    PROXY_DOMAIN,
+    PROXY_REWRITE_TIMEOUT,
+    PROXY_SERVICE_REWRITE_JSON,
     SERVICE_CALL_EVENT,
     SERVICE_CALL_FUTURES,
     SERVICE_CALL_ID,
@@ -185,6 +192,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # sensor entity is enabled in the entity registry.
         config["download_gcode"] = self._gcode_file_entity_enabled(config["serial"])
         self.client = BambuClient(config)
+        # The last rewrite proxy failure logged, so a repeating failure isn't logged per payload.
+        self._last_rewrite_error: str | None = None
+        self.client.set_json_proxy(self._rewrite_payload)
         remove_legacy_makerworld_device(hass, entry)
         remove_legacy_filament_inventory_entity(hass, entry)
 
@@ -216,6 +226,156 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         self._service_call_listener = self.hass.bus.async_listen(
             SERVICE_CALL_EVENT, self._handle_service_call_event
         )
+
+    def _rewrite_payload(self, payload: str, is_to_printer: bool) -> None:
+        """Ask the JSON rewrite proxy, if loaded, to answer for a JSON payload.
+
+        Runs on paho's network threads, so the proxy's service call is pushed onto the event loop
+        and awaited with its own timeout: a slow or unhappy proxy must never stall MQTT traffic.
+        The answers drive the client directly: to-printer payloads go to the printer through
+        publish_to_printer, from-printer payloads through handle_received. When the proxy has no
+        answer - unloaded, unhappy, slow, or an empty answer list - the coordinator sends the
+        original payload to the client itself, so the return value is not consulted.
+        """
+        rewrite_sync = self.hass.data.get(PROXY_DOMAIN, {}).get(PROXY_DATA_REWRITE_SYNC)
+
+        # Calling the service from the event loop thread would deadlock: this caller
+        # blocks the loop while waiting for a coroutine that must run on it. Use the
+        # proxy's direct synchronous callable instead. The rewrite is quick (cert parse
+        # plus one RSA sign), so running it inline is acceptable here.
+        if (
+            threading.current_thread() is threading.main_thread()
+            and rewrite_sync is not None
+        ):
+            self._rewrite_payload_direct(rewrite_sync, payload, is_to_printer)
+            return
+
+        if not self.hass.services.has_service(PROXY_DOMAIN, PROXY_SERVICE_REWRITE_JSON):
+            self._pass_original_to_client(payload, is_to_printer)
+            return
+
+        try:
+            result = asyncio.run_coroutine_threadsafe(
+                self.hass.services.async_call(
+                    PROXY_DOMAIN,
+                    PROXY_SERVICE_REWRITE_JSON,
+                    {
+                        "payload": payload,
+                        "is_to_printer": is_to_printer,
+                    },
+                    blocking=True,
+                    return_response=True,
+                ),
+                self.hass.loop,
+            ).result(timeout=PROXY_REWRITE_TIMEOUT)
+        except TimeoutError:
+            self._log_rewrite_error(
+                f"JSON rewrite proxy did not answer within {PROXY_REWRITE_TIMEOUT} seconds; "
+                "sending the original payload."
+            )
+            self._pass_original_to_client(payload, is_to_printer)
+            return
+        except Exception as err:
+            self._log_rewrite_error(
+                f"JSON rewrite proxy failed, sending the original: {err}"
+            )
+            self._pass_original_to_client(payload, is_to_printer)
+            return
+
+        if isinstance(result, Exception):
+            self._log_rewrite_error(
+                f"JSON rewrite proxy failed, sending the original: {result}"
+            )
+            self._pass_original_to_client(payload, is_to_printer)
+            return
+
+        self._apply_answers(result, payload, is_to_printer)
+
+    def _rewrite_payload_direct(
+        self, rewrite_sync, payload: str, is_to_printer: bool
+    ) -> None:
+        """Rewrite a payload via the proxy's direct synchronous callable.
+
+        Used when the caller is already on the event loop thread, where the proxy service
+        call would deadlock. Takes charge of the payload the same way the service call does.
+        """
+        try:
+            result = rewrite_sync(payload, is_to_printer)
+        except Exception as err:
+            self._log_rewrite_error(
+                f"JSON rewrite proxy failed, sending the original: {err}"
+            )
+            self._pass_original_to_client(payload, is_to_printer)
+            return
+        self._apply_answers(result, payload, is_to_printer)
+
+    def _pass_original_to_client(self, payload: str, is_to_printer: bool) -> None:
+        """Give a payload the proxy could not answer for to the client unchanged."""
+        if is_to_printer:
+            self.client.publish_to_printer(payload)
+        else:
+            self.client.handle_received(
+                SimpleNamespace(
+                    payload=payload.encode(),
+                    topic=f"device/{self.client._serial}/report",
+                )
+            )
+
+    def _apply_answers(self, result, original: str, is_to_printer: bool) -> None:
+        """Drive the client with the proxy's answers.
+
+        The response carries "payloads": a list of {"payload": ..., "is_to_printer": ...}
+        answers. Each answer says where it goes: is_to_printer True published to the
+        printer, False handled as if the printer had sent it. Malformed answers are
+        dropped one by one; when no valid answer is left, the original payload goes on
+        unchanged.
+        """
+        answers = (result or {}).get("payloads")
+        if not isinstance(answers, list) or not answers:
+            # An empty answer list means the proxy could not process the payload (bad JSON,
+            # missing signing material, not its payload to rewrite), so the original goes
+            # on unchanged.
+            self._pass_original_to_client(original, is_to_printer)
+            return
+        answered = False
+        for answer in answers:
+            if not isinstance(answer, dict):
+                continue
+            payload = answer.get("payload")
+            if not isinstance(payload, str):
+                continue
+            try:
+                json.loads(payload)
+            except ValueError:
+                self._log_rewrite_error(
+                    "JSON rewrite proxy returned something that is not JSON; "
+                    "leaving that answer out."
+                )
+                continue
+            answered = True
+            if answer.get("is_to_printer"):
+                self.client.publish_to_printer(payload)
+            else:
+                self.client.handle_received(
+                    SimpleNamespace(
+                        payload=payload.encode(),
+                        topic=f"device/{self.client._serial}/report",
+                    )
+                )
+        if not answered:
+            # Every answer was malformed; fall back to the original payload.
+            self._pass_original_to_client(original, is_to_printer)
+
+    def _log_rewrite_error(self, message: str) -> None:
+        """Log a rewrite proxy failure, but not one that just repeats the previous one.
+
+        Called on paho's network threads. Only a message that differs from the last one logged
+        is logged, so a persistently failing proxy doesn't log a line per payload, while an
+        error that changes - and one that changes back - is logged again.
+        """
+        if message != self._last_rewrite_error:
+            self._last_rewrite_error = message
+            LOGGER.error(message)
 
     async def _async_shutdown(self, event: Event) -> None:
         """Call when Home Assistant is stopping."""
@@ -460,7 +620,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         try:
             is_for_me = self._is_service_call_for_me(data)
         except Exception:
-            # Every printer sees the call. Resolving its future here could discard the
+            # Every printer sees the call. Resolving its future 2 could discard the
             # result from the printer this call was actually meant for.
             LOGGER.exception(
                 f"Unable to determine the target of service call '{data.get('service')}'"

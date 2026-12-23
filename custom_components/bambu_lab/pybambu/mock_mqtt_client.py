@@ -76,7 +76,7 @@ class MockMQTTClient:
 
     def publish(self, topic: str, payload: str) -> MqttMessageInfo:
         """Publish a message to a topic and store it for verification."""
-        LOGGER.debug(f"MQTTMOCK: Publishing message to topic: {topic} '{payload}")
+        #LOGGER.debug(f"MQTTMOCK: Publishing message to topic: {topic} '{payload}")
 
         try:
             payload = json.loads(payload)

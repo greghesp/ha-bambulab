@@ -616,17 +616,25 @@ def upgrade_template(url: str) -> dict:
     return template
 
 
-def safe_json_loads(raw_bytes):
+def _apply_rewrite(text, rewrite):
+    """Hand decoded JSON text to the rewrite, falling back to the text when it declines."""
+    if rewrite is None:
+        return text
+    rewritten = rewrite(text)
+    return text if rewritten is None else rewritten
+
+
+def safe_json_loads(raw_bytes, rewrite=None):
     # 1. Try proper UTF-8 first (JSON spec default)
     try:
-        return json.loads(raw_bytes.decode("utf-8"))
+        return json.loads(_apply_rewrite(raw_bytes.decode("utf-8"), rewrite))
     except UnicodeDecodeError, json.JSONDecodeError:
         pass
 
     # 2. Latin-1 fallback: preserves bytes exactly
     try:
         text = raw_bytes.decode("latin-1")
-        return json.loads(text)
+        return json.loads(_apply_rewrite(text, rewrite))
     except Exception as e:
         LOGGER.error(f"Failed to decode JSON payload: '{text}'")
         LOGGER.error(f"Exception. Type: {type(e)} Args: {e}")
