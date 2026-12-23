@@ -23,7 +23,6 @@ send_json:
     without any of the wrapping the other command services add. Success is
     whether the command was sent, not whether the printer acknowledged it.
   target: {}
-  response: {}
   fields:
     device_id:
       name: Bambu Printer
