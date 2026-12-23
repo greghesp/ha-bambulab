@@ -352,6 +352,12 @@
       },
       "p1s_upgrade_installed": {
         "name": "ติดตั้งชุดอัปเกรด P1S แล้ว"
+      },
+      "fire_extinguisher_connected": {
+        "name": "เครื่องดับเพลิง"
+      },
+      "fire_extinguisher_problem": {
+        "name": "ข้อผิดพลาดของเครื่องดับเพลิง"
       }
     },
     "button": {
@@ -1473,6 +1479,39 @@
           "filament_at_ams_outlet_manual_unload": "เส้นใยอยู่ในช่อง AMS: ถอดออกด้วยมือ",
           "unknown": "ไม่ทราบสาเหตุ"
         }
+      },
+      "laser_task_type": {
+        "name": "ประเภทงาน",
+        "state": {
+          "laser_job": "งานเลเซอร์",
+          "calibration": "การสอบเทียบ",
+          "idle": "ไม่ได้ใช้งาน",
+          "unknown": "ไม่ทราบ"
+        }
+      },
+      "laser_stage_progress": {
+        "name": "ความคืบหน้าของเวที"
+      },
+      "laser_stage_remaining_time": {
+        "name": "เวลาบนเวทีที่เหลืออยู่"
+      },
+      "laser_exhaust_fan": {
+        "name": "พัดลมดูดอากาศ"
+      },
+      "water_cooling_state": {
+        "name": "สถานะการระบายความร้อนด้วยน้ำ"
+      },
+      "water_temperature": {
+        "name": "อุณหภูมิของน้ำ"
+      },
+      "water_flow_rate": {
+        "name": "อัตราการไหลของน้ำ"
+      },
+      "water_level": {
+        "name": "ระดับน้ำ"
+      },
+      "laser_power_rating": {
+        "name": "ระดับพลังงานเลเซอร์"
       }
     },
     "camera": {

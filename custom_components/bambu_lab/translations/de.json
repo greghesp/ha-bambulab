@@ -352,6 +352,12 @@
       },
       "p1s_upgrade_installed": {
         "name": "P1S-Upgrade-Kit installiert"
+      },
+      "fire_extinguisher_connected": {
+        "name": "Feuerlöscher"
+      },
+      "fire_extinguisher_problem": {
+        "name": "Fehler beim Feuerlöscher"
       }
     },
     "button": {
@@ -1473,6 +1479,39 @@
           "filament_at_ams_outlet_manual_unload": "Filament befindet sich im AMS-Auslass: Entladen Sie es von Hand",
           "unknown": "Unbekannter Grund"
         }
+      },
+      "laser_task_type": {
+        "name": "Aufgabentyp",
+        "state": {
+          "laser_job": "Laserauftrag",
+          "calibration": "Kalibrierung",
+          "idle": "Leerlauf",
+          "unknown": "Unbekannt"
+        }
+      },
+      "laser_stage_progress": {
+        "name": "Bühnenfortschritt"
+      },
+      "laser_stage_remaining_time": {
+        "name": "Verbleibende Bühnenzeit"
+      },
+      "laser_exhaust_fan": {
+        "name": "Abluftventilator"
+      },
+      "water_cooling_state": {
+        "name": "Wasserkühlungszustand"
+      },
+      "water_temperature": {
+        "name": "Wassertemperatur"
+      },
+      "water_flow_rate": {
+        "name": "Wasserdurchflussrate"
+      },
+      "water_level": {
+        "name": "Wasserstand"
+      },
+      "laser_power_rating": {
+        "name": "Nennleistung des Lasers"
       }
     },
     "camera": {

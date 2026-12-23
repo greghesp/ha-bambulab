@@ -352,6 +352,12 @@
       },
       "p1s_upgrade_installed": {
         "name": "P1S升级套件已安装"
+      },
+      "fire_extinguisher_connected": {
+        "name": "灭火器"
+      },
+      "fire_extinguisher_problem": {
+        "name": "灭火器错误"
       }
     },
     "button": {
@@ -1473,6 +1479,39 @@
           "filament_at_ams_outlet_manual_unload": "灯丝位于 AMS 出口：手动卸载",
           "unknown": "原因不明"
         }
+      },
+      "laser_task_type": {
+        "name": "任务类型",
+        "state": {
+          "laser_job": "激光工作",
+          "calibration": "校准",
+          "idle": "闲置的",
+          "unknown": "未知"
+        }
+      },
+      "laser_stage_progress": {
+        "name": "阶段进展"
+      },
+      "laser_stage_remaining_time": {
+        "name": "舞台剩余时间"
+      },
+      "laser_exhaust_fan": {
+        "name": "排气扇"
+      },
+      "water_cooling_state": {
+        "name": "水冷状态"
+      },
+      "water_temperature": {
+        "name": "水温"
+      },
+      "water_flow_rate": {
+        "name": "水流量"
+      },
+      "water_level": {
+        "name": "水位"
+      },
+      "laser_power_rating": {
+        "name": "激光额定功率"
       }
     },
     "camera": {

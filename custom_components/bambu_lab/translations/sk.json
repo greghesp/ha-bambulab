@@ -352,6 +352,12 @@
       },
       "p1s_upgrade_installed": {
         "name": "Nainštalovaná súprava na aktualizáciu P1S"
+      },
+      "fire_extinguisher_connected": {
+        "name": "Hasiaci prístroj"
+      },
+      "fire_extinguisher_problem": {
+        "name": "Chyba hasiaceho prístroja"
       }
     },
     "button": {
@@ -1473,6 +1479,39 @@
           "filament_at_ams_outlet_manual_unload": "Vlákno je vo výstupe AMS: vyložte ho ručne",
           "unknown": "Neznámy dôvod"
         }
+      },
+      "laser_task_type": {
+        "name": "Typ úlohy",
+        "state": {
+          "laser_job": "Laserová práca",
+          "calibration": "Kalibrácia",
+          "idle": "Nečinný",
+          "unknown": "Neznámy"
+        }
+      },
+      "laser_stage_progress": {
+        "name": "Etapový postup"
+      },
+      "laser_stage_remaining_time": {
+        "name": "Zostávajúci čas fázy"
+      },
+      "laser_exhaust_fan": {
+        "name": "Výfukový ventilátor"
+      },
+      "water_cooling_state": {
+        "name": "Stav chladenia vodou"
+      },
+      "water_temperature": {
+        "name": "Teplota vody"
+      },
+      "water_flow_rate": {
+        "name": "Rýchlosť prietoku vody"
+      },
+      "water_level": {
+        "name": "Hladina vody"
+      },
+      "laser_power_rating": {
+        "name": "Výkon lasera"
       }
     },
     "camera": {
