@@ -51,12 +51,13 @@ def search(lst, predicate, default=None):
     return default
 
 
-def normalize_service_target(data) -> dict:
+def normalize_service_target(data, allow_serial=False) -> dict:
     """Return a copy of service call data with a single device_id/entity_id as a string.
 
     A script's `target:` is validated with ensure_list, so these arrive as lists from YAML
     but as plain strings from the UI. Raises ValueError unless there is a target, and for more
-    than one, because a service call acts on a single printer.
+    than one, because a service call acts on a single printer. With allow_serial, a serial
+    is accepted in place of a target and matched against the printer's own serial.
     """
     normalized = dict(data)
     for key in ("device_id", "entity_id"):
@@ -71,6 +72,10 @@ def normalize_service_target(data) -> dict:
             normalized[key] = value[0]
         else:
             del normalized[key]
+    if allow_serial:
+        serial = normalized.get("serial")
+        if isinstance(serial, str) and serial and "device_id" not in normalized:
+            return normalized
     if "device_id" not in normalized and "entity_id" not in normalized:
         raise ValueError("no device_id or entity_id provided")
     return normalized

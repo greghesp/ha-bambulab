@@ -3890,15 +3890,15 @@ class PrintJob:
 
             if cover_image_bytes is not None:
                 self._client._device.cover_image.set_image(cover_image_bytes)
-                LOGGER.debug(
-                    f"Cover image set successfully ({len(cover_image_bytes)} bytes)."
-                )
+                # LOGGER.debug(
+                #     f"Cover image set successfully ({len(cover_image_bytes)} bytes)."
+                # )
 
             for metadata in plate:
                 if metadata.get("key") == "index":
                     # Index is the plate number being printed
                     plate_number = metadata.get("value")
-                    LOGGER.debug(f"Plate: {plate_number}")
+                    # LOGGER.debug(f"Plate: {plate_number}")
 
                     if plate_json_bytes is not None:
                         try:
@@ -3909,15 +3909,15 @@ class PrintJob:
                             LOGGER.debug(f"Failed to parse plate json bed_type: {e}")
 
                 elif metadata.get("key") == "weight":
-                    LOGGER.debug(f"Weight: {metadata.get('value')}")
+                    # LOGGER.debug(f"Weight: {metadata.get('value')}")
                     try:
                         # The XML attribute is a string; print_weight is a float everywhere else.
                         self.print_weight = float(metadata.get("value"))
                     except (TypeError, ValueError) as e:
                         LOGGER.error(f"Failed to parse print weight: {e}")
-                elif metadata.get("key") == "prediction":
-                    # Estimated print length in seconds
-                    LOGGER.debug(f"Print time: {metadata.get('value')}s")
+                # elif metadata.get("key") == "prediction":
+                #     # Estimated print length in seconds
+                #     LOGGER.debug(f"Print time: {metadata.get('value')}s")
                 elif metadata.tag == "object":
                     # Get the list of printable objects present on the plate before slicing.
                     # This includes hidden objects which need to be filtered out later.
@@ -3954,24 +3954,24 @@ class PrintJob:
                                     + float(metadata.get("used_m"))
                                 )
                                 log_label = ams_name
-                            else:
-                                LOGGER.debug(
-                                    f"ams_mapping: {self.ams_mapping} mapping: {self._tray_mapping}"
-                                )
+                            # else:
+                            #     LOGGER.debug(
+                            #         f"ams_mapping: {self.ams_mapping} mapping: {self._tray_mapping}"
+                            #     )
                         elif plate_filament_count > 0:
                             # Multi filament print but the AMS mapping is unknown
                             # The data is only sent in the mqtt payload once and isn't part of the 'full' data so the integration must be
                             # live and listening to capture it.
-                            LOGGER.debug(f"filament_index: {filament_index}")
+                            # LOGGER.debug(f"filament_index: {filament_index}")
                             log_label = "AMS Tray unknown"
-                        else:
-                            LOGGER.debug(
-                                f"plate_filament_count: {plate_filament_count}"
-                            )
+                        # else:
+                        #     LOGGER.debug(
+                        #         f"plate_filament_count: {plate_filament_count}"
+                        #     )
 
-                        LOGGER.debug(
-                            f"{log_label}: {metadata.get('used_m')}m | {metadata.get('used_g')}g"
-                        )
+                        # LOGGER.debug(
+                        #     f"{log_label}: {metadata.get('used_m')}m | {metadata.get('used_g')}g"
+                        # )
 
                         # Increase the total print length
                         print_length += float(metadata.get("used_m"))

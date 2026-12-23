@@ -49,6 +49,49 @@ or not so before invoking this action, you should check the printer state to ens
   </Accordion>
 </Property>
 
+## Send JSON command
+
+<Property name="action" type="bambu_lab.send_json" required>
+Sends a raw JSON command to the printer over MQTT, without any of the wrapping the other
+command actions add. Be careful: the printer does not check whether it is running a job
+either, and it does not acknowledge the command, so the response only says whether the
+payload was sent.
+
+    ```yaml
+    action: bambu_lab.send_json
+    data:
+      device_id: a1b2c3d4e5f6g7h8i9j0
+      payload:
+        pushing:
+          command: get_version
+    ```
+
+    The printer can also be named by its serial instead of by device id:
+
+    ```yaml
+    action: bambu_lab.send_json
+    data:
+      serial: 01P00C123456789
+      payload:
+        pushing:
+          command: get_version
+    ```
+
+    The `data` object should contain the following properties:
+
+  <Accordion title="data" defaultOpen>
+    <Property name="device_id" type="string" required>
+      The printer's device id. Not needed when a serial is given instead.
+    </Property>
+    <Property name="serial" type="string">
+      The printer's serial number, instead of a device id.
+    </Property>
+    <Property name="payload" type="object" required>
+      The JSON command to send, as a JSON object.
+    </Property>
+  </Accordion>
+</Property>
+
 ## Print 3MF project file
 
 <Property name="action" type="bambu_lab.print_project_file" required>

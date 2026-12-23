@@ -202,10 +202,13 @@ def test_no_control_entities_on_the_r1(platform, monkeypatch):
     assert entities == []
 
 
-@pytest.mark.parametrize("service", ["send_command", "print_project_file", "move_axis"])
+@pytest.mark.parametrize(
+    "service", ["send_command", "send_json", "print_project_file", "move_axis"]
+)
 def test_write_services_are_refused_on_the_r1(service):
     coordinator = SimpleNamespace(get_model=_r1().get_model)
     coordinator._service_call_send_gcode = MagicMock()
+    coordinator._service_call_send_json = MagicMock()
     coordinator._service_call_print_project_file = MagicMock()
     coordinator._service_call_move_axis = MagicMock()
 
@@ -214,5 +217,6 @@ def test_write_services_are_refused_on_the_r1(service):
         is False
     )
     coordinator._service_call_send_gcode.assert_not_called()
+    coordinator._service_call_send_json.assert_not_called()
     coordinator._service_call_print_project_file.assert_not_called()
     coordinator._service_call_move_axis.assert_not_called()

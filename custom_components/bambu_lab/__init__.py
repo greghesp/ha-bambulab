@@ -596,7 +596,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def handle_service_call(call: ServiceCall):
         LOGGER.debug(f"handle_service_call: {call.service}")
         try:
-            data = normalize_service_target(call.data)
+            data = normalize_service_target(
+                call.data, allow_serial=call.service == "send_json"
+            )
         except ValueError as e:
             LOGGER.error(f"Service call '{call.service}' rejected: {e}")
             return None
@@ -605,6 +607,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Register the services with Home Assistant
     services = {
         "send_command": SupportsResponse.NONE,
+        "send_json": SupportsResponse.ONLY,
         "print_project_file": SupportsResponse.NONE,
         "skip_objects": SupportsResponse.NONE,
         "move_axis": SupportsResponse.NONE,

@@ -245,7 +245,7 @@ class Ftps990MediaSource(RemoteMediaSource):
         files: list[RemoteMediaFile] = []
         for path in paths:
             try:
-                LOGGER.debug(f"FTPS list {media_type} in {path}")
+                # LOGGER.debug(f"FTPS list {media_type} in {path}")
                 ftp.retrlines(
                     f"LIST {path}",
                     lambda line, path=path: (

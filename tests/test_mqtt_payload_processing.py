@@ -28,8 +28,7 @@ class _ProcessorServices:
     """A hass.services stand-in, answered from the event loop it is driven on.
 
     answers maps a domain to the response its processor returns; errors maps a domain
-    to an error the service call returns as its result (how a failing service surfaces
-    to a blocking caller).
+    to an error the service call raises (how a failing service surfaces to the caller).
     """
 
     def __init__(self, answers=None, errors=None, services=None):
@@ -50,7 +49,7 @@ class _ProcessorServices:
     ):
         self.calls.append((domain, data))
         if domain in self.errors:
-            return self.errors[domain]
+            raise self.errors[domain]
         return self.answers.get(domain)
 
 
@@ -70,19 +69,19 @@ def _make_coordinator(services, client=None, domains=None):
     return coordinator, loop, loop_thread
 
 
-def _settle(outcome, coordinator, payload, is_to_printer):
+def _settle(outcome, coordinator, payload, to_printer):
     """Runs off the event loop, so the call the coordinator makes onto it can complete."""
     try:
-        outcome.set_result(coordinator._rewrite_payload(payload, is_to_printer))
+        outcome.set_result(coordinator._rewrite_payload(payload, to_printer))
     except Exception as err:  # noqa: BLE001
         outcome.set_exception(err)
 
 
-def _call(coordinator, loop, loop_thread, payload, is_to_printer=True, stop=True):
+def _call(coordinator, loop, loop_thread, payload, to_printer=True, stop=True):
     """Call _rewrite_payload from a worker thread and wait for its answer."""
     outcome: Future = Future()
     worker = threading.Thread(
-        target=lambda: _settle(outcome, coordinator, payload, is_to_printer)
+        target=lambda: _settle(outcome, coordinator, payload, to_printer)
     )
     worker.start()
     worker.join(timeout=15)
@@ -94,7 +93,7 @@ def _call(coordinator, loop, loop_thread, payload, is_to_printer=True, stop=True
     return outcome.result()
 
 
-def _run(services, domains=None, payload='{"print": {"layer": 1}}', is_to_printer=True):
+def _run(services, domains=None, payload='{"print": {"layer": 1}}', to_printer=True):
     """Call _rewrite_payload with a stand-in services object.
 
     Returns (published, handled, services): what the coordinator sent to the client.
@@ -108,22 +107,23 @@ def _run(services, domains=None, payload='{"print": {"layer": 1}}', is_to_printe
     coordinator, loop, loop_thread = _make_coordinator(
         services, client=client, domains=domains
     )
-    _call(coordinator, loop, loop_thread, payload, is_to_printer)
+    _call(coordinator, loop, loop_thread, payload, to_printer)
     return published, handled, services
 
 
 def _failing_coordinator(error, domains=("aaa",)):
-    """A coordinator whose service call fails on the event loop, to drive _rewrite_payload.
+    """A coordinator whose service call raises on the event loop, to drive _rewrite_payload.
 
-    The failure is returned as a result, the way a service call failure surfaces to a
-    blocking caller; a call that raises directly would escape the coordinator's chain.
+    A failing service raises on the event loop; the coordinator captures the failure
+    into a string there, because Home Assistant exception messages translate lazily and
+    can only be formatted on the thread the loop runs on.
     """
     loop = asyncio.new_event_loop()
     loop_thread = threading.Thread(target=loop.run_forever, daemon=True)
     loop_thread.start()
 
     async def fail(*args, **kwargs):
-        return error
+        raise error
 
     coordinator = object.__new__(BambuDataUpdateCoordinator)
     coordinator.hass = SimpleNamespace(
@@ -142,15 +142,15 @@ def _failing_coordinator(error, domains=("aaa",)):
 def test_an_outgoing_payload_is_marked_as_such_to_the_processors():
     services = _ProcessorServices(answers={"aaa": {"payloads": []}})
 
-    _run(services, is_to_printer=True)
-    _run(services, is_to_printer=False)
+    _run(services, to_printer=True)
+    _run(services, to_printer=False)
 
     assert services.calls == [
         (
             "aaa",
             {
                 "payload": '{"print": {"layer": 1}}',
-                "is_to_printer": True,
+                "to_printer": True,
                 "serial": "TESTSERIAL",
             },
         ),
@@ -158,7 +158,7 @@ def test_an_outgoing_payload_is_marked_as_such_to_the_processors():
             "aaa",
             {
                 "payload": '{"print": {"layer": 1}}',
-                "is_to_printer": False,
+                "to_printer": False,
                 "serial": "TESTSERIAL",
             },
         ),
@@ -198,7 +198,7 @@ def test_a_from_printer_answer_is_fed_straight_back_into_the_client():
         }
     )
 
-    published, handled, _ = _run(services, is_to_printer=False)
+    published, handled, _ = _run(services, to_printer=False)
 
     assert published == []
     assert len(handled) == 1
@@ -219,7 +219,7 @@ def test_a_declining_processor_sends_the_original_back_for_from_printer_payloads
     result,
 ):
     published, handled, _ = _run(
-        _ProcessorServices(answers={"aaa": result}), is_to_printer=False
+        _ProcessorServices(answers={"aaa": result}), to_printer=False
     )
 
     assert published == []
@@ -274,13 +274,13 @@ def test_an_error_that_changes_and_changes_back_is_logged_each_time(monkeypatch)
     _call(coordinator, loop, loop_thread, '{"a": 1}', stop=False)
 
     async def fail_differently(*args, **kwargs):
-        return RuntimeError("different")
+        raise RuntimeError("different")
 
     coordinator.hass.services.async_call = fail_differently
     _call(coordinator, loop, loop_thread, '{"a": 1}', stop=False)
 
     async def fail_again(*args, **kwargs):
-        return RuntimeError("boom")
+        raise RuntimeError("boom")
 
     coordinator.hass.services.async_call = fail_again
     _call(coordinator, loop, loop_thread, '{"a": 1}')
@@ -398,10 +398,10 @@ def test_an_added_payload_can_go_the_other_way_from_the_payload_it_was_offered()
         }
     )
 
-    published, handled, services2 = _run(services, is_to_printer=False)
+    published, handled, services2 = _run(services, to_printer=False)
 
     # A report from the printer could produce a command for the printer.
-    assert services2.calls[0][1]["is_to_printer"] is False
+    assert services2.calls[0][1]["to_printer"] is False
     assert published == ['{"print": {"command": "start"}}']
     # The report itself still goes on, unmodified.
     assert len(handled) == 1
@@ -494,12 +494,12 @@ def _client(proxy):
 def _driving_proxy(client, answers):
     """A proxy that does what the coordinator's does: drive the client with the answers.
 
-    Each answer is (payload, is_to_printer). Returns True once it has fed them all in.
+    Each answer is (payload, to_printer). Returns True once it has fed them all in.
     """
 
-    def proxy(payload, is_to_printer):
-        for answer_payload, answer_is_to_printer in answers:
-            if answer_is_to_printer:
+    def proxy(payload, to_printer):
+        for answer_payload, answer_to_printer in answers:
+            if answer_to_printer:
                 client.publish_to_printer(answer_payload)
             else:
                 client.handle_received(
@@ -551,7 +551,7 @@ def test_publish_sends_every_to_printer_answer():
 def test_a_taking_charge_proxy_stops_the_client_doing_anything_itself():
     # Once the proxy is called it is in charge, whatever it returns.
     client, published = _client(None)
-    client.set_json_proxy(lambda payload, is_to_printer: None)
+    client.set_json_proxy(lambda payload, to_printer: None)
 
     assert client.publish({"pushing": {"command": "pushall"}}) is True
     assert published == []
@@ -563,7 +563,7 @@ def test_a_client_proxy_failure_is_logged_as_an_error_once_until_it_changes(
     errors: list[str] = []
     monkeypatch.setattr("pybambu.const.LOGGER.error", errors.append)
 
-    def fail(payload, is_to_printer):
+    def fail(payload, to_printer):
         raise RuntimeError("boom")
 
     client, published = _client(fail)
@@ -572,7 +572,7 @@ def test_a_client_proxy_failure_is_logged_as_an_error_once_until_it_changes(
     # The same failure again must not log a second time; a different one must.
     client.publish({"pushing": {"command": "keep"}})
 
-    def fail_differently(payload, is_to_printer):
+    def fail_differently(payload, to_printer):
         raise RuntimeError("different")
 
     client.set_json_proxy(fail_differently)
@@ -586,7 +586,7 @@ def test_a_client_proxy_failure_is_logged_as_an_error_once_until_it_changes(
 
 
 def test_a_proxy_that_raises_lets_the_payload_through():
-    def explode(payload, is_to_printer):
+    def explode(payload, to_printer):
         raise RuntimeError("boom")
 
     client, published = _client(explode)

@@ -180,7 +180,7 @@ def _valid_answers(result) -> list[dict]:
             continue
         if kind == "added" and not isinstance(answer.get("to_printer"), bool):
             LOGGER.error(
-                f"Payload processor returned an {kind} answer without is_to_printer"
+                f"Payload processor returned an {kind} answer without to_printer"
             )
             continue
         text = answer.get("payload")
@@ -307,7 +307,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         ):
             self._payload_processor_domains.remove(event.data["domain"])
 
-    def _rewrite_payload(self, payload: str, is_to_printer: bool) -> None:
+    def _rewrite_payload(self, payload: str, to_printer: bool) -> None:
         """Offer a JSON payload to the registered payload processors, serially.
 
         Runs on paho's network threads, so each processor's service call is pushed onto the
@@ -321,7 +321,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         chain: a processor's "added" answer never reaches the other processors.
         """
         if not self._payload_processor_domains:
-            self._deliver_text(payload, is_to_printer)
+            self._deliver_text(payload, to_printer)
             return
 
         # The payload in flight.
@@ -330,21 +330,19 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # offered to the remaining processors.
         extras: list[tuple[str, bool]] = []
         for domain in self._payload_processor_domains:
-            outcome = self._process_with_processors(
-                domain, current, is_to_printer, extras
-            )
+            outcome = self._process_with_processors(domain, current, to_printer, extras)
             if outcome is None:
                 # The payload was passed straight to the client (a processor failed
                 # or timed out); the chain ends here.
                 break
             current = outcome
         else:
-            self._deliver_text(current, is_to_printer)
-        for text, to_printer in extras:
-            self._deliver_text(text, to_printer)
+            self._deliver_text(current, to_printer)
+        for text, direction in extras:
+            self._deliver_text(text, direction)
 
     def _process_with_processors(
-        self, domain: str, payload: str, is_to_printer: bool, extras
+        self, domain: str, payload: str, to_printer: bool, extras
     ):
         """Offer the payload to one processor.
 
@@ -355,18 +353,32 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         other processors. Processors are called with the printer's serial so a service
         serving several printers can tell whose payload it is.
         """
+
+        async def call_processor():
+            """Call the processor on the event loop, describing any failure there.
+
+            The failure is turned into a string on this thread because Home Assistant
+            exceptions translate their message lazily, which only works on the thread
+            the loop runs on. The MQTT thread that waits on the future must not format
+            the exception itself.
+            """
+            try:
+                return await self.hass.services.async_call(
+                    domain,
+                    PROCESS_PAYLOAD_SERVICE,
+                    {
+                        "serial": self.client._serial,
+                        "to_printer": to_printer,
+                        "payload": payload,
+                    },
+                    blocking=True,
+                    return_response=True,
+                )
+            except Exception as e:
+                return f"ERROR: {type(e).__name__}: {e}"
+
         future = asyncio.run_coroutine_threadsafe(
-            self.hass.services.async_call(
-                domain,
-                PROCESS_PAYLOAD_SERVICE,
-                {
-                    "serial": self.client._serial,
-                    "is_to_printer": is_to_printer,
-                    "payload": payload,
-                },
-                blocking=True,
-                return_response=True,
-            ),
+            call_processor(),
             self.hass.loop,
         )
         try:
@@ -377,13 +389,13 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 f"Payload processor {domain} did not answer within "
                 f"{PROCESS_PAYLOAD_TIMEOUT} seconds; sending the original payload."
             )
-            self._deliver_text(payload, is_to_printer)
+            self._deliver_text(payload, to_printer)
             return None
-        if isinstance(result, Exception):
+        if isinstance(result, str) and result.startswith("ERROR:"):
             self._log_rewrite_error(
                 f"Payload processor {domain} failed, sending the original: {result}"
             )
-            self._deliver_text(payload, is_to_printer)
+            self._deliver_text(payload, to_printer)
             return None
 
         for answer in _valid_answers(result):
@@ -400,9 +412,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             # "unchanged": the payload stays as the chain has it.
         return payload
 
-    def _deliver_text(self, payload: str, is_to_printer: bool) -> None:
+    def _deliver_text(self, payload: str, to_printer: bool) -> None:
         """Deliver a payload to the client: to the printer, or as if the printer sent it."""
-        if is_to_printer:
+        if to_printer:
             self.client.publish_to_printer(payload)
         else:
             self.client.handle_received(
@@ -598,6 +610,14 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         return self.client.publish(msg)
 
     def _is_service_call_for_me(self, data: dict):
+        # The send_json service also accepts the printer's serial, for scripts that name
+        # printers by serial instead of by device id. A serial that isn't this printer's
+        # is a silent no-op: every printer sees the call, and none of the others should
+        # complain about it.
+        serial = data.get("serial")
+        if isinstance(serial, str) and serial:
+            return serial == self.client._serial
+
         dev_reg = device_registry.async_get(self._hass)
         hadevice = self.get_ha_printer_device()
         if hadevice is None:
@@ -610,6 +630,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             LOGGER.error(
                 f"Invalid data payload, neither device_id or entity_id provided: {data}"
             )
+            return False
 
         if device_id is not None:
             if entity_id is not None:
@@ -753,6 +774,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 result = self._service_call_print_project_file(data)
             case "send_command":
                 result = self._service_call_send_gcode(data)
+            case "send_json":
+                result = self._service_call_send_json(data)
             case "start_filament_drying":
                 result = self._service_call_filament_drying(data)
             case "stop_filament_drying":
@@ -831,6 +854,23 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         command = copy.deepcopy(SEND_GCODE_TEMPLATE)
         command["print"]["param"] = f"{data.get('command')}\n"
         self.client.publish(command)
+
+    def _service_call_send_json(self, data: dict):
+        """Send a raw JSON payload to the printer, reporting whether it was sent.
+
+        Success is only whether the payload was handed to the MQTT client; the printer
+        gives no acknowledgement on the request topic.
+        """
+        payload = data.get("payload")
+        if not isinstance(payload, str) or not payload:
+            LOGGER.error("send_json: missing payload")
+            return {"result": False}
+        try:
+            json.loads(payload)
+        except ValueError:
+            LOGGER.error("send_json: payload is not JSON")
+            return {"result": False}
+        return {"result": self.client.publish_to_printer(payload)}
 
     def _service_call_move_axis(self, data: dict):
         axis = data.get("axis").upper()

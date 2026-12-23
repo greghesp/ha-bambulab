@@ -615,6 +615,7 @@ class BambuClient:
             LOGGER.debug(
                 f"Sent {self._describe_sent(payload)} to topic device/{self._serial}/request"
             )
+            LOGGER.debug(f"SENT: {payload}")
             return True
 
         LOGGER.error(f"Failed to send message to topic device/{self._serial}/request")
@@ -632,7 +633,7 @@ class BambuClient:
         """
         self._json_proxy = proxy
 
-    def _ask_proxy(self, payload, is_to_printer):
+    def _ask_proxy(self, payload, to_printer):
         """Offer a payload to the proxy, returning whether it failed to take charge.
 
         A proxy that is installed and does not raise is in charge of the payload whatever
@@ -643,7 +644,7 @@ class BambuClient:
         if proxy is None:
             return False
         try:
-            proxy(payload, is_to_printer)
+            proxy(payload, to_printer)
             return True
         except Exception as e:
             failure = f"JSON rewrite proxy failed: {type(e)}: {e}"
