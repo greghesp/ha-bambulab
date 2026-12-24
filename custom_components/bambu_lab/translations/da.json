@@ -1568,6 +1568,12 @@
         "panda_devices": "BIQU Panda-enheder (ånde, status, PWR)",
         "account_printers": "Printere på din Bambu-konto"
       }
+    },
+    "mqtt_proxy_decision": {
+      "options": {
+        "allow": "Tillade",
+        "disallow": "Blok"
+      }
     }
   },
   "issues": {
@@ -1605,18 +1611,14 @@
     },
     "new_mqtt_proxy": {
       "title": "Ny MQTT-proxy fundet",
-      "description": "",
+      "description": "Beskrivelse",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Ny nyttelastprocessor fundet",
             "description": "`{proxy_domain}`-integrationen ønsker tilladelse til at læse og/eller ændre MQTT-meddelelser til/fra dine Bambu Lab-printere.\n\n**Denne beslutning gælder for alle konfigurerede Bambu Lab-printere.**",
             "data": {
-              "decision": "Vil du tillade denne integration at behandle beskederne?",
-              "options": {
-                "allow": "Tillade",
-                "disallow": "Tillad ikke"
-              }
+              "decision": "Vil du tillade denne integration at behandle beskederne?"
             }
           }
         }

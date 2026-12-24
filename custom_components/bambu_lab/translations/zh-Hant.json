@@ -1568,6 +1568,12 @@
         "panda_devices": "BIQU Panda 設備（呼吸、狀態、PWR）",
         "account_printers": "您的 Bambu 帳戶上的印表機"
       }
+    },
+    "mqtt_proxy_decision": {
+      "options": {
+        "allow": "允許",
+        "disallow": "堵塞"
+      }
     }
   },
   "issues": {
@@ -1605,18 +1611,14 @@
     },
     "new_mqtt_proxy": {
       "title": "偵測到新的 MQTT 代理",
-      "description": "",
+      "description": "描述",
       "fix_flow": {
         "step": {
           "init": {
             "title": "偵測到新的有效負載處理器",
             "description": "「{proxy_domain}」整合需要取得從 Bambu Lab 印表機讀取和/或修改 MQTT 訊息的權限。\n\n**此決定適用於所有配置的 Bambu Lab 印表機。 **",
             "data": {
-              "decision": "允許此整合處理訊息嗎？",
-              "options": {
-                "allow": "允許",
-                "disallow": "不允許"
-              }
+              "decision": "允許此整合處理訊息嗎？"
             }
           }
         }

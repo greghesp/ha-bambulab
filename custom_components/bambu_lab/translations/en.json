@@ -1568,6 +1568,12 @@
         "account_printers": "Printers on your Bambu account",
         "filament_inventory": "Filament Inventory"
       }
+    },
+    "mqtt_proxy_decision": {
+      "options": {
+        "allow": "Allow",
+        "disallow": "Block"
+      }
     }
   },
   "issues": {
@@ -1605,18 +1611,14 @@
     },
     "new_mqtt_proxy": {
       "title": "New MQTT proxy detected",
-      "description": "",
+      "description": "Description",
       "fix_flow": {
         "step": {
           "init": {
             "title": "New payload processor detected",
             "description": "The `{proxy_domain}` integration wants permission to read and/or modify MQTT messages to/from your Bambu Lab printers.\n\n**This decision applies to all configured Bambu Lab printers.**",
             "data": {
-              "decision": "Allow this integration to process the messages?",
-              "options": {
-                "allow": "Allow",
-                "disallow": "Disallow"
-              }
+              "decision": "Allow this integration to process the messages?"
             }
           }
         }

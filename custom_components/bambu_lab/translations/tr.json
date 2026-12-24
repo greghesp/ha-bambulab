@@ -1568,6 +1568,12 @@
         "panda_devices": "BIQU Panda cihazları (Nefes, Durum, PWR)",
         "account_printers": "Bambu hesabınızdaki yazıcılar"
       }
+    },
+    "mqtt_proxy_decision": {
+      "options": {
+        "allow": "İzin vermek",
+        "disallow": "Engellemek"
+      }
     }
   },
   "issues": {
@@ -1605,18 +1611,14 @@
     },
     "new_mqtt_proxy": {
       "title": "Yeni MQTT proxy'si algılandı",
-      "description": "",
+      "description": "Tanım",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Yeni yük işlemcisi algılandı",
             "description": "`{proxy_domain}` entegrasyonu, Bambu Lab yazıcılarınızdan MQTT mesajlarını okumak ve/veya değiştirmek için izin istiyor.\n\n**Bu karar tüm yapılandırılmış Bambu Lab yazıcıları için geçerlidir.**",
             "data": {
-              "decision": "Bu entegrasyonun mesajları işlemesine izin verilsin mi?",
-              "options": {
-                "allow": "İzin vermek",
-                "disallow": "İzin verme"
-              }
+              "decision": "Bu entegrasyonun mesajları işlemesine izin verilsin mi?"
             }
           }
         }

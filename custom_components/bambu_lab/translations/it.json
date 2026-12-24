@@ -1568,6 +1568,12 @@
         "panda_devices": "Dispositivi BIQU Panda (Respiro, Stato, PWR)",
         "account_printers": "Stampanti sul tuo account Bambu"
       }
+    },
+    "mqtt_proxy_decision": {
+      "options": {
+        "allow": "Permettere",
+        "disallow": "Bloccare"
+      }
     }
   },
   "issues": {
@@ -1605,18 +1611,14 @@
     },
     "new_mqtt_proxy": {
       "title": "Rilevato nuovo proxy MQTT",
-      "description": "",
+      "description": "Descrizione",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Rilevato nuovo processore di carico utile",
             "description": "L'integrazione `{proxy_domain}` richiede l'autorizzazione per leggere e/o modificare i messaggi MQTT da/verso le tue stampanti Bambu Lab.\n\n**Questa decisione si applica a tutte le stampanti Bambu Lab configurate.**",
             "data": {
-              "decision": "Consentire a questa integrazione di elaborare i messaggi?",
-              "options": {
-                "allow": "Permettere",
-                "disallow": "Non consentire"
-              }
+              "decision": "Consentire a questa integrazione di elaborare i messaggi?"
             }
           }
         }

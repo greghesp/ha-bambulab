@@ -1568,6 +1568,12 @@
         "panda_devices": "BIQU Panda-Geräte (Atem, Status, PWR)",
         "account_printers": "Drucker auf Ihrem Bambu-Konto"
       }
+    },
+    "mqtt_proxy_decision": {
+      "options": {
+        "allow": "Erlauben",
+        "disallow": "Block"
+      }
     }
   },
   "issues": {
@@ -1605,18 +1611,14 @@
     },
     "new_mqtt_proxy": {
       "title": "Neuer MQTT-Proxy erkannt",
-      "description": "",
+      "description": "Beschreibung",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Neuer Payload-Prozessor erkannt",
             "description": "Die „{proxy_domain}“-Integration benötigt die Berechtigung zum Lesen und/oder Ändern von MQTT-Nachrichten an/von Ihren Bambu Lab-Druckern.\n\n**Diese Entscheidung gilt für alle konfigurierten Bambu Lab-Drucker.**",
             "data": {
-              "decision": "Erlauben Sie dieser Integration, die Nachrichten zu verarbeiten?",
-              "options": {
-                "allow": "Erlauben",
-                "disallow": "Nicht zulassen"
-              }
+              "decision": "Erlauben Sie dieser Integration, die Nachrichten zu verarbeiten?"
             }
           }
         }

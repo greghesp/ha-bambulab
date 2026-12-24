@@ -1568,6 +1568,12 @@
         "panda_devices": "Zařízení BIQU Panda (Breath, Status, PWR)",
         "account_printers": "Tiskárny na vašem účtu Bambu"
       }
+    },
+    "mqtt_proxy_decision": {
+      "options": {
+        "allow": "Povolit",
+        "disallow": "Blok"
+      }
     }
   },
   "issues": {
@@ -1605,18 +1611,14 @@
     },
     "new_mqtt_proxy": {
       "title": "Byl zjištěn nový proxy server MQTT",
-      "description": "",
+      "description": "Popis",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Byl zjištěn nový procesor užitečného zatížení",
             "description": "Integrace `{proxy_domain}` vyžaduje oprávnění číst a/nebo upravovat zprávy MQTT do/z vašich tiskáren Bambu Lab.\n\n**Toto rozhodnutí platí pro všechny nakonfigurované tiskárny Bambu Lab.**",
             "data": {
-              "decision": "Povolit této integraci zpracování zpráv?",
-              "options": {
-                "allow": "Povolit",
-                "disallow": "Zakázat"
-              }
+              "decision": "Povolit této integraci zpracování zpráv?"
             }
           }
         }

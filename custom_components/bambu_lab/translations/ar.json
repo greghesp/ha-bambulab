@@ -1568,6 +1568,12 @@
         "panda_devices": "أجهزة BIQU Panda (التنفس، الحالة، PWR)",
         "account_printers": "الطابعات على حساب Bambu الخاص بك"
       }
+    },
+    "mqtt_proxy_decision": {
+      "options": {
+        "allow": "يسمح",
+        "disallow": "حاجز"
+      }
     }
   },
   "issues": {
@@ -1605,18 +1611,14 @@
     },
     "new_mqtt_proxy": {
       "title": "تم اكتشاف وكيل MQTT جديد",
-      "description": "",
+      "description": "وصف",
       "fix_flow": {
         "step": {
           "init": {
             "title": "تم اكتشاف معالج حمولة جديد",
             "description": "يريد التكامل `{proxy_domain}` الحصول على إذن لقراءة و/أو تعديل رسائل MQTT من/إلى طابعات Bambu Lab الخاصة بك.\n\n**ينطبق هذا القرار على جميع طابعات Bambu Lab التي تم تكوينها.**",
             "data": {
-              "decision": "هل تريد السماح لهذا التكامل بمعالجة الرسائل؟",
-              "options": {
-                "allow": "يسمح",
-                "disallow": "عدم السماح"
-              }
+              "decision": "هل تريد السماح لهذا التكامل بمعالجة الرسائل؟"
             }
           }
         }

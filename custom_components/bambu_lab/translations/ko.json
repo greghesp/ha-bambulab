@@ -1568,6 +1568,12 @@
         "panda_devices": "BIQU Panda 장치(브레스, 상태, PWR)",
         "account_printers": "Bambu 계정의 프린터"
       }
+    },
+    "mqtt_proxy_decision": {
+      "options": {
+        "allow": "허용하다",
+        "disallow": "차단하다"
+      }
     }
   },
   "issues": {
@@ -1605,18 +1611,14 @@
     },
     "new_mqtt_proxy": {
       "title": "새로운 MQTT 프록시가 감지되었습니다.",
-      "description": "",
+      "description": "설명",
       "fix_flow": {
         "step": {
           "init": {
             "title": "새로운 페이로드 프로세서가 감지되었습니다.",
             "description": "`{proxy_domain}` 통합에서는 Bambu Lab 프린터에서 MQTT 메시지를 읽거나 수정할 수 있는 권한이 필요합니다.\n\n**이 결정은 구성된 모든 Bambu Lab 프린터에 적용됩니다.**",
             "data": {
-              "decision": "이 통합이 메시지를 처리하도록 허용하시겠습니까?",
-              "options": {
-                "allow": "허용하다",
-                "disallow": "허용하지 않음"
-              }
+              "decision": "이 통합이 메시지를 처리하도록 허용하시겠습니까?"
             }
           }
         }
