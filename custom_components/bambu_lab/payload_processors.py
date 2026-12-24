@@ -64,28 +64,40 @@ async def create_processor_stores(hass: HomeAssistant) -> None:
     DECISIONS = data.get("processors") or {}
 
 
+def _refresh_all_printers(hass: HomeAssistant) -> None:
+    """Ask every printer for a full push.
+
+    Printers that only send incremental updates never re-send a field on their
+    own, so after a decision about a proxy changes every instance is refreshed:
+    an approved proxy sees a full payload to modify, a proxy that stopped being
+    trusted has its modifications rolled back on the printers it affected.
+    """
+
+    async def _refresh(client) -> None:
+        try:
+            await client.refresh()
+        except Exception:
+            pass  # Best-effort; a printer may not be connected yet.
+
+    for coordinator in (hass.data.get(DOMAIN) or {}).values():
+        if not hasattr(coordinator, "client"):
+            continue
+        hass.async_create_background_task(
+            _refresh(coordinator.client), "bambu_lab refresh after proxy decision"
+        )
+
+
 async def record_processor_decision(
     hass: HomeAssistant, proxy_domain: str, trusted: bool
 ) -> None:
     """Record the user's decision about a processor domain in the store.
 
     A later decision overwrites the previous one. After saving the decision,
-    triggers a full push on all printers so that incremental payloads (which
-    don't carry every field) are re-sent with the proxy's modifications applied.
+    every printer is refreshed so its data reflects it right away.
     """
     DECISIONS[proxy_domain] = DECISION_ALLOWED if trusted else DECISION_BLOCKED
     await PROCESSOR_STORE.async_save({"processors": dict(DECISIONS)})
-
-    # Trigger a pushall on every printer so the proxy sees a full payload
-    # (printers that only send incremental updates won't re-send fields the
-    # proxy may want to modify until something else triggers a full push).
-    for coordinator in (hass.data.get(DOMAIN) or {}).values():
-        if not hasattr(coordinator, "client"):
-            continue
-        try:
-            coordinator.client.refresh()
-        except Exception:
-            pass  # Best-effort; a printer may not be connected yet.
+    _refresh_all_printers(hass)
 
 
 def _valid_answer(result):
@@ -209,7 +221,19 @@ class PayloadProcessor:
             event.data.get("service") == PROCESS_PAYLOAD_SERVICE
             and event.data.get("domain") in self.domains
         ):
-            self.domains.remove(event.data["domain"])
+            domain = event.data["domain"]
+            self.domains.remove(domain)
+            # Forget any decision about it, so reinstalling the proxy requires
+            # re-approval, and refresh every printer so the data it modified
+            # while it was trusted is rolled back right away.
+            DECISIONS.pop(domain, None)
+
+            async def _save_and_refresh():
+                if PROCESSOR_STORE:
+                    await PROCESSOR_STORE.async_save({"processors": dict(DECISIONS)})
+                _refresh_all_printers(self.hass)
+
+            self.hass.async_create_task(_save_and_refresh())
 
     def __call__(self, payload: str, to_printer: bool) -> None:
         """Offer a JSON payload to the registered payload processors.
