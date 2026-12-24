@@ -66,6 +66,8 @@ def _make_coordinator(services, client=None, domains=None, local_mqtt=True):
     processor.domains = (
         list(domains) if domains is not None else sorted(services.answers)
     )
+    processor._chain_lock = asyncio.Lock()
+    processor._pending = set()
     if client is not None:
         processor.client = client
     return processor, loop, loop_thread
@@ -79,14 +81,30 @@ def _settle(outcome, coordinator, payload, to_printer):
         outcome.set_exception(err)
 
 
+async def _drain_chains(coordinator):
+    """Wait for every chain task the proxy has scheduled to deliver its payload."""
+    pending = list(coordinator._pending)
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+    return pending
+
+
 def _call(coordinator, loop, loop_thread, payload, to_printer=True, stop=True):
-    """Call the proxy from a worker thread and wait for its answer."""
+    """Call the proxy from a worker thread and wait until the chain has delivered.
+
+    The proxy returns immediately - it only schedules the chain on the loop - so the
+    wait is for the chain tasks to finish, which must happen while the loop runs.
+    """
     outcome: Future = Future()
     worker = threading.Thread(
         target=lambda: _settle(outcome, coordinator, payload, to_printer)
     )
     worker.start()
     worker.join(timeout=15)
+    # Drain the chains the call scheduled, then let them run to completion.
+    asyncio.run_coroutine_threadsafe(_drain_chains(coordinator), loop).result(
+        timeout=15
+    )
     if stop:
         loop.call_soon_threadsafe(loop.stop)
         loop_thread.join(timeout=5)
@@ -140,6 +158,8 @@ def _failing_coordinator(error, domains=("aaa",)):
     coordinator._last_rewrite_error = None
     coordinator.local_mqtt = True
     coordinator.domains = list(domains)
+    coordinator._chain_lock = asyncio.Lock()
+    coordinator._pending = set()
     coordinator.client = SimpleNamespace(
         _serial="TESTSERIAL",
         publish_to_printer=lambda payload: None,

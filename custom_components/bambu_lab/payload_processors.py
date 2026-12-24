@@ -63,6 +63,12 @@ class PayloadProcessor:
         # Cached domains offering the payload processor service, refreshed at startup
         # and on service_registered/service_removed, see discover.
         self.domains: list[str] = []
+        # Serializes whole processor chains, so overlapping payloads still reach the
+        # client one chain at a time, in the order they were offered.
+        self._chain_lock = asyncio.Lock()
+        # Strong references to the in-flight chains; asyncio only references a task
+        # weakly while it is scheduled, and a chain must survive until it delivers.
+        self._pending: set = set()
         self.discover()
         hass.bus.async_listen("service_registered", self._handle_service_registered)
         hass.bus.async_listen("service_removed", self._handle_service_removed)
@@ -101,15 +107,13 @@ class PayloadProcessor:
             self.domains.remove(event.data["domain"])
 
     def __call__(self, payload: str, to_printer: bool) -> None:
-        """Offer a JSON payload to the registered payload processors, serially.
+        """Offer a JSON payload to the registered payload processors.
 
-        The client's JSON proxy. Runs on paho's network threads, so each processor's
-        service call is pushed onto the event loop and awaited with its own timeout: a
-        slow or unhappy processor must never stall MQTT traffic. Processors are called
-        in domain order; see _process_with_processor for what each one sees and what
-        happens to its answer. When no processor has an answer - none registered,
-        unhappy, slow, or declining - the original payload is delivered to the client
-        itself.
+        The client's JSON proxy. Called from paho's network threads and from the event
+        loop thread itself, so it never blocks: the chain runs as a task on the event
+        loop whoever the caller is, and delivers the payload once every processor has
+        seen it. A processor is never called on the calling thread, so a caller on the
+        loop cannot deadlock itself waiting for it.
 
         Payloads through the Bambu Cloud broker are not offered to processors. The
         integration must be configured for local mqtt to enable this feature.
@@ -118,74 +122,72 @@ class PayloadProcessor:
             self._deliver_text(payload, to_printer)
             return
 
-        # The payload in flight.
-        current = payload
-        for domain in self.domains:
-            outcome = self._process_with_processor(domain, current, to_printer)
-            if outcome is None:
-                # The payload was passed straight to the client (a processor failed
-                # or timed out); the chain ends here.
-                break
-            current = outcome
-        else:
-            self._deliver_text(current, to_printer)
-
-    def _process_with_processor(self, domain: str, payload: str, to_printer: bool):
-        """Offer the payload to one processor.
-
-        Returns the modified payload for the chain to continue with, or the payload
-        unchanged when the processor declines; a failed or timing-out processor
-        delivers the payload it was offered to the client itself and returns None,
-        ending the chain. Processors are called with the printer's serial so a
-        service serving several printers can tell whose payload it is.
-        """
-
-        async def call_processor():
-            """Call the processor on the event loop, describing any failure there.
-
-            The failure is turned into a string on this thread because Home Assistant
-            exceptions translate their message lazily, which only works on the thread
-            the loop runs on. The MQTT thread that waits on the future must not format
-            the exception itself.
-            """
-            try:
-                return await self.hass.services.async_call(
-                    domain,
-                    PROCESS_PAYLOAD_SERVICE,
-                    {
-                        "serial": self.client._serial,
-                        "to_printer": to_printer,
-                        "payload": payload,
-                    },
-                    blocking=True,
-                    return_response=True,
-                )
-            except Exception as e:
-                return f"ERROR: {type(e).__name__}: {e}"
-
-        future = asyncio.run_coroutine_threadsafe(
-            call_processor(),
-            self.hass.loop,
-        )
+        # The chain runs on the event loop. From the loop thread it is a plain task;
+        # from any other thread it is pushed onto the loop.
         try:
-            result = future.result(timeout=PROCESS_PAYLOAD_TIMEOUT)
-        except TimeoutError:
-            future.cancel()
-            self._log_rewrite_error(
-                f"Payload processor {domain} did not answer within "
-                f"{PROCESS_PAYLOAD_TIMEOUT} seconds; sending the original payload."
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+        if loop is not None:
+            task = loop.create_task(self._run_chain(payload, to_printer))
+            self._pending.add(task)
+            task.add_done_callback(self._pending.discard)
+        else:
+            future = asyncio.run_coroutine_threadsafe(
+                self._run_chain(payload, to_printer), self.hass.loop
             )
-            self._deliver_text(payload, to_printer)
-            return None
-        if isinstance(result, str) and result.startswith("ERROR:"):
-            self._log_rewrite_error(
-                f"Payload processor {domain} failed, sending the original: {result}"
-            )
-            self._deliver_text(payload, to_printer)
-            return None
+            self._pending.add(future)
+            future.add_done_callback(lambda _f=None: self._pending.discard(future))
 
-        modified = _valid_answer(result)
-        return modified if modified is not None else payload
+    async def _run_chain(self, payload: str, to_printer: bool) -> None:
+        """Offer the payload to each processor in turn, then deliver the outcome.
+
+        Runs entirely on the event loop, so neither caller nor loop is ever blocked on
+        a processor. Each processor's service call gets its own timeout: a slow or
+        unhappy processor ends the chain and the payload it was offered goes to the
+        client unchanged from that point on. Processors are called with the printer's
+        serial so a service serving several printers can tell whose payload it is.
+        """
+        async with self._chain_lock:
+            # The payload in flight.
+            current = payload
+            for domain in self.domains:
+                try:
+                    result = await asyncio.wait_for(
+                        self.hass.services.async_call(
+                            domain,
+                            PROCESS_PAYLOAD_SERVICE,
+                            {
+                                "serial": self.client._serial,
+                                "to_printer": to_printer,
+                                "payload": current,
+                            },
+                            blocking=True,
+                            return_response=True,
+                        ),
+                        PROCESS_PAYLOAD_TIMEOUT,
+                    )
+                except TimeoutError:
+                    self._log_rewrite_error(
+                        f"Payload processor {domain} did not answer within "
+                        f"{PROCESS_PAYLOAD_TIMEOUT} seconds; sending the original payload."
+                    )
+                    self._deliver_text(current, to_printer)
+                    return
+                except Exception as e:
+                    # The failure is described here, on the loop thread: Home Assistant
+                    # exceptions translate their message lazily, which only works there.
+                    self._log_rewrite_error(
+                        f"Payload processor {domain} failed, sending the original: "
+                        f"{type(e).__name__}: {e}"
+                    )
+                    self._deliver_text(current, to_printer)
+                    return
+
+                modified = _valid_answer(result)
+                if modified is not None:
+                    current = modified
+            self._deliver_text(current, to_printer)
 
     def _deliver_text(self, payload: str, to_printer: bool) -> None:
         """Deliver a payload to the client: to the printer, or as if the printer sent it."""
@@ -202,7 +204,7 @@ class PayloadProcessor:
     def _log_rewrite_error(self, message: str) -> None:
         """Log a payload processor failure, but not one that just repeats the previous one.
 
-        Called on paho's network threads. Only a message that differs from the last one logged
+        Called on the event loop, from whichever chain hit the failure. Only a message that differs from the last one logged
         is logged, so a persistently failing processor doesn't log a line per payload, while an
         error that changes - and one that changes back - is logged again.
         """
