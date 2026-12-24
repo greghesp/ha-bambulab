@@ -454,7 +454,9 @@ class Device:
             if model in p1_printers:
                 # Not sure what the first version that did this was. At least this - could be earlier.
                 # Once mqtt encryption was introduced this earlier block appears to have been removed.
-                return self.supports_sw_version("01.07.00.00") and not self.supports_feature(Features.MQTT_ENCRYPTION_FIRMWARE)
++                return self.supports_sw_version(
++                    "01.07.00.00"
++                ) and not self.supports_feature(Features.MQTT_ENCRYPTION_FIRMWARE)
             # Only the P1 firmware did this as far as I know. Not the A1.
             return False
         elif feature == Features.DOOR_SENSOR:
