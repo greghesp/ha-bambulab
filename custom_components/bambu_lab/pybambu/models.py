@@ -3890,15 +3890,11 @@ class PrintJob:
 
             if cover_image_bytes is not None:
                 self._client._device.cover_image.set_image(cover_image_bytes)
-                # LOGGER.debug(
-                #     f"Cover image set successfully ({len(cover_image_bytes)} bytes)."
-                # )
 
             for metadata in plate:
                 if metadata.get("key") == "index":
                     # Index is the plate number being printed
                     plate_number = metadata.get("value")
-                    # LOGGER.debug(f"Plate: {plate_number}")
 
                     if plate_json_bytes is not None:
                         try:
@@ -3909,7 +3905,6 @@ class PrintJob:
                             LOGGER.debug(f"Failed to parse plate json bed_type: {e}")
 
                 elif metadata.get("key") == "weight":
-                    # LOGGER.debug(f"Weight: {metadata.get('value')}")
                     try:
                         # The XML attribute is a string; print_weight is a float everywhere else.
                         self.print_weight = float(metadata.get("value"))
@@ -3962,16 +3957,7 @@ class PrintJob:
                             # Multi filament print but the AMS mapping is unknown
                             # The data is only sent in the mqtt payload once and isn't part of the 'full' data so the integration must be
                             # live and listening to capture it.
-                            # LOGGER.debug(f"filament_index: {filament_index}")
                             log_label = "AMS Tray unknown"
-                        # else:
-                        #     LOGGER.debug(
-                        #         f"plate_filament_count: {plate_filament_count}"
-                        #     )
-
-                        # LOGGER.debug(
-                        #     f"{log_label}: {metadata.get('used_m')}m | {metadata.get('used_g')}g"
-                        # )
 
                         # Increase the total print length
                         print_length += float(metadata.get("used_m"))
@@ -6884,8 +6870,6 @@ class HMSList:
             errors[f"{index}-Error"] = hms_notif.hms_error
             errors[f"{index}-Wiki"] = hms_notif.wiki_url
             errors[f"{index}-Severity"] = hms_notif.severity
-            # LOGGER.debug(f"HMS error for '{hms_notif.module}' and severity '{hms_notif.severity}': HMS_{hms_notif.hms_code}")
-            # errors[f"{index}-Module"] = hms_notif.module # commented out to avoid bloat with current structure
 
         errors["Count"] = index
         self._hms_list = hms_list
@@ -6904,7 +6888,6 @@ class HMSList:
 
     @property
     def errors(self) -> dict:
-        # LOGGER.debug(f"PROPERTYCALL: get_hms_errors")
         return self._errors
 
     @property

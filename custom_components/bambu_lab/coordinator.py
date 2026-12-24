@@ -477,7 +477,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         try:
             is_for_me = self._is_service_call_for_me(data)
         except Exception:
-            # Every printer sees the call. Resolving its future 2 could discard the
+            # Every printer sees the call. Resolving its future as well could discard the
             # result from the printer this call was actually meant for.
             LOGGER.exception(
                 f"Unable to determine the target of service call '{data.get('service')}'"
