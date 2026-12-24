@@ -22,6 +22,8 @@ send_json:
     Send a raw JSON command to the 3D printer. The command is sent as-is,
     without any of the wrapping the other command services add. Success is
     whether the command was sent, not whether the printer acknowledged it.
+    The payload is delivered directly to the printer, skipping any
+    integration registered for the bambu_lab_process_mqtt_payload service.
   target: {}
   fields:
     device_id:
