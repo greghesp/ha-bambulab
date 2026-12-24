@@ -52,9 +52,7 @@ class PayloadProcessor:
     Installed on the client as its JSON proxy; its __call__ is the proxy.
     """
 
-    def __init__(
-        self, hass: HomeAssistant, client, local_mqtt: bool
-    ) -> None:
+    def __init__(self, hass: HomeAssistant, client, local_mqtt: bool) -> None:
         self.hass = hass
         self.client = client
         # Whether the entry talks to the printer's own MQTT broker directly. Processors
@@ -66,9 +64,7 @@ class PayloadProcessor:
         # and on service_registered/service_removed, see discover.
         self.domains: list[str] = []
         self.discover()
-        hass.bus.async_listen(
-            "service_registered", self._handle_service_registered
-        )
+        hass.bus.async_listen("service_registered", self._handle_service_registered)
         hass.bus.async_listen("service_removed", self._handle_service_removed)
 
     @callback
