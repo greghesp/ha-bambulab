@@ -1611,7 +1611,6 @@
     },
     "new_mqtt_proxy": {
       "title": "새로운 MQTT 프록시가 감지되었습니다.",
-      "description": "설명",
       "fix_flow": {
         "step": {
           "init": {

@@ -1611,7 +1611,6 @@
     },
     "new_mqtt_proxy": {
       "title": "Yeni MQTT proxy'si algılandı",
-      "description": "Tanım",
       "fix_flow": {
         "step": {
           "init": {

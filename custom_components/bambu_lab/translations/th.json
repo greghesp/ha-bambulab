@@ -1611,7 +1611,6 @@
     },
     "new_mqtt_proxy": {
       "title": "ตรวจพบพร็อกซี MQTT ใหม่",
-      "description": "คำอธิบาย",
       "fix_flow": {
         "step": {
           "init": {

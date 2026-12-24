@@ -1611,7 +1611,6 @@
     },
     "new_mqtt_proxy": {
       "title": "Novo proxy MQTT detectado",
-      "description": "Descrição",
       "fix_flow": {
         "step": {
           "init": {

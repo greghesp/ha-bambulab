@@ -1611,7 +1611,6 @@
     },
     "new_mqtt_proxy": {
       "title": "Обнаружен новый прокси-сервер MQTT",
-      "description": "Описание",
       "fix_flow": {
         "step": {
           "init": {

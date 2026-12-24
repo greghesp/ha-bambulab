@@ -1611,7 +1611,6 @@
     },
     "new_mqtt_proxy": {
       "title": "Byl zjištěn nový proxy server MQTT",
-      "description": "Popis",
       "fix_flow": {
         "step": {
           "init": {
