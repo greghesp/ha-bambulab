@@ -520,3 +520,29 @@ Replace every `a1b2c3d4e5f6g7h8i9j0` with your printer's device ID. Drop any row
     </Property>
   </Accordion>
 </Property>
+
+## Delete Cached File
+<Property name="action" type="bambu_lab.delete_cached_file" required>
+  Deletes one cached 3MF model or timelapse video, along with its related sidecar files such as cover images, from the integration's local cache in Home Assistant. Nothing on the printer is deleted, and the file is downloaded again if it is needed again.
+
+    ```yaml
+    action: bambu_lab.delete_cached_file
+    data:
+      device_id: a1b2c3d4e5f6g7h8i9j0
+      path: prints/cache/model.3mf
+    ```
+
+    The `data` object should contain the following properties:
+
+  <Accordion title="data" defaultOpen>
+    <Property name="device_id" type="string" required>
+      The printer whose local cache contains the file.
+    </Property>
+
+    ---
+
+    <Property name="path" type="string" required>
+      The cached file path relative to the printer cache, beginning with `prints/` (for example `prints/cache/model.3mf`) or `timelapse/` (for example `timelapse/video.mp4`). Do not include the printer serial prefix from the file listing.
+    </Property>
+  </Accordion>
+</Property>
