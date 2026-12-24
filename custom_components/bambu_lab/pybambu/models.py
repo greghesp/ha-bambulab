@@ -6918,9 +6918,8 @@ class PrintError:
             code = data.get("print_error")
             self._code = int(code or 0)
             if code != 0:
-                code = f"0{int(code):x}"
-                code = code[slice(0, 4, 1)] + "_" + code[slice(4, 8, 1)]
-                code = code.upper()
+                code = f"{int(code):08X}"
+                code = f"{code[:4]}_{code[4:]}"
                 errors = {}
                 errors["code"] = code
                 error_text = get_print_error_text(
