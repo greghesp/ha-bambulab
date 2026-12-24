@@ -83,7 +83,14 @@ def _settle(outcome, coordinator, payload, to_printer):
 
 async def _drain_chains(coordinator):
     """Wait for every chain task the proxy has scheduled to deliver its payload."""
-    pending = list(coordinator._pending)
+    pending = []
+    for task in coordinator._pending:
+        # Chains pushed from a worker thread are concurrent.futures futures.
+        pending.append(
+            task
+            if isinstance(task, asyncio.Future)
+            else asyncio.wrap_future(task, loop=asyncio.get_running_loop())
+        )
     if pending:
         await asyncio.gather(*pending, return_exceptions=True)
     return pending
