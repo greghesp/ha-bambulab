@@ -15,10 +15,11 @@ Each fan has a fan entity you can switch and set the speed of, and a fan speed s
 
 | Fan           | Notes                       |
 | ------------- | --------------------------- |
-| Aux           | Not on A1/A1 Mini/A2L       |
-| Chamber       | Not on A1/A1 Mini/A2L       |
-| Cooling       |                             |
-| Secondary aux | P2S, P3C, X2D, H3C          |
+| Part fan      | Part cooling fan            |
+| Left aux fan  | Not on A1/A1 Mini/A2L       |
+| Right aux fan | Only on printers with two aux fans (P2S, P3C, X2D, H3C) |
+| Exhaust fan   | Not on A1/A1 Mini/A2L       |
+| Chamber fan   | H3C only, next to the Exhaust fan |
 | Heatbreak     | Fan speed sensor only       |
 
 <Info>The fans are named to match the printer screen on every printer: Left aux fan and Right aux fan. Which physical fan each one is varies by model. On the H3C there is also a separate Chamber fan next to the Exhaust fan.</Info>
@@ -110,7 +111,8 @@ If neither is available, for example when a multi-filament print was started whi
 | Tool Module State        | Current mounted tool (H2D exclusive): none, laser, cutter or unavailable |
 | Laser/Cutter Material    | Material selected for the current or last laser/cutter job |
 | Laser Check-in Remaining | Seconds until the printer pauses unless you check in at the printer. Only available while lasering a material that needs check-ins (e.g. acrylic) |
-| External Storage connection, total, used, free | H3C only |
+| External Storage connection | H3C and P3C only |
+| External Storage total, used, free | H3C, P3C and printers that report external storage capacity, such as P2S |
 
 
 ## Controls

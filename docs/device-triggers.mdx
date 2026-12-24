@@ -20,6 +20,7 @@ Available events:
 | Print finished | A print finishes. | |
 | Print canceled | A print is canceled. | |
 | Print failed | A print fails. This works on every model, not only the X1. A canceled print fires *Print canceled* instead. | |
+| Print paused | A running print pauses, by the user, a filament runout or a printer error. | |
 | Print layer changed | The print moves to a new layer. The printer's updates lag by a second or two, and if several layers pass between two updates it fires once. | `layer`, `total_layers` |
 | Active tray changed | The tray feeding the active nozzle changes, including a switch between two trays holding the same filament (auto-refill or a mid-print colour change) and, on dual-nozzle printers, a switch to the other nozzle. Unloading counts too: the printer then reports no tray (`ams_index` and `tray_index` 255). If it reports no tray between the old and the new one, you get one event for each step; add a condition on `tray_index` not being 255 to act on the new tray only. It doesn't fire for the tray already in use when Home Assistant connects. | `ams_index`, `tray_index`, `previous_ams_index`, `previous_tray_index` (same numbering as the *Active tray* sensor's attributes), `filament` (name of the new tray's filament, empty when there is none) |
 | HMS error | The printer reports a new HMS error. It fires once for each error that wasn't already reported, so an error that was already present doesn't fire again when another is added. | `code`, `error`, `url` (wiki link for the error) |
