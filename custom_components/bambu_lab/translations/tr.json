@@ -1602,6 +1602,25 @@
     "printer_not_on_account": {
       "title": "{name} artık Bambu hesabınızda değil",
       "description": "{name} ({serial}) yazıcısı Bambu hesabınızın yazıcı listesinde değildi. Hesaptan kaldırdıysanız Bambu Lab entegrasyonundan girişini silin. Hâlâ size aitse aynı hesaba bağlı olup olmadığını kontrol edin."
+    },
+    "new_mqtt_proxy": {
+      "title": "Yeni MQTT proxy'si algılandı",
+      "description": "",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Yeni yük işlemcisi algılandı",
+            "description": "`{proxy_domain}` entegrasyonu, Bambu Lab yazıcılarınızdan MQTT mesajlarını okumak ve/veya değiştirmek için izin istiyor.\n\n**Bu karar tüm yapılandırılmış Bambu Lab yazıcıları için geçerlidir.**",
+            "data": {
+              "decision": "Bu entegrasyonun mesajları işlemesine izin verilsin mi?",
+              "options": {
+                "allow": "İzin vermek",
+                "disallow": "İzin verme"
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

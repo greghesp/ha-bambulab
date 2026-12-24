@@ -1602,6 +1602,25 @@
     "printer_not_on_account": {
       "title": "{name} 不再在您的 Bambu 帳號中",
       "description": "印表機 {name} ({serial}) 不在您的 Bambu 帳號的印表機清單中。如果您將其從帳戶中刪除，請從 Bambu Lab 整合中刪除其條目。如果它仍然是您的，請檢查它是否綁定到同一個帳戶。"
+    },
+    "new_mqtt_proxy": {
+      "title": "偵測到新的 MQTT 代理",
+      "description": "",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "偵測到新的有效負載處理器",
+            "description": "「{proxy_domain}」整合需要取得從 Bambu Lab 印表機讀取和/或修改 MQTT 訊息的權限。\n\n**此決定適用於所有配置的 Bambu Lab 印表機。 **",
+            "data": {
+              "decision": "允許此整合處理訊息嗎？",
+              "options": {
+                "allow": "允許",
+                "disallow": "不允許"
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

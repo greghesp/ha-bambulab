@@ -10,9 +10,12 @@ import asyncio
 import json
 from types import SimpleNamespace
 
+from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.storage import Store
 
-from .const import LOGGER
+from .const import DOMAIN, LOGGER
 
 # Service any integration registers to process the JSON payloads this one exchanges
 # with a printer. Registered services are enumerated at startup and watched for
@@ -21,6 +24,53 @@ from .const import LOGGER
 PROCESS_PAYLOAD_SERVICE = "bambu_lab_process_mqtt_payload"
 # Seconds to wait for each processor's answer before falling back to the original payload.
 PROCESS_PAYLOAD_TIMEOUT = 10
+# The storage version of the processor decision store. A domain the user approved
+# is trusted for every printer, not one entry: a processor answering the service
+# is either trusted or not, wherever the payload came from.
+STORE_VERSION = 1
+# The storage holding the user's decision per processor domain: {"processors":
+# {"example_proxy": "allowed", "another_proxy": "blocked"}}. A domain not listed
+# has had no decision yet; see is_trusted.
+PROCESSOR_STORE_KEY = f"{DOMAIN}_processors"
+# The decision values a processor domain can have in the store.
+DECISION_ALLOWED = "allowed"
+DECISION_BLOCKED = "blocked"
+# The translation key and issue id pattern of the repair issue asking to approve a proxy.
+NEW_MQTT_PROXY_ISSUE = "new_mqtt_proxy"
+# The issue id prefix of the per-domain repair issue, see issue_id_for_proxy.
+NEW_MQTT_PROXY_ISSUE_PREFIX = "new_mqtt_proxy_"
+
+# Loaded at setup with create_processor_stores; the payload processors share them.
+# The data is in memory from setup onwards: the chain checks trust per payload on
+# the event loop, so it must never block on a disk read.
+PROCESSOR_STORE: Store | None = None
+DECISIONS: dict[str, str] = {}
+
+
+def issue_id_for_proxy(proxy_domain: str) -> str:
+    """The repair issue id raised for a proxy domain."""
+    return f"{NEW_MQTT_PROXY_ISSUE_PREFIX}{proxy_domain}"
+
+
+async def create_processor_stores(hass: HomeAssistant) -> None:
+    """Create the processor decision store and load it.
+
+    Called once at integration setup; the payload processors and the repair flow
+    share the module-level store and its loaded data.
+    """
+    global PROCESSOR_STORE, DECISIONS
+    PROCESSOR_STORE = Store(hass, STORE_VERSION, PROCESSOR_STORE_KEY)
+    data = await PROCESSOR_STORE.async_load() or {}
+    DECISIONS = data.get("processors") or {}
+
+
+async def record_processor_decision(proxy_domain: str, trusted: bool) -> None:
+    """Record the user's decision about a processor domain in the store.
+
+    A later decision overwrites the previous one.
+    """
+    DECISIONS[proxy_domain] = DECISION_ALLOWED if trusted else DECISION_BLOCKED
+    await PROCESSOR_STORE.async_save({"processors": dict(DECISIONS)})
 
 
 def _valid_answer(result):
@@ -86,6 +136,44 @@ class PayloadProcessor:
             for domain, domain_services in services.items()
             if PROCESS_PAYLOAD_SERVICE in domain_services
         )
+        for domain in self.domains:
+            self._report_new_proxy(domain)
+
+    def is_trusted(self, domain: str) -> bool:
+        """Whether the user approved the domain in the processor decision store."""
+        return DECISIONS.get(domain) == DECISION_ALLOWED
+
+    def _report_new_proxy(self, domain: str) -> None:
+        """Raise the approval repair issue for a domain no decision has been made about.
+
+        A domain already approved or explicitly rejected by the user gets no issue.
+        The issue is raised once, on the printer entry with the lowest serial by
+        alphanumeric sorting: the decision applies globally to every printer, see
+        PROCESSOR_STORE_KEY. Entries without a serial - MakerWorld, filament
+        inventory - are not printers and never own the issue.
+        """
+        if domain in DECISIONS:
+            return
+        owner = min(
+            (
+                entry
+                for entry in self.hass.config_entries.async_entries(DOMAIN)
+                if entry.source == SOURCE_USER and entry.data.get("serial")
+            ),
+            key=lambda entry: str(entry.data["serial"]),
+            default=None,
+        )
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id_for_proxy(domain),
+            is_fixable=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=NEW_MQTT_PROXY_ISSUE,
+            translation_placeholders={"proxy_domain": domain},
+            config_entry_id=owner.entry_id if owner else None,
+            data={"proxy_domain": domain},
+        )
 
     @callback
     def _handle_service_registered(self, event: Event) -> None:
@@ -94,8 +182,10 @@ class PayloadProcessor:
             event.data.get("service") == PROCESS_PAYLOAD_SERVICE
             and event.data.get("domain") not in self.domains
         ):
-            self.domains.append(event.data["domain"])
+            domain = event.data["domain"]
+            self.domains.append(domain)
             self.domains.sort()
+            self._report_new_proxy(domain)
 
     @callback
     def _handle_service_removed(self, event: Event) -> None:
@@ -152,6 +242,9 @@ class PayloadProcessor:
             # The payload in flight.
             current = payload
             for domain in self.domains:
+                if not self.is_trusted(domain):
+                    # Discovered but never approved: skipped, its repair issue pending.
+                    continue
                 try:
                     result = await asyncio.wait_for(
                         self.hass.services.async_call(

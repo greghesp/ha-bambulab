@@ -17,6 +17,7 @@ import pytest
 
 pytest.importorskip("homeassistant")
 
+from homeassistant.config_entries import SOURCE_USER
 from pybambu.bambu_client import BambuClient
 
 from custom_components.bambu_lab.payload_processors import (
@@ -66,6 +67,9 @@ def _make_coordinator(services, client=None, domains=None, local_mqtt=True):
     processor.domains = (
         list(domains) if domains is not None else sorted(services.answers)
     )
+    # The chain only calls domains the user approved; these tests drive the chain,
+    # so every discovered domain counts as approved. Trust itself has its own tests.
+    processor.is_trusted = lambda domain: True
     processor._chain_lock = asyncio.Lock()
     processor._pending = set()
     if client is not None:
@@ -165,6 +169,7 @@ def _failing_coordinator(error, domains=("aaa",)):
     coordinator._last_rewrite_error = None
     coordinator.local_mqtt = True
     coordinator.domains = list(domains)
+    coordinator.is_trusted = lambda domain: True
     coordinator._chain_lock = asyncio.Lock()
     coordinator._pending = set()
     coordinator.client = SimpleNamespace(
@@ -541,3 +546,138 @@ def test_received_payloads_go_through_the_proxy_too():
     )
 
     assert client._device.print_job.current_layer == 99
+
+
+class _ConfigEntries:
+    def __init__(self, entries):
+        self.entries = entries
+
+    def async_entries(self, domain):
+        return self.entries
+
+
+class _IssueRegistry:
+    """A homeassistant.helpers.issue_registry stand-in recording created issues."""
+
+    def __init__(self):
+        self.created = []
+        self.deleted = []
+
+    def async_create_issue(self, hass, domain, issue_id, **kwargs):
+        self.created.append((issue_id, domain, kwargs))
+
+    def async_delete_issue(self, hass, domain, issue_id):
+        self.deleted.append(issue_id)
+
+
+def _trust_processor(services, trusted=None, rejected=None):
+    """A PayloadProcessor wired to the global decision store and a stand-in issue registry."""
+    import custom_components.bambu_lab.payload_processors as pp
+
+    registry = _IssueRegistry()
+    processor = object.__new__(PayloadProcessor)
+    processor.hass = SimpleNamespace(
+        services=services,
+        loop=None,
+        config_entries=_ConfigEntries(
+            [
+                SimpleNamespace(
+                    entry_id="entry1", source=SOURCE_USER, data={"serial": "ZZZ1"}
+                ),
+                # MakerWorld and filament inventory entries have no serial and
+                # never own the issue, however they sort.
+                SimpleNamespace(entry_id="entry0", source=SOURCE_USER, data={}),
+                SimpleNamespace(
+                    entry_id="entry2", source=SOURCE_USER, data={"serial": "AAA0"}
+                ),
+            ]
+        ),
+    )
+    processor._registry = registry
+    pp.DECISIONS = {domain: pp.DECISION_ALLOWED for domain in trusted or []}
+    pp.DECISIONS.update({domain: pp.DECISION_BLOCKED for domain in rejected or []})
+    return processor, registry
+
+
+def test_a_discovered_domain_is_not_called_until_it_is_trusted(monkeypatch):
+    from homeassistant.helpers import issue_registry as ir
+
+    monkeypatch.setattr(ir, "async_create_issue", lambda *a, **k: None)
+    monkeypatch.setattr(ir, "async_delete_issue", lambda *a, **k: None)
+    services = _ProcessorServices(
+        answers={
+            "aaa": {"payload": '{"print": {"layer": 2}}'},
+            "bbb": {"payload": '{"print": {"layer": 3}}'},
+        }
+    )
+    published, handled = [], []
+    client = SimpleNamespace(
+        _serial="TESTSERIAL",
+        publish_to_printer=published.append,
+        handle_received=handled.append,
+    )
+    processor, registry = _trust_processor(services, trusted=["bbb"])
+    processor.client = client
+    processor.local_mqtt = True
+    processor.domains = ["aaa", "bbb"]
+    processor._chain_lock = asyncio.Lock()
+    processor._pending = set()
+    processor._last_rewrite_error = None
+
+    # Only the approved domain bbb is called; its modification goes to the client.
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    processor.hass.loop = loop
+    _call(processor, loop, thread, '{"print": {"layer": 1}}')
+    loop = None
+
+    assert [domain for domain, _ in services.calls] == ["bbb"]
+    assert published == ['{"print": {"layer": 3}}']
+
+
+def test_an_untrusted_domain_gets_a_repair_issue_on_registration(monkeypatch):
+    from homeassistant.helpers import issue_registry as ir
+
+    created = []
+    monkeypatch.setattr(
+        ir, "async_create_issue", lambda *a, **k: created.append((a, k))
+    )
+    services = _ProcessorServices(answers={"aaa": {}})
+    processor, registry = _trust_processor(services)
+
+    processor.hass.services = SimpleNamespace(
+        async_services=lambda: {"aaa": {PROCESS_PAYLOAD_SERVICE: {}}}
+    )
+    processor.domains = []
+    processor.discover()
+
+    assert created == [
+        (
+            (processor.hass, "bambu_lab", "new_mqtt_proxy_aaa"),
+            {
+                "is_fixable": True,
+                "severity": ir.IssueSeverity.WARNING,
+                "translation_key": "new_mqtt_proxy",
+                "translation_placeholders": {"proxy_domain": "aaa"},
+                "config_entry_id": "entry2",
+                "data": {"proxy_domain": "aaa"},
+            },
+        )
+    ]
+
+
+def test_a_trusted_domain_gets_no_repair_issue(monkeypatch):
+    from homeassistant.helpers import issue_registry as ir
+
+    monkeypatch.setattr(ir, "async_create_issue", lambda *a, **k: None)
+    services = _ProcessorServices(answers={})
+    processor, registry = _trust_processor(services, trusted=["aaa"])
+
+    processor.hass.services = SimpleNamespace(
+        async_services=lambda: {"aaa": {PROCESS_PAYLOAD_SERVICE: {}}}
+    )
+    processor.domains = []
+    processor.discover()
+
+    # No issue was created; discover() ran clean.

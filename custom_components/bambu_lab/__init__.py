@@ -55,6 +55,7 @@ from .filamentinventory import BambuFilamentCoordinator, async_get_filament_inve
 from .frontend import BambuLabCardRegistration
 from .log_redaction import install_logging_filter, register_auth_token, register_serial
 from .makerworld import create_makerworld_coordinator
+from .payload_processors import create_processor_stores
 from .pybambu.bambu_cloud import BambuCloud
 from .pybambu.const import SWAPTEK_TOOL_COUNT
 from .pybambu.utils import normalize_service_target
@@ -555,6 +556,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Do this before anything slow or that can fail, so that dashboards opened while
     # Home Assistant is starting can already load the cards.
     await _async_update_card_registration(hass)
+
+    # Load the trusted/rejected payload processor lists before anything can raise
+    # the approval repair issue for a discovered proxy.
+    await create_processor_stores(hass)
 
     try:
         root, media_is_persistent = await hass.async_add_executor_job(

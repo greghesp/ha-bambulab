@@ -190,7 +190,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # Offers the printer's JSON payloads to registered payload processors; see
         # payload_processors.py.
         self.payload_processor = PayloadProcessor(
-            hass, self.client, bool(config.get("local_mqtt", False))
+            hass,
+            self.client,
+            bool(config.get("local_mqtt", False)),
         )
         self.client.set_json_proxy(self.payload_processor)
         remove_legacy_makerworld_device(hass, entry)

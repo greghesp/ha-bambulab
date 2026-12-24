@@ -1602,6 +1602,25 @@
     "printer_not_on_account": {
       "title": "{name} již není na vašem účtu Bambu",
       "description": "Tiskárna {name} ({serial}) nebyla v seznamu tiskáren vašeho účtu Bambu. Pokud jste jej odstranili z účtu, odstraňte jeho záznam z integrace Bambu Lab. Pokud je stále váš, zkontrolujte, zda je vázán na stejný účet."
+    },
+    "new_mqtt_proxy": {
+      "title": "Byl zjištěn nový proxy server MQTT",
+      "description": "",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Byl zjištěn nový procesor užitečného zatížení",
+            "description": "Integrace `{proxy_domain}` vyžaduje oprávnění číst a/nebo upravovat zprávy MQTT do/z vašich tiskáren Bambu Lab.\n\n**Toto rozhodnutí platí pro všechny nakonfigurované tiskárny Bambu Lab.**",
+            "data": {
+              "decision": "Povolit této integraci zpracování zpráv?",
+              "options": {
+                "allow": "Povolit",
+                "disallow": "Zakázat"
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

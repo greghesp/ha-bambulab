@@ -1,8 +1,10 @@
 import argparse
 import base64
+import difflib
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -148,6 +150,84 @@ def get_google_translation(to, content):
     return translation
 
 
+PLACEHOLDER_RE = re.compile(r"\{[^{}]*\}")
+
+
+def _placeholder_key(token):
+    # Compare placeholders ignoring formatting noise Google may introduce
+    # (capitalisation, stray spaces, punctuation): "{ Name }" and "{name}"
+    # are the same placeholder.
+    return re.sub(r"[^0-9a-z]", "", token.lower())
+
+
+def restore_placeholders(source, translation):
+    """Put Home Assistant placeholders ({name}, {serial}, ...) back intact.
+
+    Google sometimes mangles placeholder strings inside curly braces, e.g.
+    translating "{name}" into "{nom}", dropping the braces, or reordering
+    them. Returns the repaired translation, or None when the placeholders
+    could not be matched back to the English source.
+    """
+    src_tokens = PLACEHOLDER_RE.findall(source)
+    tr_tokens = PLACEHOLDER_RE.findall(translation)
+    src_keys = [_placeholder_key(t) for t in src_tokens]
+    tr_keys = [_placeholder_key(t) for t in tr_tokens]
+
+    if sorted(src_keys) == sorted(tr_keys):
+        # Same placeholders, but Google may have mangled the literal text
+        # (case, spacing). Normalise them back to the English tokens.
+        return PLACEHOLDER_RE.sub(
+            lambda m: src_tokens[
+                next(
+                    i
+                    for i, k in enumerate(src_keys)
+                    if k == _placeholder_key(m.group(0))
+                )
+            ],
+            translation,
+        )
+
+    # Build all source/translation pairings, then take the highest-scoring
+    # one-to-one assignment (exact matches first, then the closest fuzzy
+    # match). The original English token is substituted, so any case or
+    # spacing Google introduced is normalised back to the source placeholder.
+    pairs = []
+    for i, skey in enumerate(src_keys):
+        for j, tkey in enumerate(tr_keys):
+            if skey == tkey:
+                score = 1.0
+            elif skey and tkey:
+                score = difflib.SequenceMatcher(None, skey, tkey).ratio()
+            else:
+                continue
+            pairs.append((score, i, j))
+    pairs.sort(key=lambda pair: (-pair[0], pair[1], pair[2]))
+
+    matches = {}  # index in tr_tokens -> index in src_tokens
+    used_src = set()
+    for score, i, j in pairs:
+        if score < 0.6 or i in used_src or j in matches:
+            continue
+        matches[j] = i
+        used_src.add(i)
+    if len(matches) != len(src_tokens):
+        return None
+
+    counter = {"n": -1}
+
+    def substitute(match):
+        counter["n"] += 1
+        j = counter["n"]
+        return src_tokens[matches[j]] if j in matches else match.group(0)
+
+    fixed = PLACEHOLDER_RE.sub(substitute, translation)
+    if sorted(_placeholder_key(t) for t in PLACEHOLDER_RE.findall(fixed)) != sorted(
+        src_keys
+    ):
+        return None
+    return fixed
+
+
 def convert(old_source, new_source, target, language):
     for entry in new_source:
         if isinstance(new_source[entry], dict):
@@ -172,6 +252,18 @@ def convert(old_source, new_source, target, language):
                         f"Skipping '{entry}' because Google translation failed; keeping existing translation."
                     )
                     continue
+                if PLACEHOLDER_RE.search(new_source[entry]):
+                    fixed = restore_placeholders(new_source[entry], translation)
+                    if fixed is None:
+                        print(
+                            f"Skipping '{entry}' because the placeholders could not be restored; keeping existing translation."
+                        )
+                        continue
+                    if fixed != translation:
+                        print(
+                            f"Restored placeholders for '{entry}': '{translation}' -> '{fixed}'"
+                        )
+                    translation = fixed
                 print(f"{entry} = '{new_source[entry]}' -> '{translation}'")
                 target[entry] = translation
 

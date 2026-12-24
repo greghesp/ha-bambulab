@@ -1602,6 +1602,25 @@
     "printer_not_on_account": {
       "title": "{name}은(는) 더 이상 귀하의 Bambu 계정에 없습니다.",
       "description": "프린터 {name}({serial})이 Bambu 계정의 프린터 목록에 없습니다. 계정에서 제거한 경우 Bambu Lab 통합에서 해당 항목을 삭제하십시오. 아직 본인 소유라면 동일한 계정에 연결되어 있는지 확인하세요."
+    },
+    "new_mqtt_proxy": {
+      "title": "새로운 MQTT 프록시가 감지되었습니다.",
+      "description": "",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "새로운 페이로드 프로세서가 감지되었습니다.",
+            "description": "`{proxy_domain}` 통합에서는 Bambu Lab 프린터에서 MQTT 메시지를 읽거나 수정할 수 있는 권한이 필요합니다.\n\n**이 결정은 구성된 모든 Bambu Lab 프린터에 적용됩니다.**",
+            "data": {
+              "decision": "이 통합이 메시지를 처리하도록 허용하시겠습니까?",
+              "options": {
+                "allow": "허용하다",
+                "disallow": "허용하지 않음"
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
