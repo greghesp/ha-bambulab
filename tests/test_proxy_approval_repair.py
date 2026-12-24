@@ -12,7 +12,6 @@ import asyncio
 import pytest
 
 pytest.importorskip("homeassistant")
-pytest.importorskip("probatio")
 
 from custom_components.bambu_lab import repairs
 from custom_components.bambu_lab.payload_processors import issue_id_for_proxy

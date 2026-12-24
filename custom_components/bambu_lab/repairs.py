@@ -1,6 +1,6 @@
 """The approval flow behind the discovered MQTT proxy repair issue."""
 
-import probatio
+import voluptuous as vol
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.selector import (
@@ -48,9 +48,9 @@ class ProxyApprovalRepairFlow(RepairsFlow):
 
         return self.async_show_form(
             step_id="init",
-            data_schema=probatio.Schema(
+            data_schema=vol.Schema(
                 {
-                    probatio.Required("decision", default=False): SelectSelector(
+                    vol.Required("decision"): SelectSelector(
                         SelectSelectorConfig(
                             options=[
                                 SelectOptionDict(value="allow", label="Allow"),
