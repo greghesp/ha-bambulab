@@ -39,10 +39,10 @@ class ProxyApprovalRepairFlow(RepairsFlow):
 
             if user_input["decision"] == "allow":
                 # Add proxy_domain to the trusted processors store.
-                await record_processor_decision(proxy_domain, trusted=True)
+                await record_processor_decision(self.hass, proxy_domain, trusted=True)
             else:
                 # Explicitly leave it untrusted.
-                await record_processor_decision(proxy_domain, trusted=False)
+                await record_processor_decision(self.hass, proxy_domain, trusted=False)
 
             return self.async_create_entry(data={})
 
@@ -66,9 +66,9 @@ class ProxyApprovalRepairFlow(RepairsFlow):
 
 async def approve_proxy(hass: HomeAssistant, proxy_domain: str) -> None:
     """Record proxy_domain as trusted for every printer, and clear its repair issue."""
-    await record_processor_decision(proxy_domain, trusted=True)
+    await record_processor_decision(hass, proxy_domain, trusted=True)
 
 
 async def reject_proxy(hass: HomeAssistant, proxy_domain: str) -> None:
     """Record proxy_domain as explicitly not trusted, and clear its repair issue."""
-    await record_processor_decision(proxy_domain, trusted=False)
+    await record_processor_decision(hass, proxy_domain, trusted=False)

@@ -64,13 +64,28 @@ async def create_processor_stores(hass: HomeAssistant) -> None:
     DECISIONS = data.get("processors") or {}
 
 
-async def record_processor_decision(proxy_domain: str, trusted: bool) -> None:
+async def record_processor_decision(
+    hass: HomeAssistant, proxy_domain: str, trusted: bool
+) -> None:
     """Record the user's decision about a processor domain in the store.
 
-    A later decision overwrites the previous one.
+    A later decision overwrites the previous one. After saving the decision,
+    triggers a full push on all printers so that incremental payloads (which
+    don't carry every field) are re-sent with the proxy's modifications applied.
     """
     DECISIONS[proxy_domain] = DECISION_ALLOWED if trusted else DECISION_BLOCKED
     await PROCESSOR_STORE.async_save({"processors": dict(DECISIONS)})
+
+    # Trigger a pushall on every printer so the proxy sees a full payload
+    # (printers that only send incremental updates won't re-send fields the
+    # proxy may want to modify until something else triggers a full push).
+    for coordinator in (hass.data.get(DOMAIN) or {}).values():
+        if not hasattr(coordinator, "client"):
+            continue
+        try:
+            coordinator.client.refresh()
+        except Exception:
+            pass  # Best-effort; a printer may not be connected yet.
 
 
 def _valid_answer(result):

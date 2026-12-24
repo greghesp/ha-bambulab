@@ -31,7 +31,7 @@ def _recording(monkeypatch, decision):
 def test_approving_records_the_domain(monkeypatch):
     decisions = []
 
-    async def record(proxy_domain, trusted):
+    async def record(hass, proxy_domain, trusted):
         decisions.append((proxy_domain, trusted))
 
     _recording(monkeypatch, record)
@@ -48,7 +48,7 @@ def test_approving_records_the_domain(monkeypatch):
 def test_disallowing_records_the_domain(monkeypatch):
     decisions = []
 
-    async def record(proxy_domain, trusted):
+    async def record(hass, proxy_domain, trusted):
         decisions.append((proxy_domain, trusted))
 
     _recording(monkeypatch, record)
@@ -72,14 +72,18 @@ def test_record_processor_decision_updates_the_domain(monkeypatch):
         async def async_save(self, data):
             saved.append(data)
 
+    class _FakeHass:
+        data = {}
+
     monkeypatch.setattr(pp, "PROCESSOR_STORE", _Store())
     monkeypatch.setattr(
         pp, "DECISIONS", {"aaa": "allowed", "bbb": "allowed", "ccc": "blocked"}
     )
 
     async def run():
-        await pp.record_processor_decision("aaa", trusted=False)
-        await pp.record_processor_decision("ccc", trusted=True)
+        hass = _FakeHass()
+        await pp.record_processor_decision(hass, "aaa", trusted=False)
+        await pp.record_processor_decision(hass, "ccc", trusted=True)
 
     asyncio.run(run())
     # First decision blocks aaa, second allows ccc. Each saves the whole mapping;
