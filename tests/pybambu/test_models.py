@@ -4,7 +4,7 @@ import os
 import tempfile
 import time
 import unittest
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 from zipfile import ZipFile
@@ -3162,6 +3162,82 @@ class TestModelNameMatching(unittest.TestCase):
         self.assertEqual(
             [file.path for file in selected], ["/PUMPKIN_GHOST_CLICKER.gcode.3mf"]
         )
+
+    def remote_aged(self, path, age):
+        return RemoteMediaFile(
+            name=path.rsplit("/", 1)[-1],
+            path=path,
+            size=1486368,
+            media_type="model",
+            source=Ftps990MediaSource.name,
+            storage="external",
+            modified=datetime.now(UTC) - age,
+        )
+
+    def use_cloud_print_names(self):
+        # Observed on an H2D: a cloud print of a MakerWorld profile, which the printer saved
+        # under the model's name instead.
+        self.print_job._subtask_name = (
+            '2.8" CYD (ESP32-2432S028R) - Original Bezel / 45°'
+        )
+        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
+
+    def test_cloud_print_saved_under_the_model_name_picks_the_recent_file(self):
+        self.use_cloud_print_names()
+        model = "/CYD_Desk_Buddy_for_Bambu_Lab_Home_Assistant.gcode.3mf"
+        remote_files = [
+            self.remote_aged("/cache/Older_Print.gcode.3mf", timedelta(days=60)),
+            self.remote_aged("/Yesterdays_Print.gcode.3mf", timedelta(hours=30)),
+            self.remote_aged(model, timedelta(minutes=2)),
+        ]
+
+        selected = self.print_job._select_model_files(
+            remote_files, self.print_job._model_filenames_to_try()
+        )
+
+        self.assertEqual([file.path for file in selected], [model])
+
+    def test_cloud_print_does_not_pick_a_file_that_is_old(self):
+        self.use_cloud_print_names()
+        remote_files = [
+            self.remote_aged("/Last_Week.gcode.3mf", timedelta(days=7)),
+            self.remote_aged("/cache/Hours_Ago.gcode.3mf", timedelta(hours=13)),
+        ]
+
+        selected = self.print_job._select_model_files(
+            remote_files, self.print_job._model_filenames_to_try()
+        )
+
+        self.assertEqual(selected, [])
+
+    def test_cloud_print_recent_guess_ignores_files_without_a_date(self):
+        self.use_cloud_print_names()
+        undated = RemoteMediaFile(
+            name="Undated.gcode.3mf",
+            path="/Undated.gcode.3mf",
+            size=1,
+            media_type="model",
+            source=Ftps990MediaSource.name,
+            storage="external",
+        )
+
+        selected = self.print_job._select_model_files(
+            [undated], self.print_job._model_filenames_to_try()
+        )
+
+        self.assertEqual(selected, [])
+
+    def test_cloud_print_recent_guess_is_skipped_when_the_cover_is_loaded(self):
+        self.use_cloud_print_names()
+        remote_files = [self.remote_aged("/Model.gcode.3mf", timedelta(minutes=2))]
+
+        selected = self.print_job._select_model_files(
+            remote_files,
+            self.print_job._model_filenames_to_try(),
+            allow_newest_fallback=False,
+        )
+
+        self.assertEqual(selected, [])
 
     def test_fallback_matches_a_studio_copy_where_the_slash_was_deleted_between_spaces(
         self,

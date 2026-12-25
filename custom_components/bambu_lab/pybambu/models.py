@@ -15,7 +15,7 @@ import threading
 import time
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -125,6 +125,9 @@ VERSION_INFO_RETRY_MIN = 5
 VERSION_INFO_RETRY_MAX = 300
 # Minimum time between remote model download progress updates.
 MODEL_DOWNLOAD_PROGRESS_INTERVAL = 10.0
+# How recent a 3mf must be to be taken for the active print when no file name matches its task
+# name. Wide, because the printer's file dates can be in another time zone than ours.
+MODEL_RECENT_FALLBACK_WINDOW = timedelta(hours=12)
 
 # AMS HT units report ids from 128 up.
 AMS_HT_FIRST_ID = 128
@@ -2782,19 +2785,31 @@ class PrintJob:
                 ]
                 return aliases + remaining
 
-        if self._subtask_name == "":
+        if self._subtask_name == "" or remote_files:
             if not allow_newest_fallback:
                 # The newest 3mf is only a guess and often belongs to an older print. When the
                 # active print's own thumbnail is already loaded, keep it rather than guess.
                 LOGGER.debug(
-                    "Task name unknown and active cover already loaded; not guessing the newest 3mf."
+                    "No model candidate matched and active cover already loaded; not guessing the newest 3mf."
                 )
                 return []
+            guess_pool = remote_files
+            if self._subtask_name != "":
+                # A cloud print is saved under the model's name, not the profile name the printer
+                # reports as the task name, so nothing above can match it. The file just sent is
+                # the newest one, but an old file must never be taken for it. The printer's clock
+                # can be in another time zone, so the window is wide.
+                now = datetime.now(UTC)
+                guess_pool = [
+                    file
+                    for file in remote_files
+                    if file.modified is not None
+                    and abs(now - file.modified) <= MODEL_RECENT_FALLBACK_WINDOW
+                ]
             LOGGER.debug("Falling back to newest remote 3mf file across media sources.")
-            sorted_files = sort_newest_first(remote_files)
-            if not sorted_files:
-                return []
-            return self._remote_file_aliases(remote_files, sorted_files[0])
+            sorted_files = sort_newest_first(guess_pool)
+            if sorted_files:
+                return self._remote_file_aliases(guess_pool, sorted_files[0])
 
         if remote_files:
             # The names of the files that didn't match are left out on purpose: they are
