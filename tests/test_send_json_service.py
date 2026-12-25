@@ -112,3 +112,28 @@ def test_another_printers_serial_selects_nothing():
         )
         is False
     )
+
+
+def test_a_device_id_wins_over_a_serial(monkeypatch):
+    from custom_components.bambu_lab import coordinator as coordinator_module
+
+    dev_reg = SimpleNamespace(async_get=lambda device_id: None)
+    monkeypatch.setattr(
+        coordinator_module.device_registry, "async_get", lambda hass: dev_reg
+    )
+    coordinator = _SerialTarget()
+
+    assert (
+        BambuDataUpdateCoordinator._is_service_call_for_me(
+            coordinator,
+            {"device_id": "ha-device-1", "serial": "01P00C999999999"},
+        )
+        is True
+    )
+    assert (
+        BambuDataUpdateCoordinator._is_service_call_for_me(
+            coordinator,
+            {"device_id": "another-device", "serial": "01P00C000000001"},
+        )
+        is False
+    )

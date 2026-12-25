@@ -405,9 +405,16 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # The send_json service also accepts the printer's serial, for scripts that name
         # printers by serial instead of by device id. A serial that isn't this printer's
         # is a silent no-op: every printer sees the call, and none of the others should
-        # complain about it.
+        # complain about it. An explicit device_id or entity_id wins over a serial.
+        device_id = data.get("device_id")
+        entity_id = data.get("entity_id")
         serial = data.get("serial")
-        if isinstance(serial, str) and serial:
+        if (
+            device_id is None
+            and entity_id is None
+            and isinstance(serial, str)
+            and serial
+        ):
             return serial == self.client._serial
 
         dev_reg = device_registry.async_get(self._hass)
@@ -416,8 +423,6 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             # This printer isn't registered yet so the call can't be for it.
             return False
 
-        device_id = data.get("device_id")
-        entity_id = data.get("entity_id")
         if device_id is None and entity_id is None:
             LOGGER.error(
                 f"Invalid data payload, neither device_id or entity_id provided: {data}"
