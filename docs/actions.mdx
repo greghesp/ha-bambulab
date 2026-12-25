@@ -590,3 +590,9 @@ Replace every `a1b2c3d4e5f6g7h8i9j0` with your printer's device ID. Drop any row
     </Property>
   </Accordion>
 </Property>
+
+## JSON Payload Proxy
+
+When the printer is set up with local MQTT, every JSON payload the integration sends to the printer — including the ones `send_json` delivers — and every payload it receives as if from the printer, is first offered to any other integration that registers a `bambu_lab_process_mqtt_payload` service. A processor can reply with a modified payload, which the following processors see in turn; the last answer is delivered to the printer. If a processor fails or takes longer than 10 seconds, the payload continues unchanged.
+
+Processors only work with local MQTT, and each one must be approved through a repair issue before it sees any payload. This is an integration-facing capability for other developers, not something to configure by itself.
