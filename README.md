@@ -51,6 +51,7 @@ For questions and help, join us on [Discord](https://discord.gg/rsUHAW3DKz).
 | P | P1P, P1S, P2S, P3C |
 | X | X1, X1 Carbon, X1E, X2D |
 | H | H2C, H2D, H2D Pro, H2S, H3C |
+| R | R1 laser engraver/cutter (read-only) |
 
 AMS units: **AMS**, **AMS Lite**, **AMS 2 Pro**, **AMS HT**, **AMS 3H** and
 **AMS 3P**, plus the external spool holder. Some entities only exist on some models;
@@ -140,6 +141,12 @@ Print Status card, or empty the cache with `bambu_lab.clear_file_cache`
 The H2D laser and cutter module adds **Tool Module**, **Laser/cutter
 material** and **Laser check-in remaining** (seconds until the printer pauses
 for a check-in).
+
+The **Bambu Lab R1** laser engraver/cutter is supported read-only: job status,
+progress and remaining time, task type, stage progress and time left, material,
+exhaust fan, water cooling and fire extinguisher state, and the fitted laser
+module's power rating. It gets no controls and no printer-only entities such as
+temperatures, fan controls, AMS, filament or storage.
 
 ### Filament Inventory
 Add a **Filament Inventory** entry (it reuses a printer entry's Bambu
