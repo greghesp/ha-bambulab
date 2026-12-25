@@ -52,10 +52,8 @@ class ProxyApprovalRepairFlow(RepairsFlow):
                 {
                     vol.Required("decision"): SelectSelector(
                         SelectSelectorConfig(
-                            options=[
-                                SelectOptionDict(value="allow", label="Allow"),
-                                SelectOptionDict(value="disallow", label="Disallow"),
-                            ]
+                            options=["allow", "disallow"],
+                            translation_key="mqtt_proxy_decision",
                         )
                     )
                 }
