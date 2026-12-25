@@ -3251,7 +3251,7 @@ class TestModelTitleMatching(unittest.TestCase):
         )
         return self.print_job._find_cached_model_by_title([self.source])
 
-    def write_3mf(self, path, title, plates=(1,), gcode="; gcode"):
+    def write_3mf(self, path, title, plates=(1,), gcode="; gcode", extra=()):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with ZipFile(path, "w") as archive:
             archive.writestr(
@@ -3266,9 +3266,13 @@ class TestModelTitleMatching(unittest.TestCase):
             )
             for plate in plates:
                 archive.writestr(f"Metadata/plate_{plate}.gcode", gcode)
+            for name, data in extra:
+                archive.writestr(name, data)
         return path
 
-    def remote(self, path, modified_hour, title=None, plates=(1,), gcode="; gcode"):
+    def remote(
+        self, path, modified_hour, title=None, plates=(1,), gcode="; gcode", extra=()
+    ):
         """A printer file; with a title, its 3mf is also put in the print cache."""
         size = 0
         local = None
@@ -3278,6 +3282,7 @@ class TestModelTitleMatching(unittest.TestCase):
                 title,
                 plates,
                 gcode,
+                extra,
             )
             size = os.path.getsize(local)
         remote_file = RemoteMediaFile(
@@ -3417,10 +3422,63 @@ class TestModelTitleMatching(unittest.TestCase):
             self.run_worker(direct_metadata=True), ["name"] * 12 + ["direct"]
         )
 
+    def test_unique_cached_title_cannot_overwrite_different_live_cover(self):
+        job = self.print_job
+        job._subtask_name = "Example project"
+        job.gcode_file = "/data/Metadata/plate_2.gcode"
+        job.plate_idx = 2
+        remote, cached = self.remote(
+            "/version-a.3mf",
+            12,
+            "Example project",
+            plates=(2,),
+            extra=[("Metadata/plate_2.png", b"version-a")],
+        )
+        job._collect_remote_files = MagicMock(return_value=[remote])
+        cover = Path(self.tmp.name) / "prints" / "active-cover.png"
+        cover.parent.mkdir(parents=True, exist_ok=True)
+        cover.write_bytes(b"version-b")
+        self.assertIsNone(
+            job._find_cached_model_by_title([self.source], cover_loaded=True)
+        )
+        cover.write_bytes(b"version-a")
+        self.assertEqual(
+            job._find_cached_model_by_title([self.source], cover_loaded=True), cached
+        )
+
+    def test_live_plate_checksum_distinguishes_same_title_and_plate(self):
+        job = self.print_job
+        job._subtask_name = "Example project"
+        job.gcode_file = "/data/Metadata/plate_2.gcode"
+        job.plate_idx = 2
+        tcp = MagicMock()
+        tcp.name = Tcp6000MediaSource.name
+        job._read_active_metadata_file = MagicMock(return_value=b"A" * 32)
+        files = []
+        for name, checksum in (("version-a", "b"), ("version-b", "a")):
+            remote, cached = self.remote(
+                f"/{name}.3mf",
+                12,
+                "Example project",
+                plates=(2,),
+                gcode=name,
+                extra=[("Metadata/plate_2.gcode.md5", checksum * 32)],
+            )
+            files.append(remote)
+            job._collect_remote_files = MagicMock(return_value=files)
+            result = job._find_cached_model_by_title([self.source, tcp])
+            self.assertEqual(result, cached if name == "version-b" else None)
+
     def test_worker_loads_the_weight_from_the_title_match(self):
         self.client._device.supports_feature.return_value = True
         job = self.print_job
-        remote_file, _ = self.remote("/Eck.gcode.3mf", 12, title="Eck Baumnapf")
+        remote_file, _ = self.remote(
+            "/Eck.gcode.3mf",
+            12,
+            title="Eck Baumnapf",
+            extra=[("Metadata/plate_1.png", b"active")],
+        )
+        (Path(self.tmp.name) / "prints" / "active-cover.png").write_bytes(b"active")
         job._subtask_name = "Eck Baumnapf"
         job.gcode_file = "/data/Metadata/plate_1.gcode"
         job.plate_idx = 1
