@@ -119,6 +119,9 @@ from .utils import (
     upgrade_template,
 )
 
+# isort: split
+from .model_metadata import StoredModelLookup, job_identity
+
 # Seconds between get_version requests while the firmware version or the serial of an attached AMS
 # is unknown. The delay doubles after each request up to the maximum.
 VERSION_INFO_RETRY_MIN = 5
@@ -2837,13 +2840,15 @@ class PrintJob:
         source: RemoteMediaSource,
         remote_file: RemoteMediaFile,
         progress_callback=None,
+        force_download: bool = False,
     ) -> str | None:
         cache_file_path, cache_file_path_legacy = self._model_cache_paths(remote_file)
         size = int(remote_file.size)
         cache_file_path.parent.mkdir(parents=True, exist_ok=True)
 
         if (
-            size > 0
+            not force_download
+            and size > 0
             and cache_file_path.exists()
             and cache_file_path.stat().st_size == size
         ):
@@ -2852,7 +2857,8 @@ class PrintJob:
             return str(cache_file_path)
 
         if (
-            size > 0
+            not force_download
+            and size > 0
             and cache_file_path_legacy.exists()
             and cache_file_path_legacy.stat().st_size == size
         ):
@@ -2935,13 +2941,14 @@ class PrintJob:
         return None
 
     def _find_cached_model_by_title(
-        self, sources: list[RemoteMediaSource]
+        self, sources: list[RemoteMediaSource], *, cover_loaded: bool = False
     ) -> str | None:
-        """Last resort when no file name matches the task name: the printer can report the 3mf Title
-        as the task name, so compare it with the Title of the 3mf files already in the print cache.
-        Nothing is downloaded, so it only helps when the print cache is on and holds the file. The
-        file must hold the printing plate, and files that would print differently are not told
-        apart: no weight is better than another job's weight."""
+        """Resolve a stored print by title only after filename and direct FTPS misses.
+
+        FTPS can check only local files. On TCP 6000 check the printer's metadata
+        as well, since an uncached reslice can make a cached match ambiguous.
+        """
+        stamp = job_identity(self)
         if not self._client.model_download_enabled:
             return None
         title = html.unescape(self._subtask_name or "").strip()
@@ -2953,11 +2960,54 @@ class PrintJob:
             # A file name does match, it just couldn't be downloaded. Don't guess another file.
             return None
 
-        plate_match = re.search(r"plate_(\d+)\.gcode", self.gcode_file or "")
+        if stamp != job_identity(self):
+            return None
+        tcp = next(
+            (item for item in sources if item.name == Tcp6000MediaSource.name), None
+        )
+
+        plate_match = re.search(
+            r"(?:^|/)plate_(\d+)\.gcode$",
+            (self.gcode_file or "").replace("\\", "/"),
+            re.IGNORECASE,
+        )
         if plate_match:
             plate = plate_match.group(1)
         else:
             plate = str(self.plate_idx) if self.plate_idx else ""
+
+        # Different projects can share both a title and a plate number. Even a
+        # unique cache hit may be the wrong file if the current one isn't cached.
+        active_cover = None
+        if plate and cover_loaded:
+            try:
+                active_cover = (
+                    Path(self._client.cache_path) / "prints" / "active-cover.png"
+                ).read_bytes()
+            except OSError:
+                return None
+
+        if tcp is not None:
+            directory = (self.gcode_file or "").replace("\\", "/").rpartition("/")[0]
+            checksum_path = (
+                f"{directory}/plate_{plate}.gcode.md5"
+                if plate_match and directory
+                else None
+            )
+            active_checksum = self._active_program_checksum(tcp, checksum_path)
+            if stamp != job_identity(self):
+                return None
+            path = self._resolve_stored_model(
+                tcp, remote_files, active_checksum, active_cover
+            )
+            if not path or stamp != job_identity(self):
+                return None
+            # A different slice can start with the same title and plate during the search.
+            if checksum_path:
+                latest = self._active_program_checksum(tcp, checksum_path)
+                if latest != active_checksum:
+                    return None
+            return path if stamp == job_identity(self) else None
 
         matches: dict[frozenset[tuple[str, int]], str] = {}
         for remote_file in sort_newest_first(remote_files):
@@ -2967,6 +3017,10 @@ class PrintJob:
             try:
                 if model_title(path) != title:
                     continue
+                if active_cover:
+                    with ZipFile(path) as archive:
+                        if archive.read(f"Metadata/plate_{plate}.png") != active_cover:
+                            continue
                 checksums = model_gcode_checksums(path, plate)
             except Exception as e:
                 LOGGER.debug(f"Could not read the Title of {path}: {e}")
@@ -2990,6 +3044,62 @@ class PrintJob:
         LOGGER.debug(f"Matched task name '{title}' to cached {path} by its 3mf Title")
         os.utime(path, None)
         return path
+
+    def _active_program_checksum(
+        self, source: Tcp6000MediaSource, path: str | None
+    ) -> str | None:
+        if path:
+            data = self._read_active_metadata_file(source, path)
+            if data and re.fullmatch(rb"[0-9a-fA-F]{32}", data.strip()):
+                return data.strip().lower().decode("ascii")
+        return None
+
+    def _resolve_stored_model(
+        self,
+        source: Tcp6000MediaSource,
+        remote_files: list[RemoteMediaFile],
+        active_checksum: str | None,
+        active_cover: bytes | None,
+    ) -> str | None:
+        """Reuse a verified cache hit or download at most one selected model."""
+        if not hasattr(self, "_stored_model_lookup"):
+            self._stored_model_lookup = StoredModelLookup()
+        selection = self._stored_model_lookup.select(
+            self,
+            source,
+            remote_files,
+            active_checksum=active_checksum,
+            active_cover=active_cover,
+        )
+        if selection is None or selection.job != job_identity(self):
+            return None
+
+        # A filename and size alone cannot distinguish a replaced slice.
+        cached = self._cached_model_file(selection.file)
+        if cached:
+            try:
+                selection.validate_archive(cached, active_cover)
+            except Exception as error:
+                LOGGER.debug("Stored model cache mismatch: %s", type(error).__name__)
+            else:
+                os.utime(cached, None)
+                return cached if selection.job == job_identity(self) else None
+
+        if selection.job != job_identity(self):
+            return None
+        path = self._download_model_file_from_remote(
+            source, selection.file, force_download=True
+        )
+        if path is None:
+            return None
+        try:
+            selection.validate_archive(path, active_cover)
+        except Exception as error:
+            LOGGER.debug(
+                "Stored model changed during download: %s", type(error).__name__
+            )
+            return None
+        return path if selection.job == job_identity(self) else None
 
     def _list_remote_models(
         self, sources: list[RemoteMediaSource]
@@ -3712,7 +3822,16 @@ class PrintJob:
             while True:
                 self._ftpRunAgain = False
                 start_time = datetime.now()
-                self._async_download_task_data_from_printer_worker()
+                stamp = job_identity(self)
+                result = self._async_download_task_data_from_printer_worker()
+                if (
+                    not result
+                    and self._loaded_model_data
+                    and stamp == job_identity(self)
+                ):
+                    # A thumbnail alone is not complete model metadata.
+                    self._loaded_model_data = False
+                    self._next_model_retry_at = time.monotonic() + 300
                 if not self._ftpRunAgain:
                     break
                 end_time = datetime.now()
@@ -3809,6 +3928,7 @@ class PrintJob:
         if not self.gcode_file or not self.plate_idx:
             return False
 
+        stamp = job_identity(self)
         metadata_dir = self.gcode_file.replace("\\", "/").rsplit("/", 1)[0]
         for source in sources:
             if source.name != Tcp6000MediaSource.name:
@@ -3819,6 +3939,8 @@ class PrintJob:
                 pick_image_bytes = self._read_active_metadata_file(
                     source, f"{metadata_dir}/{pick_name}"
                 )
+                if stamp != job_identity(self):
+                    return False
                 if pick_image_bytes:
                     break
 
@@ -3845,15 +3967,19 @@ class PrintJob:
                     slice_info_bytes=slice_info_bytes,
                     plate_json_bytes=plate_json_bytes,
                     pick_image_bytes=pick_image_bytes,
+                    expected_job=stamp,
                 ):
                     LOGGER.debug(f"Loaded active metadata directly from {metadata_dir}")
                     return True
 
+            if stamp != job_identity(self):
+                return False
             if pick_image_bytes:
                 # No usable slice info, so objects can't be named, but the image itself is still useful.
                 self._client._device.pick_image.set_image(pick_image_bytes)
                 LOGGER.debug(f"Loaded active pick image directly from {metadata_dir}")
-                return True
+                # Keep the image, but allow retries until slicer metadata is available.
+                return False
 
         return False
 
@@ -3863,8 +3989,15 @@ class PrintJob:
         cover_image_bytes: bytes | None = None,
         plate_json_bytes: bytes | None = None,
         pick_image_bytes: bytes | None = None,
+        expected_job: tuple | None = None,
+        downloaded_gcode_filename: str | None = None,
     ) -> bool:
         try:
+            if expected_job is not None and expected_job != job_identity(self):
+                return False
+            weight = self.print_weight
+            bed_type = self.print_bed_type
+            objects = self._printable_objects
             slice_info = ElementTree.fromstring(slice_info_bytes)
             plate = slice_info.find("plate")
             # "Export all sliced file" writes one <plate> per sliced plate. Use the one MQTT says is
@@ -3891,9 +4024,9 @@ class PrintJob:
             filament_count = len(filament_slots)
             plate_filament_count = len(plate.findall("filament"))
 
-            # Reset filament data
-            self._ams_print_weights = {}
-            self._ams_print_lengths = {}
+            # Stage usage until the job and tray mapping have been rechecked.
+            weights = {}
+            lengths = {}
 
             if cover_image_bytes is not None:
                 self._client._device.cover_image.set_image(cover_image_bytes)
@@ -3909,9 +4042,9 @@ class PrintJob:
 
                     if plate_json_bytes is not None:
                         try:
-                            self.print_bed_type = json.loads(
-                                plate_json_bytes.decode("utf-8")
-                            ).get("bed_type")
+                            bed_type = json.loads(plate_json_bytes.decode("utf-8")).get(
+                                "bed_type"
+                            )
                         except Exception as e:
                             LOGGER.debug(f"Failed to parse plate json bed_type: {e}")
 
@@ -3919,7 +4052,7 @@ class PrintJob:
                     LOGGER.debug(f"Weight: {metadata.get('value')}")
                     try:
                         # The XML attribute is a string; print_weight is a float everywhere else.
-                        self.print_weight = float(metadata.get("value"))
+                        weight = float(metadata.get("value"))
                     except (TypeError, ValueError) as e:
                         LOGGER.error(f"Failed to parse print weight: {e}")
                 elif metadata.get("key") == "prediction":
@@ -3952,14 +4085,12 @@ class PrintJob:
                             )
                             if ams_name is not None:
                                 # We add the filament as you can map multiple slicer filaments to the same physical filament.
-                                self._ams_print_weights[ams_index] = (
-                                    self._ams_print_weights.get(ams_index, 0.0)
-                                    + float(metadata.get("used_g"))
-                                )
-                                self._ams_print_lengths[ams_index] = (
-                                    self._ams_print_lengths.get(ams_index, 0.0)
-                                    + float(metadata.get("used_m"))
-                                )
+                                weights[ams_index] = weights.get(
+                                    ams_index, 0.0
+                                ) + float(metadata.get("used_g"))
+                                lengths[ams_index] = lengths.get(
+                                    ams_index, 0.0
+                                ) + float(metadata.get("used_m"))
                                 log_label = ams_name
                             else:
                                 LOGGER.debug(
@@ -3985,9 +4116,6 @@ class PrintJob:
                     except Exception as e:
                         LOGGER.error(f"Failed to parse filament data: {e}")
 
-            self.print_length = print_length
-            self._model_metadata_loaded = True
-
             if pick_image_bytes is not None and plate_number is not None:
                 try:
                     self._client._device.pick_image.set_image(pick_image_bytes)
@@ -3998,7 +4126,7 @@ class PrintJob:
 
                     # Filter the printable objects from slice_info.config, removing
                     # any that weren't identified in the pick image.
-                    self._printable_objects = {
+                    objects = {
                         identify_id: _printable_objects[identify_id]
                         for identify_id in identify_ids
                         if identify_id in _printable_objects
@@ -4006,6 +4134,17 @@ class PrintJob:
                 except Exception as e:
                     LOGGER.error(f"Failed to extract pick image: {e}")
 
+            if expected_job is not None and expected_job != job_identity(self):
+                return False
+            self._model_metadata_loaded = True
+            self._ams_print_weights = weights
+            self._ams_print_lengths = lengths
+            self.print_weight = weight
+            self.print_length = print_length
+            self.print_bed_type = bed_type
+            self._printable_objects = objects
+            if downloaded_gcode_filename is not None:
+                self.gcode_file_downloaded = downloaded_gcode_filename
             self._client.callback("event_printer_data_update")
             return True
         except Exception as e:
@@ -4042,6 +4181,7 @@ class PrintJob:
 
     def _attempt_direct_metadata_download(self) -> bool:
         """Attempt to download slice_info.config and plate image directly via FTPS (e.g. for P1/P2/A1 printers in LAN mode)."""
+        stamp = job_identity(self)
         ftp = None
         try:
             ftp = self._client.ftp_connection()
@@ -4151,6 +4291,7 @@ class PrintJob:
                 cover_image_bytes=cover_image_bytes,
                 plate_json_bytes=plate_json_bytes,
                 pick_image_bytes=pick_image_bytes,
+                expected_job=stamp,
             )
         except Exception as e:
             LOGGER.debug(f"Direct metadata download failed: {type(e)} Args: {e}")
@@ -4163,12 +4304,15 @@ class PrintJob:
                     pass
 
     def _async_download_task_data_from_printer_worker(self):
+        stamp = job_identity(self)
         model_file_path = None
         cover_loaded = False
         sources = self._remote_media_sources()
         try:
             cover_loaded = self._try_active_cover_from_printer(sources)
             for i in range(1, 13):
+                if stamp != job_identity(self):
+                    return False
                 model_file_path = self._attempt_remote_model_download(
                     sources,
                     allow_newest_fallback=not cover_loaded,
@@ -4192,21 +4336,31 @@ class PrintJob:
                 else:
                     break
 
+            if stamp != job_identity(self):
+                return False
             metadata_loaded = False
             if model_file_path is None:
                 LOGGER.debug(
                     "No model .3mf file found. Attempting direct metadata download from printer..."
                 )
-                # FTPS first; then a cached 3mf with the job's Title; then the active job's Metadata over
+                # FTPS first, then a 3mf with the job's Title, then the active job's Metadata over
                 # TCP 6000, which can be the pick image alone. The last two need the sources still open.
                 metadata_loaded = self._attempt_direct_metadata_download()
+                if stamp != job_identity(self):
+                    return False
                 if not metadata_loaded:
-                    model_file_path = self._find_cached_model_by_title(sources)
+                    model_file_path = self._find_cached_model_by_title(
+                        sources, cover_loaded=cover_loaded
+                    )
+                if stamp != job_identity(self):
+                    return False
                 if not metadata_loaded and model_file_path is None:
                     metadata_loaded = self._try_active_metadata_from_printer(sources)
         finally:
             self._close_remote_media_sources(sources)
 
+        if stamp != job_identity(self):
+            return False
         if model_file_path is None:
             if metadata_loaded:
                 LOGGER.info("Direct metadata download from printer succeeded.")
@@ -4221,6 +4375,7 @@ class PrintJob:
             return False
 
         result = False
+        downloaded_gcode_filename = None
 
         try:
             LOGGER.debug(f"File size is {os.path.getsize(model_file_path)} bytes")
@@ -4338,9 +4493,9 @@ class PrintJob:
                                     open(gcode_path, "wb") as tp,
                                 ):
                                     shutil.copyfileobj(ge, tp)
-                                    self.gcode_file_downloaded = gcode_filename
+                                    downloaded_gcode_filename = gcode_filename
                         except Exception as e:
-                            self.gcode_file_downloaded = "ERROR"
+                            downloaded_gcode_filename = "ERROR"
                             LOGGER.error(
                                 f"Error while extracting gcode zip entry to target path: {repr(e)}"
                             )
@@ -4356,7 +4511,11 @@ class PrintJob:
                 except Exception as e:
                     LOGGER.error(f"Failed to save slice_info.config: {e}")
 
+                if stamp != job_identity(self):
+                    return False
                 result = self._parse_and_apply_model_metadata(
+                    expected_job=stamp,
+                    downloaded_gcode_filename=downloaded_gcode_filename,
                     slice_info_bytes=slice_info_bytes,
                     cover_image_bytes=cover_image_bytes,
                     plate_json_bytes=plate_json_bytes,
