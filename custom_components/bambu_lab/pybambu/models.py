@@ -1751,6 +1751,7 @@ class PrintJob:
     _loaded_model_data: bool
     _ftpRunAgain: bool
     _ftpThread: threading.Thread
+    _cloudTaskThread: threading.Thread
     _ftp_download_percentage: int
 
     def __init__(self, client):
@@ -1788,6 +1789,7 @@ class PrintJob:
         self._loaded_model_data = False
         self._ftpRunAgain = False
         self._ftpThread = None
+        self._cloudTaskThread = None
         self._ftp_download_percentage = 100
         self._next_model_retry_at = 0.0
         # A print started from the printer's screen can start without a task name, and the
@@ -4389,7 +4391,27 @@ class PrintJob:
         if self._client.bambu_cloud.auth_token == "":
             return
 
-        self._apply_cloud_task(self._fetch_cloud_task())
+        # The cloud fetch is blocking HTTP. Payloads delivered from the event loop
+        # (the payload processor chain delivers there) must not block it, so run it
+        # on its own thread.
+        if self._cloudTaskThread is None:
+            self._cloudTaskThread = threading.Thread(
+                target=self._async_download_task_data_from_cloud,
+                daemon=True,
+            )
+            self._cloudTaskThread.start()
+        else:
+            LOGGER.debug("Cloud task thread already running.")
+
+    def _async_download_task_data_from_cloud(self):
+        current_thread = threading.current_thread()
+        current_thread.name = f"{self._client._device.info.device_type}-CloudTask-{threading.get_native_id()}"
+        try:
+            self._apply_cloud_task(self._fetch_cloud_task())
+        except Exception as e:
+            LOGGER.error(f"Cloud task download thread failed with exception {e}")
+        finally:
+            self._cloudTaskThread = None
 
     def _cloud_task_ids(self) -> frozenset[str]:
         """The ids the running job's cloud task can have, empty if the printer reported none."""
