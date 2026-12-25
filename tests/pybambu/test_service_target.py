@@ -42,3 +42,27 @@ class TestNormalizeServiceTarget(unittest.TestCase):
             normalize_service_target({"device_id": [], "plate": 1})
         with self.assertRaises(ValueError):
             normalize_service_target({"plate": 1})
+
+    def test_a_serial_is_accepted_when_allowed(self):
+        self.assertEqual(
+            normalize_service_target(
+                {"serial": "01P00C123456789", "payload": "{}"}, allow_serial=True
+            ),
+            {"serial": "01P00C123456789", "payload": "{}"},
+        )
+
+    def test_a_serial_is_rejected_when_not_allowed(self):
+        with self.assertRaises(ValueError):
+            normalize_service_target({"serial": "01P00C123456789"})
+
+    def test_an_empty_serial_is_not_a_target(self):
+        with self.assertRaises(ValueError):
+            normalize_service_target({"serial": "", "plate": 1}, allow_serial=True)
+
+    def test_a_device_id_wins_over_a_serial(self):
+        self.assertEqual(
+            normalize_service_target(
+                {"device_id": "abc", "serial": "01P00C123456789"}, allow_serial=True
+            ),
+            {"device_id": "abc", "serial": "01P00C123456789"},
+        )

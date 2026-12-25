@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
 import os
 import re
 import time
@@ -38,6 +39,7 @@ from .const import (
 )
 from .file_cache import cache_root, legacy_cache_dir, migrate_legacy_cache
 from .makerworld import remove_legacy_makerworld_device
+from .payload_processors import PayloadProcessor
 from .pybambu import BambuClient
 from .pybambu.bambu_cloud import BambuCloud
 from .pybambu.commands import (
@@ -185,6 +187,14 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         # sensor entity is enabled in the entity registry.
         config["download_gcode"] = self._gcode_file_entity_enabled(config["serial"])
         self.client = BambuClient(config)
+        # Offers the printer's JSON payloads to registered payload processors; see
+        # payload_processors.py.
+        self.payload_processor = PayloadProcessor(
+            hass,
+            self.client,
+            bool(config.get("local_mqtt", False)),
+        )
+        self.client.set_json_proxy(self.payload_processor)
         remove_legacy_makerworld_device(hass, entry)
         remove_legacy_filament_inventory_entity(hass, entry)
 
@@ -392,6 +402,14 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         return self.client.publish(msg)
 
     def _is_service_call_for_me(self, data: dict):
+        # The send_json service also accepts the printer's serial, for scripts that name
+        # printers by serial instead of by device id. A serial that isn't this printer's
+        # is a silent no-op: every printer sees the call, and none of the others should
+        # complain about it.
+        serial = data.get("serial")
+        if isinstance(serial, str) and serial:
+            return serial == self.client._serial
+
         dev_reg = device_registry.async_get(self._hass)
         hadevice = self.get_ha_printer_device()
         if hadevice is None:
@@ -404,6 +422,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             LOGGER.error(
                 f"Invalid data payload, neither device_id or entity_id provided: {data}"
             )
+            return False
 
         if device_id is not None:
             if entity_id is not None:
@@ -460,7 +479,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         try:
             is_for_me = self._is_service_call_for_me(data)
         except Exception:
-            # Every printer sees the call. Resolving its future here could discard the
+            # Every printer sees the call. Resolving its future as well could discard the
             # result from the printer this call was actually meant for.
             LOGGER.exception(
                 f"Unable to determine the target of service call '{data.get('service')}'"
@@ -547,6 +566,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 result = self._service_call_print_project_file(data)
             case "send_command":
                 result = self._service_call_send_gcode(data)
+            case "send_json":
+                result = self._service_call_send_json(data)
             case "start_filament_drying":
                 result = self._service_call_filament_drying(data)
             case "stop_filament_drying":
@@ -625,6 +646,23 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         command = copy.deepcopy(SEND_GCODE_TEMPLATE)
         command["print"]["param"] = f"{data.get('command')}\n"
         self.client.publish(command)
+
+    def _service_call_send_json(self, data: dict):
+        """Send a raw JSON payload to the printer, reporting whether it was sent.
+
+        Success is only whether the payload was handed to the MQTT client; the printer
+        gives no acknowledgement on the request topic.
+        """
+        payload = data.get("payload")
+        if not isinstance(payload, str) or not payload:
+            LOGGER.error("send_json: missing payload")
+            return {"result": False}
+        try:
+            json.loads(payload)
+        except ValueError:
+            LOGGER.error("send_json: payload is not JSON")
+            return {"result": False}
+        return {"result": self.client.publish_to_printer(payload)}
 
     def _service_call_move_axis(self, data: dict):
         axis = data.get("axis").upper()

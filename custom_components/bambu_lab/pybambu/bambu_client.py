@@ -584,6 +584,91 @@ class BambuClient:
         if self._callback is not None:
             self._callback(event)
 
+    def _describe_sent(self, payload):
+        """What to log for a published payload: its command, or the payload itself.
+
+        The command is a string "command" at the top level, or one in a single
+        top-level section such as "print", "security" or "info". When it can't be
+        identified, the full payload is logged so nothing about the publish is
+        lost.
+        """
+        try:
+            data = json.loads(payload) if isinstance(payload, str) else payload
+            if isinstance(data, dict):
+                if isinstance(data.get("command"), str):
+                    return f"command '{data['command']}'"
+                sections = [
+                    value
+                    for value in data.values()
+                    if isinstance(value, dict) and isinstance(value.get("command"), str)
+                ]
+                if len(sections) == 1:
+                    return f"command '{sections[0]['command']}'"
+        except ValueError:
+            pass
+        return str(payload)
+
+    def publish_to_printer(self, payload):
+        """Publish a JSON payload the proxy produced to the printer's request topic."""
+        result = self.client.publish(f"device/{self._serial}/request", payload)
+        if result.rc == 0:
+            LOGGER.debug(
+                f"Sent {self._describe_sent(payload)} to topic device/{self._serial}/request"
+            )
+            return True
+
+        LOGGER.error(f"Failed to send message to topic device/{self._serial}/request")
+        return False
+
+    def set_json_proxy(self, proxy):
+        """Install the callable the coordinator hands JSON payloads to.
+
+        The proxy is called with a JSON payload (str) and whether it is on its way to the
+        printer (bool), and it drives this client itself with whatever the rewrite service
+        answered: publish_to_printer to send payloads to the printer, handle_received
+        to process payloads as if the printer had sent them. Once called it is in charge
+        of the payload; only an exception out of the proxy lets the payload through as if
+        there were no proxy at all.
+        """
+        self._json_proxy = proxy
+
+    def _ask_proxy(self, payload, to_printer):
+        """Offer a JSON payload to the proxy, returning whether it failed to take charge.
+
+        A proxy that is installed and does not raise is in charge of the payload whatever
+        it returns. Only an exception behaves as if there were no proxy, and then only
+        that once per distinct failure.
+        """
+        proxy = getattr(self, "_json_proxy", None)
+        if proxy is None:
+            return False
+        try:
+            proxy(json.dumps(payload), to_printer)
+            return True
+        except Exception as e:
+            failure = f"JSON rewrite proxy failed: {type(e)}: {e}"
+            if failure != getattr(self, "_last_proxy_failure", None):
+                self._last_proxy_failure = failure
+                LOGGER.error(failure)
+            return False
+
+    def _publish_proxied(self, msg):
+        """Publish a message, giving the JSON proxy the first word on it."""
+        if self._ask_proxy(msg, True):
+            # The proxy is in charge, including of whatever publish reports back.
+            return True
+
+        payload = json.dumps(msg)
+        result = self.client.publish(f"device/{self._serial}/request", payload)
+        if result.rc == 0:
+            LOGGER.debug(
+                f"Sent {self._describe_sent(msg)} to topic device/{self._serial}/request"
+            )
+            return True
+
+        LOGGER.error(f"Failed to send message to topic device/{self._serial}/request")
+        return False
+
     def set_camera_enabled(self, enable):
         self._enable_camera = enable and (self.host != "")
         if self._enable_camera:
@@ -896,6 +981,18 @@ class BambuClient:
 
     def on_message(self, client, userdata, message):
         """Return the payload when received"""
+        json_data = safe_json_loads(message.payload)
+        if self._ask_proxy(json_data, False):
+            # The proxy is in charge and drives the client with the answers.
+            return
+        self.handle_received(message)
+
+    def handle_received(self, message):
+        """Process a payload from the printer (or one the proxy produced on its behalf).
+
+        The proxy calls this with the payloads it wants processed as received, so it must
+        not go back through on_message: that would offer them to the proxy again.
+        """
         try:
             if self.client is None:
                 # We have been shut down. Drop any messages we receive late.
@@ -963,14 +1060,7 @@ class BambuClient:
 
     def publish(self, msg):
         """Publish a custom message"""
-        result = self.client.publish(f"device/{self._serial}/request", json.dumps(msg))
-        status = result.rc
-        if status == 0:
-            LOGGER.debug(f"Sent {msg} to topic device/{self._serial}/request")
-            return True
-
-        LOGGER.error(f"Failed to send message to topic device/{self._serial}/request")
-        return False
+        return self._publish_proxied(msg)
 
     async def refresh(self):
         """Force refresh data"""

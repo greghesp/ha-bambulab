@@ -1568,6 +1568,12 @@
         "panda_devices": "أجهزة BIQU Panda (التنفس، الحالة، PWR)",
         "account_printers": "الطابعات على حساب Bambu الخاص بك"
       }
+    },
+    "mqtt_proxy_decision": {
+      "options": {
+        "allow": "يسمح",
+        "disallow": "حاجز"
+      }
     }
   },
   "issues": {
@@ -1602,6 +1608,20 @@
     "printer_not_on_account": {
       "title": "{name} لم يعد موجودًا في حساب Bambu الخاص بك",
       "description": "الطابعة {name} ({serial}) لم تكن موجودة في قائمة الطابعات الخاصة بحساب Bambu. إذا قمت بإزالته من الحساب، فاحذف إدخاله من تكامل Bambu Lab. إذا كان لا يزال ملكك، فتأكد من أنه مرتبط بنفس الحساب."
+    },
+    "new_mqtt_proxy": {
+      "title": "تم اكتشاف وكيل MQTT جديد",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "تم اكتشاف معالج حمولة جديد",
+            "description": "يريد التكامل `{proxy_domain}` الحصول على إذن لقراءة و/أو تعديل رسائل MQTT من/إلى طابعات Bambu Lab الخاصة بك.\n\n**ينطبق هذا القرار على جميع طابعات Bambu Lab التي تم تكوينها.**",
+            "data": {
+              "decision": "هل تريد السماح لهذا التكامل بمعالجة الرسائل؟"
+            }
+          }
+        }
+      }
     }
   }
 }

@@ -11,7 +11,7 @@ def load_auto_translate_module():
     for node in module.body:
         if isinstance(node, ast.Assign):
             if len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-                if node.targets[0].id == "DEFAULT_BROWSER_HEADERS":
+                if node.targets[0].id in {"DEFAULT_BROWSER_HEADERS", "PLACEHOLDER_RE"}:
                     kept_nodes.append(node)
         elif isinstance(node, ast.FunctionDef) and node.name in {
             "_browser_headers",
@@ -20,6 +20,8 @@ def load_auto_translate_module():
             "get_google_translation",
             "convert",
             "get_last_release_content",
+            "_placeholder_key",
+            "restore_placeholders",
         }:
             kept_nodes.append(node)
 
@@ -31,6 +33,8 @@ def load_auto_translate_module():
         "os": __import__("os"),
         "sys": __import__("sys"),
         "base64": __import__("base64"),
+        "re": __import__("re"),
+        "difflib": __import__("difflib"),
         "time": SimpleNamespace(sleep=lambda seconds: None),
         # The script builds its session at import time from CLI args; tests
         # replace send_request, so the session itself is never used.
@@ -198,6 +202,100 @@ def test_get_google_translation_retries_malformed_response():
     module["send_request"] = lambda *args, **kwargs: next(responses)
 
     assert module["get_google_translation"]("it", "Example") == "Valid translation"
+
+
+def test_restore_placeholders_keeps_correct_translation():
+    module = load_auto_translate_module()
+    source = "Add {name}?"
+    translation = "¿Agregar {name}?"
+    assert module["restore_placeholders"](source, translation) == translation
+
+
+def test_restore_placeholders_fixes_translated_name():
+    module = load_auto_translate_module()
+    source = "Add {name}?"
+    translation = "¿Agregar {nombre}?"
+    assert module["restore_placeholders"](source, translation) == "¿Agregar {name}?"
+
+
+def test_restore_placeholders_fixes_dropped_braces():
+    module = load_auto_translate_module()
+    source = "Tray {tray_number}"
+    translation = "Bandeja tray_number"
+    # Google removed the braces entirely; nothing to substitute, so the
+    # placeholders can't be restored reliably.
+    assert module["restore_placeholders"](source, translation) is None
+
+
+def test_restore_placeholders_fixes_reordered_and_extra():
+    module = load_auto_translate_module()
+    source = "The printer {name} ({model}) is on the Bambu account."
+    translation = "La impresora {nombre} ({name}) está en la cuenta."
+    # {nombre} fuzzy-matches "model" only weakly, so the only confident
+    # mapping is {name}; the extra placeholder can't be resolved.
+    assert module["restore_placeholders"](source, translation) is None
+
+
+def test_restore_placeholders_fixes_swapped_placeholders():
+    module = load_auto_translate_module()
+    source = "The printer {name} ({model}) is on the Bambu account."
+    translation = "La impresora {model} ({nombre}) está en la cuenta."
+    # {nombre} can only match "name"; the remaining placeholder is "model".
+    assert (
+        module["restore_placeholders"](source, translation)
+        == "La impresora {model} ({name}) está en la cuenta."
+    )
+
+
+def test_restore_placeholders_detects_dropped_placeholder():
+    module = load_auto_translate_module()
+    source = "Add {name} to {area}?"
+    translation = "¿Agregar {nombre}?"
+    # One placeholder vanished; a one-to-one mapping is impossible.
+    assert module["restore_placeholders"](source, translation) is None
+
+
+def test_restore_placeholders_ignores_case_and_spacing():
+    module = load_auto_translate_module()
+    source = "Hotend {hotend_id} used time"
+    translation = "Tiempo de uso { Hotend_ID }"
+    assert (
+        module["restore_placeholders"](source, translation)
+        == "Tiempo de uso {hotend_id}"
+    )
+
+
+def test_convert_repairs_google_translation(capsys):
+    module = load_auto_translate_module()
+    module["get_google_translation"] = lambda to, content: "¿Agregar {nombre}?"
+    target = {}
+
+    module["convert"]({}, {"flow_title": "Add {name}?"}, target, "es")
+
+    assert target == {"flow_title": "¿Agregar {name}?"}
+    assert "Restored placeholders" in capsys.readouterr().out
+
+
+def test_convert_keeps_translation_when_placeholders_unrestorable(capsys):
+    module = load_auto_translate_module()
+    module["get_google_translation"] = lambda to, content: "¿Agregar {nombre}?"
+    target = {"flow_title": "traducción anterior"}
+
+    module["convert"]({}, {"flow_title": "Add {name} to {area}?"}, target, "es")
+
+    assert target == {"flow_title": "traducción anterior"}
+    output = capsys.readouterr().out
+    assert "could not be restored" in output
+
+
+def test_convert_leaves_strings_without_placeholders_alone():
+    module = load_auto_translate_module()
+    module["get_google_translation"] = lambda to, content: "Traducción"
+    target = {}
+
+    module["convert"]({}, {"description": "Plain text"}, target, "es")
+
+    assert target == {"description": "Traducción"}
 
 
 def test_convert_keeps_existing_translations_when_google_throttles():

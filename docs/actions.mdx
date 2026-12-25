@@ -49,6 +49,50 @@ or not so before invoking this action, you should check the printer state to ens
   </Accordion>
 </Property>
 
+## Send JSON command
+
+<Property name="action" type="bambu_lab.send_json" required>
+Sends a raw JSON command to the printer over MQTT, without any of the wrapping the other
+command actions add. Be careful: the printer does not check whether it is running a job
+either, and it does not acknowledge the command, so the response only says whether the
+payload was sent.
+
+    ```yaml
+    action: bambu_lab.send_json
+    data:
+      device_id: a1b2c3d4e5f6g7h8i9j0
+      payload: '{"pushing": {"command": "get_version"}}'
+    ```
+
+    The printer can also be named by its serial instead of by device id:
+
+    ```yaml
+    action: bambu_lab.send_json
+    data:
+      serial: 01P00C123456789
+      payload: '{"pushing": {"command": "get_version"}}'
+    ```
+
+    <Warning>
+      The payload is delivered straight to the printer, skipping any integration registered for the
+      bambu_lab_process_mqtt_payload service.
+    </Warning>
+
+    The `data` object should contain the following properties:
+
+  <Accordion title="data" defaultOpen>
+    <Property name="device_id" type="string" required>
+      The printer's device id. Not needed when a serial is given instead.
+    </Property>
+    <Property name="serial" type="string">
+      The printer's serial number, instead of a device id.
+    </Property>
+    <Property name="payload" type="string" required>
+      The JSON command to send, as a JSON string.
+    </Property>
+  </Accordion>
+</Property>
+
 ## Print 3MF project file
 
 <Property name="action" type="bambu_lab.print_project_file" required>
@@ -546,3 +590,9 @@ Replace every `a1b2c3d4e5f6g7h8i9j0` with your printer's device ID. Drop any row
     </Property>
   </Accordion>
 </Property>
+
+## JSON Payload Proxy
+
+When the printer is set up with local MQTT, every JSON payload the integration sends to the printer — including the ones `send_json` delivers — and every payload it receives as if from the printer, is first offered to any other integration that registers a `bambu_lab_process_mqtt_payload` service. A processor can reply with a modified payload, which the following processors see in turn; the last answer is delivered to the printer. If a processor fails or takes longer than 10 seconds, the payload continues unchanged.
+
+Processors only work with local MQTT, and each one must be approved through a repair issue before it sees any payload. This is an integration-facing capability for other developers, not something to configure by itself.

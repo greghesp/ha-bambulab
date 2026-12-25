@@ -1568,6 +1568,12 @@
         "panda_devices": "BIQU Panda 设备（呼吸、状态、PWR）",
         "account_printers": "您的 Bambu 帐户上的打印机"
       }
+    },
+    "mqtt_proxy_decision": {
+      "options": {
+        "allow": "允许",
+        "disallow": "堵塞"
+      }
     }
   },
   "issues": {
@@ -1602,6 +1608,20 @@
     "printer_not_on_account": {
       "title": "{name} 不再在您的 Bambu 帐户中",
       "description": "打印机 {name} ({serial}) 不在您的 Bambu 帐户的打印机列表中。如果您将其从帐户中删除，请从 Bambu Lab 集成中删除其条目。如果它仍然是您的，请检查它是否绑定到同一个帐户。"
+    },
+    "new_mqtt_proxy": {
+      "title": "检测到新的 MQTT 代理",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "检测到新的有效负载处理器",
+            "description": "“{proxy_domain}”集成需要获得从 Bambu Lab 打印机读取和/或修改 MQTT 消息的权限。\n\n**此决定适用于所有配置的 Bambu Lab 打印机。**",
+            "data": {
+              "decision": "允许此集成处理消息吗？"
+            }
+          }
+        }
+      }
     }
   }
 }

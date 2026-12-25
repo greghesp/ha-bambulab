@@ -1568,6 +1568,12 @@
         "panda_devices": "Dispositivos BIQU Panda (Respiración, Estado, PWR)",
         "account_printers": "Impresoras en tu cuenta Bambu"
       }
+    },
+    "mqtt_proxy_decision": {
+      "options": {
+        "allow": "Permitir",
+        "disallow": "Bloquear"
+      }
     }
   },
   "issues": {
@@ -1602,6 +1608,20 @@
     "printer_not_on_account": {
       "title": "{name} ya no está en tu cuenta Bambu",
       "description": "La impresora {name} ({serial}) no estaba en la lista de impresoras de su cuenta Bambu. Si lo eliminaste de la cuenta, elimina su entrada de la integración de Bambu Lab. Si todavía es tuyo, comprueba que esté vinculado a la misma cuenta."
+    },
+    "new_mqtt_proxy": {
+      "title": "Nuevo proxy MQTT detectado",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Se detectó un nuevo procesador de carga útil",
+            "description": "La integración `{proxy_domain}` requiere permiso para leer y/o modificar mensajes MQTT hacia/desde sus impresoras Bambu Lab.\n\n**Esta decisión se aplica a todas las impresoras Bambu Lab configuradas.**",
+            "data": {
+              "decision": "¿Permitir que esta integración procese los mensajes?"
+            }
+          }
+        }
+      }
     }
   }
 }

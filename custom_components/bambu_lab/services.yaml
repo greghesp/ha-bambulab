@@ -16,6 +16,43 @@ send_command:
       selector:
         text:
 
+send_json:
+  name: Send JSON command
+  description: >-
+    Send a raw JSON command to the 3D printer. The command is sent as-is,
+    without any of the wrapping the other command services add. Success is
+    whether the command was sent, not whether the printer acknowledged it.
+    The payload is delivered directly to the printer, skipping any
+    integration registered for the bambu_lab_process_mqtt_payload service.
+  target: {}
+  fields:
+    device_id:
+      name: Bambu Printer
+      description: >-
+        The printer to send to. Not needed when the printer is named by its
+        serial instead.
+      required: false
+      selector:
+        device:
+          integration: bambu_lab
+    serial:
+      name: Printer serial
+      description: >-
+        The printer's serial number, instead of selecting it as a device. One
+        of the two is required.
+      required: false
+      example: "01P00C123456789"
+      selector:
+        text:
+    payload:
+      name: JSON payload
+      description: The JSON command to send to the printer.
+      required: true
+      example: '{"pushing": {"command": "get_version"}}'
+      selector:
+        text:
+          multiline: true
+
 print_project_file:
   name: Print 3MF project file
   description: Print sliced 3MF file stored on the SD card
