@@ -3910,9 +3910,6 @@ class PrintJob:
                         self.print_weight = float(metadata.get("value"))
                     except (TypeError, ValueError) as e:
                         LOGGER.error(f"Failed to parse print weight: {e}")
-                # elif metadata.get("key") == "prediction":
-                #     # Estimated print length in seconds
-                #     LOGGER.debug(f"Print time: {metadata.get('value')}s")
                 elif metadata.tag == "object":
                     # Get the list of printable objects present on the plate before slicing.
                     # This includes hidden objects which need to be filtered out later.
@@ -3949,10 +3946,6 @@ class PrintJob:
                                     + float(metadata.get("used_m"))
                                 )
                                 log_label = ams_name
-                            # else:
-                            #     LOGGER.debug(
-                            #         f"ams_mapping: {self.ams_mapping} mapping: {self._tray_mapping}"
-                            #     )
                         elif plate_filament_count > 0:
                             # Multi filament print but the AMS mapping is unknown
                             # The data is only sent in the mqtt payload once and isn't part of the 'full' data so the integration must be

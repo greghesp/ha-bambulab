@@ -633,7 +633,7 @@ class BambuClient:
         self._json_proxy = proxy
 
     def _ask_proxy(self, payload, to_printer):
-        """Offer a payload to the proxy, returning whether it failed to take charge.
+        """Offer a JSON payload to the proxy, returning whether it failed to take charge.
 
         A proxy that is installed and does not raise is in charge of the payload whatever
         it returns. Only an exception behaves as if there were no proxy, and then only
@@ -643,7 +643,7 @@ class BambuClient:
         if proxy is None:
             return False
         try:
-            proxy(payload, to_printer)
+            proxy(json.dumps(payload), to_printer)
             return True
         except Exception as e:
             failure = f"JSON rewrite proxy failed: {type(e)}: {e}"
@@ -654,11 +654,11 @@ class BambuClient:
 
     def _publish_proxied(self, msg):
         """Publish a message, giving the JSON proxy the first word on it."""
-        payload = json.dumps(msg)
-        if self._ask_proxy(payload, True):
+        if self._ask_proxy(msg, True):
             # The proxy is in charge, including of whatever publish reports back.
             return True
 
+        payload = json.dumps(msg)
         result = self.client.publish(f"device/{self._serial}/request", payload)
         if result.rc == 0:
             LOGGER.debug(
@@ -981,7 +981,8 @@ class BambuClient:
 
     def on_message(self, client, userdata, message):
         """Return the payload when received"""
-        if self._ask_proxy(message.payload.decode("utf-8", "replace"), False):
+        json_data = safe_json_loads(message.payload)
+        if self._ask_proxy(json_data, False):
             # The proxy is in charge and drives the client with the answers.
             return
         self.handle_received(message)
