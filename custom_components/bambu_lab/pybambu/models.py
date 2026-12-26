@@ -2869,128 +2869,6 @@ class PrintJob:
             "cloud print task instead."
         )
 
-    def _attempt_direct_metadata_download(self) -> bool:
-        """Attempt to download slice_info.config and plate image directly via FTPS (e.g. for P1/P2/A1 printers in LAN mode)."""
-        ftp = None
-        try:
-            ftp = self._client.ftp_connection()
-            metadata_dirs = ["/data/Metadata", "/Metadata"]
-            target_dir = None
-            files = []
-
-            for mdir in metadata_dirs:
-                try:
-                    ftp.cwd(mdir)
-                    target_dir = mdir
-                    files = ftp.nlst()
-                    break
-                except Exception:
-                    continue
-
-            if not target_dir or not files:
-                LOGGER.debug("No Metadata directory found on printer via FTPS.")
-                return False
-
-            slice_info_file = next(
-                (f for f in files if f.endswith("slice_info.config")), None
-            )
-            if not slice_info_file:
-                LOGGER.debug(f"slice_info.config not found in {target_dir}")
-                return False
-
-            slice_info_buf = io.BytesIO()
-            ftp.retrbinary(f"RETR {slice_info_file}", slice_info_buf.write)
-            slice_info_bytes = slice_info_buf.getvalue()
-
-            plate_elem = ElementTree.fromstring(slice_info_bytes).find("plate")
-            plate_number = None
-            if plate_elem is not None:
-                for meta in plate_elem:
-                    if meta.get("key") == "index":
-                        plate_number = meta.get("value")
-                        break
-
-            active_plate = str(self.plate_idx) if self.plate_idx else plate_number
-            cover_png_file = None
-            if active_plate and f"plate_{active_plate}.png" in files:
-                cover_png_file = f"plate_{active_plate}.png"
-            elif plate_number and f"plate_{plate_number}.png" in files:
-                cover_png_file = f"plate_{plate_number}.png"
-            elif "plate_1.png" in files:
-                cover_png_file = "plate_1.png"
-            else:
-                cover_png_file = next(
-                    (f for f in files if f.startswith("plate_") and f.endswith(".png")),
-                    None,
-                )
-
-            cover_image_bytes = None
-            if cover_png_file:
-                try:
-                    cover_buf = io.BytesIO()
-                    ftp.retrbinary(f"RETR {cover_png_file}", cover_buf.write)
-                    cover_image_bytes = cover_buf.getvalue()
-                except Exception as e:
-                    LOGGER.debug(f"Failed to download {cover_png_file}: {e}")
-
-            target_plate = plate_number or active_plate or "1"
-            plate_json_bytes = None
-            target_plate_json = f"plate_{target_plate}.json"
-            if target_plate_json in files:
-                try:
-                    pjson_buf = io.BytesIO()
-                    ftp.retrbinary(f"RETR {target_plate_json}", pjson_buf.write)
-                    plate_json_bytes = pjson_buf.getvalue()
-                except Exception as e:
-                    LOGGER.debug(f"Failed to download {target_plate_json}: {e}")
-
-            if "project_settings.config" in files:
-                try:
-                    settings_buf = io.BytesIO()
-                    ftp.retrbinary("RETR project_settings.config", settings_buf.write)
-                    self._client.slicer_settings.learned.learn_from_project_settings(
-                        settings_buf.getvalue()
-                    )
-                except Exception as e:
-                    LOGGER.debug(
-                        f"Failed to learn custom filaments from project_settings.config: {e}"
-                    )
-
-            pick_image_bytes = None
-            # Like the cover, single-plate exports can name the pick image pick_1.png
-            # whatever the plate index is.
-            target_pick = next(
-                (
-                    name
-                    for name in self._pick_image_names(target_plate, active_plate)
-                    if name in files
-                ),
-                None,
-            )
-            if target_pick:
-                try:
-                    pick_buf = io.BytesIO()
-                    ftp.retrbinary(f"RETR {target_pick}", pick_buf.write)
-                    pick_image_bytes = pick_buf.getvalue()
-                except Exception as e:
-                    LOGGER.debug(f"Failed to download {target_pick}: {e}")
-
-            return self._parse_and_apply_model_metadata(
-                slice_info_bytes=slice_info_bytes,
-                cover_image_bytes=cover_image_bytes,
-                plate_json_bytes=plate_json_bytes,
-                pick_image_bytes=pick_image_bytes,
-            )
-        except Exception as e:
-            LOGGER.debug(f"Direct metadata download failed: {type(e)} Args: {e}")
-            return False
-        finally:
-            if ftp:
-                try:
-                    ftp.quit()
-                except Exception:
-                    pass
-
     def _apply_model_from_cache(self) -> bool:
         """Load the active print's figures from its 3mf in the print cache.
 
@@ -3010,15 +2888,8 @@ class PrintJob:
                 # cache.
                 sources = self._remote_media_sources()
                 self._try_active_cover_from_printer(sources)
-                LOGGER.debug(
-                    "No model .3mf file found. Attempting direct metadata download from printer..."
-                )
-                # FTPS first; then the active job's Metadata over TCP 6000, which can be the
-                # pick image alone. This needs the sources still open.
-                if self._attempt_direct_metadata_download():
-                    LOGGER.info("Direct metadata download from printer succeeded.")
-                    self.prune_print_history_files()
-                    return True
+                # The active job's Metadata over TCP 6000, which can be the pick image
+                # alone. This needs the sources still open.
                 if self._try_active_metadata_from_printer(sources):
                     self.prune_print_history_files()
                     return True
@@ -3026,7 +2897,7 @@ class PrintJob:
             self._close_remote_media_sources(sources)
 
         if model_file_path is None:
-            LOGGER.debug("Direct metadata download also failed.")
+            LOGGER.debug("No cached model and no active metadata available.")
             self._log_cloud_task_hint()
             self.prune_print_history_files()
             return False

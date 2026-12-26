@@ -32,7 +32,6 @@ RESULT_OK = 0
 INTERNAL_STORAGES = {"internal", "emmc"}
 EXTERNAL_STORAGES = {"", "external", "udisk", "sdcard", "usb"}
 
-
 def _build_frame_header(payload_len: int, magic: int, seq: int) -> bytes:
     header = bytearray(16)
     struct.pack_into("<I", header, 0, payload_len)
@@ -399,7 +398,6 @@ def main() -> int:
                     if not isinstance(item, dict):
                         continue
                     path = str(item.get("path") or item.get("name") or "?")
-                    name = str(item.get("name") or item.get("filename") or path)
                     item_storage = str(item.get("storage") or storage)
                     size = item.get("size")
                     directory = path.rsplit("/", 1)[0] if "/" in path else "(root)"

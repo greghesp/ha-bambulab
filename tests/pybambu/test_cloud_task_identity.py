@@ -276,7 +276,6 @@ class CloudTaskIdentityTest(unittest.TestCase):
             return_value=None
         )
         self.job.model_cache._apply_model_from_cache = MagicMock(return_value=False)
-        self.job._attempt_direct_metadata_download = MagicMock(return_value=False)
         self.job._try_active_metadata_from_printer = MagicMock(return_value=False)
         self.job.prune_print_history_files = MagicMock()
         self._start_print()

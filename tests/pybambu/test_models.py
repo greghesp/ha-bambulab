@@ -434,7 +434,6 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._remote_media_sources = MagicMock(return_value=sources)
         self.print_job._try_active_cover_from_printer = MagicMock(return_value=True)
         self.print_job._find_cached_model = MagicMock(return_value=None)
-        self.print_job._attempt_direct_metadata_download = MagicMock(return_value=False)
         self.print_job._try_active_metadata_from_printer = MagicMock(return_value=True)
         close_sources = MagicMock()
         self.print_job._close_remote_media_sources = close_sources
@@ -491,7 +490,6 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._find_cached_model = MagicMock(return_value=None)
         self.print_job._close_remote_media_sources = MagicMock()
         self.print_job._try_active_cover_from_printer = MagicMock(return_value=True)
-        self.print_job._attempt_direct_metadata_download = MagicMock(return_value=False)
 
         with patch("pybambu.models.time.sleep") as sleep:
             self.assertFalse(self.print_job._apply_model_from_cache())
@@ -510,7 +508,6 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._find_cached_model = MagicMock(return_value=None)
         self.print_job._try_active_cover_from_printer = MagicMock(return_value=False)
         self.print_job._close_remote_media_sources = MagicMock()
-        self.print_job._attempt_direct_metadata_download = MagicMock(return_value=False)
         self.print_job._try_active_metadata_from_printer = MagicMock(return_value=False)
 
         with patch("pybambu.models.time.sleep") as sleep:
@@ -519,7 +516,6 @@ class TestPrintJob(unittest.TestCase):
         # With no print to look up, the printer is never contacted.
         self.print_job._remote_media_sources.assert_not_called()
         self.print_job._try_active_cover_from_printer.assert_not_called()
-        self.print_job._attempt_direct_metadata_download.assert_not_called()
         self.print_job._try_active_metadata_from_printer.assert_not_called()
         sleep.assert_not_called()
 
@@ -758,82 +754,28 @@ class TestPrintJob(unittest.TestCase):
         self.assertEqual(self.print_job.print_bed_type, "cool_plate")
         self.assertEqual(gcode, b"plate-1-gcode")
 
-    def test_direct_metadata_download_fallback(self):
-        """When no 3MF is found, fallback directly downloads slice_info and plate image from Metadata directory."""
-        self.client.ftp_enabled = True
-        self.client._device.supports_feature.return_value = True
-        self.client._device.external_spool[0].active = True
-        self.print_job._subtask_name = "Current print"
-        self.print_job.plate_idx = 2
-        self.print_job.ams_mapping = []
-        self.print_job.prune_print_history_files = MagicMock()
-
-        ftp_mock = MagicMock()
-        self.client.ftp_connection.return_value = ftp_mock
-
-        def mock_cwd(path):
-            if path == "/data/Metadata":
-                return
-            raise Exception(f"Directory {path} not found")
-
-        ftp_mock.cwd.side_effect = mock_cwd
-        ftp_mock.nlst.return_value = [
-            "slice_info.config",
-            "plate_2.png",
-            "plate_2.gcode",
-            "plate_2.json",
-        ]
-
-        def mock_retrbinary(cmd, callback):
-            if "slice_info.config" in cmd:
-                callback(
-                    b'<config><plate><metadata key="index" value="2" />'
-                    b'<metadata key="weight" value="32.85" /></plate></config>'
-                )
-            elif "plate_2.png" in cmd:
-                callback(b"direct-plate-cover-bytes")
-            elif "plate_2.json" in cmd:
-                callback(b'{"bed_type": "textured_plate"}')
-
-        ftp_mock.retrbinary.side_effect = mock_retrbinary
-
-        self.print_job._remote_media_sources = MagicMock(return_value=[MagicMock()])
-        self.print_job._find_cached_model = MagicMock(return_value=None)
-        self.print_job._close_remote_media_sources = MagicMock()
-
-        self.assertTrue(self.print_job._apply_model_from_cache())
-        self.assertEqual(self.print_job.print_weight, 32.85)
-        self.assertEqual(self.print_job.print_bed_type, "textured_plate")
-        self.client._device.cover_image.set_image.assert_called_with(
-            b"direct-plate-cover-bytes"
-        )
-
-    def test_direct_metadata_download_uses_pick_1_fallback(self):
+    def test_pick_1_fallback_names_used_by_cache_parse(self):
         """Single-plate exports name the pick image pick_1.png even when the plate index differs."""
-        self.client.ftp_enabled = True
         self.print_job.plate_idx = 2
         self.print_job.ams_mapping = []
         pick_bytes = self._pick_png_with_object_1()
 
-        ftp_mock = MagicMock()
-        self.client.ftp_connection.return_value = ftp_mock
-        ftp_mock.nlst.return_value = ["slice_info.config", "plate_1.png", "pick_1.png"]
+        self.assertEqual(
+            self.print_job._pick_image_names("2", "2"), ["pick_2.png", "pick_1.png"]
+        )
 
-        def mock_retrbinary(cmd, callback):
-            if "slice_info.config" in cmd:
-                callback(
-                    b'<config><plate><metadata key="index" value="2" />'
-                    b'<object identify_id="1" name="Cube" skipped="false" />'
-                    b"</plate></config>"
-                )
-            elif "pick_1.png" in cmd:
-                callback(pick_bytes)
-            elif "plate_1.png" in cmd:
-                callback(b"cover")
+        slice_info = (
+            b'<config><plate><metadata key="index" value="2" />'
+            b'<object identify_id="1" name="Cube" skipped="false" />'
+            b"</plate></config>"
+        )
+        result = self.print_job._parse_and_apply_model_metadata(
+            slice_info_bytes=slice_info,
+            cover_image_bytes=b"cover",
+            pick_image_bytes=pick_bytes,
+        )
 
-        ftp_mock.retrbinary.side_effect = mock_retrbinary
-
-        self.assertTrue(self.print_job._attempt_direct_metadata_download())
+        self.assertTrue(result)
         self.client._device.pick_image.set_image.assert_called_with(pick_bytes)
         self.assertEqual(self.print_job.get_printable_objects, {"1": "Cube"})
 

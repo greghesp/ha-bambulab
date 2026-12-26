@@ -1,5 +1,6 @@
 """Tests for ModelCache: cache filling, limits and the models-before-timelapses order."""
 
+import json
 import os
 import tempfile
 import time
@@ -312,10 +313,12 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         )
         self.cache._download_model_file_from_remote.assert_not_called()
 
-    def test_recreation_replaces_only_the_missing_sidecars(self):
-        """A sidecar still on disk is left alone; only the missing one is recreated."""
+    def test_recreation_only_writes_the_sidecars_that_are_missing(self):
+        """An extraction fills in the sidecars that are missing and leaves the ones
+        already on disk alone."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         (model_path.parent / "2147-Cube.gcode.png").write_bytes(b"existing")
+        os.utime(model_path.parent / "2147-Cube.gcode.png", (1500, 1500))
 
         self.cache.refresh_print_cache()
 
@@ -340,6 +343,202 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.assertEqual(sidecar.read_bytes(), b"existing")
         self.assertAlmostEqual(
             sidecar.stat().st_mtime, model_path.stat().st_mtime, places=0
+        )
+
+    def test_the_assets_manifest_lists_the_extracted_sidecars(self):
+        """A full extraction records what it wrote in {name}.manifest."""
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+
+        self.cache.refresh_print_cache()
+
+        manifest = json.loads(
+            (model_path.parent / "2147-Cube.gcode.manifest").read_text()
+        )
+        self.assertEqual(manifest["version"], 1)
+        self.assertIn("2147-Cube.gcode.png", manifest["assets"])
+        self.assertIn("2147-Cube.gcode.slice_info.config", manifest["assets"])
+
+    def test_the_manifest_carries_the_model_time_it_was_extracted_from(self):
+        """The manifest records the 3mf's time so a later rewrite of it is noticed."""
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+
+        self.cache.refresh_print_cache()
+
+        manifest = json.loads(
+            (model_path.parent / "2147-Cube.gcode.manifest").read_text()
+        )
+        self.assertAlmostEqual(manifest["model_mtime"], model_path.stat().st_mtime)
+
+    def test_a_rewritten_model_is_extracted_again_even_with_a_current_manifest(self):
+        """A version-matched manifest no longer matching the 3mf's time means the
+        3mf was rewritten, so the sidecars it now carries are extracted again."""
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+
+        self.cache.refresh_print_cache()
+        self.cache._apply_active_print_model.reset_mock()
+        # A rewrite: the mtime drifts from the manifest's recorded time.
+        os.utime(model_path, (model_path.stat().st_mtime + 600,) * 2)
+
+        self.cache.refresh_print_cache()
+
+        # Nothing is missing to extract, but the manifest is rewritten at the new time.
+        manifest = json.loads(
+            (model_path.parent / "2147-Cube.gcode.manifest").read_text()
+        )
+        self.assertAlmostEqual(manifest["model_mtime"], model_path.stat().st_mtime)
+
+    def test_sidecars_are_re_stamped_even_with_an_up_to_date_manifest(self):
+        """A manifest with no recorded time is not trusted: its sidecars are
+        re-stamped, and the extraction runs again."""
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+        (model_path.parent / "2147-Cube.gcode.manifest").write_text(
+            json.dumps({"version": 1, "assets": []})
+        )
+        for name in (
+            "2147-Cube.gcode.png",
+            "2147-Cube.gcode.slice_info.config",
+            "2147-Cube.gcode.manifest",
+        ):
+            sidecar = model_path.parent / name
+            sidecar.write_bytes(b"existing")
+            os.utime(sidecar, (1000, 1000))
+
+        self.cache.refresh_print_cache()
+
+        # The extraction was skipped: the files were not rewritten.
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"existing"
+        )
+        for name in (
+            "2147-Cube.gcode.png",
+            "2147-Cube.gcode.slice_info.config",
+            "2147-Cube.gcode.manifest",
+        ):
+            sidecar = model_path.parent / name
+            self.assertAlmostEqual(
+                sidecar.stat().st_mtime, model_path.stat().st_mtime, places=0, msg=name
+            )
+
+    def test_every_sidecar_shares_the_model_time_after_an_extraction(self):
+        """The manifest and the pick sidecar land on the 3mf's time too, not on
+        the extraction's own write time."""
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+        os.utime(model_path, (1500, 1500))
+
+        self.cache.refresh_print_cache()
+
+        for name in (
+            "2147-Cube.gcode.png",
+            "2147-Cube.gcode.slice_info.config",
+            "2147-Cube.gcode.manifest",
+        ):
+            sidecar = model_path.parent / name
+            self.assertTrue(sidecar.exists(), name)
+            self.assertAlmostEqual(
+                sidecar.stat().st_mtime, model_path.stat().st_mtime, places=0, msg=name
+            )
+
+    def test_a_sidecar_the_archive_lacks_is_not_recovered_every_refresh(self):
+        """A .jpg companion the printer kept next to the 3mf never appears in its
+        archive. Once the manifest is written the scan is skipped entirely, so a
+        sidecar the archive can't produce doesn't force anything on later refreshes."""
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+
+        self.cache.refresh_print_cache()
+        self.cache._apply_active_print_model.reset_mock()
+
+        self.cache.refresh_print_cache()
+
+        self.assertFalse((model_path.parent / "2147-Cube.gcode.jpg").exists())
+        self.assertTrue((model_path.parent / "2147-Cube.gcode.manifest").exists())
+        self.cache._apply_active_print_model.assert_not_called()
+
+    def test_a_mismatched_assets_version_runs_the_full_extraction_again(self):
+        """A manifest from another version of the extraction scheme is ignored:
+        the missing sidecars are extracted again."""
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+        (model_path.parent / "2147-Cube.gcode.manifest").write_text(
+            json.dumps({"version": 0, "assets": []})
+        )
+
+        self.cache.refresh_print_cache()
+
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"cover"
+        )
+        manifest = json.loads(
+            (model_path.parent / "2147-Cube.gcode.manifest").read_text()
+        )
+        self.assertEqual(manifest["version"], 1)
+
+    def test_an_up_to_date_assets_manifest_skips_the_extraction(self):
+        """With a manifest at the current version, no sidecar is scanned or written
+        and the task match is not re-run."""
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+        (model_path.parent / "2147-Cube.gcode.manifest").write_text(
+            json.dumps({"version": 1, "assets": []})
+        )
+
+        self.cache.refresh_print_cache()
+        self.cache._apply_active_print_model.reset_mock()
+
+        self.cache.refresh_print_cache()
+
+        self.assertFalse((model_path.parent / "2147-Cube.gcode.png").exists())
+        self.cache._apply_active_print_model.assert_not_called()
+
+    def test_a_pick_image_never_overwrites_the_cover(self):
+        """pick_N.png are pick images, not the cover. Only plate_1.png is the
+        cover, so a missing .png sidecar is restored from the plate entry, and
+        the pick image goes to {name}.pick.png of its own."""
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr("Metadata/slice_info.config", b"<config/>")
+            archive.writestr("Metadata/plate_1.png", b"cover")
+            archive.writestr("Metadata/pick_0.png", b"pick")
+        model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
+        model_path.parent.mkdir(parents=True, exist_ok=True)
+        model_path.write_bytes(buffer.getvalue())
+        self.cache._list_remote_models.return_value = [
+            make_model("Cube.gcode.3mf", size=2147)
+        ]
+        self.cache._cached_model_file.return_value = str(model_path)
+
+        self.cache.refresh_print_cache()
+
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"cover"
+        )
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.pick.png").read_bytes(), b"pick"
+        )
+
+    def test_a_pick_image_never_fills_the_cover_sidecar(self):
+        """An archive with only a pick image leaves the .png cover sidecar
+        missing: the pick image is not a cover, so it is not written there."""
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr("Metadata/slice_info.config", b"<config/>")
+            archive.writestr("Metadata/pick_0.png", b"pick")
+        model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
+        model_path.parent.mkdir(parents=True, exist_ok=True)
+        model_path.write_bytes(buffer.getvalue())
+        self.cache._list_remote_models.return_value = [
+            make_model("Cube.gcode.3mf", size=2147)
+        ]
+        self.cache._cached_model_file.return_value = str(model_path)
+
+        self.cache.refresh_print_cache()
+
+        self.assertFalse((model_path.parent / "2147-Cube.gcode.png").exists())
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.pick.png").read_bytes(), b"pick"
         )
 
     def _write_cached_3mf(self, filename):

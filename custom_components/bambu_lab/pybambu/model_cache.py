@@ -13,6 +13,7 @@ touch PrintJob attributes directly.
 from __future__ import annotations
 
 import html
+import json
 import os
 import re
 import shutil
@@ -21,6 +22,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 from .const import LOGGER
@@ -145,7 +147,21 @@ class ModelCache:
     # file's base name and is removed along with it. The extracted gcode is not a generic
     # sidecar: only the active print's is kept (see _extract_gcode).
     PRINT_CACHE_EXTENSIONS = [".3mf"]
-    PRINT_CACHE_SIDECAR_EXTENSIONS = [".jpg", ".jpeg", ".png", ".slice_info.config"]
+    # {name}.manifest records which sidecars a full asset extraction wrote for a
+    # cached 3mf, with the version of that extraction scheme. A missing manifest or
+    # a mismatched version means the full extraction runs again.
+    PRINT_CACHE_ASSETS_SUFFIX = ".manifest"
+    PRINT_CACHE_ASSETS_VERSION = 1
+    # {name}.pick.png is the pick image extracted from the 3mf, next to the 3mf
+    # like any sidecar and pruned with it, and the manifest with it.
+    PRINT_CACHE_SIDECAR_EXTENSIONS = [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".pick.png",
+        ".slice_info.config",
+        PRINT_CACHE_ASSETS_SUFFIX,
+    ]
     TIMELAPSE_CACHE_EXTENSIONS = [".mp4", ".avi", ".mov"]
     TIMELAPSE_CACHE_SIDECAR_EXTENSIONS = [".jpg", ".jpeg", ".png"]
 
@@ -527,7 +543,7 @@ class ModelCache:
             and cache_file_path.exists()
             and cache_file_path.stat().st_size == size
         ):
-            LOGGER.debug(f"File already in cache: {cache_file_path}")
+            # File already in cache
             os.utime(cache_file_path, None)
             return str(cache_file_path)
 
@@ -536,7 +552,7 @@ class ModelCache:
             and cache_file_path_legacy.exists()
             and cache_file_path_legacy.stat().st_size == size
         ):
-            LOGGER.debug(f"File already in legacy cache: {cache_file_path_legacy}")
+            # File already in legacy cache
             extensions = [
                 ".3mf",
                 ".gcode",
@@ -623,10 +639,13 @@ class ModelCache:
         """Recreate the sidecars a cached 3mf should have next to it.
 
         The refresh comparison only checks the 3mf itself, so a sidecar created only in
-        a later version of the integration would be missing. A sidecar the archive can't
-        produce - the pick image on an older slice, for instance - is left missing rather
-        than invented. The existing sidecars are re-stamped to the 3mf's time if they drifted.
-        Returns whether any cached file's sidecars were touched."""
+        a later version of the integration would be missing. The decision runs off the
+        {name}.manifest manifest: no manifest, or one whose version doesn't match,
+        means the full asset extraction runs; an up-to-date manifest means nothing is
+        scanned. A sidecar the archive can't produce - a .jpg companion the printer
+        kept next to the 3mf, say - is left missing rather than invented. Whether the
+        extraction ran or not, the sidecars are re-stamped to the 3mf's time if they
+        drifted. Returns whether any cached file's sidecars were touched."""
         cache_dir = Path(self._client.cache_path) / "prints"
         if not cache_dir.is_dir():
             return False
@@ -634,17 +653,43 @@ class ModelCache:
         for model_path in cache_dir.rglob("*.3mf"):
             if not model_path.is_file():
                 continue
-            missing = [
-                path
-                for path in self._model_sidecar_paths(model_path)
-                if not path.exists()
-            ]
-            if missing:
-                self._extract_model_sidecars(model_path, missing)
-                touched = True
+            if not self._model_assets_up_to_date(model_path):
+                if self._extract_model_sidecars(model_path):
+                    touched = True
+            # The time check runs on every cached 3mf, not only on a refreshed one:
+            # sidecars written by an older version of the integration never went
+            # through the sync, and their times must be fixed up too.
             if self._sync_model_sidecar_times(model_path):
                 touched = True
         return touched
+
+    @classmethod
+    def _model_assets_path(cls, model_path: Path) -> Path:
+        """The {name}.manifest of one cached 3mf."""
+        return model_path.with_name(
+            model_path.name[: -len(".3mf")] + cls.PRINT_CACHE_ASSETS_SUFFIX
+        )
+
+    @classmethod
+    def _model_assets_up_to_date(cls, model_path: Path) -> bool:
+        """Whether the manifest says the sidecars were fully extracted at this version.
+
+        A missing or unreadable manifest, or one written by another version of the
+        extraction scheme, means not: the full asset extraction runs again. Neither
+        does a manifest whose recorded model time no longer matches the 3mf: the
+        3mf was rewritten, so any sidecars it now carries may differ from the ones
+        extracted from the old one, and the sync only fixes timestamps, not content.
+        """
+        try:
+            manifest = json.loads(cls._model_assets_path(model_path).read_text())
+            if manifest.get("version") != cls.PRINT_CACHE_ASSETS_VERSION:
+                return False
+            recorded = manifest.get("model_mtime")
+            if not isinstance(recorded, (int, float)):
+                return False
+            return abs(model_path.stat().st_mtime - float(recorded)) < 1
+        except OSError, ValueError:
+            return False
 
     @staticmethod
     def _model_sidecar_paths(model_path: Path) -> list[Path]:
@@ -679,27 +724,54 @@ class ModelCache:
             if abs(stat.st_mtime - model_mtime) < 1:
                 continue
             os.utime(path, ns=(stat.st_atime_ns, int(model_mtime * 1e9)))
-            LOGGER.debug(f"Re-stamped cache sidecar to its 3mf's time: {path}")
             synced = True
         return synced
 
-    @staticmethod
-    def _extract_model_sidecars(model_path: Path, paths: list[Path]) -> None:
-        """Write the missing sidecars of one cached 3mf from its archive entries."""
+    @classmethod
+    def _extract_model_sidecars(cls, model_path: Path) -> bool:
+        """Run the full asset extraction for one cached 3mf, writing every sidecar it
+        can find, and record what it wrote in the {name}.manifest.
+
+        Called when the manifest is missing or from another version. Returns whether
+        the manifest was written: the manifest only lands when the archive was read,
+        so a 3mf that can't be opened is retried on later refreshes."""
         # The archive names its metadata entries "slice_info.config" and "plate_1.png"
         # whatever the model is called, so the sidecars are matched by extension,
-        # except the slice info, whose archive name is fixed.
-        wanted = {path.suffix.lower(): path for path in paths}
+        # except the slice info, whose archive name is fixed, and the png: "plate_1.png"
+        # is the cover image the .png sidecar shows. The pick_N.png entries are the
+        # pick image, written to {name}.pick.png: never over the cover, and never
+        # standing in for it. The manifest is not extracted from the archive, so
+        # it is left out of the scan targets.
+        paths = [
+            path
+            for path in cls._model_sidecar_paths(model_path)
+            if not path.name.endswith(cls.PRINT_CACHE_ASSETS_SUFFIX)
+        ]
+        wanted = {
+            path.suffix.lower(): path
+            for path in paths
+            if not path.name.endswith(".pick.png")
+        }
+        pick_target = next(
+            (path for path in paths if path.name.endswith(".pick.png")),
+            None,
+        )
+        written = False
         try:
             with ZipFile(model_path) as archive:
-                for name in archive.namelist():
+                names = archive.namelist()
+                # The cover is the plate slice_info names, as the download path
+                # picks it, falling back to plate_1.png.
+                cover_name = cls._find_cover_image(archive)
+                for name in names:
                     # Only the top level of Metadata/: subdirectories carry no sidecars.
                     if (
                         not name.startswith("Metadata/")
                         or "/" in name[len("Metadata/") :]
                     ):
                         continue
-                    if os.path.basename(name) == "slice_info.config":
+                    base = os.path.basename(name)
+                    if base == "slice_info.config":
                         target = next(
                             (
                                 path
@@ -708,21 +780,112 @@ class ModelCache:
                             ),
                             None,
                         )
+                    elif base.lower().endswith(".png"):
+                        # Pick images are written to their own sidecar below.
+                        if name != cover_name:
+                            continue
+                        target = wanted.get(".png")
                     else:
                         target = wanted.get(os.path.splitext(name)[1].lower())
-                    if target is None:
+                    if target is None or target.exists():
                         continue
                     with archive.open(name) as entry, open(target, "wb") as out:
                         shutil.copyfileobj(entry, out)
+                    written = True
                     LOGGER.debug(f"Restored missing cache sidecar: {target}")
+
+                if pick_target is not None and not pick_target.exists():
+                    # The pick image gets its own sidecar, missing included: a
+                    # refresh with one gone extracts it again.
+                    pick_name = next(
+                        (
+                            n
+                            for n in names
+                            if n.startswith("Metadata/pick_")
+                            and n.lower().endswith(".png")
+                        ),
+                        None,
+                    )
+                    if pick_name is not None:
+                        with (
+                            archive.open(pick_name) as entry,
+                            open(pick_target, "wb") as out,
+                        ):
+                            shutil.copyfileobj(entry, out)
+                        written = True
+                        LOGGER.debug(f"Restored missing cache sidecar: {pick_target}")
         except Exception as e:
             LOGGER.debug(
                 f"Could not restore the missing sidecars of {model_path.name}: "
                 f"{type(e)} Args: {e}"
             )
-        # The sidecars carry the 3mf's time, so keep the cache order matching the
-        # printer's even for sidecars the archive never had.
-        ModelCache._sync_model_sidecar_times(model_path)
+            return written
+        # The manifest records what the extraction wrote, so later refreshes skip
+        # it until the version changes. Every sidecar the extraction touched, the
+        # manifest included, is stamped to the 3mf's time: they belong to that one
+        # 3mf, and the manifest also carries that time, so a rewrite of the 3mf it
+        # was extracted from is caught instead of skipped.
+        #
+        # The recorded assets are all the sidecars the 3mf carries, not just the
+        # ones written by this extraction: an earlier refresh may have written
+        # some, and a later refresh is judged up-to-date off this list.
+        try:
+            manifest_path = cls._model_assets_path(model_path)
+            manifest_path.write_text(
+                json.dumps(
+                    {
+                        "version": cls.PRINT_CACHE_ASSETS_VERSION,
+                        "assets": sorted(
+                            path.name
+                            for path in cls._model_sidecar_paths(model_path)
+                            if path.exists()
+                        ),
+                        "model_mtime": model_path.stat().st_mtime,
+                    }
+                )
+            )
+            cls._sync_model_sidecar_times(model_path, [manifest_path])
+        except OSError as err:
+            LOGGER.debug(
+                f"Could not write the assets manifest of {model_path.name}: {err}"
+            )
+        return written
+
+    @staticmethod
+    def _find_cover_image(archive: ZipFile) -> str | None:
+        """The archive entry whose png is the model's cover image.
+
+        The plate slice_info names, as the download path picks it, falling back
+        to plate_1.png and then any png that is not a pick image."""
+        names = archive.namelist()
+        by_lower = {n.lower(): n for n in names}
+        try:
+            slice_info = ElementTree.fromstring(
+                archive.read("Metadata/slice_info.config")
+            )
+            plates = slice_info.findall("plate")
+            indices = [
+                meta.get("value")
+                for plate in plates
+                for meta in plate
+                if meta.get("key") == "index"
+            ]
+            if len(indices) == 1:
+                cover = f"Metadata/plate_{indices[0]}.png"
+                if cover.lower() in by_lower:
+                    return by_lower[cover.lower()]
+        except Exception:
+            pass
+        candidates = ["Metadata/plate_1.png"]
+        candidates += [
+            n
+            for n in names
+            if os.path.basename(n).lower().endswith(".png") and "pick" not in n.lower()
+        ]
+        for candidate in candidates:
+            if candidate.lower() in by_lower:
+                return by_lower[candidate.lower()]
+        return None
 
     def _find_cached_model(self) -> str | None:
         """The cached file the active print was made from, by file name alone.
@@ -1067,7 +1230,6 @@ class ModelCache:
         arrives while a media thread is still running. It never runs on the caller's
         thread, which is Home Assistant's main MQTT payload processor."""
         if self._ftpThread is not None:
-            LOGGER.debug("Print cache refresh deferred: media thread is running.")
             self._printCacheRunAgain = True
             return
         thread = threading.Thread(target=self._refresh_on_thread, daemon=True)
@@ -1202,8 +1364,6 @@ class ModelCache:
 
         if extra_extensions is None:
             extra_extensions = []
-
-        LOGGER.debug(f"{dir_path}")
 
         extension_set = {extension.lower() for extension in extensions}
 
