@@ -7,6 +7,7 @@ from pybambu.bambu_cloud import (
     BambuUrl,
     CodeRequiredError,
     IncorrectPasswordError,
+    UnknownLoginResponseError,
 )
 
 EMAIL = "user@example.com"
@@ -124,6 +125,30 @@ class TestIncorrectPassword(unittest.TestCase):
 
         self.assertEqual(cloud.auth_token, "token")
         self.assertEqual(cloud.requests[0][1]["password"], "password")
+
+    def test_unrecognized_login_reply_raises_and_leaves_token_empty(self):
+        cloud = FakeBambuCloud(
+            {
+                BambuUrl.LOGIN: _response(200, {"loginType": "somethingNew"}),
+            }
+        )
+
+        with self.assertRaises(UnknownLoginResponseError):
+            cloud.login("Europe", EMAIL, "password")
+
+        self.assertEqual(cloud.auth_token, "")
+
+    def test_null_access_token_is_rejected(self):
+        cloud = FakeBambuCloud(
+            {
+                BambuUrl.LOGIN: _response(200, {"accessToken": None}),
+            }
+        )
+
+        with self.assertRaises(UnknownLoginResponseError):
+            cloud.login("Europe", EMAIL, "password")
+
+        self.assertEqual(cloud.auth_token, "")
 
 
 if __name__ == "__main__":
