@@ -2,6 +2,7 @@
 
 import os
 import tempfile
+import time
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
@@ -611,6 +612,52 @@ class TestFindCachedModel(ModelCacheTestBase):
         self.cache._find_cached_model()
 
         self.assertGreater(cached.stat().st_mtime, 1001)
+
+
+class TestDownloadTimestamp(ModelCacheTestBase):
+    def setUp(self):
+        super().setUp()
+        # The real _download_remote_file_atomic runs; only the source's transfer is mocked.
+        self.source.download_file = MagicMock(side_effect=self.source_writes)
+
+    @staticmethod
+    def source_writes(remote_file, local_path, **kwargs):
+        local_path.write_bytes(b"v" * remote_file.size)
+        return remote_file.size
+
+    def model_remote_file(self, **overrides):
+        base = make_model("Cube.gcode.3mf")
+        return RemoteMediaFile(
+            name=base.name,
+            path=base.path,
+            size=base.size,
+            media_type=base.media_type,
+            source=base.source,
+            storage=base.storage,
+            **overrides,
+        )
+
+    def test_downloaded_file_carries_the_printer_timestamp(self):
+        modified = datetime(2025, 6, 1, 12, 30, tzinfo=UTC)
+        remote = self.model_remote_file(modified=modified)
+        local_path = self.cache_path / "prints" / "cache" / "100-Cube.gcode.3mf"
+
+        size = self.cache._download_remote_file_atomic(self.source, remote, local_path)
+
+        self.assertEqual(size, 100)
+        self.assertAlmostEqual(
+            local_path.stat().st_mtime, modified.timestamp(), delta=2
+        )
+
+    def test_file_without_a_printer_timestamp_is_untouched(self):
+        local_path = self.cache_path / "prints" / "cache" / "100-Cube.gcode.3mf"
+
+        self.cache._download_remote_file_atomic(
+            self.source, self.model_remote_file(), local_path
+        )
+
+        # No timestamp to copy: the mtime is the download time, which is now.
+        self.assertGreater(local_path.stat().st_mtime, time.time() - 60)
 
 
 if __name__ == "__main__":

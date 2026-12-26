@@ -18,7 +18,7 @@ import re
 import shutil
 import threading
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -283,6 +283,7 @@ class ModelCache:
                     f"{downloaded_size} != {expected_size}"
                 )
             os.replace(part_path, final_path)
+            self._stamp_cache_file_time(final_path, remote_file)
             return downloaded_size
         except Exception:
             try:
@@ -291,6 +292,27 @@ class ModelCache:
             except Exception:
                 pass
             raise
+
+    @staticmethod
+    def _stamp_cache_file_time(local_path: Path, remote_file: RemoteMediaFile) -> None:
+        """Give the local copy the file's modification time from the printer's listing.
+
+        The cache's own ordering (pruning, matching, "is this cached?") runs on mtime, so a
+        file that arrives carrying the printer's time keeps the order of the printer's files.
+        Only the modification time is set; the access time is left at now, which is what the
+        old touch-the-file-on-every-use behaviour relied on."""
+        if remote_file.modified is None:
+            return
+        modified = remote_file.modified
+        if modified.tzinfo is None:
+            modified = modified.replace(tzinfo=UTC)
+        try:
+            os.utime(local_path, ns=(time.time_ns(), int(modified.timestamp() * 1e9)))
+        except OSError as err:
+            LOGGER.debug(
+                f"Could not set the cache time of {local_path} to the printer's "
+                f"{modified.isoformat()}: {err}"
+            )
 
     def _remote_file_aliases(
         self,
