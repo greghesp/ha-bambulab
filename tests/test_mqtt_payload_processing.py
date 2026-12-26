@@ -548,6 +548,23 @@ def test_received_payloads_go_through_the_proxy_too():
     assert client._device.print_job.current_layer == 99
 
 
+@pytest.mark.parametrize(("rc", "expected"), [(0, True), (4, False)])
+def test_a_passthrough_publish_reports_the_broker_result(rc, expected):
+    client = BambuClient(
+        {"serial": "TESTSERIAL", "device_type": "P1S", "host": "", "local_mqtt": True}
+    )
+    client.client = SimpleNamespace(
+        publish=lambda topic, payload: SimpleNamespace(rc=rc)
+    )
+    processor = object.__new__(PayloadProcessor)
+    processor.client = client
+    processor.domains = []
+    processor.local_mqtt = True
+    client.set_json_proxy(processor)
+
+    assert client.publish({"pushing": {"command": "pushall"}}) is expected
+
+
 class _ConfigEntries:
     def __init__(self, entries):
         self.entries = entries
