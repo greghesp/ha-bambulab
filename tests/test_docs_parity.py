@@ -53,3 +53,36 @@ def test_fan_is_documented(key, name):
     assert name in _fan_table_names(), (
         f"{key} ({name}) is missing from the fans table in docs/entities.mdx"
     )
+
+
+R1_ENTITY_KEYS = [
+    ("sensor", "laser_task_type"),
+    ("sensor", "laser_stage_progress"),
+    ("sensor", "laser_stage_remaining_time"),
+    ("sensor", "laser_exhaust_fan"),
+    ("sensor", "water_cooling_state"),
+    ("sensor", "water_temperature"),
+    ("sensor", "water_flow_rate"),
+    ("sensor", "water_level"),
+    ("sensor", "laser_power_rating"),
+    ("binary_sensor", "fire_extinguisher_connected"),
+    ("binary_sensor", "fire_extinguisher_problem"),
+]
+
+
+def _r1_table_names():
+    docs = ENTITIES_DOCS.read_text(encoding="utf-8")
+    section = docs.split("### Bambu Lab R1 laser", 1)[1].split("## Controls", 1)[0]
+    return {
+        line.strip("|").split("|", 1)[0].strip()
+        for line in section.splitlines()
+        if line.startswith("|")
+    }
+
+
+@pytest.mark.parametrize(("domain", "key"), R1_ENTITY_KEYS)
+def test_r1_entity_is_documented(domain, key):
+    name = _translations()["entity"][domain][key]["name"]
+    assert name in _r1_table_names(), (
+        f"{key} ({name}) is missing from the R1 table in docs/entities.mdx"
+    )
