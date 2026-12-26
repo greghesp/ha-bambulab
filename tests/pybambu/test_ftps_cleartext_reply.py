@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 from pybambu import bambu_client
 from pybambu.bambu_client import BambuClient, read_cleartext_reply
 from pybambu.media_sources import RemoteMediaFile
-from pybambu.models import PrintJob
+from pybambu.model_cache import ModelCache
 
 LOGGER_NAME = "pybambu"
 REFUSAL = b"421 There are too many connections from your internet address.\r\n"
@@ -134,8 +134,15 @@ class TestFtpConnectionCleartextRefusal(unittest.TestCase):
 
 class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
     def setUp(self):
-        self.print_job = PrintJob(MagicMock())
+        self.print_job = MagicMock()
+        self.print_job.gcode_file = ""
         self.print_job._subtask_name = "06_Stjerner_til_krans"
+        self.print_job.plate_idx = None
+        # Aliases are what the real PrintJob reports for the same file on another storage.
+        self.print_job._remote_file_aliases.side_effect = lambda candidates, selected: [
+            selected
+        ]
+        self.cache = ModelCache(self.print_job)
 
     def _file(self, name):
         return RemoteMediaFile(
@@ -151,7 +158,7 @@ class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
         files = [self._file("other.gcode.3mf"), self._file("unrelated.3mf")]
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            selected = self.print_job._select_model_files(
+            selected = self.cache._select_model_files(
                 files, ["06_Stjerner_til_krans.gcode.3mf"]
             )
 
@@ -170,9 +177,7 @@ class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
         files = [self._file(f"model_{i}.gcode.3mf") for i in range(45)]
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            self.print_job._select_model_files(
-                files, ["06_Stjerner_til_krans.gcode.3mf"]
-            )
+            self.cache._select_model_files(files, ["06_Stjerner_til_krans.gcode.3mf"])
 
         message = next(
             r.getMessage()
@@ -186,7 +191,7 @@ class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
         files = [self._file("06_Stjerner_til_krans.gcode.3mf")]
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            selected = self.print_job._select_model_files(
+            selected = self.cache._select_model_files(
                 files, ["06_Stjerner_til_krans.gcode.3mf"]
             )
 
