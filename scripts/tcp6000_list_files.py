@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Connect to a printer's port 6000 file-access service and list the files
-that ha-bambulab reads from it, per storage and directory.
+"""Connect to a printer's port 6000 file-access service and recursively list
+every file visible through it.
 
-Mirrors pybambu's Tcp6000MediaSource handshake and LIST_INFO requests
-(custom_components/bambu_lab/pybambu/media_sources.py), including the
-media-ability probe and the storage fallback candidates.
+Uses the printer's own media-ability reply (cmdtype 7) for the storage
+names - no alias expansion or fallback candidates - and lists each of them
+recursively, descending into every directory the printer reports. Results
+are deduplicated by path, because some firmwares ignore the storage
+parameter and return the same listing for every name.
 
 Usage:
-    uv run python scripts/tcp6000_browser.py <printer_ip> <access_code> [--insecure]
+    uv run python scripts/tcp6000_list_files.py <printer_ip> <access_code> [--insecure]
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ import ssl
 import struct
 import sys
 import time
+from datetime import datetime, timezone
 from typing import Any
 
 MAGIC_LOGIN = 0x0101013F
@@ -29,8 +32,6 @@ MTYPE_CTRL_SETUP = 12291
 MTYPE_CTRL_JSON = 12289
 RESULT_OK = 0
 
-INTERNAL_STORAGES = {"internal", "emmc"}
-EXTERNAL_STORAGES = {"", "external", "udisk", "sdcard", "usb"}
 
 def _build_frame_header(payload_len: int, magic: int, seq: int) -> bytes:
     header = bytearray(16)
@@ -101,7 +102,9 @@ def _split_json_and_binary(data: bytes) -> tuple[dict[str, Any] | None, bytes]:
 
     try:
         payload = json.loads(data[:json_end].decode("utf-8"))
-    except UnicodeDecodeError, json.JSONDecodeError:
+    except UnicodeDecodeError:
+        return None, data
+    except json.JSONDecodeError:
         return None, data
 
     binary_start = json_end
@@ -144,7 +147,7 @@ def ordered_unique(values: list[str]) -> list[str]:
     return out
 
 
-class Tcp6000Browser:
+class Tcp6000Lister:
     """Minimal standalone client for the printer's TCP 6000 file-access service."""
 
     def __init__(self, host: str, access_code: str, verify_ssl: bool = True):
@@ -306,50 +309,39 @@ class Tcp6000Browser:
                         break
         return ordered_unique(storages)
 
-    @staticmethod
-    def storage_candidates(media_type: str, ability: list[str]) -> list[str]:
-        """Same candidate expansion the integration's _storage_candidates uses."""
-        candidates: list[str] = []
-        for storage in ability:
-            storage = (storage or "").lower()
-            if storage in INTERNAL_STORAGES:
-                candidates.extend(
-                    ["internal", "emmc"]
-                    if media_type != "model"
-                    else ["emmc", "internal"]
-                )
-            elif storage in EXTERNAL_STORAGES:
-                candidates.extend(["udisk", "sdcard", "usb", "external", ""])
-            else:
-                candidates.append(storage)
+    def list_dir(
+        self,
+        storage: str,
+        directory: str | None,
+        media_type: str | None = None,
+        timeout: float = 15.0,
+    ) -> dict[str, Any]:
+        """cmdtype 1 (LIST_INFO) for one directory on one storage.
 
-        if media_type == "model":
-            candidates.extend(
-                ["emmc", "internal", "udisk", "sdcard", "usb", "external", ""]
-            )
-        else:
-            candidates.extend(
-                ["internal", "emmc", "udisk", "sdcard", "usb", "external", ""]
-            )
-        return ordered_unique(candidates)
-
-    def list_files(self, media_type: str, storage: str) -> list[dict[str, Any]]:
-        """cmdtype 1 (LIST_INFO) for one media type on one storage."""
+        Returns {"files": [...], "dirs": [...]} with the raw reply items.
+        """
         req: dict[str, Any] = {
-            "type": media_type,
             "api_version": 2,
             "notify": "DETAIL",
         }
+        if media_type is not None:
+            req["type"] = media_type
         if storage:
             req["storage"] = storage
+        if directory:
+            req["path"] = directory
         sequence = self._send_ctrl_request(1, req)
-        reply, _binary = self._read_matching_reply(1, sequence, timeout=15.0)
+        reply, _binary = self._read_matching_reply(1, sequence, timeout=timeout)
         result = int(reply.get("result", -1))
         if result != RESULT_OK:
-            print(f"  storage={storage!r}: LIST_INFO result={result}")
-            return []
-        raw_files = (reply.get("reply") or {}).get("file_lists", [])
-        return raw_files if isinstance(raw_files, list) else []
+            raise RuntimeError(f"LIST_INFO result={result}")
+        body = reply.get("reply") or {}
+        files = body.get("file_lists")
+        dirs = body.get("dirs") or body.get("directories") or []
+        return {
+            "files": files if isinstance(files, list) else [],
+            "dirs": dirs if isinstance(dirs, list) else [],
+        }
 
     def close(self) -> None:
         if self._ssl is not None:
@@ -360,11 +352,97 @@ class Tcp6000Browser:
             self._ssl = None
 
 
+def _item_path(item: Any) -> str | None:
+    """Best-effort path/name extracted from a raw LIST_INFO reply item."""
+    if isinstance(item, dict):
+        path = item.get("path") or item.get("name")
+        if path:
+            return str(path)
+    elif isinstance(item, str) and item:
+        return item
+    return None
+
+
+def _format_size(size: Any) -> str:
+    """Human-readable file size."""
+    if size is None:
+        return "?"
+    try:
+        size = int(size)
+    except (TypeError, ValueError):
+        return str(size)
+    if size < 1024:
+        return f"{size} B"
+    elif size < 1024 * 1024:
+        return f"{size / 1024:.1f} KiB"
+    elif size < 1024 * 1024 * 1024:
+        return f"{size / (1024 * 1024):.1f} MiB"
+    else:
+        return f"{size / (1024 * 1024 * 1024):.2f} GiB"
+
+
+def _format_time(item: dict[str, Any]) -> str:
+    """Human-readable timestamp from a raw LIST_INFO reply item."""
+    # Try Unix timestamp first
+    ts = item.get("time")
+    if ts:
+        try:
+            dt = datetime.fromtimestamp(int(ts), tz=timezone.utc)
+            return dt.strftime("%Y-%m-%d %H:%M:%S")
+        except (TypeError, ValueError, OSError):
+            pass
+    # Try date string
+    date_val = item.get("date")
+    if isinstance(date_val, str) and date_val:
+        return date_val
+    return "?"
+
+
+def list_storage_files(
+    lister: Tcp6000Lister, storage: str, media_types: list[str]
+) -> dict[str, dict[str, Any]]:
+    """All files under one storage, recursing into every directory.
+
+    Queries each media type and merges the results, deduplicated by path.
+    """
+    files: dict[str, dict[str, Any]] = {}
+    visited_dirs: set[str] = set()
+
+    def recurse(directory: str | None) -> None:
+        canonical_dir = (directory or "").rstrip("/")
+        if canonical_dir in visited_dirs:
+            return
+        visited_dirs.add(canonical_dir)
+        for media_type in media_types:
+            try:
+                listing = lister.list_dir(storage, directory, media_type)
+            except Exception as e:
+                print(
+                    f"  storage={storage!r} dir={canonical_dir!r} "
+                    f"type={media_type!r}: {type(e).__name__}: {e}"
+                )
+                continue
+            for item in listing["files"]:
+                path = _item_path(item)
+                if path is not None:
+                    files[path] = item if isinstance(item, dict) else {"path": path}
+            child_dirs: list[str] = []
+            for item in listing["dirs"]:
+                child = _item_path(item)
+                if child is not None:
+                    child_dirs.append(child.rstrip("/"))
+            for child in sorted(child_dirs):
+                recurse(child)
+
+    recurse(None)
+    return files
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "List the files ha-bambulab reads over printer port 6000, "
-            "grouped by storage and directory."
+            "Recursively list every file visible over printer port 6000, "
+            "descending into all directories."
         )
     )
     parser.add_argument("host", help="printer IP address")
@@ -374,47 +452,44 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    browser = Tcp6000Browser(args.host, args.access_code, verify_ssl=not args.insecure)
+    lister = Tcp6000Lister(args.host, args.access_code, verify_ssl=not args.insecure)
     try:
-        browser.connect()
+        lister.connect()
 
         try:
-            ability = browser.media_ability()
+            ability = lister.media_ability()
             print(f"Media ability storages: {ability}")
         except Exception as e:
-            print(f"Media ability probe failed ({e}); using storage fallbacks")
-            ability = []
+            print(f"Media ability probe failed ({e}); listing with no storage parameter")
+            ability = [""]
 
-        for media_type in ("model", "timelapse"):
-            print(f"\n=== {media_type} ===")
-            seen: set[str] = set()
-            for storage in browser.storage_candidates(media_type, ability):
+        # Try all storage × type combinations and merge everything.
+        # The printer rejects some combinations (e.g. timelapse on emmc),
+        # so we just collect what works. "internal" is included explicitly:
+        # timelapse videos live on a mount the ability reply doesn't report.
+        seen_paths: set[str] = set()
+        for storage in ["", "internal"] + ability:
+            for media_type in ["model", "timelapse"]:
                 try:
-                    files = browser.list_files(media_type, storage)
+                    files = list_storage_files(lister, storage, [media_type])
                 except Exception as e:
-                    print(f"  storage={storage!r}: {type(e).__name__}: {e}")
+                    print(f"  storage={storage!r} type={media_type!r}: {type(e).__name__}: {e}")
                     continue
-                for item in files:
-                    if not isinstance(item, dict):
+                for path in sorted(files):
+                    if path in seen_paths:
                         continue
-                    path = str(item.get("path") or item.get("name") or "?")
-                    item_storage = str(item.get("storage") or storage)
-                    size = item.get("size")
-                    directory = path.rsplit("/", 1)[0] if "/" in path else "(root)"
-                    key = (item_storage, directory)
-                    if key not in seen:
-                        seen.add(key)
-                        print(f"  storage={item_storage!r} directory={directory!r}")
-                    print(f"    {path} ({size} bytes)")
-            if not seen:
-                print("  (no files found)")
+                    seen_paths.add(path)
+                    item = files[path]
+                    size_str = _format_size(item.get("size"))
+                    time_str = _format_time(item)
+                    print(f"  {size_str:>10}  {time_str}  {path}")
 
         return 0
     except Exception as e:
         print(f"Error: {type(e).__name__}: {e}", file=sys.stderr)
         return 1
     finally:
-        browser.close()
+        lister.close()
 
 
 if __name__ == "__main__":
