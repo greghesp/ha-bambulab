@@ -23,17 +23,6 @@ class TestModelSelectionForRepeatedTaskName(unittest.TestCase):
             selected
         ]
         self.cache = ModelCache(self.print_job)
-        # The selection logic lives on ModelCache; its PrintJob-facing accessors are all it
-        # needs here, so a stand-in is enough.
-        self.print_job = MagicMock()
-        self.print_job.gcode_file = ""
-        self.print_job._subtask_name = ""
-        self.print_job.plate_idx = None
-        # Aliases are what the real PrintJob reports for the same file on another storage.
-        self.print_job._remote_file_aliases.side_effect = lambda candidates, selected: [
-            selected
-        ]
-        self.cache = ModelCache(self.print_job)
 
     def remote(self, path, modified, size=1000):
         return RemoteMediaFile(
@@ -51,7 +40,6 @@ class TestModelSelectionForRepeatedTaskName(unittest.TestCase):
         self.print_job.gcode_file = "Kostka.gcode.3mf"
 
         candidates = self.cache._model_filenames_to_try()
-        candidates = self.cache._model_filenames_to_try()
 
         self.assertEqual(candidates[0], "Kostka.gcode.3mf")
         self.assertEqual(len(candidates), len(set(candidates)))
@@ -60,7 +48,6 @@ class TestModelSelectionForRepeatedTaskName(unittest.TestCase):
         self.print_job._subtask_name = "dragon"
         self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
 
-        self.assertEqual(self.cache._model_filenames_to_try()[0], "dragon.3mf")
         self.assertEqual(self.cache._model_filenames_to_try()[0], "dragon.3mf")
 
 

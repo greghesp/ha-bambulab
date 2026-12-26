@@ -428,6 +428,7 @@ class TestPrintJob(unittest.TestCase):
     def test_worker_falls_back_to_active_metadata_when_no_3mf(self):
         """P2S: no 3mf and no FTPS Metadata dir, but TCP 6000 still provides the pick image."""
         self.client._device.supports_feature.return_value = True
+        self.print_job._subtask_name = "Current print"
         self.print_job.prune_print_history_files = MagicMock()
         sources = [MagicMock()]
         self.print_job._remote_media_sources = MagicMock(return_value=sources)
@@ -449,6 +450,7 @@ class TestPrintJob(unittest.TestCase):
         """The active MQTT plate wins when archive metadata points elsewhere."""
         self.client.ftp_enabled = True
         self.client._device.supports_feature.return_value = False
+        self.print_job._subtask_name = "Current print"
         self.print_job.plate_idx = 2
         self.print_job.ams_mapping = []
         self.print_job.prune_print_history_files = MagicMock()
@@ -484,6 +486,7 @@ class TestPrintJob(unittest.TestCase):
     def test_active_cover_is_retried_when_x1c_media_is_not_ready(self):
         """X1C retries the active cover while its media endpoint starts up."""
         self.client._device.supports_feature.return_value = False
+        self.print_job._subtask_name = "Current print"
         sources = [MagicMock()]
         self.print_job._remote_media_sources = MagicMock(return_value=sources)
         self.print_job._attempt_remote_model_download = MagicMock(return_value=None)
@@ -504,10 +507,38 @@ class TestPrintJob(unittest.TestCase):
         )
         self.assertEqual(sleep.call_count, 11)
 
+    def test_no_task_name_does_not_trigger_the_model_download_retry_loop(self):
+        """An idle printer with no task name has no print to look up: nothing is
+        triggered for it and the 12-attempt download must not run."""
+        self.client._device.supports_feature.return_value = False
+        self.print_job._subtask_name = ""
+        self.print_job.gcode_file = ""
+        sources = [MagicMock()]
+        self.print_job._remote_media_sources = MagicMock(return_value=sources)
+        self.print_job._find_cached_model = MagicMock(return_value=None)
+        self.print_job._attempt_remote_model_download = MagicMock(
+            side_effect=AssertionError("no print is running")
+        )
+        self.print_job._try_active_cover_from_printer = MagicMock(return_value=False)
+        self.print_job._close_remote_media_sources = MagicMock()
+        self.print_job._attempt_direct_metadata_download = MagicMock(return_value=False)
+        self.print_job._try_active_metadata_from_printer = MagicMock(return_value=False)
+
+        with patch("pybambu.models.time.sleep") as sleep:
+            self.assertFalse(
+                self.print_job._async_download_task_data_from_printer_worker()
+            )
+
+        self.print_job._attempt_remote_model_download.assert_not_called()
+        sleep.assert_not_called()
+        # Nothing was found and nothing is printing, so nothing is scheduled for a retry.
+        self.assertEqual(self.print_job._next_model_retry_at, 0.0)
+
     def test_missing_active_cover_is_retried_after_initial_window(self):
         """A failed initial download is retried on a later running update."""
         self.client._device.supports_feature.return_value = False
         self.print_job.gcode_state = "RUNNING"
+        self.print_job._subtask_name = "Current print"
         self.print_job._loaded_model_data = True
         self.print_job._remote_media_sources = MagicMock(return_value=[])
         self.print_job._attempt_remote_model_download = MagicMock(return_value=None)
@@ -537,6 +568,7 @@ class TestPrintJob(unittest.TestCase):
         self.client.ftp_enabled = True
         self.client._device.supports_feature.return_value = False
         self.client._device.external_spool[0].active = True
+        self.print_job._subtask_name = "Current print"
         self.print_job.plate_idx = 1
         self.print_job.ams_mapping = []
         self.print_job.prune_print_history_files = MagicMock()
@@ -573,6 +605,7 @@ class TestPrintJob(unittest.TestCase):
         self.client.ftp_enabled = True
         self.client._device.supports_feature.return_value = False
         self.client._device.external_spool[0].active = True
+        self.print_job._subtask_name = "Current print"
         self.print_job.plate_idx = 1
         self.print_job.ams_mapping = []
         self.print_job.prune_print_history_files = MagicMock()
@@ -624,6 +657,7 @@ class TestPrintJob(unittest.TestCase):
         self.client.ftp_enabled = True
         self.client._device.supports_feature.return_value = False
         self.client._device.external_spool[0].active = False
+        self.print_job._subtask_name = "Current print"
         self.print_job.plate_idx = plate_idx
         self.print_job.ams_mapping = [2]
         self.print_job.prune_print_history_files = MagicMock()

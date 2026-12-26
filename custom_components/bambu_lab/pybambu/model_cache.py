@@ -616,7 +616,8 @@ class ModelCache:
     def _async_populate_print_cache(self) -> None:
         """Run the print cache population on its own media thread, deferring a request
         that arrives while a media thread is still running. It never runs on the caller's
-        thread, which is Home Assistant's main MQTT payload processor."""
+        thread, which is Home Assistant's main MQTT payload processor. The population is
+        the print cache update: it fills the cache newest-first while the printer is idle."""
         if self._job._ftpThread is not None:
             LOGGER.debug("Print cache population deferred: media thread is running.")
             self._job._printCacheRunAgain = True

@@ -1716,7 +1716,6 @@ class PrintJob:
         # The restart record written for the print that is running, None once the printer is idle.
         self._active_print_record = None
         self.model_cache = ModelCache(self)
-        self.model_cache = ModelCache(self)
 
     @property
     def elapsed_time(self) -> int | None:
@@ -1961,7 +1960,10 @@ class PrintJob:
             if self.gcode_state != "IDLE" or self._subtask_name != "":
                 self._update_task_data()
             if self._client.model_download_enabled and not self._is_printing():
-                # Cache population downloads files; it must never run on the caller's
+                # The startup cache fill is an update of the print cache, never part of the
+                # task-name lookup above: it runs even when there is nothing to match, so a
+                # print's 3mf is in the cache before the lookup tries to match it.
+                # Population downloads files; it must never run on the caller's
                 # thread, which is Home Assistant's main MQTT payload processor.
                 self._async_populate_print_cache()
             self._download_timelapse()
@@ -2449,7 +2451,6 @@ class PrintJob:
         self, media_type: str, sources: list[RemoteMediaSource], errors: list[str]
     ) -> None:
         self.model_cache._report_media_reachability(media_type, sources, errors)
-        self.model_cache._report_media_reachability(media_type, sources, errors)
 
     def _download_remote_file_atomic(
         self,
@@ -2898,10 +2899,8 @@ class PrintJob:
 
     def _download_timelapse(self):
         self.model_cache._download_timelapse()
-        self.model_cache._download_timelapse()
 
     def _async_download_timelapse(self):
-        self.model_cache._async_download_timelapse()
         self.model_cache._async_download_timelapse()
 
     def _update_task_data(self):
@@ -3397,10 +3396,15 @@ class PrintJob:
         model_file_path = self._find_cached_model()
         cover_loaded = False
         sources = []
+        # The up-to-12-attempt download below is the print's own file, not the cache fill: it is
+        # only for a print that started (the cache is filled while idle). A printer that reports
+        # no task name and no 3mf has no print to look up, so nothing is triggered for it and
+        # the retry loop must not run.
+        active_print = self._subtask_name != "" or self.gcode_file.endswith(".3mf")
         try:
             sources = self._remote_media_sources()
             cover_loaded = self._try_active_cover_from_printer(sources)
-            if model_file_path is None:
+            if model_file_path is None and active_print:
                 for i in range(1, 13):
                     model_file_path = self._attempt_remote_model_download(
                         sources,
@@ -3427,7 +3431,9 @@ class PrintJob:
                         break
 
             metadata_loaded = False
-            if model_file_path is None:
+            # Without a print there is nothing to look up, so neither the model download
+            # above nor the metadata fallbacks below run.
+            if model_file_path is None and active_print:
                 LOGGER.debug(
                     "No model .3mf file found. Attempting direct metadata download from printer..."
                 )
@@ -3447,8 +3453,11 @@ class PrintJob:
             LOGGER.debug("Direct metadata download also failed.")
             self._log_cloud_task_hint()
             if not cover_loaded:
-                self._next_model_retry_at = time.monotonic() + 300
-                self._loaded_model_data = False
+                # Without a print there is nothing to reload; only a failed print's lookup
+                # leaves the model data to be retried later.
+                if active_print:
+                    self._next_model_retry_at = time.monotonic() + 300
+                    self._loaded_model_data = False
             self.prune_print_history_files()
             return False
 

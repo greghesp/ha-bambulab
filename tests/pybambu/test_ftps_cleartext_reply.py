@@ -137,8 +137,6 @@ class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
     def setUp(self):
         self.print_job = MagicMock()
         self.print_job.gcode_file = ""
-        self.print_job = MagicMock()
-        self.print_job.gcode_file = ""
         self.print_job._subtask_name = "06_Stjerner_til_krans"
         self.print_job.plate_idx = None
         # Aliases are what the real PrintJob reports for the same file on another storage.
