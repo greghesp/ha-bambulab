@@ -271,18 +271,20 @@ class CloudTaskIdentityTest(unittest.TestCase):
         self.client._device.supports_feature.return_value = True
         self.job._remote_media_sources = MagicMock(return_value=[])
         self.job._try_active_cover_from_printer = MagicMock(return_value=True)
-        self.job._attempt_remote_model_download = MagicMock(return_value=None)
+        self.job.model_cache._find_cached_model = MagicMock(return_value=None)
+        self.job.model_cache._attempt_remote_model_download = MagicMock(
+            return_value=None
+        )
+        self.job.model_cache._apply_model_from_cache = MagicMock(return_value=False)
         self.job._attempt_direct_metadata_download = MagicMock(return_value=False)
         self.job._try_active_metadata_from_printer = MagicMock(return_value=False)
         self.job.prune_print_history_files = MagicMock()
         self._start_print()
-        while (thread := self.job._ftpThread) is not None:
-            thread.join()
         self._set_tasks(CURRENT, PREVIOUS)
 
         self._wait(CLOUD_TASK_RETRY_DELAYS[0])
 
-        self.job._attempt_remote_model_download.assert_called()
+        self.job._try_active_cover_from_printer.assert_called()
         self.assertEqual(24.0, self.job.print_weight)
 
     def test_unfinished_newest_task_is_still_used_when_the_job_has_no_cloud_id(self):

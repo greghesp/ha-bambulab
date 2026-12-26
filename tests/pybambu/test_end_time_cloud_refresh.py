@@ -54,7 +54,9 @@ class EndTimeCloudRefreshTest(unittest.TestCase):
         self.job._restore_active_print_record = MagicMock()
         self.job._update_active_print_record = MagicMock()
         # The printer's media download is what keeps failing in the report; it isn't under test.
-        self.job._download_task_data_from_printer = MagicMock()
+        self.job.model_cache._find_cached_model = MagicMock(return_value=None)
+        self.job.model_cache._async_populate_print_cache = MagicMock()
+        self.job.model_cache._apply_model_from_cache = MagicMock(return_value=False)
 
         self.job.print_update({"gcode_state": "IDLE"})
         self.job.print_update(
@@ -73,9 +75,13 @@ class EndTimeCloudRefreshTest(unittest.TestCase):
         self.expected_end = self.job.end_time
 
     def _media_retry(self):
-        """What the printer's media download leaves behind when it fails, then the next update."""
+        """What a failed model data read leaves behind, then the next update.
+
+        A retry while the same job runs is the cloud task retry: the media retry
+        window it used to share no longer exists."""
         self.job._loaded_model_data = False
-        self.job._next_model_retry_at = 0.0
+        self.job._next_cloud_task_retry_at = None
+        self.job._retry_cloud_task()
         self.job.print_update({"mc_percent": 5, "mc_remaining_time": REMAINING_MINUTES})
 
     def test_end_time_comes_from_the_remaining_time(self):
@@ -104,7 +110,7 @@ class EndTimeCloudRefreshTest(unittest.TestCase):
 
         self._media_retry()
 
-        self.cloud.get_tasklist.assert_called_once_with()
+        self.cloud.get_tasklist.assert_called()
         self.assertEqual(started, self.job.start_time)
         self.assertEqual(self.expected_end, self.job.end_time)
 

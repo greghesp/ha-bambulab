@@ -62,6 +62,10 @@ class ModelCacheTestBase(unittest.TestCase):
         self.source.name = "tcp6000"
         self.print_job._remote_media_sources.return_value = [self.source]
         self.cache = ModelCache(self.print_job)
+        # The listing and the download live on the cache itself now.
+        self.cache._list_remote_models = MagicMock(return_value=[])
+        self.cache._download_model_file_from_remote = MagicMock()
+        self.cache._apply_active_print_model = MagicMock()
 
     def tearDown(self):
         self._temp_dir.cleanup()
@@ -122,8 +126,8 @@ class TestPopulatePrintCache(ModelCacheTestBase):
         with the newest files already in the cache."""
         self.client._print_cache_count = 2
         files = [make_model(f"model_{i}.3mf", size=10) for i in range(4)]
-        self.print_job._list_remote_models.return_value = files
-        self.print_job._download_model_file_from_remote.side_effect = (
+        self.cache._list_remote_models.return_value = files
+        self.cache._download_model_file_from_remote.side_effect = (
             lambda source, remote_file: (
                 self.touch_cached_model(remote_file.name, size=remote_file.size),
                 f"/cache/prints/{remote_file.name}",
@@ -134,7 +138,7 @@ class TestPopulatePrintCache(ModelCacheTestBase):
 
         downloaded = [
             call.args[1].name
-            for call in self.print_job._download_model_file_from_remote.call_args_list
+            for call in self.cache._download_model_file_from_remote.call_args_list
         ]
         # The listing is newest first; the two newest fill the cache and the rest stay put.
         self.assertEqual(downloaded, ["model_0.3mf", "model_1.3mf"])
@@ -143,8 +147,8 @@ class TestPopulatePrintCache(ModelCacheTestBase):
         self.client._print_cache_count = 100
         self.client._print_cache_max_mb = 1
         files = [make_model(f"model_{i}.3mf", size=600 * 1024) for i in range(4)]
-        self.print_job._list_remote_models.return_value = files
-        self.print_job._download_model_file_from_remote.side_effect = (
+        self.cache._list_remote_models.return_value = files
+        self.cache._download_model_file_from_remote.side_effect = (
             lambda source, remote_file: (
                 self.touch_cached_model(remote_file.name, size=remote_file.size),
                 f"/cache/prints/{remote_file.name}",
@@ -153,13 +157,13 @@ class TestPopulatePrintCache(ModelCacheTestBase):
 
         self.cache._populate_print_cache()
 
-        self.assertEqual(self.print_job._download_model_file_from_remote.call_count, 2)
+        self.assertEqual(self.cache._download_model_file_from_remote.call_count, 2)
 
     def test_unlimited_count_downloads_every_uncached_file(self):
         self.client._print_cache_count = -1
         files = [make_model(f"model_{i}.3mf", size=10) for i in range(3)]
-        self.print_job._list_remote_models.return_value = files
-        self.print_job._download_model_file_from_remote.side_effect = (
+        self.cache._list_remote_models.return_value = files
+        self.cache._download_model_file_from_remote.side_effect = (
             lambda source, remote_file: (
                 self.touch_cached_model(remote_file.name, size=remote_file.size),
                 f"/cache/prints/{remote_file.name}",
@@ -170,14 +174,14 @@ class TestPopulatePrintCache(ModelCacheTestBase):
 
         downloaded = [
             call.args[1].name
-            for call in self.print_job._download_model_file_from_remote.call_args_list
+            for call in self.cache._download_model_file_from_remote.call_args_list
         ]
         self.assertEqual(downloaded, ["model_0.3mf", "model_1.3mf", "model_2.3mf"])
 
     def test_stops_when_printer_starts_printing_mid_loop(self):
         files = [make_model(f"model_{i}.3mf", size=10) for i in range(5)]
-        self.print_job._list_remote_models.return_value = files
-        self.print_job._download_model_file_from_remote.side_effect = (
+        self.cache._list_remote_models.return_value = files
+        self.cache._download_model_file_from_remote.side_effect = (
             lambda source, remote_file: (
                 setattr(self.print_job._is_printing, "return_value", True),
                 self.touch_cached_model(remote_file.name, size=remote_file.size),
@@ -187,40 +191,40 @@ class TestPopulatePrintCache(ModelCacheTestBase):
         self.cache._populate_print_cache()
 
         # The first download happens, the second sees the printer busy and stops.
-        self.assertEqual(self.print_job._download_model_file_from_remote.call_count, 1)
+        self.assertEqual(self.cache._download_model_file_from_remote.call_count, 1)
 
     def test_skips_files_already_cached_without_download(self):
         files = [make_model("cached.3mf"), make_model("fresh.3mf")]
-        self.print_job._list_remote_models.return_value = files
+        self.cache._list_remote_models.return_value = files
         self.print_job._cached_model_file.side_effect = lambda remote_file: (
             "/cache/prints/cached.3mf" if remote_file.name == "cached.3mf" else None
         )
-        self.print_job._download_model_file_from_remote.return_value = "/ok"
+        self.cache._download_model_file_from_remote.return_value = "/ok"
 
         self.cache._populate_print_cache()
 
         names = [
             call.args[1].name
-            for call in self.print_job._download_model_file_from_remote.call_args_list
+            for call in self.cache._download_model_file_from_remote.call_args_list
         ]
         self.assertEqual(names, ["fresh.3mf"])
 
     def test_skips_files_whose_source_is_not_available(self):
         files = [make_model("no_source.3mf", source="other"), make_model("ok.3mf")]
-        self.print_job._list_remote_models.return_value = files
+        self.cache._list_remote_models.return_value = files
 
         self.cache._populate_print_cache()
 
         names = [
             call.args[1].name
-            for call in self.print_job._download_model_file_from_remote.call_args_list
+            for call in self.cache._download_model_file_from_remote.call_args_list
         ]
         self.assertEqual(names, ["ok.3mf"])
 
     def test_stops_when_a_download_fails(self):
         files = [make_model(f"model_{i}.3mf") for i in range(3)]
-        self.print_job._list_remote_models.return_value = files
-        self.print_job._download_model_file_from_remote.side_effect = [
+        self.cache._list_remote_models.return_value = files
+        self.cache._download_model_file_from_remote.side_effect = [
             None,
             "/ok",
             "/ok",
@@ -229,17 +233,40 @@ class TestPopulatePrintCache(ModelCacheTestBase):
         self.cache._populate_print_cache()
 
         # A refused file means the rest are likely to fail too: stop after the first miss.
-        self.assertEqual(self.print_job._download_model_file_from_remote.call_count, 1)
+        self.assertEqual(self.cache._download_model_file_from_remote.call_count, 1)
 
     def test_prunes_history_after_populating(self):
-        self.print_job._list_remote_models.return_value = []
+        self.cache._list_remote_models.return_value = []
 
         self.cache._populate_print_cache()
 
         self.print_job.prune_print_history_files.assert_called_once()
 
+    def test_re_matches_the_task_when_a_new_file_landed(self):
+        """A file pulled by the population may be the active print's own, so the
+        task match is re-run against the cache."""
+        files = [make_model("fresh.3mf")]
+        self.cache._list_remote_models.return_value = files
+        self.cache._download_model_file_from_remote.return_value = (
+            "/cache/prints/fresh.3mf"
+        )
+
+        self.cache._populate_print_cache()
+
+        self.cache._apply_active_print_model.assert_called_once_with()
+
+    def test_does_not_re_match_when_nothing_new_landed(self):
+        self.cache._list_remote_models.return_value = [make_model("cached.3mf")]
+        self.print_job._cached_model_file.side_effect = lambda remote_file: (
+            "/cache/prints/cached.3mf"
+        )
+
+        self.cache._populate_print_cache()
+
+        self.cache._apply_active_print_model.assert_not_called()
+
     def test_closes_sources_even_when_listing_fails(self):
-        self.print_job._list_remote_models.side_effect = RuntimeError("ftp down")
+        self.cache._list_remote_models.side_effect = RuntimeError("ftp down")
 
         with self.assertRaises(RuntimeError):
             self.cache._populate_print_cache()
@@ -454,7 +481,7 @@ class TestAsyncPopulatePrintCache(ModelCacheTestBase):
     def test_populates_and_clears_thread(self):
         self.print_job._ftpThread = None
         self.print_job._printCacheRunAgain = False
-        self.print_job._list_remote_models.return_value = []
+        self.cache._list_remote_models.return_value = []
 
         with unittest.mock.patch.object(
             ModelCache, "_populate_print_cache"
@@ -467,7 +494,7 @@ class TestAsyncPopulatePrintCache(ModelCacheTestBase):
     def test_exception_does_not_leave_thread_set(self):
         self.print_job._ftpThread = None
         self.print_job._printCacheRunAgain = False
-        self.print_job._list_remote_models.side_effect = RuntimeError("boom")
+        self.cache._list_remote_models.side_effect = RuntimeError("boom")
 
         self.cache._async_populate_print_cache()
 

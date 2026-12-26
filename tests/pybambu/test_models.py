@@ -433,13 +433,13 @@ class TestPrintJob(unittest.TestCase):
         sources = [MagicMock()]
         self.print_job._remote_media_sources = MagicMock(return_value=sources)
         self.print_job._try_active_cover_from_printer = MagicMock(return_value=True)
-        self.print_job._attempt_remote_model_download = MagicMock(return_value=None)
+        self.print_job._find_cached_model = MagicMock(return_value=None)
         self.print_job._attempt_direct_metadata_download = MagicMock(return_value=False)
         self.print_job._try_active_metadata_from_printer = MagicMock(return_value=True)
         close_sources = MagicMock()
         self.print_job._close_remote_media_sources = close_sources
 
-        self.assertTrue(self.print_job._async_download_task_data_from_printer_worker())
+        self.assertTrue(self.print_job._apply_model_from_cache())
         self.print_job._try_active_metadata_from_printer.assert_called_once_with(
             sources
         )
@@ -471,97 +471,92 @@ class TestPrintJob(unittest.TestCase):
 
             sources = [MagicMock()]
             self.print_job._remote_media_sources = MagicMock(return_value=sources)
-            self.print_job._attempt_remote_model_download = MagicMock(
-                return_value=model_path
-            )
+            self.print_job._find_cached_model = MagicMock(return_value=model_path)
             self.print_job._close_remote_media_sources = MagicMock()
 
-            result = self.print_job._async_download_task_data_from_printer_worker()
+            result = self.print_job._apply_model_from_cache()
 
         self.assertTrue(result)
         self.client._device.cover_image.set_image.assert_called_once_with(
             b"active-plate-cover"
         )
 
-    def test_active_cover_is_retried_when_x1c_media_is_not_ready(self):
-        """X1C retries the active cover while its media endpoint starts up."""
+    def test_active_cover_is_read_once_when_no_3mf_is_cached(self):
+        """X1C media that is not ready is picked up by a later update, not a retry loop."""
         self.client._device.supports_feature.return_value = False
         self.print_job._subtask_name = "Current print"
+        self.print_job.gcode_file = "/data/Current/plate.gcode.3mf"
         sources = [MagicMock()]
         self.print_job._remote_media_sources = MagicMock(return_value=sources)
-        self.print_job._attempt_remote_model_download = MagicMock(return_value=None)
+        self.print_job._find_cached_model = MagicMock(return_value=None)
         self.print_job._close_remote_media_sources = MagicMock()
-        self.print_job._try_active_cover_from_printer = MagicMock(
-            side_effect=[False, True]
-        )
+        self.print_job._try_active_cover_from_printer = MagicMock(return_value=True)
+        self.print_job._attempt_direct_metadata_download = MagicMock(return_value=False)
 
         with patch("pybambu.models.time.sleep") as sleep:
-            self.print_job._async_download_task_data_from_printer_worker()
+            self.assertFalse(self.print_job._apply_model_from_cache())
 
-        self.print_job._try_active_cover_from_printer.assert_has_calls(
-            [call(sources), call(sources)]
-        )
-        self.assertEqual(
-            self.print_job._try_active_cover_from_printer.call_count,
-            2,
-        )
-        self.assertEqual(sleep.call_count, 11)
+        self.print_job._try_active_cover_from_printer.assert_called_once_with(sources)
+        sleep.assert_not_called()
 
-    def test_no_task_name_does_not_trigger_the_model_download_retry_loop(self):
+    def test_no_task_name_does_not_trigger_the_model_download(self):
         """An idle printer with no task name has no print to look up: nothing is
-        triggered for it and the 12-attempt download must not run."""
+        triggered for it and no model download runs."""
         self.client._device.supports_feature.return_value = False
         self.print_job._subtask_name = ""
         self.print_job.gcode_file = ""
         sources = [MagicMock()]
         self.print_job._remote_media_sources = MagicMock(return_value=sources)
         self.print_job._find_cached_model = MagicMock(return_value=None)
-        self.print_job._attempt_remote_model_download = MagicMock(
-            side_effect=AssertionError("no print is running")
-        )
         self.print_job._try_active_cover_from_printer = MagicMock(return_value=False)
         self.print_job._close_remote_media_sources = MagicMock()
         self.print_job._attempt_direct_metadata_download = MagicMock(return_value=False)
         self.print_job._try_active_metadata_from_printer = MagicMock(return_value=False)
 
         with patch("pybambu.models.time.sleep") as sleep:
-            self.assertFalse(
-                self.print_job._async_download_task_data_from_printer_worker()
-            )
+            self.assertFalse(self.print_job._apply_model_from_cache())
 
-        self.print_job._attempt_remote_model_download.assert_not_called()
+        # With no print to look up, the printer is never contacted.
+        self.print_job._remote_media_sources.assert_not_called()
+        self.print_job._try_active_cover_from_printer.assert_not_called()
+        self.print_job._attempt_direct_metadata_download.assert_not_called()
+        self.print_job._try_active_metadata_from_printer.assert_not_called()
         sleep.assert_not_called()
-        # Nothing was found and nothing is printing, so nothing is scheduled for a retry.
-        self.assertEqual(self.print_job._next_model_retry_at, 0.0)
 
-    def test_missing_active_cover_is_retried_after_initial_window(self):
-        """A failed initial download is retried on a later running update."""
-        self.client._device.supports_feature.return_value = False
-        self.print_job.gcode_state = "RUNNING"
+    def test_update_task_data_never_downloads_from_the_printer(self):
+        """Each update reads the cloud and matches the cache; a miss asks for a
+        population, and matching itself never touches the printer."""
+        self.client._test_mode = False
         self.print_job._subtask_name = "Current print"
-        self.print_job._loaded_model_data = True
-        self.print_job._remote_media_sources = MagicMock(return_value=[])
-        self.print_job._attempt_remote_model_download = MagicMock(return_value=None)
-        self.print_job._close_remote_media_sources = MagicMock()
-        self.print_job._try_active_cover_from_printer = MagicMock(return_value=False)
+        self.print_job._download_task_data_from_cloud = MagicMock()
+        self.print_job._apply_model_from_cache = MagicMock(return_value=False)
+        self.print_job.model_cache._find_cached_model = MagicMock(return_value=None)
+        self.print_job.model_cache._async_populate_print_cache = MagicMock()
 
-        with (
-            patch("pybambu.models.time.sleep"),
-            patch("pybambu.models.time.monotonic", return_value=1000),
-        ):
-            self.print_job._async_download_task_data_from_printer_worker()
+        self.print_job._update_task_data()
+        self.print_job._update_task_data()
 
-        self.assertFalse(self.print_job._loaded_model_data)
-        self.assertEqual(self.print_job._next_model_retry_at, 1300)
+        self.assertEqual(self.print_job._download_task_data_from_cloud.call_count, 2)
+        self.assertEqual(
+            self.print_job.model_cache._async_populate_print_cache.call_count, 2
+        )
+        self.assertEqual(self.print_job._apply_model_from_cache.call_count, 2)
 
-        self.print_job._update_task_data = MagicMock()
-        with patch("pybambu.models.time.monotonic", return_value=1299):
-            self.print_job.print_update({"gcode_state": "RUNNING"})
-        self.print_job._update_task_data.assert_not_called()
+    def test_update_task_data_with_cached_model_never_populates(self):
+        """When the cache already holds the model, no population is asked for."""
+        self.client._test_mode = False
+        self.print_job._subtask_name = "Current print"
+        self.print_job._download_task_data_from_cloud = MagicMock()
+        self.print_job._apply_model_from_cache = MagicMock(return_value=True)
+        self.print_job.model_cache._find_cached_model = MagicMock(
+            return_value="/cache/prints/current.3mf"
+        )
+        self.print_job.model_cache._async_populate_print_cache = MagicMock()
 
-        with patch("pybambu.models.time.monotonic", return_value=1300):
-            self.print_job.print_update({"gcode_state": "RUNNING"})
-        self.print_job._update_task_data.assert_called_once_with()
+        self.print_job._update_task_data()
+
+        self.print_job.model_cache._async_populate_print_cache.assert_not_called()
+        self.print_job._apply_model_from_cache.assert_called_once_with()
 
     def test_slice_info_weight_is_a_float(self):
         """The 3MF stores the weight as text; print_weight is a float everywhere else."""
@@ -588,14 +583,10 @@ class TestPrintJob(unittest.TestCase):
                 )
 
             self.print_job._remote_media_sources = MagicMock(return_value=[MagicMock()])
-            self.print_job._attempt_remote_model_download = MagicMock(
-                return_value=model_path
-            )
+            self.print_job._find_cached_model = MagicMock(return_value=model_path)
             self.print_job._close_remote_media_sources = MagicMock()
 
-            self.assertTrue(
-                self.print_job._async_download_task_data_from_printer_worker()
-            )
+            self.assertTrue(self.print_job._apply_model_from_cache())
 
         self.assertEqual(self.print_job.print_weight, 49.59)
         self.assertEqual(self.print_job.get_print_weights, {"External Spool": 49.59})
@@ -634,15 +625,11 @@ class TestPrintJob(unittest.TestCase):
                 )
 
             self.print_job._remote_media_sources = MagicMock(return_value=[MagicMock()])
-            self.print_job._attempt_remote_model_download = MagicMock(
-                return_value=model_path
-            )
+            self.print_job._find_cached_model = MagicMock(return_value=model_path)
             self.print_job._close_remote_media_sources = MagicMock()
 
             with patch("pybambu.models.LOGGER") as logger:
-                self.assertTrue(
-                    self.print_job._async_download_task_data_from_printer_worker()
-                )
+                self.assertTrue(self.print_job._apply_model_from_cache())
 
         logged_errors = [str(c.args[0]) for c in logger.error.call_args_list]
         self.assertFalse([m for m in logged_errors if "pick image" in m], logged_errors)
@@ -691,14 +678,10 @@ class TestPrintJob(unittest.TestCase):
                     )
 
             self.print_job._remote_media_sources = MagicMock(return_value=[MagicMock()])
-            self.print_job._attempt_remote_model_download = MagicMock(
-                return_value=model_path
-            )
+            self.print_job._find_cached_model = MagicMock(return_value=model_path)
             self.print_job._close_remote_media_sources = MagicMock()
 
-            self.assertTrue(
-                self.print_job._async_download_task_data_from_printer_worker()
-            )
+            self.assertTrue(self.print_job._apply_model_from_cache())
 
             with open(
                 os.path.join(temp_dir, self.print_job.gcode_file_downloaded), "rb"
@@ -780,6 +763,7 @@ class TestPrintJob(unittest.TestCase):
         self.client.ftp_enabled = True
         self.client._device.supports_feature.return_value = True
         self.client._device.external_spool[0].active = True
+        self.print_job._subtask_name = "Current print"
         self.print_job.plate_idx = 2
         self.print_job.ams_mapping = []
         self.print_job.prune_print_history_files = MagicMock()
@@ -814,10 +798,10 @@ class TestPrintJob(unittest.TestCase):
         ftp_mock.retrbinary.side_effect = mock_retrbinary
 
         self.print_job._remote_media_sources = MagicMock(return_value=[MagicMock()])
-        self.print_job._attempt_remote_model_download = MagicMock(return_value=None)
+        self.print_job._find_cached_model = MagicMock(return_value=None)
         self.print_job._close_remote_media_sources = MagicMock()
 
-        self.assertTrue(self.print_job._async_download_task_data_from_printer_worker())
+        self.assertTrue(self.print_job._apply_model_from_cache())
         self.assertEqual(self.print_job.print_weight, 32.85)
         self.assertEqual(self.print_job.print_bed_type, "textured_plate")
         self.client._device.cover_image.set_image.assert_called_with(
@@ -1117,14 +1101,19 @@ class TestPrintJob(unittest.TestCase):
             # Mirrors the real wrapper, which logs and returns None on failure.
             return None if remote_file is emmc else "/cache/prints/dragon.gcode.3mf"
 
-        self.print_job._download_model_file_from_remote = MagicMock(
+        self.print_job.model_cache._download_model_file_from_remote = MagicMock(
             side_effect=download
         )
 
-        result = self.print_job._attempt_remote_model_download([tcp_source, ftp_source])
+        result = self.print_job.model_cache._attempt_remote_model_download(
+            [tcp_source, ftp_source]
+        )
 
         self.assertEqual("/cache/prints/dragon.gcode.3mf", result)
-        self.assertEqual(2, self.print_job._download_model_file_from_remote.call_count)
+        self.assertEqual(
+            2,
+            self.print_job.model_cache._download_model_file_from_remote.call_count,
+        )
 
     def test_remote_model_progress_is_throttled_and_logs_completion(self):
         """Progress updates are throttled without suppressing the final 100%."""
@@ -1152,12 +1141,12 @@ class TestPrintJob(unittest.TestCase):
             )
             with (
                 patch(
-                    "pybambu.models.time.monotonic",
+                    "pybambu.model_cache.time.monotonic",
                     side_effect=[0.0, 1.0, 9.0, 10.0, 10.1],
                 ),
-                patch("pybambu.models.LOGGER.debug") as debug,
+                patch("pybambu.model_cache.LOGGER.debug") as debug,
             ):
-                result = self.print_job._download_model_file_from_remote(
+                result = self.print_job.model_cache._download_model_file_from_remote(
                     source, remote_file, progress_callback=progress_updates.append
                 )
 
@@ -1197,7 +1186,7 @@ class TestPrintJob(unittest.TestCase):
                 side_effect=OSError("connection reset")
             )
 
-            result = self.print_job._download_model_file_from_remote(
+            result = self.print_job.model_cache._download_model_file_from_remote(
                 source, remote_file
             )
 
@@ -1232,18 +1221,20 @@ class TestPrintJob(unittest.TestCase):
             return_value=[unrelated, named]
         )
         self.print_job._remote_file_is_stable = MagicMock(return_value=True)
-        self.print_job._download_model_file_from_remote = MagicMock(
+        self.print_job.model_cache._download_model_file_from_remote = MagicMock(
             return_value="/cache/prints/Updated_Ghibli.gcode.3mf"
         )
 
-        result = self.print_job._attempt_remote_model_download([ftps_source])
+        result = self.print_job.model_cache._attempt_remote_model_download(
+            [ftps_source]
+        )
 
         self.assertEqual("/cache/prints/Updated_Ghibli.gcode.3mf", result)
         self.assertEqual(
             [named],
             [
                 c.args[1]
-                for c in self.print_job._download_model_file_from_remote.call_args_list
+                for c in self.print_job.model_cache._download_model_file_from_remote.call_args_list
             ],
         )
 
@@ -1273,14 +1264,16 @@ class TestPrintJob(unittest.TestCase):
         ftps_source = MagicMock()
         ftps_source.name = Ftps990MediaSource.name
         self.print_job._collect_remote_files = MagicMock(return_value=[newest, older])
-        self.print_job._download_model_file_from_remote = MagicMock(
+        self.print_job.model_cache._download_model_file_from_remote = MagicMock(
             return_value="/cache/prints/newest.3mf"
         )
 
-        result = self.print_job._attempt_remote_model_download([ftps_source])
+        result = self.print_job.model_cache._attempt_remote_model_download(
+            [ftps_source]
+        )
 
         self.assertIsNone(result)
-        self.print_job._download_model_file_from_remote.assert_not_called()
+        self.print_job.model_cache._download_model_file_from_remote.assert_not_called()
 
     def test_the_newest_match_wins_when_several_files_match(self):
         """An older job with the same name must not beat the one just sent."""
@@ -1308,18 +1301,20 @@ class TestPrintJob(unittest.TestCase):
         ftps_source.name = Ftps990MediaSource.name
         self.print_job._collect_remote_files = MagicMock(return_value=[older, newer])
         self.print_job._remote_file_is_stable = MagicMock(return_value=True)
-        self.print_job._download_model_file_from_remote = MagicMock(
+        self.print_job.model_cache._download_model_file_from_remote = MagicMock(
             return_value="/cache/prints/dragon.3mf"
         )
 
-        result = self.print_job._attempt_remote_model_download([ftps_source])
+        result = self.print_job.model_cache._attempt_remote_model_download(
+            [ftps_source]
+        )
 
         self.assertEqual("/cache/prints/dragon.3mf", result)
         self.assertEqual(
             [newer],
             [
                 c.args[1]
-                for c in self.print_job._download_model_file_from_remote.call_args_list
+                for c in self.print_job.model_cache._download_model_file_from_remote.call_args_list
             ],
         )
 
@@ -1352,18 +1347,20 @@ class TestPrintJob(unittest.TestCase):
             return_value=[unrelated, on_disk]
         )
         self.print_job._remote_file_is_stable = MagicMock(return_value=True)
-        self.print_job._download_model_file_from_remote = MagicMock(
+        self.print_job.model_cache._download_model_file_from_remote = MagicMock(
             return_value="/cache/prints/Mini_Hase_Osterhase.3mf"
         )
 
-        result = self.print_job._attempt_remote_model_download([ftps_source])
+        result = self.print_job.model_cache._attempt_remote_model_download(
+            [ftps_source]
+        )
 
         self.assertEqual("/cache/prints/Mini_Hase_Osterhase.3mf", result)
         self.assertEqual(
             [on_disk],
             [
                 c.args[1]
-                for c in self.print_job._download_model_file_from_remote.call_args_list
+                for c in self.print_job.model_cache._download_model_file_from_remote.call_args_list
             ],
         )
 
@@ -1383,14 +1380,16 @@ class TestPrintJob(unittest.TestCase):
         ftps_source = MagicMock()
         ftps_source.name = Ftps990MediaSource.name
         self.print_job._collect_remote_files = MagicMock(return_value=[newest])
-        self.print_job._download_model_file_from_remote = MagicMock(
+        self.print_job.model_cache._download_model_file_from_remote = MagicMock(
             return_value="/cache/prints/newest.3mf"
         )
 
-        result = self.print_job._attempt_remote_model_download([ftps_source])
+        result = self.print_job.model_cache._attempt_remote_model_download(
+            [ftps_source]
+        )
 
         self.assertIsNone(result)
-        self.print_job._download_model_file_from_remote.assert_not_called()
+        self.print_job.model_cache._download_model_file_from_remote.assert_not_called()
 
     def test_worker_tries_the_cache_before_the_printer(self):
         """The print cache is searched first; only a miss goes to the printer."""
@@ -1402,7 +1401,7 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._find_cached_model = MagicMock(
             return_value="/cache/prints/dragon.gcode.3mf"
         )
-        self.print_job._attempt_remote_model_download = MagicMock(
+        self.print_job.model_cache._attempt_remote_model_download = MagicMock(
             side_effect=AssertionError("the cache hit must not touch the printer")
         )
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -1419,11 +1418,9 @@ class TestPrintJob(unittest.TestCase):
                 )
             self.print_job._find_cached_model = MagicMock(return_value=model_path)
 
-            self.assertTrue(
-                self.print_job._async_download_task_data_from_printer_worker()
-            )
+            self.assertTrue(self.print_job._apply_model_from_cache())
 
-        self.print_job._attempt_remote_model_download.assert_not_called()
+        self.print_job.model_cache._attempt_remote_model_download.assert_not_called()
 
     # A stale Bambu Cloud task must never be presented as the running print's own
     # figures. Observed on an H2C: a touchscreen print whose 3mf lookup failed

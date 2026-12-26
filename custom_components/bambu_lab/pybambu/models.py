@@ -7,7 +7,6 @@ import json
 import math
 import os
 import random
-import re
 import shutil
 import threading
 import time
@@ -1640,7 +1639,6 @@ class PrintJob:
     _printable_objects: dict
     _gcode_file_prepare_percent: int
     _loaded_model_data: bool
-    _ftpRunAgain: bool
     _ftpThread: threading.Thread
     _cloudTaskThread: threading.Thread
     _ftp_download_percentage: int
@@ -1678,7 +1676,6 @@ class PrintJob:
         self._skipped_objects = []
         self._gcode_file_prepare_percent = -1
         self._loaded_model_data = False
-        self._ftpRunAgain = False
         # Set while a cache population was asked for but the media thread was still busy.
         self._printCacheRunAgain = False
         self._ftpThread = None
@@ -1689,7 +1686,6 @@ class PrintJob:
         self._activeRecordLock = threading.Lock()
         self._cloudTaskThread = None
         self._ftp_download_percentage = 100
-        self._next_model_retry_at = 0.0
         # A print started from the printer's screen can start without a task name, and the
         # printer may never send it again unprompted. See _request_missing_task_name.
         self._task_name_requests = 0
@@ -2065,15 +2061,6 @@ class PrintJob:
                 # 2. On the P1/P2/A1 download completes or prepare_percent never reaches 100
                 # 3. Home Assistant restarted mid-print or upon print completion without previous state
                 LOGGER.debug(f"REACHED {self.gcode_state} WITHOUT DOWNLOADING MODEL")
-                self._update_task_data()
-
-            # The printer can refuse media transfers for the entire initial
-            # X1 retry window. Try again later while the same job is running.
-            elif (
-                self.gcode_state == "RUNNING"
-                and time.monotonic() >= self._next_model_retry_at
-            ):
-                LOGGER.debug("RETRYING MISSING ACTIVE PRINT MEDIA")
                 self._update_task_data()
 
         if self._cloud_task_retry_due():
@@ -2493,7 +2480,6 @@ class PrintJob:
         self, left: RemoteMediaFile, right: RemoteMediaFile
     ) -> bool:
         return self.model_cache._same_remote_media_file(left, right)
-        return self.model_cache._same_remote_media_file(left, right)
 
     def _remote_file_aliases(
         self,
@@ -2560,50 +2546,14 @@ class PrintJob:
 
     def _model_filenames_to_try(self) -> list[str]:
         return self.model_cache._model_filenames_to_try()
-        return self.model_cache._model_filenames_to_try()
-
-    def _remote_model_matches(
-        self, remote_file: RemoteMediaFile, candidate: str
-    ) -> bool:
-        return self.model_cache._remote_model_matches(remote_file, candidate)
-
-    def _model_cache_paths(self, remote_file: RemoteMediaFile) -> tuple[Path, Path]:
-        return self.model_cache._model_cache_paths(remote_file)
-        return self.model_cache._model_cache_paths(remote_file)
-
-    def _download_model_file_from_remote(
-        self,
-        source: RemoteMediaSource,
-        remote_file: RemoteMediaFile,
-        progress_callback=None,
-    ) -> str | None:
-        return self.model_cache._download_model_file_from_remote(
-            source, remote_file, progress_callback
-        )
-        return self.model_cache._download_model_file_from_remote(
-            source, remote_file, progress_callback
-        )
 
     def _cached_model_file(self, remote_file: RemoteMediaFile) -> str | None:
         """The local copy of a printer 3mf, if the print cache already holds it. Never downloads."""
         return self.model_cache._cached_model_file(remote_file)
-        return self.model_cache._cached_model_file(remote_file)
 
     def _find_cached_model(self) -> str | None:
-        """The cached model file the active print was made from, matched by file name."""
+        """The cached file the active print was made from, by file name alone."""
         return self.model_cache._find_cached_model()
-
-    def _list_remote_models(
-        self, sources: list[RemoteMediaSource]
-    ) -> list[RemoteMediaFile]:
-        return self.model_cache._list_remote_models(sources)
-        return self.model_cache._list_remote_models(sources)
-
-    def _attempt_remote_model_download(
-        self,
-        sources: list[RemoteMediaSource],
-    ) -> str | None:
-        return self.model_cache._attempt_remote_model_download(sources)
 
     def _populate_print_cache(self):
         """Fill the print cache from the printer, newest file first, while it is idle."""
@@ -2857,7 +2807,6 @@ class PrintJob:
 
     def _timelapse_cache_path(self, remote_file: RemoteMediaFile) -> Path:
         return self.model_cache._timelapse_cache_path(remote_file)
-        return self.model_cache._timelapse_cache_path(remote_file)
 
     def _download_timelapse_thumbnail(
         self,
@@ -2911,21 +2860,14 @@ class PrintJob:
             return
 
         self._download_task_data_from_cloud()
+        # The printer is never downloaded from here: the task match reads the cloud
+        # task and applies the print's 3mf only when the cache already holds it.
+        # Pulling the job's file from the printer is a cache population, which is
+        # asked for separately and re-runs this match when it lands a new file.
         if self._client.model_download_enabled:
-            self._download_task_data_from_printer()
-
-    def _download_task_data_from_printer(self):
-        if self._ftpThread is None:
-            # Only start a new thread if there
-            LOGGER.debug("Starting remote media thread.")
-            self._ftpThread = threading.Thread(
-                target=self._async_download_task_data_from_printer,
-                daemon=True,
-            )
-            self._ftpThread.start()
-        else:
-            LOGGER.debug("Remote media thread already running.")
-            self._ftpRunAgain = True
+            if self.model_cache._find_cached_model() is None:
+                self.model_cache._async_populate_print_cache()
+        self._apply_model_from_cache()
 
     def _clear_model_data(self):
         LOGGER.debug("Clearing model data")
@@ -2949,33 +2891,6 @@ class PrintJob:
         LOGGER.debug("Clearing pick data")
         self._client._device.pick_image.set_image(None)
         self._printable_objects = {}
-
-    def _async_download_task_data_from_printer(self):
-        current_thread = threading.current_thread()
-        current_thread.name = (
-            f"{self._client._device.info.device_type}-Media-{threading.get_native_id()}"
-        )
-        LOGGER.debug("Remote media thread starting.")
-
-        try:
-            while True:
-                self._ftpRunAgain = False
-                start_time = datetime.now()
-                self._async_download_task_data_from_printer_worker()
-                if not self._ftpRunAgain:
-                    break
-                end_time = datetime.now()
-                LOGGER.debug(
-                    f"Remote media thread re-running. Elapsed time = {(end_time - start_time).seconds}s"
-                )
-        except Exception as e:
-            LOGGER.error(f"Remote media thread failed with exception {e}")
-
-        end_time = datetime.now()
-        LOGGER.info(
-            f"Remote media thread exiting. Elapsed time = {(end_time - start_time).seconds}s"
-        )
-        self._ftpThread = None
 
     def _try_active_cover_from_printer(self, sources: list[RemoteMediaSource]) -> bool:
         """Load the active print's plate thumbnail directly from the printer."""
@@ -3390,74 +3305,43 @@ class PrintJob:
                 except Exception:
                     pass
 
-    def _async_download_task_data_from_printer_worker(self):
-        # Restore the print figures from the print cache first: it is filled while the printer
-        # is idle and never guesses, so a match here is the active print's own file.
+    def _apply_model_from_cache(self) -> bool:
+        """Load the active print's figures from its 3mf in the print cache.
+
+        The cache match is by file name alone and never guesses, so a match here is
+        the active print's own file. The printer is never contacted: pulling the
+        job's file from the printer is a cache population (see ModelCache), which
+        calls back here when it lands a new file."""
         model_file_path = self._find_cached_model()
-        cover_loaded = False
         sources = []
-        # The up-to-12-attempt download below is the print's own file, not the cache fill: it is
-        # only for a print that started (the cache is filled while idle). A printer that reports
-        # no task name and no 3mf has no print to look up, so nothing is triggered for it and
-        # the retry loop must not run.
+        # A printer that reports no task name and no 3mf has no print to look up, so
+        # nothing is triggered for it.
         active_print = self._subtask_name != "" or self.gcode_file.endswith(".3mf")
         try:
-            sources = self._remote_media_sources()
-            cover_loaded = self._try_active_cover_from_printer(sources)
             if model_file_path is None and active_print:
-                for i in range(1, 13):
-                    model_file_path = self._attempt_remote_model_download(
-                        sources,
-                    )
-                    if model_file_path is not None:
-                        break
-
-                    if not self._client._device.supports_feature(
-                        Features.SUPPORTS_EARLY_FTP_DOWNLOAD
-                    ):
-                        # The X1 has a weird behavior where the downloaded file doesn't exist for several seconds into the RUNNING phase and even
-                        # then it is still being downloaded in place so we might try to grab it mid-download and get a corrupt file. Try 13 times
-                        # 5 seconds apart over 60s.
-                        if i != 12:
-                            LOGGER.debug("Sleeping 5s for X1/H2/P2 retry")
-                            time.sleep(5)
-                            LOGGER.debug(f"Try #{i + 1} for X1/H2/P2")
-                            # Retry active cover if TCP 6000 wasn't available on first attempt
-                            if not cover_loaded:
-                                cover_loaded = self._try_active_cover_from_printer(
-                                    sources
-                                )
-                    else:
-                        break
-
-            metadata_loaded = False
-            # Without a print there is nothing to look up, so neither the model download
-            # above nor the metadata fallbacks below run.
-            if model_file_path is None and active_print:
+                # The active plate cover and the job's own Metadata directory are read
+                # straight from the printer; only the model file itself comes from the
+                # cache.
+                sources = self._remote_media_sources()
+                self._try_active_cover_from_printer(sources)
                 LOGGER.debug(
                     "No model .3mf file found. Attempting direct metadata download from printer..."
                 )
                 # FTPS first; then the active job's Metadata over TCP 6000, which can be the
                 # pick image alone. This needs the sources still open.
-                metadata_loaded = self._attempt_direct_metadata_download()
-                if not metadata_loaded:
-                    metadata_loaded = self._try_active_metadata_from_printer(sources)
+                if self._attempt_direct_metadata_download():
+                    LOGGER.info("Direct metadata download from printer succeeded.")
+                    self.prune_print_history_files()
+                    return True
+                if self._try_active_metadata_from_printer(sources):
+                    self.prune_print_history_files()
+                    return True
         finally:
             self._close_remote_media_sources(sources)
 
         if model_file_path is None:
-            if metadata_loaded:
-                LOGGER.info("Direct metadata download from printer succeeded.")
-                self.prune_print_history_files()
-                return True
             LOGGER.debug("Direct metadata download also failed.")
             self._log_cloud_task_hint()
-            if not cover_loaded:
-                # Without a print there is nothing to reload; only a failed print's lookup
-                # leaves the model data to be retried later.
-                if active_print:
-                    self._next_model_retry_at = time.monotonic() + 300
-                    self._loaded_model_data = False
             self.prune_print_history_files()
             return False
 

@@ -542,6 +542,10 @@ class ModelCache:
         ]
         return aliases + remaining
 
+    def _apply_active_print_model(self) -> None:
+        """Re-run the task match against the cache after a population pulled a new file."""
+        self._job._apply_model_from_cache()
+
     def _attempt_remote_model_download(
         self,
         sources: list[RemoteMediaSource],
@@ -553,10 +557,10 @@ class ModelCache:
         illegal characters are allowed to differ is accepted. Nothing is ever guessed."""
         remote_files = [
             file
-            for file in self._job._list_remote_models(sources)
+            for file in self._list_remote_models(sources)
             if "Metadata" not in file.path
         ]
-        filenames_to_try = self._job._model_filenames_to_try()
+        filenames_to_try = self._model_filenames_to_try()
         matches: list[RemoteMediaFile] = []
         for filename in filenames_to_try:
             matches = [
@@ -607,7 +611,7 @@ class ModelCache:
             ):
                 continue
 
-            result = self._job._download_model_file_from_remote(source, candidate)
+            result = self._download_model_file_from_remote(source, candidate)
             if result is not None:
                 return result
 
@@ -644,14 +648,17 @@ class ModelCache:
             self._async_populate_print_cache()
 
     def _populate_print_cache(self) -> None:
-        """Fill the print cache from the printer while it is idle, newest file first.
+        """Fill the print cache from the printer, newest file first.
 
         Downloads one file at a time only while the cache still has room for it: the newest
         files are the ones downloaded, and pruning afterwards evicts anything beyond the
-        configured limits. Nothing is downloaded that the limits would delete at once."""
+        configured limits. Nothing is downloaded that the limits would delete at once.
+        It runs for every file the cache holds, and when it pulls a new one the task
+        match is re-run against it."""
         sources = self._job._remote_media_sources()
+        pulled_new_file = False
         try:
-            remote_files = self._job._list_remote_models(sources)
+            remote_files = self._list_remote_models(sources)
             for remote_file in remote_files:
                 if self._job._is_printing():
                     LOGGER.debug(
@@ -668,13 +675,18 @@ class ModelCache:
                     continue
                 if self._print_cache_full():
                     break
-                result = self._job._download_model_file_from_remote(source, remote_file)
+                result = self._download_model_file_from_remote(source, remote_file)
                 if result is None:
                     # The printer refused this one; the rest are likely to fail too.
                     break
+                pulled_new_file = True
         finally:
             self._job._close_remote_media_sources(sources)
         self._job.prune_print_history_files()
+        # A new file in the cache can be the active print's own, so the match is
+        # re-run against it. The match never downloads, it only reads the cache.
+        if pulled_new_file:
+            self._apply_active_print_model()
 
     def _print_cache_full(self) -> bool:
         """Whether the print cache already holds the configured number or bytes of models."""

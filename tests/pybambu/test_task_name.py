@@ -156,7 +156,6 @@ class TaskNameTest(unittest.TestCase):
         self._print()
         self.job.print_update({"gcode_state": "FINISH"})
         self.client.ftp_enabled = True
-        self.job._download_task_data_from_printer = MagicMock()
 
         # The new print has a profile with the same title, and its ids haven't arrived yet.
         self.job.print_update({"gcode_state": "PREPARE", "subtask_name": PROFILE})
