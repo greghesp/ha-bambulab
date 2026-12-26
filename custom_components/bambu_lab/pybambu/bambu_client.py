@@ -628,12 +628,14 @@ class BambuClient:
         answered: publish_to_printer to send payloads to the printer, handle_received
         to process payloads as if the printer had sent them. Once called it is in charge
         of the payload; only an exception out of the proxy lets the payload through as if
-        there were no proxy at all.
+        there were no proxy at all. A proxy that delivers synchronously returns the
+        publish result (False means the printer's broker refused it); one that schedules
+        the chain later returns None.
         """
         self._json_proxy = proxy
 
     def _ask_proxy(self, payload, to_printer):
-        """Offer a JSON payload to the proxy, returning whether it failed to take charge.
+        """Offer a JSON payload to the proxy, returning (handled, proxy result).
 
         A proxy that is installed and does not raise is in charge of the payload whatever
         it returns. Only an exception behaves as if there were no proxy, and then only
@@ -641,22 +643,23 @@ class BambuClient:
         """
         proxy = getattr(self, "_json_proxy", None)
         if proxy is None:
-            return False
+            return False, None
         try:
-            proxy(json.dumps(payload), to_printer)
-            return True
+            return True, proxy(json.dumps(payload), to_printer)
         except Exception as e:
             failure = f"JSON rewrite proxy failed: {type(e)}: {e}"
             if failure != getattr(self, "_last_proxy_failure", None):
                 self._last_proxy_failure = failure
                 LOGGER.error(failure)
-            return False
+            return False, None
 
     def _publish_proxied(self, msg):
         """Publish a message, giving the JSON proxy the first word on it."""
-        if self._ask_proxy(msg, True):
-            # The proxy is in charge, including of whatever publish reports back.
-            return True
+        handled, result = self._ask_proxy(msg, True)
+        if handled:
+            # A synchronous pass-through reports the broker result; an asynchronous chain
+            # returns None and stays optimistic until it delivers.
+            return result is not False
 
         payload = json.dumps(msg)
         result = self.client.publish(f"device/{self._serial}/request", payload)
@@ -981,8 +984,16 @@ class BambuClient:
 
     def on_message(self, client, userdata, message):
         """Return the payload when received"""
-        json_data = safe_json_loads(message.payload)
-        if self._ask_proxy(json_data, False):
+        try:
+            json_data = safe_json_loads(message.payload)
+        except Exception as e:
+            # Malformed payloads used to be logged and dropped inside handle_received;
+            # don't let one escape the paho callback and tear down the listener loop.
+            LOGGER.error("An exception occurred processing a message:", exc_info=e)
+            LOGGER.debug(message.payload)
+            return
+        handled, _ = self._ask_proxy(json_data, False)
+        if handled:
             # The proxy is in charge and drives the client with the answers.
             return
         self.handle_received(message)

@@ -9,6 +9,7 @@ unhappy, slow, or declining) the printer's own payload goes on unchanged.
 
 import asyncio
 import json
+import logging
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor
 from types import SimpleNamespace
@@ -545,6 +546,20 @@ def test_a_proxy_that_raises_lets_the_payload_through():
     assert json.loads(published[0]) == {"pushing": {"command": "pushall"}}
 
 
+def test_a_malformed_message_is_logged_and_dropped_without_raising(caplog):
+    seen = []
+    client, published = _client(
+        lambda payload, to_printer: seen.append((payload, to_printer))
+    )
+
+    with caplog.at_level(logging.ERROR):
+        client.on_message(None, None, SimpleNamespace(payload=b"not json"))
+
+    assert seen == []
+    assert published == []
+    assert "An exception occurred processing a message:" in caplog.text
+
+
 def test_received_payloads_go_through_the_proxy_too():
     # The printer reports layer 3; the proxy answers layer 99, and that is what the model ends up with.
     client = _client(None)[0]
@@ -574,6 +589,23 @@ def test_received_payloads_go_through_the_proxy_too():
     )
 
     assert client._device.print_job.current_layer == 99
+
+
+@pytest.mark.parametrize(("rc", "expected"), [(0, True), (4, False)])
+def test_a_passthrough_publish_reports_the_broker_result(rc, expected):
+    client = BambuClient(
+        {"serial": "TESTSERIAL", "device_type": "P1S", "host": "", "local_mqtt": True}
+    )
+    client.client = SimpleNamespace(
+        publish=lambda topic, payload: SimpleNamespace(rc=rc)
+    )
+    processor = object.__new__(PayloadProcessor)
+    processor.client = client
+    processor.domains = []
+    processor.local_mqtt = True
+    client.set_json_proxy(processor)
+
+    assert client.publish({"pushing": {"command": "pushall"}}) is expected
 
 
 class _ConfigEntries:

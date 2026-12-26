@@ -235,7 +235,7 @@ class PayloadProcessor:
 
             self.hass.async_create_task(_save_and_refresh())
 
-    def __call__(self, payload: str, to_printer: bool) -> None:
+    def __call__(self, payload: str, to_printer: bool) -> bool | None:
         """Offer a JSON payload to the registered payload processors.
 
         The client's JSON proxy. Called from paho's network threads and from the event
@@ -248,8 +248,7 @@ class PayloadProcessor:
         integration must be configured for local mqtt to enable this feature.
         """
         if not self.domains or not self.local_mqtt:
-            self._deliver_text(payload, to_printer)
-            return
+            return self._deliver_text(payload, to_printer)
 
         # The chain runs on the event loop. From the loop thread it is a plain task;
         # from any other thread it is pushed onto the loop.
@@ -326,10 +325,14 @@ class PayloadProcessor:
         printer had sent it.
 
         Feed the payload on a background thread, like paho does for its own network messages,
-        to avoid inconsistent threading behavior when processing the payload.."""
+        to avoid inconsistent threading behavior when processing the payload.
+
+        Returns the publish result for a payload going to the printer.
+        """
+
         if to_printer:
-            self.client.publish_to_printer(payload)
-            return
+            return self.client.publish_to_printer(payload)
+
         # The task is held until it runs: a delivery must not be dropped for lack of
         # a strong reference, the same way the chains themselves are, see _pending.
         task = self.hass.async_create_background_task(
