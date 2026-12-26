@@ -235,7 +235,7 @@ class PayloadProcessor:
 
             self.hass.async_create_task(_save_and_refresh())
 
-    def __call__(self, payload: str, to_printer: bool) -> None:
+    def __call__(self, payload: str, to_printer: bool) -> bool | None:
         """Offer a JSON payload to the registered payload processors.
 
         The client's JSON proxy. Called from paho's network threads and from the event
@@ -248,8 +248,7 @@ class PayloadProcessor:
         integration must be configured for local mqtt to enable this feature.
         """
         if not self.domains or not self.local_mqtt:
-            self._deliver_text(payload, to_printer)
-            return
+            return self._deliver_text(payload, to_printer)
 
         # The chain runs on the event loop. From the loop thread it is a plain task;
         # from any other thread it is pushed onto the loop.
@@ -321,17 +320,20 @@ class PayloadProcessor:
                     current = modified
             self._deliver_text(current, to_printer)
 
-    def _deliver_text(self, payload: str, to_printer: bool) -> None:
-        """Deliver a payload to the client: to the printer, or as if the printer sent it."""
+    def _deliver_text(self, payload: str, to_printer: bool) -> bool | None:
+        """Deliver a payload to the client: to the printer, or as if the printer sent it.
+
+        Returns the publish result for a payload going to the printer.
+        """
         if to_printer:
-            self.client.publish_to_printer(payload)
-        else:
-            self.client.handle_received(
-                SimpleNamespace(
-                    payload=payload.encode(),
-                    topic=f"device/{self.client._serial}/report",
-                )
+            return self.client.publish_to_printer(payload)
+        self.client.handle_received(
+            SimpleNamespace(
+                payload=payload.encode(),
+                topic=f"device/{self.client._serial}/report",
             )
+        )
+        return None
 
     def _log_rewrite_error(self, message: str) -> None:
         """Log a payload processor failure, but not one that just repeats the previous one.
