@@ -138,10 +138,6 @@ class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
         self.print_job.gcode_file = ""
         self.print_job._subtask_name = "06_Stjerner_til_krans"
         self.print_job.plate_idx = None
-        # Aliases are what the real PrintJob reports for the same file on another storage.
-        self.print_job._remote_file_aliases.side_effect = lambda candidates, selected: [
-            selected
-        ]
         self.cache = ModelCache(self.print_job)
         # File names the download may try, as the real PrintJob derives them from the task.
         self.cache._model_filenames_to_try = MagicMock(
@@ -202,7 +198,7 @@ class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
         source.name = files[0].source
         self.cache._list_remote_models = MagicMock(return_value=files)
         self.cache._remote_model_matches = MagicMock(return_value=True)
-        self.print_job._remote_file_is_stable = MagicMock(return_value=True)
+        self.cache._remote_file_is_stable = MagicMock(return_value=True)
         self.cache._download_model_file_from_remote = MagicMock(
             return_value="/cache/prints/06_Stjerner_til_krans.gcode.3mf"
         )

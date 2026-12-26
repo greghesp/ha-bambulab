@@ -32,14 +32,15 @@ class TestLastTimelapse(unittest.TestCase):
 
         source = MagicMock()
         source.name = "ftps"
-        self.print_job._remote_media_sources = MagicMock(return_value=[source])
-        self.print_job._close_remote_media_sources = MagicMock()
-        self.print_job._remote_file_is_stable = MagicMock(return_value=True)
-        self.print_job._download_timelapse_thumbnail = MagicMock()
-        self.print_job._remote_file_aliases = MagicMock(
+        self.print_job.model_cache._remote_media_sources = MagicMock(
+            return_value=[source]
+        )
+        self.print_job.model_cache._close_remote_media_sources = MagicMock()
+        self.print_job.model_cache._remote_file_is_stable = MagicMock(return_value=True)
+        self.print_job.model_cache._remote_file_aliases = MagicMock(
             side_effect=lambda candidates, selected: [selected]
         )
-        self.print_job._download_remote_file_atomic = MagicMock(
+        self.print_job.model_cache._download_remote_file_atomic = MagicMock(
             side_effect=self._write_local
         )
 
@@ -58,7 +59,9 @@ class TestLastTimelapse(unittest.TestCase):
 
     def test_download_records_path_and_fires_event(self):
         remote = _remote_file()
-        self.print_job._collect_remote_files = MagicMock(return_value=[remote])
+        self.print_job.model_cache._collect_remote_files = MagicMock(
+            return_value=[remote]
+        )
 
         self.print_job._async_download_timelapse()
 
@@ -69,20 +72,24 @@ class TestLastTimelapse(unittest.TestCase):
 
     def test_download_progress_is_throttled_and_logs_completion(self):
         remote = _remote_file()
-        self.print_job._collect_remote_files = MagicMock(return_value=[remote])
+        self.print_job.model_cache._collect_remote_files = MagicMock(
+            return_value=[remote]
+        )
 
         def download(source, remote_file, local_path, progress_callback=None):
             for percentage in (0, 20, 50, 60, 100):
                 progress_callback(percentage)
             self._write_local(source, remote_file, local_path)
 
-        self.print_job._download_remote_file_atomic = MagicMock(side_effect=download)
+        self.print_job.model_cache._download_remote_file_atomic = MagicMock(
+            side_effect=download
+        )
         with (
             patch(
-                "pybambu.models.time.monotonic",
+                "pybambu.model_cache.time.monotonic",
                 side_effect=[0.0, 1.0, 9.0, 10.0, 10.1],
             ),
-            patch("pybambu.models.LOGGER.debug") as debug,
+            patch("pybambu.model_cache.LOGGER.debug") as debug,
         ):
             self.print_job._async_download_timelapse()
 
@@ -104,16 +111,18 @@ class TestLastTimelapse(unittest.TestCase):
         remote = _remote_file()
         local = self.print_job._timelapse_cache_path(remote)
         self._write_local(None, remote, local)
-        self.print_job._collect_remote_files = MagicMock(return_value=[remote])
+        self.print_job.model_cache._collect_remote_files = MagicMock(
+            return_value=[remote]
+        )
 
         self.print_job._async_download_timelapse()
 
-        self.print_job._download_remote_file_atomic.assert_not_called()
+        self.print_job.model_cache._download_remote_file_atomic.assert_not_called()
         self.assertEqual(self.print_job.last_timelapse_path, str(local))
         self.assertIn("event_timelapse_downloaded", self._callbacks())
 
     def test_no_candidates_leaves_path_unset_and_fires_no_event(self):
-        self.print_job._collect_remote_files = MagicMock(return_value=[])
+        self.print_job.model_cache._collect_remote_files = MagicMock(return_value=[])
 
         self.print_job._async_download_timelapse()
 
@@ -121,8 +130,10 @@ class TestLastTimelapse(unittest.TestCase):
         self.assertNotIn("event_timelapse_downloaded", self._callbacks())
 
     def test_failed_download_fires_no_event(self):
-        self.print_job._collect_remote_files = MagicMock(return_value=[_remote_file()])
-        self.print_job._download_remote_file_atomic = MagicMock(
+        self.print_job.model_cache._collect_remote_files = MagicMock(
+            return_value=[_remote_file()]
+        )
+        self.print_job.model_cache._download_remote_file_atomic = MagicMock(
             side_effect=OSError("boom")
         )
 

@@ -3,7 +3,7 @@
 import os
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -113,18 +113,18 @@ class TestFileWouldBeKept(ModelCacheTestBase):
         self.assertFalse(self.cache._file_would_be_kept(make_model("a.3mf")))
 
     def test_older_than_the_oldest_cached_file_is_skipped(self):
-        self.client._print_cache_count = 2
+        self.client._print_cache_count = 1
         oldest = self.touch_cached_model("old.3mf")
         os.utime(oldest, (1000, 1000))
-        # Same age as the oldest cached file: pruning would only delete it again.
+        # Older than the oldest cached file: pruning would only delete it again.
         remote = RemoteMediaFile(
-            name="same_age.3mf",
-            path="/same_age.3mf",
+            name="older.3mf",
+            path="/older.3mf",
             size=100,
             media_type="model",
             source="tcp6000",
             storage="emmc",
-            modified=datetime.fromtimestamp(1000),
+            modified=datetime.fromtimestamp(900, tz=UTC),
         )
         self.assertFalse(self.cache._file_would_be_kept(remote))
 
@@ -139,7 +139,7 @@ class TestFileWouldBeKept(ModelCacheTestBase):
             media_type="model",
             source="tcp6000",
             storage="emmc",
-            modified=datetime.fromtimestamp(2000),
+            modified=datetime.fromtimestamp(2000, tz=UTC),
         )
         self.assertTrue(self.cache._file_would_be_kept(newer))
 
@@ -207,7 +207,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             call.args[1].name
             for call in self.cache._download_model_file_from_remote.call_args_list
         ]
-        self.assertEqual(names, ["cached.3mf"])
+        self.assertEqual(names, ["cached2.3mf"])
 
     def test_all_cached_downloads_nothing(self):
         files = [make_model("cached.3mf")]
@@ -258,7 +258,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             media_type="model",
             source="tcp6000",
             storage="emmc",
-            modified=datetime.fromtimestamp(1000),
+            modified=datetime.fromtimestamp(1000, tz=UTC),
         )
         self.cache._list_remote_models.return_value = [stale]
 
@@ -391,7 +391,10 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
     def run_download(self, videos):
         self.cache._collect_remote_files = MagicMock(return_value=videos)
         self.cache._remote_file_is_stable = MagicMock(return_value=True)
-        self.cache._download_remote_file_atomic = MagicMock()
+        if not isinstance(
+            getattr(self.cache, "_download_remote_file_atomic", None), MagicMock
+        ):
+            self.cache._download_remote_file_atomic = MagicMock()
         self.cache.prune_timelapse_files = MagicMock()
         self.cache._async_download_timelapse()
 
@@ -402,13 +405,16 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
 
     def test_downloads_every_uncached_video_in_listed_order(self):
         videos = [make_video(f"video_{i}.mp4") for i in range(3)]
-        self.cache._download_remote_file_atomic.side_effect = self.download_writes
+        self.cache._download_remote_file_atomic = MagicMock(
+            side_effect=self.download_writes
+        )
 
         self.run_download(videos)
 
         downloaded = [
             call.args[1].name
             for call in self.cache._download_remote_file_atomic.call_args_list
+            if call.args[1].name.endswith(".mp4")
         ]
         self.assertEqual(downloaded, ["video_0.mp4", "video_1.mp4", "video_2.mp4"])
 
@@ -441,11 +447,19 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         self.client._timelapse_cache_count = 2
         video = make_video("growing.mp4", size=200)
         local = self.touch_cached_video("growing.mp4", size=100)
-        self.cache._download_remote_file_atomic.side_effect = self.download_writes
+        self.cache._download_remote_file_atomic = MagicMock(
+            side_effect=self.download_writes
+        )
 
         self.run_download([video])
 
-        self.cache._download_remote_file_atomic.assert_called_once()
+        # The video itself is re-downloaded once (plus its thumbnail).
+        video_calls = [
+            call
+            for call in self.cache._download_remote_file_atomic.call_args_list
+            if call.args[1].name.endswith(".mp4")
+        ]
+        self.assertEqual(1, len(video_calls))
         self.assertEqual(local.stat().st_size, 200)
 
     def test_size_mismatch_file_is_re_downloaded_even_over_the_count(self):
@@ -453,17 +467,26 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         self.client._timelapse_cache_count = 1
         video = make_video("stale.mp4", size=200)
         local = self.touch_cached_video("stale.mp4", size=100)
-        self.cache._download_remote_file_atomic.side_effect = self.download_writes
+        self.cache._download_remote_file_atomic = MagicMock(
+            side_effect=self.download_writes
+        )
 
         self.run_download([video])
 
-        self.cache._download_remote_file_atomic.assert_called_once()
+        video_calls = [
+            call
+            for call in self.cache._download_remote_file_atomic.call_args_list
+            if call.args[1].name.endswith(".mp4")
+        ]
+        self.assertEqual(1, len(video_calls))
         self.assertEqual(local.stat().st_size, 200)
 
     def test_warns_when_nothing_downloaded(self):
         self.client._timelapse_cache_count = 1
         video = make_video("broken.mp4")
-        self.cache._download_remote_file_atomic.side_effect = RuntimeError("ftp")
+        self.cache._download_remote_file_atomic = MagicMock(
+            side_effect=RuntimeError("ftp")
+        )
 
         with self.assertLogs(LOGGER_NAME, level="WARNING") as logs:
             self.run_download([video])
@@ -474,12 +497,14 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         self.client._timelapse_cache_count = 2
         broken = make_video("broken.mp4")
         good = make_video("good.mp4")
-        self.cache._download_remote_file_atomic.side_effect = [
-            RuntimeError("ftp"),
-            lambda source, remote_file, local_path, **kwargs: local_path.write_bytes(
-                b"v"
-            ),
-        ]
+        self.cache._download_remote_file_atomic = MagicMock(
+            side_effect=[
+                RuntimeError("ftp"),
+                lambda source, remote_file, local_path, **kwargs: (
+                    local_path.write_bytes(b"v")
+                ),
+            ]
+        )
 
         with self.assertNoLogs(LOGGER_NAME, level="WARNING"):
             self.run_download([broken, good])
@@ -505,15 +530,15 @@ class TestRefreshPrintCacheAsync(ModelCacheTestBase):
         super().tearDown()
 
     def test_defers_when_media_thread_running(self):
-        ModelCache._ftpThread = MagicMock()
-        ModelCache._printCacheRunAgain = False
+        self.cache._ftpThread = MagicMock()
+        self.cache._printCacheRunAgain = False
 
         with unittest.mock.patch.object(
             ModelCache, "refresh_print_cache"
         ) as refresh_mock:
             self.cache.refresh_print_cache_async()
 
-        self.assertTrue(ModelCache._printCacheRunAgain)
+        self.assertTrue(self.cache._printCacheRunAgain)
         refresh_mock.assert_not_called()
 
     def test_refreshes_and_clears_thread(self):

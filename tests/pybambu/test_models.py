@@ -524,9 +524,10 @@ class TestPrintJob(unittest.TestCase):
         sleep.assert_not_called()
 
     def test_update_task_data_never_downloads_from_the_printer(self):
-        """Each update reads the cloud and matches the cache; a miss asks for a
-        population, and matching itself never touches the printer."""
+        """Each update reads the cloud and matches the cache. Matching never
+        refreshes the cache and never touches the printer, cache hit or miss."""
         self.client._test_mode = False
+        self.client.model_download_enabled = True
         self.print_job._subtask_name = "Current print"
         self.print_job._download_task_data_from_cloud = MagicMock()
         self.print_job._apply_model_from_cache = MagicMock(return_value=False)
@@ -537,14 +538,13 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._update_task_data()
 
         self.assertEqual(self.print_job._download_task_data_from_cloud.call_count, 2)
-        self.assertEqual(
-            self.print_job.model_cache.refresh_print_cache_async.call_count, 2
-        )
+        self.print_job.model_cache.refresh_print_cache_async.assert_not_called()
         self.assertEqual(self.print_job._apply_model_from_cache.call_count, 2)
 
     def test_update_task_data_with_cached_model_never_populates(self):
-        """When the cache already holds the model, no population is asked for."""
+        """Matching the task to a cached model never populates the cache."""
         self.client._test_mode = False
+        self.client.model_download_enabled = True
         self.print_job._subtask_name = "Current print"
         self.print_job._download_task_data_from_cloud = MagicMock()
         self.print_job._apply_model_from_cache = MagicMock(return_value=True)
@@ -997,7 +997,7 @@ class TestPrintJob(unittest.TestCase):
                     for name, age in (("old", 30), ("middle", 20), ("new", 10))
                 ]
 
-                self.print_job._prune_print_history(keep=keep)
+                self.print_job.model_cache._prune_print_history(keep=keep)
 
                 self.assertEqual(
                     sum(model.exists() for model, _ in models), min(keep, len(models))
@@ -1090,12 +1090,14 @@ class TestPrintJob(unittest.TestCase):
 
         self.print_job._subtask_name = "dragon"
         self.print_job.gcode_file = ""
-        self.print_job._collect_remote_files = MagicMock(return_value=[emmc, sdcard])
+        self.print_job.model_cache._collect_remote_files = MagicMock(
+            return_value=[emmc, sdcard]
+        )
         # Both files are the same job on different storages, so both are aliases of the selection.
-        self.print_job._remote_file_aliases = MagicMock(
+        self.print_job.model_cache._remote_file_aliases = MagicMock(
             side_effect=lambda candidates, selected: candidates
         )
-        self.print_job._remote_file_is_stable = MagicMock(return_value=True)
+        self.print_job.model_cache._remote_file_is_stable = MagicMock(return_value=True)
 
         def download(source, remote_file, progress_callback=None):
             # Mirrors the real wrapper, which logs and returns None on failure.
@@ -1136,7 +1138,7 @@ class TestPrintJob(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as cache_dir:
             self.client.cache_path = cache_dir
-            self.print_job._download_remote_file_atomic = MagicMock(
+            self.print_job.model_cache._download_remote_file_atomic = MagicMock(
                 side_effect=download
             )
             with (
@@ -1217,10 +1219,10 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._subtask_name = "Updated_Ghibli"
         ftps_source = MagicMock()
         ftps_source.name = Ftps990MediaSource.name
-        self.print_job._collect_remote_files = MagicMock(
+        self.print_job.model_cache._collect_remote_files = MagicMock(
             return_value=[unrelated, named]
         )
-        self.print_job._remote_file_is_stable = MagicMock(return_value=True)
+        self.print_job.model_cache._remote_file_is_stable = MagicMock(return_value=True)
         self.print_job.model_cache._download_model_file_from_remote = MagicMock(
             return_value="/cache/prints/Updated_Ghibli.gcode.3mf"
         )
@@ -1299,8 +1301,10 @@ class TestPrintJob(unittest.TestCase):
         self.print_job.gcode_file = ""
         ftps_source = MagicMock()
         ftps_source.name = Ftps990MediaSource.name
-        self.print_job._collect_remote_files = MagicMock(return_value=[older, newer])
-        self.print_job._remote_file_is_stable = MagicMock(return_value=True)
+        self.print_job.model_cache._collect_remote_files = MagicMock(
+            return_value=[older, newer]
+        )
+        self.print_job.model_cache._remote_file_is_stable = MagicMock(return_value=True)
         self.print_job.model_cache._download_model_file_from_remote = MagicMock(
             return_value="/cache/prints/dragon.3mf"
         )
@@ -1343,10 +1347,10 @@ class TestPrintJob(unittest.TestCase):
         self.print_job.gcode_file = ""
         ftps_source = MagicMock()
         ftps_source.name = Ftps990MediaSource.name
-        self.print_job._collect_remote_files = MagicMock(
+        self.print_job.model_cache._collect_remote_files = MagicMock(
             return_value=[unrelated, on_disk]
         )
-        self.print_job._remote_file_is_stable = MagicMock(return_value=True)
+        self.print_job.model_cache._remote_file_is_stable = MagicMock(return_value=True)
         self.print_job.model_cache._download_model_file_from_remote = MagicMock(
             return_value="/cache/prints/Mini_Hase_Osterhase.3mf"
         )

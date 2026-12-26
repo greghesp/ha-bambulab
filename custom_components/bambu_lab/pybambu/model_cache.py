@@ -796,9 +796,8 @@ class ModelCache:
         current_thread.name = (
             f"{self._client._device.info.device_type}-Media-{threading.get_native_id()}"
         )
-        found_new = False
         try:
-            found_new = self.refresh_print_cache()
+            self.refresh_print_cache()
         except Exception as e:
             LOGGER.error(f"Print cache refresh failed with exception {e}")
         finally:
@@ -873,15 +872,14 @@ class ModelCache:
             (
                 path
                 for path in cache_dir.rglob("*")
-                if path.is_file()
-                and path.suffix.lower() in self.PRINT_CACHE_EXTENSIONS
+                if path.is_file() and path.suffix.lower() in self.PRINT_CACHE_EXTENSIONS
             ),
             key=lambda path: path.stat().st_mtime,
             reverse=True,
         )
         if not cached:
             return True
-        if limit_count != -1 and len(cached) >= limit_count:
+        if limit_count > 0 and len(cached) >= limit_count:
             oldest_stamp = cached[-1].stat().st_mtime
             if remote_file.sort_time.timestamp() <= oldest_stamp:
                 return False
@@ -892,10 +890,8 @@ class ModelCache:
                 for path in cached
             )
             if (
-                total + int(remote_file.size)
-                > limit_bytes
-                and remote_file.sort_time.timestamp()
-                <= cached[-1].stat().st_mtime
+                total + int(remote_file.size) > limit_bytes
+                and remote_file.sort_time.timestamp() <= cached[-1].stat().st_mtime
             ):
                 return False
         return True
