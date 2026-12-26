@@ -114,6 +114,24 @@ If neither is available, for example when a multi-filament print was started whi
 | External Storage connection | H3C and P3C only |
 | External Storage total, used, free | H3C, P3C and printers that report external storage capacity, such as P2S |
 
+### Bambu Lab R1 laser
+
+The R1 laser engraver/cutter is supported read-only. It has no controls and none of the
+printer-only entities (temperatures, fan controls, AMS, filament, nozzles, storage).
+
+| Entity                    | Notes |
+| ------------------------- | ----- |
+| Task type                 | Laser job, Calibration, Idle or Unknown |
+| Stage progress            | Progress of the current laser job stage, in percent |
+| Stage time remaining      | Time left in the current laser job stage |
+| Exhaust fan               | Exhaust fan speed, raw value |
+| Water cooling state       | Raw value |
+| Water temperature         | °C |
+| Water flow rate           | Raw value |
+| Water level               | Raw value |
+| Laser power rating        | Rating of the fitted laser module, not live output |
+| Fire extinguisher         | Binary sensor: on while the fire extinguisher is connected |
+| Fire extinguisher error   | Binary sensor: problem when the extinguisher is disconnected or reports an error. `error_code` attribute |
 
 ## Controls
 

@@ -1716,6 +1716,7 @@ class PrintJob:
         # The restart record written for the print that is running, None once the printer is idle.
         self._active_print_record = None
         self.model_cache = ModelCache(self)
+        self.model_cache = ModelCache(self)
 
     @property
     def elapsed_time(self) -> int | None:
@@ -2448,6 +2449,7 @@ class PrintJob:
         self, media_type: str, sources: list[RemoteMediaSource], errors: list[str]
     ) -> None:
         self.model_cache._report_media_reachability(media_type, sources, errors)
+        self.model_cache._report_media_reachability(media_type, sources, errors)
 
     def _download_remote_file_atomic(
         self,
@@ -2489,6 +2491,7 @@ class PrintJob:
     def _same_remote_media_file(
         self, left: RemoteMediaFile, right: RemoteMediaFile
     ) -> bool:
+        return self.model_cache._same_remote_media_file(left, right)
         return self.model_cache._same_remote_media_file(left, right)
 
     def _remote_file_aliases(
@@ -2556,6 +2559,7 @@ class PrintJob:
 
     def _model_filenames_to_try(self) -> list[str]:
         return self.model_cache._model_filenames_to_try()
+        return self.model_cache._model_filenames_to_try()
 
     def _remote_model_matches(
         self, remote_file: RemoteMediaFile, candidate: str
@@ -2563,6 +2567,7 @@ class PrintJob:
         return self.model_cache._remote_model_matches(remote_file, candidate)
 
     def _model_cache_paths(self, remote_file: RemoteMediaFile) -> tuple[Path, Path]:
+        return self.model_cache._model_cache_paths(remote_file)
         return self.model_cache._model_cache_paths(remote_file)
 
     def _download_model_file_from_remote(
@@ -2574,9 +2579,13 @@ class PrintJob:
         return self.model_cache._download_model_file_from_remote(
             source, remote_file, progress_callback
         )
+        return self.model_cache._download_model_file_from_remote(
+            source, remote_file, progress_callback
+        )
 
     def _cached_model_file(self, remote_file: RemoteMediaFile) -> str | None:
         """The local copy of a printer 3mf, if the print cache already holds it. Never downloads."""
+        return self.model_cache._cached_model_file(remote_file)
         return self.model_cache._cached_model_file(remote_file)
 
     def _find_cached_model(self) -> str | None:
@@ -2586,6 +2595,7 @@ class PrintJob:
     def _list_remote_models(
         self, sources: list[RemoteMediaSource]
     ) -> list[RemoteMediaFile]:
+        return self.model_cache._list_remote_models(sources)
         return self.model_cache._list_remote_models(sources)
 
     def _attempt_remote_model_download(
@@ -2846,6 +2856,7 @@ class PrintJob:
 
     def _timelapse_cache_path(self, remote_file: RemoteMediaFile) -> Path:
         return self.model_cache._timelapse_cache_path(remote_file)
+        return self.model_cache._timelapse_cache_path(remote_file)
 
     def _download_timelapse_thumbnail(
         self,
@@ -2887,8 +2898,10 @@ class PrintJob:
 
     def _download_timelapse(self):
         self.model_cache._download_timelapse()
+        self.model_cache._download_timelapse()
 
     def _async_download_timelapse(self):
+        self.model_cache._async_download_timelapse()
         self.model_cache._async_download_timelapse()
 
     def _update_task_data(self):

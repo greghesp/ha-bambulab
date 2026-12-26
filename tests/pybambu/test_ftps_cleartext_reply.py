@@ -11,6 +11,7 @@ from pybambu import bambu_client
 from pybambu.bambu_client import BambuClient, read_cleartext_reply
 from pybambu.media_sources import RemoteMediaFile
 from pybambu.model_cache import ModelCache
+from pybambu.model_cache import ModelCache
 
 LOGGER_NAME = "pybambu"
 REFUSAL = b"421 There are too many connections from your internet address.\r\n"
@@ -134,6 +135,8 @@ class TestFtpConnectionCleartextRefusal(unittest.TestCase):
 
 class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
     def setUp(self):
+        self.print_job = MagicMock()
+        self.print_job.gcode_file = ""
         self.print_job = MagicMock()
         self.print_job.gcode_file = ""
         self.print_job._subtask_name = "06_Stjerner_til_krans"
