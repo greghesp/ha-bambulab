@@ -9,6 +9,7 @@ unhappy, slow, or declining) the printer's own payload goes on unchanged.
 
 import asyncio
 import json
+import logging
 import threading
 from concurrent.futures import Future
 from types import SimpleNamespace
@@ -515,6 +516,20 @@ def test_a_proxy_that_raises_lets_the_payload_through():
 
     assert client.publish({"pushing": {"command": "pushall"}}) is True
     assert json.loads(published[0]) == {"pushing": {"command": "pushall"}}
+
+
+def test_a_malformed_message_is_logged_and_dropped_without_raising(caplog):
+    seen = []
+    client, published = _client(
+        lambda payload, to_printer: seen.append((payload, to_printer))
+    )
+
+    with caplog.at_level(logging.ERROR):
+        client.on_message(None, None, SimpleNamespace(payload=b"not json"))
+
+    assert seen == []
+    assert published == []
+    assert "An exception occurred processing a message:" in caplog.text
 
 
 def test_received_payloads_go_through_the_proxy_too():

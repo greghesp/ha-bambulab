@@ -984,7 +984,14 @@ class BambuClient:
 
     def on_message(self, client, userdata, message):
         """Return the payload when received"""
-        json_data = safe_json_loads(message.payload)
+        try:
+            json_data = safe_json_loads(message.payload)
+        except Exception as e:
+            # Malformed payloads used to be logged and dropped inside handle_received;
+            # don't let one escape the paho callback and tear down the listener loop.
+            LOGGER.error("An exception occurred processing a message:", exc_info=e)
+            LOGGER.debug(message.payload)
+            return
         handled, _ = self._ask_proxy(json_data, False)
         if handled:
             # The proxy is in charge and drives the client with the answers.
