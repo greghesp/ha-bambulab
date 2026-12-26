@@ -320,20 +320,35 @@ class PayloadProcessor:
                     current = modified
             self._deliver_text(current, to_printer)
 
-    def _deliver_text(self, payload: str, to_printer: bool) -> bool | None:
-        """Deliver a payload to the client: to the printer, or as if the printer sent it.
+    def _deliver_text(self, payload: str, to_printer: bool) -> None:
+        """Deliver a payload to the client on the loop thread: to the printer, or as if the
+        printer had sent it.
+
+        Feed the payload on a background thread, like paho does for its own network messages,
+        to avoid inconsistent threading behavior when processing the payload.
 
         Returns the publish result for a payload going to the printer.
         """
+
         if to_printer:
             return self.client.publish_to_printer(payload)
+
+        # The task is held until it runs: a delivery must not be dropped for lack of
+        # a strong reference, the same way the chains themselves are, see _pending.
+        task = self.hass.async_create_background_task(
+            self.hass.async_add_executor_job(self._deliver_to_client, payload),
+            "bambu_lab deliver payload to client",
+        )
+        self._pending.add(task)
+        task.add_done_callback(self._pending.discard)
+
+    def _deliver_to_client(self, payload: str) -> None:
         self.client.handle_received(
             SimpleNamespace(
                 payload=payload.encode(),
                 topic=f"device/{self.client._serial}/report",
             )
         )
-        return None
 
     def _log_rewrite_error(self, message: str) -> None:
         """Log a payload processor failure, but not one that just repeats the previous one.

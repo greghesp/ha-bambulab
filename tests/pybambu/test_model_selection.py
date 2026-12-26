@@ -1,8 +1,10 @@
+import os
+import tempfile
+import time
 import unittest
-from datetime import UTC, datetime
+from pathlib import Path
 from unittest.mock import MagicMock
 
-from pybambu.media_sources import Ftps990MediaSource, RemoteMediaFile
 from pybambu.model_cache import ModelCache
 
 
@@ -48,43 +50,93 @@ class TestModelSelectionForRepeatedTaskName(unittest.TestCase):
 
         self.assertEqual(self.cache._model_filenames_to_try()[0], "dragon.3mf")
 
-    def test_older_cache_file_with_the_task_name_is_not_selected(self):
+
+class TestCachedModelSearch(unittest.TestCase):
+    """The active print is matched against the local print cache by file name alone."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.print_job = MagicMock()
+        self.print_job.gcode_file = ""
+        self.print_job._subtask_name = ""
+        self.cache = ModelCache(self.print_job)
+        self.cache._client.cache_path = self.tmp.name
+        self.cache_dir = Path(self.tmp.name) / "prints"
+        self.cache_dir.mkdir(parents=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def cached(self, name, age_seconds=0):
+        path = self.cache_dir / name
+        path.write_bytes(b"3mf")
+        mtime = time.time() - age_seconds
+        os.utime(path, (mtime, mtime))
+        return str(path)
+
+    def test_matches_the_task_name(self):
         self.print_job._subtask_name = "Kostka"
+        self.cached("Kostka.gcode.3mf")
+
+        self.assertTrue(self.cache._find_cached_model().endswith("Kostka.gcode.3mf"))
+
+    def test_strips_the_size_prefix_the_cache_adds(self):
+        self.print_job._subtask_name = "Kostka"
+        self.cached("1234-Kostka.gcode.3mf")
+
+        self.assertTrue(self.cache._find_cached_model().endswith("Kostka.gcode.3mf"))
+
+    def test_matches_the_3mf_the_printer_reports(self):
         self.print_job.gcode_file = "Kostka.gcode.3mf"
-        older = self.remote("/cache/Kostka.3mf", datetime(2026, 10, 1, tzinfo=UTC))
-        current = self.remote("/Kostka.gcode.3mf", datetime(2026, 10, 20, tzinfo=UTC))
+        self.cached("1234-Kostka.gcode.3mf")
 
-        selected = self.cache._select_model_file(
-            [older, current], self.cache._model_filenames_to_try()
-        )
+        self.assertTrue(self.cache._find_cached_model().endswith("Kostka.gcode.3mf"))
 
-        self.assertEqual(selected.path, "/Kostka.gcode.3mf")
+    def test_newer_cache_file_with_the_task_name_wins(self):
+        self.print_job._subtask_name = "Kostka"
+        self.cached("Kostka.gcode.3mf", age_seconds=86400)
+        newer = self.cached("1234-Kostka.gcode.3mf", age_seconds=10)
 
-    def test_newest_of_identically_named_files_wins(self):
-        older = self.remote(
-            "/cache/Kostka.gcode.3mf", datetime(2026, 10, 1, tzinfo=UTC), size=2000
-        )
-        newer = self.remote("/Kostka.gcode.3mf", datetime(2026, 10, 20, tzinfo=UTC))
+        self.assertEqual(newer, self.cache._find_cached_model())
 
-        selected = self.cache._select_model_file([older, newer], ["Kostka.gcode.3mf"])
+    def test_no_match_returns_none(self):
+        self.print_job._subtask_name = "Kostka"
+        self.cached("Something else.gcode.3mf")
 
-        self.assertEqual(selected.path, "/Kostka.gcode.3mf")
+        self.assertIsNone(self.cache._find_cached_model())
 
-    def test_a_file_without_a_timestamp_does_not_lose_on_recency(self):
-        dated = self.remote(
-            "/Kostka.gcode.3mf", datetime(2026, 10, 20, tzinfo=UTC), size=2000
-        )
-        undated = self.remote("/cache/Kostka.gcode.3mf", None)
+    def test_nothing_to_match_returns_none(self):
+        self.assertIsNone(self.cache._find_cached_model())
 
-        selected = self.cache._select_model_file([dated, undated], ["Kostka.gcode.3mf"])
+    def test_touches_the_matched_file(self):
+        self.print_job._subtask_name = "Kostka"
+        match = self.cached("Kostka.gcode.3mf", age_seconds=86400)
 
-        self.assertEqual(selected.path, "/cache/Kostka.gcode.3mf")
+        self.cache._find_cached_model()
 
-    def test_cache_copy_still_breaks_a_timestamp_tie(self):
-        modified = datetime(2026, 10, 20, tzinfo=UTC)
-        root = self.remote("/Kostka.gcode.3mf", modified, size=2000)
-        cache = self.remote("/cache/Kostka.gcode.3mf", modified)
+        self.assertGreater(os.path.getmtime(match), time.time() - 60)
 
-        selected = self.cache._select_model_file([root, cache], ["Kostka.gcode.3mf"])
+    def test_match_keeps_only_the_selected_model_s_extracted_gcode(self):
+        """Once a new print is matched, the previous print's extracted gcode is deleted."""
+        self.print_job._subtask_name = "Kostka"
+        self.cached("Kostka.gcode.3mf")
+        self.cached("Older.gcode.3mf")
+        keep = self.cache_dir / "Kostka.gcode.3mf.gcode"
+        keep.write_bytes(b"new")
+        stale = self.cache_dir / "Older.gcode.3mf.gcode"
+        stale.write_bytes(b"old")
 
-        self.assertEqual(selected.path, "/cache/Kostka.gcode.3mf")
+        self.cache._find_cached_model()
+
+        self.assertTrue(keep.exists())
+        self.assertFalse(stale.exists())
+
+    def test_no_match_leaves_extracted_gcodes_alone(self):
+        self.print_job._subtask_name = "Kostka"
+        self.cached("Older.gcode.3mf")
+        stale = self.cache_dir / "Older.gcode.3mf.gcode"
+        stale.write_bytes(b"old")
+
+        self.assertIsNone(self.cache._find_cached_model())
+
+        self.assertTrue(stale.exists())

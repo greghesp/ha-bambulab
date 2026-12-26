@@ -51,6 +51,8 @@ class TaskNameTest(unittest.TestCase):
         self.client._device.supports_feature.return_value = False
         self.client._device.info.usage_hours = 0
         self.job = PrintJob(self.client)
+        # Startup now fills the print cache from the printer; keep the media work out of this test.
+        self.job.model_cache.refresh_print_cache_async = MagicMock()
         self.job._download_timelapse = MagicMock()
         self.job._restore_active_print_record = MagicMock()
         self.job._update_active_print_record = MagicMock()
@@ -154,7 +156,6 @@ class TaskNameTest(unittest.TestCase):
         self._print()
         self.job.print_update({"gcode_state": "FINISH"})
         self.client.ftp_enabled = True
-        self.job._download_task_data_from_printer = MagicMock()
 
         # The new print has a profile with the same title, and its ids haven't arrived yet.
         self.job.print_update({"gcode_state": "PREPARE", "subtask_name": PROFILE})
