@@ -4,18 +4,26 @@ import logging
 from unittest.mock import MagicMock
 
 import pytest
-from pybambu.bambu_cloud import BambuCloud, CodeIncorrectError
+from pybambu.bambu_cloud import (
+    BambuCloud,
+    CodeIncorrectError,
+    UnknownLoginResponseError,
+)
 
 SECRET = "synthetic-secret-not-a-real-token"
 
 
-def test_unknown_login_reply_is_not_logged(caplog):
+@pytest.mark.parametrize(
+    "reply",
+    [{"loginType": "somethingNew"}, {}, {"accessToken": None}],
+)
+def test_unknown_login_reply_is_not_logged(caplog, reply):
     cloud = BambuCloud("", "", "", "")
     cloud._password = "password"
     response = MagicMock(status_code=200, text=SECRET)
-    response.json.return_value = {"loginType": "somethingNew", "tfaKey": SECRET}
+    response.json.return_value = {**reply, "tfaKey": SECRET}
     cloud._post = MagicMock(return_value=response)
-    with caplog.at_level(logging.DEBUG):
+    with caplog.at_level(logging.DEBUG), pytest.raises(UnknownLoginResponseError):
         cloud._get_authentication_token()
     assert SECRET not in caplog.text
 

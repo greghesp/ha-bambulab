@@ -78,6 +78,14 @@ class TfaCodeRequiredError(Exception):
         self.error_code = 400
 
 
+class UnknownLoginResponseError(Exception):
+    """The cloud login reply had no token and an unsupported challenge."""
+
+    def __init__(self):
+        super().__init__("Authentication response not understood")
+        self.error_code = 400
+
+
 class CurlUnavailableError(Exception):
     def __init__(self):
         super().__init__("curl library unavailable")
@@ -246,8 +254,8 @@ class BambuCloud:
             raise PermissionError(response.status_code)
 
         auth_json = response.json()
-        accessToken = auth_json.get("accessToken", "")
-        if accessToken != "":
+        accessToken = auth_json.get("accessToken")
+        if isinstance(accessToken, str) and accessToken:
             # We were provided the accessToken directly.
             return accessToken
 
@@ -255,7 +263,7 @@ class BambuCloud:
         if loginType is None:
             LOGGER.error("loginType not present")
             LOGGER.error("Authentication response not understood")
-            return ValueError(0)  # FIXME
+            raise UnknownLoginResponseError()
         elif loginType == "verifyCode":
             LOGGER.debug("Received verifyCode response")
             raise CodeRequiredError()
@@ -267,7 +275,7 @@ class BambuCloud:
         else:
             LOGGER.debug("Unsupported login challenge")
             LOGGER.error("Authentication response not understood")
-            return ValueError(1)  # FIXME
+            raise UnknownLoginResponseError()
 
     def _get_new_code(self):
         if "@" in self._email:
