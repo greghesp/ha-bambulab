@@ -55,7 +55,7 @@ class EndTimeCloudRefreshTest(unittest.TestCase):
         self.job._update_active_print_record = MagicMock()
         # The printer's media download is what keeps failing in the report; it isn't under test.
         self.job.model_cache._find_cached_model = MagicMock(return_value=None)
-        self.job.model_cache._async_populate_print_cache = MagicMock()
+        self.job.model_cache.refresh_print_cache_async = MagicMock()
         self.job.model_cache._apply_model_from_cache = MagicMock(return_value=False)
 
         self.job.print_update({"gcode_state": "IDLE"})

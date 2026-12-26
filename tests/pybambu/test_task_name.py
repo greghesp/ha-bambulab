@@ -52,7 +52,7 @@ class TaskNameTest(unittest.TestCase):
         self.client._device.info.usage_hours = 0
         self.job = PrintJob(self.client)
         # Startup now fills the print cache from the printer; keep the media work out of this test.
-        self.job._populate_print_cache = MagicMock()
+        self.job.model_cache.refresh_print_cache_async = MagicMock()
         self.job._download_timelapse = MagicMock()
         self.job._restore_active_print_record = MagicMock()
         self.job._update_active_print_record = MagicMock()

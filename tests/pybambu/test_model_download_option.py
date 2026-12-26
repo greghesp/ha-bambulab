@@ -65,7 +65,7 @@ class PrintStartDownloadTest(unittest.TestCase):
         job = PrintJob(client)
         job._download_task_data_from_cloud = MagicMock()
         job.model_cache._find_cached_model = MagicMock(return_value=None)
-        job.model_cache._async_populate_print_cache = MagicMock()
+        job.model_cache.refresh_print_cache_async = MagicMock()
         job.model_cache._apply_model_from_cache = MagicMock(return_value=False)
         job._download_timelapse = MagicMock()
         job._restore_active_print_record = MagicMock()
@@ -81,14 +81,14 @@ class PrintStartDownloadTest(unittest.TestCase):
 
         self._start_print(job)
 
-        job.model_cache._async_populate_print_cache.assert_called()
+        job.model_cache.refresh_print_cache_async.assert_called()
 
     def test_model_is_not_downloaded_when_turned_off(self):
         job = self._job(model_download_enabled=False)
 
         self._start_print(job)
 
-        job.model_cache._async_populate_print_cache.assert_not_called()
+        job.model_cache.refresh_print_cache_async.assert_not_called()
         # Cloud task data (cover image, weight) is still fetched, and at print
         # start rather than waiting for a download that will never happen.
         job._download_task_data_from_cloud.assert_called()

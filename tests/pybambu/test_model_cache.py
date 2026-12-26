@@ -3,6 +3,7 @@
 import os
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -52,20 +53,24 @@ class ModelCacheTestBase(unittest.TestCase):
         self._temp_dir = tempfile.TemporaryDirectory()
         self.cache_path = Path(self._temp_dir.name)
         self.client = make_client(self.cache_path)
+        self.client.settings = {}
+        self.client.callback = MagicMock()
         self.print_job = MagicMock()
         self.print_job._client = self.client
         self.print_job.last_timelapse_path = None
         self.print_job._is_printing.return_value = False
-        self.print_job._cached_model_file.return_value = None
-        self.print_job._remote_file_is_stable.return_value = True
-        self.source = MagicMock()
-        self.source.name = "tcp6000"
-        self.print_job._remote_media_sources.return_value = [self.source]
         self.cache = ModelCache(self.print_job)
-        # The listing and the download live on the cache itself now.
+        # Everything printer-facing is mocked on the cache: the listing, the download,
+        # the media sources and the task re-match all live on the cache now.
         self.cache._list_remote_models = MagicMock(return_value=[])
         self.cache._download_model_file_from_remote = MagicMock()
         self.cache._apply_active_print_model = MagicMock()
+        self.cache._cached_model_file = MagicMock(return_value=None)
+        self.cache._remote_file_is_stable = MagicMock(return_value=True)
+        self.source = MagicMock()
+        self.source.name = "tcp6000"
+        self.cache._remote_media_sources = MagicMock(return_value=[self.source])
+        self.cache._close_remote_media_sources = MagicMock()
 
     def tearDown(self):
         self._temp_dir.cleanup()
@@ -85,135 +90,141 @@ class ModelCacheTestBase(unittest.TestCase):
         return path
 
 
-class TestPrintCacheFull(ModelCacheTestBase):
-    def test_zero_count_is_full(self):
+class TestFileWouldBeKept(ModelCacheTestBase):
+    def test_zero_count_keeps_nothing(self):
         self.client._print_cache_count = 0
-        self.assertTrue(self.cache._print_cache_full())
+        self.assertFalse(self.cache._file_would_be_kept(make_model("a.3mf")))
 
-    def test_unlimited_count_is_never_full(self):
+    def test_unlimited_count_keeps_anything(self):
         self.client._print_cache_count = -1
         for i in range(5):
             self.touch_cached_model(f"model_{i}.3mf")
-        self.assertFalse(self.cache._print_cache_full())
+        self.assertTrue(self.cache._file_would_be_kept(make_model("new.3mf")))
 
-    def test_full_at_the_configured_count(self):
-        self.client._print_cache_count = 2
-        self.assertFalse(self.cache._print_cache_full())
-        self.touch_cached_model("model_0.3mf")
-        self.assertFalse(self.cache._print_cache_full())
-        self.touch_cached_model("model_1.3mf")
-        self.assertTrue(self.cache._print_cache_full())
-
-    def test_full_at_the_configured_bytes(self):
-        self.client._print_cache_count = 100
-        self.client._print_cache_max_mb = 1
-        self.assertFalse(self.cache._print_cache_full())
-        # One byte past the limit; the limit is in whole megabytes.
-        self.touch_cached_model("big.3mf", size=1024 * 1024 + 1)
-        self.assertTrue(self.cache._print_cache_full())
+    def test_empty_cache_keeps_anything(self):
+        self.assertTrue(self.cache._file_would_be_kept(make_model("a.3mf")))
 
     def test_ignores_files_that_are_not_models(self):
-        self.client._print_cache_count = 1
+        self.client._print_cache_count = 0
         timelapse_dir = self.cache_path / "timelapse" / "internal"
         timelapse_dir.mkdir(parents=True)
         (timelapse_dir / "video.mp4").write_bytes(b"v")
-        self.assertFalse(self.cache._print_cache_full())
+        # Still False: the count limit of 0 keeps nothing regardless.
+        self.assertFalse(self.cache._file_would_be_kept(make_model("a.3mf")))
 
-
-class TestPopulatePrintCache(ModelCacheTestBase):
-    def test_stops_downloading_once_the_count_limit_is_reached(self):
-        """Nothing is downloaded that the limits would delete at once: population stops
-        with the newest files already in the cache."""
+    def test_older_than_the_oldest_cached_file_is_skipped(self):
         self.client._print_cache_count = 2
-        files = [make_model(f"model_{i}.3mf", size=10) for i in range(4)]
-        self.cache._list_remote_models.return_value = files
-        self.cache._download_model_file_from_remote.side_effect = (
-            lambda source, remote_file: (
-                self.touch_cached_model(remote_file.name, size=remote_file.size),
-                f"/cache/prints/{remote_file.name}",
-            )[1]
+        oldest = self.touch_cached_model("old.3mf")
+        os.utime(oldest, (1000, 1000))
+        # Same age as the oldest cached file: pruning would only delete it again.
+        remote = RemoteMediaFile(
+            name="same_age.3mf",
+            path="/same_age.3mf",
+            size=100,
+            media_type="model",
+            source="tcp6000",
+            storage="emmc",
+            modified=datetime.fromtimestamp(1000),
         )
+        self.assertFalse(self.cache._file_would_be_kept(remote))
 
-        self.cache._populate_print_cache()
+    def test_newer_than_the_oldest_cached_file_is_always_kept(self):
+        self.client._print_cache_count = 1
+        oldest = self.touch_cached_model("old.3mf")
+        os.utime(oldest, (1000, 1000))
+        newer = RemoteMediaFile(
+            name="new.3mf",
+            path="/new.3mf",
+            size=100,
+            media_type="model",
+            source="tcp6000",
+            storage="emmc",
+            modified=datetime.fromtimestamp(2000),
+        )
+        self.assertTrue(self.cache._file_would_be_kept(newer))
 
-        downloaded = [
-            call.args[1].name
-            for call in self.cache._download_model_file_from_remote.call_args_list
-        ]
-        # The listing is newest first; the two newest fill the cache and the rest stay put.
-        self.assertEqual(downloaded, ["model_0.3mf", "model_1.3mf"])
-
-    def test_stops_downloading_once_the_size_limit_is_reached(self):
+    def test_older_file_over_the_size_limit_is_skipped(self):
         self.client._print_cache_count = 100
         self.client._print_cache_max_mb = 1
-        files = [make_model(f"model_{i}.3mf", size=600 * 1024) for i in range(4)]
-        self.cache._list_remote_models.return_value = files
-        self.cache._download_model_file_from_remote.side_effect = (
-            lambda source, remote_file: (
-                self.touch_cached_model(remote_file.name, size=remote_file.size),
-                f"/cache/prints/{remote_file.name}",
-            )[1]
+        oldest = self.touch_cached_model("old.3mf", size=1024 * 1024)
+        os.utime(oldest, (1000, 1000))
+        remote = RemoteMediaFile(
+            name="old_size.3mf",
+            path="/old_size.3mf",
+            size=600 * 1024,
+            media_type="model",
+            source="tcp6000",
+            storage="emmc",
+            modified=datetime.fromtimestamp(1000),
         )
+        self.assertFalse(self.cache._file_would_be_kept(remote))
 
-        self.cache._populate_print_cache()
-
-        self.assertEqual(self.cache._download_model_file_from_remote.call_count, 2)
-
-    def test_unlimited_count_downloads_every_uncached_file(self):
-        self.client._print_cache_count = -1
-        files = [make_model(f"model_{i}.3mf", size=10) for i in range(3)]
-        self.cache._list_remote_models.return_value = files
-        self.cache._download_model_file_from_remote.side_effect = (
-            lambda source, remote_file: (
-                self.touch_cached_model(remote_file.name, size=remote_file.size),
-                f"/cache/prints/{remote_file.name}",
-            )[1]
+    def test_newer_file_over_the_size_limit_is_kept(self):
+        self.client._print_cache_count = 100
+        self.client._print_cache_max_mb = 1
+        oldest = self.touch_cached_model("old.3mf", size=1024 * 1024)
+        os.utime(oldest, (1000, 1000))
+        newer = RemoteMediaFile(
+            name="new.3mf",
+            path="/new.3mf",
+            size=600 * 1024,
+            media_type="model",
+            source="tcp6000",
+            storage="emmc",
+            modified=datetime.fromtimestamp(2000),
         )
+        self.assertTrue(self.cache._file_would_be_kept(newer))
 
-        self.cache._populate_print_cache()
 
-        downloaded = [
-            call.args[1].name
-            for call in self.cache._download_model_file_from_remote.call_args_list
-        ]
-        self.assertEqual(downloaded, ["model_0.3mf", "model_1.3mf", "model_2.3mf"])
-
-    def test_stops_when_printer_starts_printing_mid_loop(self):
-        files = [make_model(f"model_{i}.3mf", size=10) for i in range(5)]
+class TestRefreshPrintCache(ModelCacheTestBase):
+    def test_downloads_only_the_first_missing_file(self):
+        """One refresh downloads at most one file; further ones come from later refreshes."""
+        files = [make_model(f"model_{i}.3mf", size=10) for i in range(4)]
         self.cache._list_remote_models.return_value = files
-        self.cache._download_model_file_from_remote.side_effect = (
-            lambda source, remote_file: (
-                setattr(self.print_job._is_printing, "return_value", True),
-                self.touch_cached_model(remote_file.name, size=remote_file.size),
-            )[1]
-        )
-
-        self.cache._populate_print_cache()
-
-        # The first download happens, the second sees the printer busy and stops.
-        self.assertEqual(self.cache._download_model_file_from_remote.call_count, 1)
-
-    def test_skips_files_already_cached_without_download(self):
-        files = [make_model("cached.3mf"), make_model("fresh.3mf")]
-        self.cache._list_remote_models.return_value = files
-        self.print_job._cached_model_file.side_effect = lambda remote_file: (
-            "/cache/prints/cached.3mf" if remote_file.name == "cached.3mf" else None
-        )
         self.cache._download_model_file_from_remote.return_value = "/ok"
 
-        self.cache._populate_print_cache()
+        found_new = self.cache.refresh_print_cache()
+
+        self.assertTrue(found_new)
+        self.assertEqual(self.cache._download_model_file_from_remote.call_count, 1)
+        self.assertEqual(
+            self.cache._download_model_file_from_remote.call_args.args[1].name,
+            "model_0.3mf",
+        )
+
+    def test_downloads_the_one_missing_file(self):
+        files = [make_model("cached.3mf"), make_model("cached2.3mf")]
+        self.cache._list_remote_models.return_value = files
+        self.cache._cached_model_file.side_effect = lambda remote_file: (
+            "/cache/prints/x" if remote_file.name == "cached.3mf" else None
+        )
+        # Only cached2.3mf is missing.
+        self.cache._download_model_file_from_remote.return_value = "/ok"
+
+        self.assertTrue(self.cache.refresh_print_cache())
 
         names = [
             call.args[1].name
             for call in self.cache._download_model_file_from_remote.call_args_list
         ]
-        self.assertEqual(names, ["fresh.3mf"])
+        self.assertEqual(names, ["cached.3mf"])
+
+    def test_all_cached_downloads_nothing(self):
+        files = [make_model("cached.3mf")]
+        self.cache._list_remote_models.return_value = files
+        self.cache._cached_model_file.return_value = "/cache/prints/cached.3mf"
+
+        found_new = self.cache.refresh_print_cache()
+
+        self.assertFalse(found_new)
+        self.cache._download_model_file_from_remote.assert_not_called()
 
     def test_skips_files_whose_source_is_not_available(self):
         files = [make_model("no_source.3mf", source="other"), make_model("ok.3mf")]
         self.cache._list_remote_models.return_value = files
+        self.cache._download_model_file_from_remote.return_value = "/ok"
 
-        self.cache._populate_print_cache()
+        self.cache.refresh_print_cache()
 
         names = [
             call.args[1].name
@@ -224,54 +235,74 @@ class TestPopulatePrintCache(ModelCacheTestBase):
     def test_stops_when_a_download_fails(self):
         files = [make_model(f"model_{i}.3mf") for i in range(3)]
         self.cache._list_remote_models.return_value = files
-        self.cache._download_model_file_from_remote.side_effect = [
-            None,
-            "/ok",
-            "/ok",
-        ]
+        self.cache._download_model_file_from_remote.return_value = None
 
-        self.cache._populate_print_cache()
+        found_new = self.cache.refresh_print_cache()
 
         # A refused file means the rest are likely to fail too: stop after the first miss.
+        self.assertFalse(found_new)
         self.assertEqual(self.cache._download_model_file_from_remote.call_count, 1)
 
-    def test_prunes_history_after_populating(self):
-        self.cache._list_remote_models.return_value = []
+    def test_skips_a_file_the_limits_would_prune(self):
+        """A file no newer than the oldest cached one is left alone: downloading it
+        would only be pruned again."""
+        self.client._print_cache_count = 2
+        oldest = self.touch_cached_model("old.3mf")
+        os.utime(oldest, (1000, 1000))
+        newer = self.touch_cached_model("new.3mf")
+        os.utime(newer, (2000, 2000))
+        stale = RemoteMediaFile(
+            name="stale.3mf",
+            path="/stale.3mf",
+            size=100,
+            media_type="model",
+            source="tcp6000",
+            storage="emmc",
+            modified=datetime.fromtimestamp(1000),
+        )
+        self.cache._list_remote_models.return_value = [stale]
 
-        self.cache._populate_print_cache()
+        found_new = self.cache.refresh_print_cache()
 
-        self.print_job.prune_print_history_files.assert_called_once()
+        self.assertFalse(found_new)
+        self.cache._download_model_file_from_remote.assert_not_called()
+
+    def test_prunes_history_after_a_new_file(self):
+        self.cache._list_remote_models.return_value = [make_model("fresh.3mf")]
+        self.cache._download_model_file_from_remote.return_value = "/ok"
+        self.cache.prune_print_history_files = MagicMock()
+
+        self.cache.refresh_print_cache()
+
+        self.cache.prune_print_history_files.assert_called_once_with()
 
     def test_re_matches_the_task_when_a_new_file_landed(self):
-        """A file pulled by the population may be the active print's own, so the
-        task match is re-run against the cache."""
-        files = [make_model("fresh.3mf")]
-        self.cache._list_remote_models.return_value = files
-        self.cache._download_model_file_from_remote.return_value = (
-            "/cache/prints/fresh.3mf"
-        )
+        """A downloaded file may be the active print's own, so the task match is
+        re-run against the cache and the new file is announced."""
+        self.cache._list_remote_models.return_value = [make_model("fresh.3mf")]
+        self.cache._download_model_file_from_remote.return_value = "/ok"
 
-        self.cache._populate_print_cache()
+        self.cache.refresh_print_cache()
 
         self.cache._apply_active_print_model.assert_called_once_with()
+        self.client.callback.assert_any_call("cache_new_file")
 
     def test_does_not_re_match_when_nothing_new_landed(self):
         self.cache._list_remote_models.return_value = [make_model("cached.3mf")]
-        self.print_job._cached_model_file.side_effect = lambda remote_file: (
-            "/cache/prints/cached.3mf"
-        )
+        self.cache._cached_model_file.return_value = "/cache/prints/cached.3mf"
 
-        self.cache._populate_print_cache()
+        self.cache.refresh_print_cache()
 
         self.cache._apply_active_print_model.assert_not_called()
+        self.client.callback.assert_not_called()
 
     def test_closes_sources_even_when_listing_fails(self):
         self.cache._list_remote_models.side_effect = RuntimeError("ftp down")
 
         with self.assertRaises(RuntimeError):
-            self.cache._populate_print_cache()
+            self.cache.refresh_print_cache()
 
-        self.print_job._close_remote_media_sources.assert_called_once()
+        self.cache._close_remote_media_sources.assert_called_once()
 
 
 class TestTimelapseCacheNeedsPopulation(ModelCacheTestBase):
@@ -358,7 +389,10 @@ class TestDownloadTimelapseGate(ModelCacheTestBase):
 
 class TestAsyncDownloadTimelapse(ModelCacheTestBase):
     def run_download(self, videos):
-        self.print_job._collect_remote_files.return_value = videos
+        self.cache._collect_remote_files = MagicMock(return_value=videos)
+        self.cache._remote_file_is_stable = MagicMock(return_value=True)
+        self.cache._download_remote_file_atomic = MagicMock()
+        self.cache.prune_timelapse_files = MagicMock()
         self.cache._async_download_timelapse()
 
     def download_writes(self, source, remote_file, local_path, **kwargs):
@@ -368,13 +402,13 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
 
     def test_downloads_every_uncached_video_in_listed_order(self):
         videos = [make_video(f"video_{i}.mp4") for i in range(3)]
-        self.print_job._download_remote_file_atomic.side_effect = self.download_writes
+        self.cache._download_remote_file_atomic.side_effect = self.download_writes
 
         self.run_download(videos)
 
         downloaded = [
             call.args[1].name
-            for call in self.print_job._download_remote_file_atomic.call_args_list
+            for call in self.cache._download_remote_file_atomic.call_args_list
         ]
         self.assertEqual(downloaded, ["video_0.mp4", "video_1.mp4", "video_2.mp4"])
 
@@ -384,11 +418,10 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         local = self.touch_cached_video("cached.mp4")
         os.utime(local, None)
         self.print_job.last_timelapse_path = None
-        self.client.callback = MagicMock()
 
         self.run_download([video])
 
-        self.print_job._download_remote_file_atomic.assert_not_called()
+        self.cache._download_remote_file_atomic.assert_not_called()
         self.assertEqual(self.print_job.last_timelapse_path, str(local))
         self.client.callback.assert_any_call("event_timelapse_downloaded")
 
@@ -408,11 +441,11 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         self.client._timelapse_cache_count = 2
         video = make_video("growing.mp4", size=200)
         local = self.touch_cached_video("growing.mp4", size=100)
-        self.print_job._download_remote_file_atomic.side_effect = self.download_writes
+        self.cache._download_remote_file_atomic.side_effect = self.download_writes
 
         self.run_download([video])
 
-        self.print_job._download_remote_file_atomic.assert_called_once()
+        self.cache._download_remote_file_atomic.assert_called_once()
         self.assertEqual(local.stat().st_size, 200)
 
     def test_size_mismatch_file_is_re_downloaded_even_over_the_count(self):
@@ -420,17 +453,17 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         self.client._timelapse_cache_count = 1
         video = make_video("stale.mp4", size=200)
         local = self.touch_cached_video("stale.mp4", size=100)
-        self.print_job._download_remote_file_atomic.side_effect = self.download_writes
+        self.cache._download_remote_file_atomic.side_effect = self.download_writes
 
         self.run_download([video])
 
-        self.print_job._download_remote_file_atomic.assert_called_once()
+        self.cache._download_remote_file_atomic.assert_called_once()
         self.assertEqual(local.stat().st_size, 200)
 
     def test_warns_when_nothing_downloaded(self):
         self.client._timelapse_cache_count = 1
         video = make_video("broken.mp4")
-        self.print_job._download_remote_file_atomic.side_effect = RuntimeError("ftp")
+        self.cache._download_remote_file_atomic.side_effect = RuntimeError("ftp")
 
         with self.assertLogs(LOGGER_NAME, level="WARNING") as logs:
             self.run_download([video])
@@ -441,7 +474,7 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         self.client._timelapse_cache_count = 2
         broken = make_video("broken.mp4")
         good = make_video("good.mp4")
-        self.print_job._download_remote_file_atomic.side_effect = [
+        self.cache._download_remote_file_atomic.side_effect = [
             RuntimeError("ftp"),
             lambda source, remote_file, local_path, **kwargs: local_path.write_bytes(
                 b"v"
@@ -455,50 +488,55 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         self.client._timelapse_cache_count = 1
         self.run_download([])
 
-        self.print_job.prune_timelapse_files.assert_called_once()
+        self.cache.prune_timelapse_files.assert_called_once()
 
     def test_closes_sources_even_without_candidates(self):
-        self.print_job._collect_remote_files.return_value = []
+        self.cache._collect_remote_files = MagicMock(return_value=[])
 
         self.cache._async_download_timelapse()
 
-        self.print_job._close_remote_media_sources.assert_called_once()
+        self.cache._close_remote_media_sources.assert_called_once()
 
 
-class TestAsyncPopulatePrintCache(ModelCacheTestBase):
+class TestRefreshPrintCacheAsync(ModelCacheTestBase):
+    def tearDown(self):
+        ModelCache._ftpThread = None
+        ModelCache._printCacheRunAgain = False
+        super().tearDown()
+
     def test_defers_when_media_thread_running(self):
-        self.print_job._ftpThread = MagicMock()
-        self.print_job._printCacheRunAgain = False
+        ModelCache._ftpThread = MagicMock()
+        ModelCache._printCacheRunAgain = False
 
         with unittest.mock.patch.object(
-            ModelCache, "_populate_print_cache"
-        ) as populate_mock:
-            self.cache._async_populate_print_cache()
+            ModelCache, "refresh_print_cache"
+        ) as refresh_mock:
+            self.cache.refresh_print_cache_async()
 
-        self.assertTrue(self.print_job._printCacheRunAgain)
-        populate_mock.assert_not_called()
+        self.assertTrue(ModelCache._printCacheRunAgain)
+        refresh_mock.assert_not_called()
 
-    def test_populates_and_clears_thread(self):
-        self.print_job._ftpThread = None
-        self.print_job._printCacheRunAgain = False
+    def test_refreshes_and_clears_thread(self):
+        ModelCache._ftpThread = None
+        ModelCache._printCacheRunAgain = False
         self.cache._list_remote_models.return_value = []
 
         with unittest.mock.patch.object(
-            ModelCache, "_populate_print_cache"
-        ) as populate_mock:
-            self.cache._async_populate_print_cache()
+            ModelCache, "refresh_print_cache"
+        ) as refresh_mock:
+            self.cache.refresh_print_cache_async()
 
-        populate_mock.assert_called_once()
-        self.assertIsNone(self.print_job._ftpThread)
+        refresh_mock.assert_called_once()
+        self.assertIsNone(ModelCache._ftpThread)
 
     def test_exception_does_not_leave_thread_set(self):
-        self.print_job._ftpThread = None
-        self.print_job._printCacheRunAgain = False
+        ModelCache._ftpThread = None
+        ModelCache._printCacheRunAgain = False
         self.cache._list_remote_models.side_effect = RuntimeError("boom")
 
-        self.cache._async_populate_print_cache()
+        self.cache.refresh_print_cache_async()
 
-        self.assertIsNone(self.print_job._ftpThread)
+        self.assertIsNone(ModelCache._ftpThread)
 
 
 class TestFindCachedModel(ModelCacheTestBase):

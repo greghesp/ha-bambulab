@@ -246,7 +246,7 @@ class CloudTaskIdentityTest(unittest.TestCase):
 
     def test_retry_waits_for_a_running_printer_download(self):
         self._start_print()
-        self.job._ftpThread = MagicMock()
+        self.job.model_cache._ftpThread = MagicMock()
         calls = self.cloud.get_tasklist.call_count
 
         self._wait(max(CLOUD_TASK_RETRY_DELAYS))

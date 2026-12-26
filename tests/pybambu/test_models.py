@@ -531,14 +531,14 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._download_task_data_from_cloud = MagicMock()
         self.print_job._apply_model_from_cache = MagicMock(return_value=False)
         self.print_job.model_cache._find_cached_model = MagicMock(return_value=None)
-        self.print_job.model_cache._async_populate_print_cache = MagicMock()
+        self.print_job.model_cache.refresh_print_cache_async = MagicMock()
 
         self.print_job._update_task_data()
         self.print_job._update_task_data()
 
         self.assertEqual(self.print_job._download_task_data_from_cloud.call_count, 2)
         self.assertEqual(
-            self.print_job.model_cache._async_populate_print_cache.call_count, 2
+            self.print_job.model_cache.refresh_print_cache_async.call_count, 2
         )
         self.assertEqual(self.print_job._apply_model_from_cache.call_count, 2)
 
@@ -551,11 +551,11 @@ class TestPrintJob(unittest.TestCase):
         self.print_job.model_cache._find_cached_model = MagicMock(
             return_value="/cache/prints/current.3mf"
         )
-        self.print_job.model_cache._async_populate_print_cache = MagicMock()
+        self.print_job.model_cache.refresh_print_cache_async = MagicMock()
 
         self.print_job._update_task_data()
 
-        self.print_job.model_cache._async_populate_print_cache.assert_not_called()
+        self.print_job.model_cache.refresh_print_cache_async.assert_not_called()
         self.print_job._apply_model_from_cache.assert_called_once_with()
 
     def test_slice_info_weight_is_a_float(self):
@@ -846,7 +846,7 @@ class TestPrintJob(unittest.TestCase):
             old_time = time.time() - (25 * 60 * 60)
             os.utime(stale_part, (old_time, old_time))
 
-            self.print_job._prune_old_files(temp_dir, [".3mf"], keep=-1)
+            self.print_job.model_cache._prune_old_files(temp_dir, [".3mf"], keep=-1)
 
             self.assertFalse(stale_part.exists())
             self.assertTrue(recent_part.exists())
@@ -872,7 +872,7 @@ class TestPrintJob(unittest.TestCase):
             os.utime(old_model, (old_time, old_time))
             os.utime(new_model, (new_time, new_time))
 
-            self.print_job._prune_old_files(
+            self.print_job.model_cache._prune_old_files(
                 temp_dir,
                 [".3mf"],
                 keep=1,
@@ -908,7 +908,7 @@ class TestPrintJob(unittest.TestCase):
             middle = self._make_cached_model(temp_dir, "middle", 300, 300, 20)
             oldest = self._make_cached_model(temp_dir, "oldest", 300, 300, 30)
 
-            self.print_job._prune_old_files(
+            self.print_job.model_cache._prune_old_files(
                 temp_dir,
                 [".3mf"],
                 keep=100,
@@ -927,7 +927,7 @@ class TestPrintJob(unittest.TestCase):
             newest = self._make_cached_model(temp_dir, "newest", 2000, 2000, 10)
             older = self._make_cached_model(temp_dir, "older", 10, 10, 20)
 
-            self.print_job._prune_old_files(
+            self.print_job.model_cache._prune_old_files(
                 temp_dir,
                 [".3mf"],
                 keep=100,
@@ -945,7 +945,7 @@ class TestPrintJob(unittest.TestCase):
             newest = self._make_cached_model(temp_dir, "newest", 600, 0, 10)
             oldest = self._make_cached_model(temp_dir, "oldest", 600, 0, 20)
 
-            self.print_job._prune_old_files(
+            self.print_job.model_cache._prune_old_files(
                 temp_dir, [".3mf"], keep=-1, extra_extensions=[".gcode"], max_bytes=1000
             )
 
@@ -959,7 +959,7 @@ class TestPrintJob(unittest.TestCase):
                 for i in range(3)
             ]
 
-            self.print_job._prune_old_files(
+            self.print_job.model_cache._prune_old_files(
                 temp_dir, [".3mf"], keep=2, extra_extensions=[".gcode"]
             )
 

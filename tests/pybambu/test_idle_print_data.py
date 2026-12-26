@@ -34,19 +34,19 @@ class IdlePrintDataTest(unittest.TestCase):
         """The startup cache fill is an update of the print cache, separate from the
         task-name lookup: it runs even when there is no print to match."""
         self.client.model_download_enabled = True
-        self.job._async_populate_print_cache = MagicMock()
+        self.job.model_cache.refresh_print_cache_async = MagicMock()
 
         self.job.print_update({"gcode_state": "IDLE", "subtask_name": ""})
 
-        self.job._async_populate_print_cache.assert_called_once_with()
+        self.job.model_cache.refresh_print_cache_async.assert_called_once_with()
 
     def test_startup_cache_fill_is_deferred_while_a_print_is_running(self):
         self.client.model_download_enabled = True
-        self.job._async_populate_print_cache = MagicMock()
+        self.job.model_cache.refresh_print_cache_async = MagicMock()
 
         self.job.print_update({"gcode_state": "RUNNING"})
 
-        self.job._async_populate_print_cache.assert_not_called()
+        self.job.model_cache.refresh_print_cache_async.assert_not_called()
 
     def test_startup_in_idle_with_the_last_task_name_loads_that_print(self):
         self.job.print_update({"gcode_state": "IDLE", "subtask_name": "Benchy"})
