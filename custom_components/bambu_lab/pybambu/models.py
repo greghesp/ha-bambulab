@@ -94,10 +94,8 @@ from .media_sources import (
 from .model_cache import (
     FILENAME_ILLEGAL_CHARS,
     ModelCache,
-    # Re-exported here because tests import these from pybambu.models.
+    # Re-exported here because tests import this from pybambu.models.
     encode_illegal_filename_chars,  # noqa: F401
-    model_gcode_checksums,  # noqa: F401
-    model_title,  # noqa: F401
 )
 from .utils import (
     ams_tray_spool_loaded,
@@ -1681,7 +1679,14 @@ class PrintJob:
         self._gcode_file_prepare_percent = -1
         self._loaded_model_data = False
         self._ftpRunAgain = False
+        # Set while a cache population was asked for but the media thread was still busy.
+        self._printCacheRunAgain = False
         self._ftpThread = None
+        # The restart record's disk operations are queued on their own daemon thread; the
+        # main MQTT thread never touches that file.
+        self._activeRecordThread = None
+        self._activeRecordPending: list = []
+        self._activeRecordLock = threading.Lock()
         self._cloudTaskThread = None
         self._ftp_download_percentage = 100
         self._next_model_retry_at = 0.0
@@ -1951,9 +1956,13 @@ class PrintJob:
         # job to show: the lookup would only guess the newest 3mf on the printer, which can be
         # a print from long ago (issue #2445).
         if previous_gcode_state == "unknown" and self.gcode_state != "unknown":
-            self._restore_active_print_record()
+            self._async_restore_active_print_record()
             if self.gcode_state != "IDLE" or self._subtask_name != "":
                 self._update_task_data()
+            if self._client.model_download_enabled and not self._is_printing():
+                # Cache population downloads files; it must never run on the caller's
+                # thread, which is Home Assistant's main MQTT payload processor.
+                self._async_populate_print_cache()
             self._download_timelapse()
 
         # Generate the end_time from the remaining_time mqtt payload value if present.
@@ -2183,6 +2192,71 @@ class PrintJob:
     def _active_print_record_path(self) -> Path:
         return Path(self._client.cache_path) / "prints" / ACTIVE_PRINT_RECORD
 
+    def _run_on_record_thread(self, action) -> None:
+        """Queue a restart-record file operation on a daemon thread.
+
+        Reading and writing that file from the MQTT payload thread blocks Home Assistant's
+        event loop, so every disk access goes through here. Operations run in the order
+        they were queued; while a thread runs, later operations just wait in the queue.
+        """
+        # The lock guards the hand-off between queueing and starting the
+        # worker, so a queued action can never be missed by a worker that
+        # finished draining the queue a moment earlier.
+        with self._activeRecordLock:
+            self._activeRecordPending.append(action)
+            if self._activeRecordThread is not None:
+                return
+            self._activeRecordThread = threading.Thread(
+                target=self._record_thread_worker, daemon=True
+            )
+            self._activeRecordThread.start()
+
+    def _wait_for_record_thread(self, timeout: float = 5.0) -> bool:
+        """Block until no restart-record operation is queued and none is running.
+
+        For tests and shutdown only.
+        """
+        deadline = time.monotonic() + timeout
+        while True:
+            with self._activeRecordLock:
+                pending = list(self._activeRecordPending)
+                thread = self._activeRecordThread
+            if not pending and thread is None:
+                return True
+            if thread is not None:
+                thread.join(max(0.0, deadline - time.monotonic()))
+                if thread.is_alive():
+                    return False
+            elif pending and time.monotonic() > deadline:
+                return False
+
+    def _record_thread_worker(self) -> None:
+        current_thread = threading.current_thread()
+        current_thread.name = f"{self._client._device.info.device_type}-ActiveRecord-{threading.get_native_id()}"
+        while True:
+            with self._activeRecordLock:
+                if not self._activeRecordPending:
+                    self._activeRecordThread = None
+                    return
+                action = self._activeRecordPending.pop(0)
+            try:
+                action()
+            except Exception as e:
+                # Never let the restart record break anything, whichever thread it ran on.
+                LOGGER.warning(f"Unable to update the active print record: {e}")
+
+    def _async_restore_active_print_record(self) -> None:
+        """Kick off a restart-record restore off the main thread.
+
+        The checks that only look at in-memory state still run immediately, so an idle
+        printer, an already-known mapping or a name that hasn't arrived yet costs no
+        thread.
+        """
+        if not self._is_printing() or not self._subtask_name:
+            self._restore_active_print_record()
+            return
+        self._run_on_record_thread(self._restore_active_print_record)
+
     def _update_active_print_record(self):
         """Keep the restart record in step with the print that is running.
 
@@ -2195,7 +2269,7 @@ class PrintJob:
             if not self._is_printing():
                 self._active_print_record = None
                 if self.gcode_state != "unknown":
-                    self._delete_active_print_record()
+                    self._async_delete_active_print_record()
                 if self._ams_mapping_unsaved and (
                     time.monotonic() - self._ams_mapping_received_at
                     > AMS_MAPPING_MAX_AGE
@@ -2207,38 +2281,49 @@ class PrintJob:
                 return
             if self._restore_pending:
                 # The first status after startup didn't identify the print yet.
-                self._restore_active_print_record()
+                self._async_restore_active_print_record()
             self._save_active_print_record()
         except Exception as e:
             # Never let the restart record break MQTT processing.
             LOGGER.warning(f"Unable to update the active print record: {e}")
 
-    def _delete_active_print_record(self):
+    def _async_delete_active_print_record(self):
+        """Delete the restart record on a thread; the main thread never unlinks files."""
         if self._active_print_record_deleted:
             return
         self._active_print_record_deleted = True
+        self._run_on_record_thread(self._delete_active_print_record)
+
+    def _delete_active_print_record(self):
         try:
             self._active_print_record_path().unlink(missing_ok=True)
         except (OSError, TypeError) as e:
             LOGGER.debug(f"Unable to delete the active print record: {e}")
 
     def _save_active_print_record(self):
-
+        """Hand the record write to the record thread; it must not touch the disk here."""
         identity = self._active_print_identity()
-        if self._ams_mapping_unsaved:
-            record = {**identity, "ams_mapping": list(self.ams_mapping)}
-        elif self._active_print_record is not None and any(
-            self._active_print_record.get(key) != value
-            for key, value in identity.items()
+        if not self._ams_mapping_unsaved and (
+            self._active_print_record is None
+            or all(
+                self._active_print_record.get(key) == value
+                for key, value in identity.items()
+            )
         ):
-            record = {**self._active_print_record, **identity}
-        else:
             return
+        record = {**identity}
+        if self._ams_mapping_unsaved:
+            record["ams_mapping"] = list(self.ams_mapping)
+        elif self._active_print_record is not None:
+            record = {**self._active_print_record, **identity}
         record["start_time"] = self.start_time.isoformat() if self.start_time else None
 
         self._ams_mapping_unsaved = False
         self._active_print_record = record
         self._active_print_record_deleted = False
+        self._run_on_record_thread(lambda: self._write_active_print_record(record))
+
+    def _write_active_print_record(self, record) -> None:
         try:
             path = self._active_print_record_path()
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -2477,33 +2562,6 @@ class PrintJob:
     ) -> bool:
         return self.model_cache._remote_model_matches(remote_file, candidate)
 
-    def _rank_model_candidates(
-        self, remote_files: list[RemoteMediaFile]
-    ) -> list[RemoteMediaFile]:
-        return self.model_cache._rank_model_candidates(remote_files)
-
-    def _model_candidate_score(
-        self, remote_file: RemoteMediaFile
-    ) -> tuple[int, object, int, int]:
-        return self.model_cache._model_candidate_score(remote_file)
-
-    def _select_model_file(
-        self,
-        remote_files: list[RemoteMediaFile],
-        filenames_to_try: list[str],
-    ) -> RemoteMediaFile | None:
-        return self.model_cache._select_model_file(remote_files, filenames_to_try)
-
-    def _select_model_files(
-        self,
-        remote_files: list[RemoteMediaFile],
-        filenames_to_try: list[str],
-        allow_newest_fallback: bool = True,
-    ) -> list[RemoteMediaFile]:
-        return self.model_cache._select_model_files(
-            remote_files, filenames_to_try, allow_newest_fallback
-        )
-
     def _model_cache_paths(self, remote_file: RemoteMediaFile) -> tuple[Path, Path]:
         return self.model_cache._model_cache_paths(remote_file)
 
@@ -2521,15 +2579,9 @@ class PrintJob:
         """The local copy of a printer 3mf, if the print cache already holds it. Never downloads."""
         return self.model_cache._cached_model_file(remote_file)
 
-    def _find_cached_model_by_title(
-        self, sources: list[RemoteMediaSource]
-    ) -> str | None:
-        """Last resort when no file name matches the task name: the printer can report the 3mf Title
-        as the task name, so compare it with the Title of the 3mf files already in the print cache.
-        Nothing is downloaded, so it only helps when the print cache is on and holds the file. The
-        file must hold the printing plate, and files that would print differently are not told
-        apart: no weight is better than another job's weight."""
-        return self.model_cache._find_cached_model_by_title(sources)
+    def _find_cached_model(self) -> str | None:
+        """The cached model file the active print was made from, matched by file name."""
+        return self.model_cache._find_cached_model()
 
     def _list_remote_models(
         self, sources: list[RemoteMediaSource]
@@ -2539,24 +2591,15 @@ class PrintJob:
     def _attempt_remote_model_download(
         self,
         sources: list[RemoteMediaSource],
-        allow_newest_fallback: bool = True,
     ) -> str | None:
-        return self.model_cache._attempt_remote_model_download(
-            sources, allow_newest_fallback
-        )
+        return self.model_cache._attempt_remote_model_download(sources)
 
-    def _attempt_ftp_download_of_file(self, ftp, file_path, progress_callback=None):
-        return self.model_cache._attempt_ftp_download_of_file(
-            ftp, file_path, progress_callback
-        )
+    def _populate_print_cache(self):
+        """Fill the print cache from the printer, newest file first, while it is idle."""
+        self.model_cache._populate_print_cache()
 
-    def _attempt_ftp_download_of_file_from_search_path(self, ftp, filename):
-        return self.model_cache._attempt_ftp_download_of_file_from_search_path(
-            ftp, filename
-        )
-
-    def _attempt_ftp_download(self, ftp) -> str | None:
-        return self.model_cache._attempt_ftp_download(ftp)
+    def _async_populate_print_cache(self):
+        self.model_cache._async_populate_print_cache()
 
     def _find_latest_file(self, ftp, search_paths, extensions: list):
         # Look for the newest file with extension in directory.
@@ -3336,46 +3379,49 @@ class PrintJob:
                     pass
 
     def _async_download_task_data_from_printer_worker(self):
-        model_file_path = None
+        # Restore the print figures from the print cache first: it is filled while the printer
+        # is idle and never guesses, so a match here is the active print's own file.
+        model_file_path = self._find_cached_model()
         cover_loaded = False
-        sources = self._remote_media_sources()
+        sources = []
         try:
+            sources = self._remote_media_sources()
             cover_loaded = self._try_active_cover_from_printer(sources)
-            for i in range(1, 13):
-                model_file_path = self._attempt_remote_model_download(
-                    sources,
-                    allow_newest_fallback=not cover_loaded,
-                )
-                if model_file_path is not None:
-                    break
+            if model_file_path is None:
+                for i in range(1, 13):
+                    model_file_path = self._attempt_remote_model_download(
+                        sources,
+                    )
+                    if model_file_path is not None:
+                        break
 
-                if not self._client._device.supports_feature(
-                    Features.SUPPORTS_EARLY_FTP_DOWNLOAD
-                ):
-                    # The X1 has a weird behavior where the downloaded file doesn't exist for several seconds into the RUNNING phase and even
-                    # then it is still being downloaded in place so we might try to grab it mid-download and get a corrupt file. Try 13 times
-                    # 5 seconds apart over 60s.
-                    if i != 12:
-                        LOGGER.debug("Sleeping 5s for X1/H2/P2 retry")
-                        time.sleep(5)
-                        LOGGER.debug(f"Try #{i + 1} for X1/H2/P2")
-                        # Retry active cover if TCP 6000 wasn't available on first attempt
-                        if not cover_loaded:
-                            cover_loaded = self._try_active_cover_from_printer(sources)
-                else:
-                    break
+                    if not self._client._device.supports_feature(
+                        Features.SUPPORTS_EARLY_FTP_DOWNLOAD
+                    ):
+                        # The X1 has a weird behavior where the downloaded file doesn't exist for several seconds into the RUNNING phase and even
+                        # then it is still being downloaded in place so we might try to grab it mid-download and get a corrupt file. Try 13 times
+                        # 5 seconds apart over 60s.
+                        if i != 12:
+                            LOGGER.debug("Sleeping 5s for X1/H2/P2 retry")
+                            time.sleep(5)
+                            LOGGER.debug(f"Try #{i + 1} for X1/H2/P2")
+                            # Retry active cover if TCP 6000 wasn't available on first attempt
+                            if not cover_loaded:
+                                cover_loaded = self._try_active_cover_from_printer(
+                                    sources
+                                )
+                    else:
+                        break
 
             metadata_loaded = False
             if model_file_path is None:
                 LOGGER.debug(
                     "No model .3mf file found. Attempting direct metadata download from printer..."
                 )
-                # FTPS first; then a cached 3mf with the job's Title; then the active job's Metadata over
-                # TCP 6000, which can be the pick image alone. The last two need the sources still open.
+                # FTPS first; then the active job's Metadata over TCP 6000, which can be the
+                # pick image alone. This needs the sources still open.
                 metadata_loaded = self._attempt_direct_metadata_download()
                 if not metadata_loaded:
-                    model_file_path = self._find_cached_model_by_title(sources)
-                if not metadata_loaded and model_file_path is None:
                     metadata_loaded = self._try_active_metadata_from_printer(sources)
         finally:
             self._close_remote_media_sources(sources)

@@ -1199,24 +1199,29 @@ class BambuClient:
         def try_on_message(client, userdata, message):
             json_data = safe_json_loads(message.payload)
 
-            # X1 mqtt payload is inconsistent. Adjust it for consistent logging.
-            clean_msg = re.sub(r"\\n *", "", str(message.payload))
-            # And adjust all payload to be meet proper json syntax instead of being pythonized so I can feed it directly into an online json prettifier
-            clean_msg = re.sub(r"\'", '"', str(clean_msg))
-            clean_msg = re.sub(r"True", "true", str(clean_msg))
-            clean_msg = re.sub(r"False", "false", str(clean_msg))
+            log_successful_data = False
+            if log_successful_data:
+                # X1 mqtt payload is inconsistent. Adjust it for consistent logging.
+                clean_msg = re.sub(r"\\n *", "", str(message.payload))
+                # And adjust all payload to be meet proper json syntax instead of being pythonized so I can feed it directly into an online json prettifier
+                clean_msg = re.sub(r"\'", '"', str(clean_msg))
+                clean_msg = re.sub(r"True", "true", str(clean_msg))
+                clean_msg = re.sub(r"False", "false", str(clean_msg))
+                LOGGER.debug(f"try_on_message: Got '{clean_msg}'")
+            else:
+                LOGGER.debug("try_on_message: Received payload from printer.")
 
-            LOGGER.debug(f"try_on_message: Got '{clean_msg}'")
             if (
                 json_data.get("info")
                 and json_data.get("info").get("command") == "get_version"
             ):
-                LOGGER.debug("Got Version Command Data")
+                LOGGER.debug("Got get_version data")
                 self._device.info_update(data=json_data.get("info"))
                 self.received_info = True
             if (json_data.get("print", {}).get("command", "") == "push_status") and (
                 json_data.get("print", {}).get("msg", 0) == 0
             ):
+                LOGGER.debug("Got push_all data")
                 self._device.print_update(data=json_data.get("print"))
                 self.received_push = True
             # Observe system command is not needed here because it is not an initial message.
