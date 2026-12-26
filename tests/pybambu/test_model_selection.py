@@ -115,3 +115,28 @@ class TestCachedModelSearch(unittest.TestCase):
         self.cache._find_cached_model()
 
         self.assertGreater(os.path.getmtime(match), time.time() - 60)
+
+    def test_match_keeps_only_the_selected_model_s_extracted_gcode(self):
+        """Once a new print is matched, the previous print's extracted gcode is deleted."""
+        self.print_job._subtask_name = "Kostka"
+        self.cached("Kostka.gcode.3mf")
+        self.cached("Older.gcode.3mf")
+        keep = self.cache_dir / "Kostka.gcode.3mf.gcode"
+        keep.write_bytes(b"new")
+        stale = self.cache_dir / "Older.gcode.3mf.gcode"
+        stale.write_bytes(b"old")
+
+        self.cache._find_cached_model()
+
+        self.assertTrue(keep.exists())
+        self.assertFalse(stale.exists())
+
+    def test_no_match_leaves_extracted_gcodes_alone(self):
+        self.print_job._subtask_name = "Kostka"
+        self.cached("Older.gcode.3mf")
+        stale = self.cache_dir / "Older.gcode.3mf.gcode"
+        stale.write_bytes(b"old")
+
+        self.assertIsNone(self.cache._find_cached_model())
+
+        self.assertTrue(stale.exists())

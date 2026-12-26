@@ -297,6 +297,68 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache._apply_active_print_model.assert_not_called()
         self.client.callback.assert_not_called()
 
+    def test_recreates_missing_sidecars_of_a_cached_model(self):
+        """A cached 3mf whose sidecars were deleted gets them back without a download."""
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+
+        self.cache.refresh_print_cache()
+
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"cover"
+        )
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.slice_info.config").read_bytes(),
+            b"<config/>",
+        )
+        self.cache._download_model_file_from_remote.assert_not_called()
+
+    def test_recreation_replaces_only_the_missing_sidecars(self):
+        """A sidecar still on disk is left alone; only the missing one is recreated."""
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+        (model_path.parent / "2147-Cube.gcode.png").write_bytes(b"existing")
+
+        self.cache.refresh_print_cache()
+
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"existing"
+        )
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.slice_info.config").read_bytes(),
+            b"<config/>",
+        )
+
+    def test_sidecars_are_re_stamped_to_the_3mf_time(self):
+        """A sidecar whose time drifted from the 3mf's is fixed up, without being rewritten."""
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+        os.utime(model_path, (1500, 1500))
+        sidecar = model_path.parent / "2147-Cube.gcode.png"
+        sidecar.write_bytes(b"existing")
+        os.utime(sidecar, (1000, 1000))
+
+        self.cache.refresh_print_cache()
+
+        self.assertEqual(sidecar.read_bytes(), b"existing")
+        self.assertAlmostEqual(
+            sidecar.stat().st_mtime, model_path.stat().st_mtime, places=0
+        )
+
+    def _write_cached_3mf(self, filename):
+        """A cached 3mf with a slice info, a cover and a gcode entry, as the printer writes it."""
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr("Metadata/slice_info.config", b"<config/>")
+            archive.writestr("Metadata/plate_1.png", b"cover")
+            archive.writestr("Metadata/plate_1.gcode", b"gcode")
+        model_path = self.cache_path / "prints" / "cache" / f"2147-{filename}"
+        model_path.parent.mkdir(parents=True, exist_ok=True)
+        model_path.write_bytes(buffer.getvalue())
+        self.cache._list_remote_models.return_value = [make_model(filename, size=2147)]
+        self.cache._cached_model_file.return_value = str(model_path)
+        return model_path
+
     def test_closes_sources_even_when_listing_fails(self):
         self.cache._list_remote_models.side_effect = RuntimeError("ftp down")
 
@@ -658,6 +720,40 @@ class TestDownloadTimestamp(ModelCacheTestBase):
 
         # No timestamp to copy: the mtime is the download time, which is now.
         self.assertGreater(local_path.stat().st_mtime, time.time() - 60)
+
+    def cached_model_path(self):
+        # The base class mocks _cached_model_file; these tests need the real lookup.
+        self.cache._cached_model_file = ModelCache._cached_model_file.__get__(
+            self.cache
+        )
+        # make_model() uses the tcp6000 source, whose cache lives under prints/cache.
+        path = self.cache_path / "prints" / "cache" / "100-Cube.gcode.3mf"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x" * 100)
+        return path
+
+    def test_matching_cached_file_is_re_stamped_with_the_printer_time(self):
+        modified = datetime(2025, 6, 1, 12, 30, tzinfo=UTC)
+        remote = self.model_remote_file(modified=modified)
+        cached = self.cached_model_path()
+        os.utime(cached, (1000, 1000))
+
+        result = self.cache._cached_model_file(remote)
+
+        self.assertEqual(result, str(cached))
+        self.assertAlmostEqual(cached.stat().st_mtime, modified.timestamp(), delta=2)
+
+    def test_matching_cached_file_with_the_right_time_is_not_re_stamped(self):
+        modified = datetime(2025, 6, 1, 12, 30, tzinfo=UTC)
+        remote = self.model_remote_file(modified=modified)
+        cached = self.cached_model_path()
+        os.utime(cached, (modified.timestamp(), modified.timestamp()))
+        before = cached.stat().st_mtime_ns
+
+        result = self.cache._cached_model_file(remote)
+
+        self.assertEqual(result, str(cached))
+        self.assertEqual(cached.stat().st_mtime_ns, before)
 
 
 if __name__ == "__main__":

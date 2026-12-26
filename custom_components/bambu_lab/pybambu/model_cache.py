@@ -21,6 +21,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
+from zipfile import ZipFile
 
 from .const import LOGGER
 from .media_sources import (
@@ -141,7 +142,8 @@ class ModelCache:
     MODEL_DOWNLOAD_PROGRESS_INTERVAL = 10.0
 
     # Files kept in the local print history and timelapse caches. A sidecar shares its primary
-    # file's base name and is removed along with it.
+    # file's base name and is removed along with it. The extracted gcode is not a generic
+    # sidecar: only the active print's is kept (see _extract_gcode).
     PRINT_CACHE_EXTENSIONS = [".3mf"]
     PRINT_CACHE_SIDECAR_EXTENSIONS = [".jpg", ".jpeg", ".png", ".slice_info.config"]
     TIMELAPSE_CACHE_EXTENSIONS = [".mp4", ".avi", ".mov"]
@@ -294,25 +296,38 @@ class ModelCache:
             raise
 
     @staticmethod
-    def _stamp_cache_file_time(local_path: Path, remote_file: RemoteMediaFile) -> None:
+    def _stamp_cache_file_time(local_path: Path, remote_file: RemoteMediaFile) -> bool:
         """Give the local copy the file's modification time from the printer's listing.
 
         The cache's own ordering (pruning, matching, "is this cached?") runs on mtime, so a
-        file that arrives carrying the printer's time keeps the order of the printer's files.
-        Only the modification time is set; the access time is left at now, which is what the
-        old touch-the-file-on-every-use behaviour relied on."""
+        file that carries the printer's time keeps the order of the printer's files. Only
+        the modification time is set; the access time is left at now, which is what the
+        touch-the-file-on-every-use behaviour relied on. Returns whether it was set."""
         if remote_file.modified is None:
-            return
+            return False
         modified = remote_file.modified
         if modified.tzinfo is None:
             modified = modified.replace(tzinfo=UTC)
         try:
-            os.utime(local_path, ns=(time.time_ns(), int(modified.timestamp() * 1e9)))
+            current_mtime = local_path.stat().st_mtime
+            remote_stamp = modified.timestamp()
+            if abs(current_mtime - remote_stamp) < 1:
+                return False
+            os.utime(local_path, ns=(time.time_ns(), int(remote_stamp * 1e9)))
+            return True
         except OSError as err:
             LOGGER.debug(
                 f"Could not set the cache time of {local_path} to the printer's "
                 f"{modified.isoformat()}: {err}"
             )
+            return False
+
+    def _sync_cache_file_time(
+        self, local_path: Path, remote_file: RemoteMediaFile
+    ) -> None:
+        """Re-stamp a file that is already cached but carries a different time from the
+        printer's, so the cache order keeps matching the printer's order."""
+        self._stamp_cache_file_time(local_path, remote_file)
 
     def _remote_file_aliases(
         self,
@@ -596,9 +611,118 @@ class ModelCache:
         """The local copy of a printer 3mf, if the print cache already holds it. Never downloads."""
         size = int(remote_file.size)
         for path in self._model_cache_paths(remote_file):
-            if path.exists() and (size <= 0 or path.stat().st_size == size):
+            if path.exists():
+                local_size = path.stat().st_size
+                if size > 0 and local_size != size:
+                    continue
+                self._sync_cache_file_time(path, remote_file)
                 return str(path)
         return None
+
+    def _extract_missing_model_sidecars(self) -> bool:
+        """Recreate the sidecars a cached 3mf should have next to it.
+
+        The refresh comparison only checks the 3mf itself, so a sidecar created only in
+        a later version of the integration would be missing. A sidecar the archive can't
+        produce - the pick image on an older slice, for instance - is left missing rather
+        than invented. The existing sidecars are re-stamped to the 3mf's time if they drifted.
+        Returns whether any cached file's sidecars were touched."""
+        cache_dir = Path(self._client.cache_path) / "prints"
+        if not cache_dir.is_dir():
+            return False
+        touched = False
+        for model_path in cache_dir.rglob("*.3mf"):
+            if not model_path.is_file():
+                continue
+            missing = [
+                path
+                for path in self._model_sidecar_paths(model_path)
+                if not path.exists()
+            ]
+            if missing:
+                self._extract_model_sidecars(model_path, missing)
+                touched = True
+            if self._sync_model_sidecar_times(model_path):
+                touched = True
+        return touched
+
+    @staticmethod
+    def _model_sidecar_paths(model_path: Path) -> list[Path]:
+        """The sidecar files a cached 3mf carries next to it, as extracted from its archive."""
+        return [
+            model_path.with_name(model_path.name[: -len(".3mf")] + extension)
+            for extension in ModelCache.PRINT_CACHE_SIDECAR_EXTENSIONS
+        ]
+
+    @staticmethod
+    def _sync_model_sidecar_times(
+        model_path: Path, paths: list[Path] | None = None
+    ) -> bool:
+        """Re-stamp the sidecars of one cached 3mf to the 3mf's own modification time.
+
+        The sidecars belong to that one 3mf, so they keep its time: an mtime that
+        drifted (a re-extraction, a file browser rewrite) would put them out of step
+        with the archive they were extracted from. Returns whether any sidecar was
+        re-stamped."""
+        try:
+            model_mtime = model_path.stat().st_mtime
+        except OSError:
+            return False
+        synced = False
+        if paths is None:
+            paths = ModelCache._model_sidecar_paths(model_path)
+        for path in paths:
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            if abs(stat.st_mtime - model_mtime) < 1:
+                continue
+            os.utime(path, ns=(stat.st_atime_ns, int(model_mtime * 1e9)))
+            LOGGER.debug(f"Re-stamped cache sidecar to its 3mf's time: {path}")
+            synced = True
+        return synced
+
+    @staticmethod
+    def _extract_model_sidecars(model_path: Path, paths: list[Path]) -> None:
+        """Write the missing sidecars of one cached 3mf from its archive entries."""
+        # The archive names its metadata entries "slice_info.config" and "plate_1.png"
+        # whatever the model is called, so the sidecars are matched by extension,
+        # except the slice info, whose archive name is fixed.
+        wanted = {path.suffix.lower(): path for path in paths}
+        try:
+            with ZipFile(model_path) as archive:
+                for name in archive.namelist():
+                    # Only the top level of Metadata/: subdirectories carry no sidecars.
+                    if (
+                        not name.startswith("Metadata/")
+                        or "/" in name[len("Metadata/") :]
+                    ):
+                        continue
+                    if os.path.basename(name) == "slice_info.config":
+                        target = next(
+                            (
+                                path
+                                for path in paths
+                                if path.name.endswith(".slice_info.config")
+                            ),
+                            None,
+                        )
+                    else:
+                        target = wanted.get(os.path.splitext(name)[1].lower())
+                    if target is None:
+                        continue
+                    with archive.open(name) as entry, open(target, "wb") as out:
+                        shutil.copyfileobj(entry, out)
+                    LOGGER.debug(f"Restored missing cache sidecar: {target}")
+        except Exception as e:
+            LOGGER.debug(
+                f"Could not restore the missing sidecars of {model_path.name}: "
+                f"{type(e)} Args: {e}"
+            )
+        # The sidecars carry the 3mf's time, so keep the cache order matching the
+        # printer's even for sidecars the archive never had.
+        ModelCache._sync_model_sidecar_times(model_path)
 
     def _find_cached_model(self) -> str | None:
         """The cached file the active print was made from, by file name alone.
@@ -664,7 +788,24 @@ class ModelCache:
         selected = candidates[0]
         LOGGER.debug(f"Matched the active print to cached model {selected}")
         os.utime(selected, None)
+        self._prune_extracted_gcodes(selected)
         return str(selected)
+
+    def _prune_extracted_gcodes(self, selected: Path) -> None:
+        """Delete every extracted gcode except the selected model's own.
+
+        Only the print the match identified keeps an extracted gcode, and that print's
+        is extracted by the model match itself: once the active print is matched to a
+        cached file, the previous print's is deleted."""
+        keep = selected.parent / (selected.name + ".gcode")
+        cache_dir = Path(self._client.cache_path) / "prints"
+        if not cache_dir.is_dir():
+            return
+        for path in cache_dir.rglob("*"):
+            if path.suffix.lower() != ".gcode" or not path.is_file():
+                continue
+            if path.parent != keep.parent or path.name != keep.name:
+                path.unlink(missing_ok=True)
 
     @staticmethod
     def _strip_cache_size_prefix(filename: str) -> str:
@@ -852,12 +993,10 @@ class ModelCache:
                 )
                 if source is None:
                     continue
-                # Already cached at this size; nothing to do but keep it fresh.
+                # Already cached at this size; nothing to re-download.
                 if self._cached_model_file(remote_file) is not None:
                     continue
                 if not self._file_would_be_kept(remote_file):
-                    # The file is at or below the oldest cached file and the limits are
-                    # already reached: downloading it would only be pruned again.
                     continue
                 result = self._download_model_file_from_remote(source, remote_file)
                 if result is None:
@@ -867,12 +1006,17 @@ class ModelCache:
                 break
         finally:
             self._close_remote_media_sources(sources)
+        # The comparison only looks at the 3mf itself, so a sidecar deleted after
+        # its 3mf was cached is recreated here.
+        sidecars_touched = self._extract_missing_model_sidecars()
         if found_new:
             # A new file can be the active print's own: prune to the limits, then
             # re-run the task match against the cache and announce the new file.
             self.prune_print_history_files()
             self._apply_active_print_model()
             self._client.callback("cache_new_file")
+        elif sidecars_touched:
+            self._apply_active_print_model()
         return found_new
 
     def _file_would_be_kept(self, remote_file: RemoteMediaFile) -> bool:

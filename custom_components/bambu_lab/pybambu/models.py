@@ -3045,6 +3045,7 @@ class PrintJob:
                 except Exception as e:
                     LOGGER.error(f"Failed to learn custom filaments from 3mf: {e}")
                 slice_info_bytes = archive.read("Metadata/slice_info.config")
+                model_base_name = os.path.splitext(os.path.basename(model_file_path))[0]
                 slice_info = ElementTree.fromstring(slice_info_bytes)
                 plate = slice_info.find("plate")
                 if self.plate_idx:
@@ -3101,11 +3102,10 @@ class PrintJob:
                         LOGGER.debug(
                             f"Read cover image ({len(cover_image_bytes)} bytes) from {cover_entry_name}"
                         )
-                        cover_filename = (
-                            os.path.splitext(os.path.basename(model_file_path))[0]
-                            + ".png"
-                        )
-                        cover_path = os.path.join(model_dir, cover_filename)
+                        # A cache refresh can find the 3mf already cached and skip the
+                        # download, so extract the sidecars even when their files are
+                        # already on disk.
+                        cover_path = os.path.join(model_dir, f"{model_base_name}.png")
                         with open(cover_path, "wb") as f:
                             f.write(cover_image_bytes)
                         LOGGER.debug(f"Cover image saved to: {cover_path}")
@@ -3137,19 +3137,17 @@ class PrintJob:
                         try:
                             gcode_entry = f"Metadata/plate_{plate_number}.gcode"
                             if gcode_entry in archive.namelist():
-                                gcode_filename = (
-                                    os.path.splitext(os.path.basename(model_file_path))[
-                                        0
-                                    ]
-                                    + ".gcode"
-                                )
+                                gcode_filename = f"{model_base_name}.gcode"
                                 gcode_path = os.path.join(model_dir, gcode_filename)
                                 with (
                                     archive.open(gcode_entry) as ge,
                                     open(gcode_path, "wb") as tp,
                                 ):
                                     shutil.copyfileobj(ge, tp)
-                                    self.gcode_file_downloaded = gcode_filename
+                                self.model_cache._sync_model_sidecar_times(
+                                    Path(model_file_path), [Path(gcode_path)]
+                                )
+                                self.gcode_file_downloaded = gcode_filename
                         except Exception as e:
                             self.gcode_file_downloaded = "ERROR"
                             LOGGER.error(
@@ -3157,11 +3155,9 @@ class PrintJob:
                             )
 
                 try:
-                    slice_info_filename = (
-                        os.path.splitext(os.path.basename(model_file_path))[0]
-                        + ".slice_info.config"
+                    slice_info_path = os.path.join(
+                        model_dir, f"{model_base_name}.slice_info.config"
                     )
-                    slice_info_path = os.path.join(model_dir, slice_info_filename)
                     with open(slice_info_path, "wb") as f:
                         f.write(slice_info_bytes)
                 except Exception as e:
