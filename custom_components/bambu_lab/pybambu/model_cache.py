@@ -152,15 +152,42 @@ class ModelCache:
     # a mismatched version means the full extraction runs again.
     PRINT_CACHE_ASSETS_SUFFIX = ".manifest"
     PRINT_CACHE_ASSETS_VERSION = 1
-    # {name}.pick.png is the pick image extracted from the 3mf, next to the 3mf
-    # like any sidecar and pruned with it, and the manifest with it.
-    PRINT_CACHE_SIDECAR_EXTENSIONS = [
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".pick.png",
-        ".slice_info.config",
-        PRINT_CACHE_ASSETS_SUFFIX,
+    # Companions the printer stored next to the 3mf on its own storage, never
+    # extracted from the archive: matched by suffix, so the scan can't tell which
+    # of the 3mf's own pngs a bare .png belongs to. Every other sidecar is listed
+    # by name in PRINT_CACHE_EXTRA_SIDECARS.
+    PRINT_CACHE_SIDECAR_EXTENSIONS = [".jpg", ".jpeg", ".png"]
+    # Every sidecar a cached 3mf carries next to it, by name template: {name} is
+    # the cached 3mf's base name, {plate} the plate the cover came from. The
+    # archive entry patterns are looked up case-insensitively; a pattern with no
+    # {plate} is plate-independent, and an empty one is a target the printer's
+    # archive never provides directly - {name}.png is the cover, the plate_N.png
+    # the slice info names; {name}.pick.png the pick_N.png entry; {name}.manifest
+    # the extraction's own record.
+    PRINT_CACHE_EXTRA_SIDECARS = [
+        # The cover: always rewritten from the archive, the pick image may be
+        # sitting under its name.
+        ("{name}.png", ""),
+        # The plate image family: the plate image itself, a small preview, a
+        # no-light render, the plate top render, the plate metadata and the gcode
+        # checksum. Only the plate the cover came from.
+        ("{name}.plate.png", "Metadata/plate_{plate}.png"),
+        ("{name}.plate_small.png", "Metadata/plate_{plate}_small.png"),
+        ("{name}.plate_no_light.png", "Metadata/plate_no_light_{plate}.png"),
+        ("{name}.top.png", "Metadata/top_{plate}.png"),
+        ("{name}.plate.json", "Metadata/plate_{plate}.json"),
+        ("{name}.plate.gcode.md5", "Metadata/plate_{plate}.gcode.md5"),
+        # The fixed-name Metadata/ entries.
+        ("{name}.project_settings.config", "Metadata/project_settings.config"),
+        ("{name}.model_settings.config", "Metadata/model_settings.config"),
+        ("{name}.filament_sequence.json", "Metadata/filament_sequence.json"),
+        ("{name}.cut_information.xml", "Metadata/cut_information.xml"),
+        ("{name}.slice_info.config", "Metadata/slice_info.config"),
+        # The pick image: always rewritten from the archive for the same reason
+        # as the cover.
+        ("{name}.pick.png", ""),
+        # The extraction's own record, written after the sidecars land.
+        ("{name}" + PRINT_CACHE_ASSETS_SUFFIX, ""),
     ]
     TIMELAPSE_CACHE_EXTENSIONS = [".mp4", ".avi", ".mov"]
     TIMELAPSE_CACHE_SIDECAR_EXTENSIONS = [".jpg", ".jpeg", ".png"]
@@ -691,13 +718,22 @@ class ModelCache:
         except OSError, ValueError:
             return False
 
-    @staticmethod
-    def _model_sidecar_paths(model_path: Path) -> list[Path]:
-        """The sidecar files a cached 3mf carries next to it, as extracted from its archive."""
-        return [
-            model_path.with_name(model_path.name[: -len(".3mf")] + extension)
+    @classmethod
+    def _model_sidecar_paths(cls, model_path: Path) -> list[Path]:
+        """The sidecar files a cached 3mf carries next to it, as extracted from its archive.
+
+        The extra sidecars are listed by name template, not by extension, so
+        pruning and the time sync match them too."""
+        base = model_path.name[: -len(".3mf")]
+        paths = [
+            model_path.with_name(base + extension)
             for extension in ModelCache.PRINT_CACHE_SIDECAR_EXTENSIONS
         ]
+        paths += [
+            model_path.with_name(template.format(name=base))
+            for template, _ in cls.PRINT_CACHE_EXTRA_SIDECARS
+        ]
+        return paths
 
     @staticmethod
     def _sync_model_sidecar_times(
@@ -738,19 +774,13 @@ class ModelCache:
         disk is left alone. Returns whether the manifest was written: the manifest
         only lands when the archive was read, so a 3mf that can't be opened is
         retried on later refreshes."""
-        # The archive names its metadata entries "slice_info.config" and "plate_N.png"
-        # whatever the model is called, so the sidecars are matched by extension,
-        # except the slice info, whose archive name is fixed, and the png: the cover
-        # image the .png sidecar shows is only ever a plate_N.png entry, the one the
-        # slice info names. The pick_N.png entries are the pick image, written to
-        # {name}.pick.png: never over the cover, and never standing in for it. The
-        # manifest is not extracted from the archive, so it is left out of the scan
-        # targets.
-        paths = [
-            path
-            for path in cls._model_sidecar_paths(model_path)
-            if not path.name.endswith(cls.PRINT_CACHE_ASSETS_SUFFIX)
-        ]
+        # Every sidecar has a name in PRINT_CACHE_EXTRA_SIDECARS, so nothing is
+        # matched by extension: each entry with an archive pattern is extracted
+        # from exactly the entry its pattern names, and the entries without one -
+        # the cover, the pick image and the manifest - are written specially
+        # below. A file the archive holds under no pattern is left alone rather
+        # than guessed into a sidecar by suffix.
+        paths = cls._model_sidecar_paths(model_path)
         cover_target = next(
             (path for path in paths if path.name.endswith(".png")),
             None,
@@ -759,11 +789,6 @@ class ModelCache:
             (path for path in paths if path.name.endswith(".pick.png")),
             None,
         )
-        wanted = {
-            path.suffix.lower(): path
-            for path in paths
-            if path is not cover_target and path is not pick_target
-        }
         written = False
 
         def write(entry_name: str, target: Path) -> None:
@@ -779,39 +804,31 @@ class ModelCache:
         try:
             with ZipFile(model_path) as archive:
                 names = archive.namelist()
+                by_lower = {name.lower(): name for name in names}
+                model_base = model_path.name[: -len(".3mf")]
                 # The cover is the plate_N.png the slice info names; nothing else.
                 cover_name = cls._find_cover_image(archive)
+                plate_number = cls._slice_info_plate_index(archive)
                 if cover_name is not None and cover_target is not None:
                     # Always rewritten: the version mismatch is what called this,
                     # and the file on disk may be the pick image under the cover's
                     # name.
                     write(cover_name, cover_target)
-                for name in names:
-                    # Only the top level of Metadata/: subdirectories carry no sidecars.
-                    if (
-                        not name.startswith("Metadata/")
-                        or "/" in name[len("Metadata/") :]
-                    ):
+                # The plate the cover came from: the index the slice info names,
+                # falling back to plate 1. Entries whose pattern takes no {plate}
+                # extract the same way whichever plate it is.
+                plate = plate_number or "1"
+                for template, entry_pattern in cls.PRINT_CACHE_EXTRA_SIDECARS:
+                    if not entry_pattern:
+                        # The cover, the pick image and the manifest are handled
+                        # around this loop.
                         continue
-                    base = os.path.basename(name)
-                    if base == "slice_info.config":
-                        target = next(
-                            (
-                                path
-                                for path in paths
-                                if path.name.endswith(".slice_info.config")
-                            ),
-                            None,
-                        )
-                    elif base.lower().endswith(".png"):
-                        # The cover is written above, the pick image below.
+                    target = model_path.with_name(template.format(name=model_base))
+                    if target.exists():
                         continue
-                    else:
-                        target = wanted.get(os.path.splitext(name)[1].lower())
-                    if target is None or target.exists():
-                        continue
-                    write(name, target)
-
+                    entry_name = by_lower.get(entry_pattern.format(plate=plate).lower())
+                    if entry_name is not None:
+                        write(entry_name, target)
                 if pick_target is not None:
                     # The pick image gets its own sidecar, always rewritten at this
                     # version for the same reason as the cover.
@@ -864,15 +881,8 @@ class ModelCache:
         return written
 
     @staticmethod
-    def _find_cover_image(archive: ZipFile) -> str | None:
-        """The archive entry whose png is the model's cover image.
-
-        Only a plate_N.png entry the slice info names: plate_1.png when the slice
-        info is missing or unreadable, or its index when it names one. Nothing
-        else - never a pick image, never an arbitrary png."""
-        names = archive.namelist()
-        by_lower = {n.lower(): n for n in names}
-        index = None
+    def _slice_info_plate_index(archive: ZipFile) -> str | None:
+        """The plate index the slice info names, or None when it is missing or unreadable."""
         try:
             slice_info = ElementTree.fromstring(
                 archive.read("Metadata/slice_info.config")
@@ -880,12 +890,21 @@ class ModelCache:
             for plate in slice_info.findall("plate"):
                 for meta in plate:
                     if meta.get("key") == "index":
-                        index = meta.get("value")
-                        break
-                if index is not None:
-                    break
+                        return meta.get("value")
         except Exception:
             pass
+        return None
+
+    @classmethod
+    def _find_cover_image(cls, archive: ZipFile) -> str | None:
+        """The archive entry whose png is the model's cover image.
+
+        Only a plate_N.png entry the slice info names: plate_1.png when the slice
+        info is missing or unreadable, or its index when it names one. Nothing
+        else - never a pick image, never an arbitrary png."""
+        names = archive.namelist()
+        by_lower = {n.lower(): n for n in names}
+        index = cls._slice_info_plate_index(archive)
         candidates = [f"Metadata/plate_{index}.png"] if index is not None else []
         candidates.append("Metadata/plate_1.png")
         for candidate in candidates:
@@ -1221,7 +1240,7 @@ class ModelCache:
             return True
         if limit_bytes > 0:
             total = sum(
-                self._cache_entry_size(path, self.PRINT_CACHE_SIDECAR_EXTENSIONS)
+                self._cache_entry_size(path, self._print_cache_sidecar_suffixes())
                 for path in cached
             )
             if (
@@ -1266,13 +1285,25 @@ class ModelCache:
         LOGGER.info("Clearing cached timelapses")
         self._prune_timelapses(keep=0)
 
+    def _print_cache_sidecar_suffixes(self) -> list[str]:
+        """The suffixes a cached 3mf's sidecars add to its base name, for pruning
+        and size accounting: the printer's companions plus every name template in
+        PRINT_CACHE_EXTRA_SIDECARS with {name} left empty."""
+        return [
+            *self.PRINT_CACHE_SIDECAR_EXTENSIONS,
+            *(
+                template.format(name="")
+                for template, _ in self.PRINT_CACHE_EXTRA_SIDECARS
+            ),
+        ]
+
     def _prune_print_history(self, keep: int, max_bytes: int = 0):
         cache_dir = os.path.join(self._client.cache_path, "prints")
         self._prune_old_files(
             directory=cache_dir,
             extensions=self.PRINT_CACHE_EXTENSIONS,
             keep=keep,
-            extra_extensions=self.PRINT_CACHE_SIDECAR_EXTENSIONS,
+            extra_extensions=self._print_cache_sidecar_suffixes(),
             max_bytes=max_bytes,
         )
         gcode_to_keep = (

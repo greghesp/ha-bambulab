@@ -654,6 +654,146 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             (model_path.parent / "2147-Cube.gcode.pick.png").read_bytes(), b"pick"
         )
 
+    def test_extracts_the_plate_image_family_and_fixed_metadata(self):
+        """The plate image family follows the cover's plate, and the fixed-name
+        Metadata/ entries land next to the 3mf under their own names."""
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr("Metadata/slice_info.config", b"<config/>")
+            archive.writestr("Metadata/plate_1.png", b"cover")
+            archive.writestr("Metadata/plate_1_small.png", b"small")
+            archive.writestr("Metadata/plate_no_light_1.png", b"no_light")
+            archive.writestr("Metadata/top_1.png", b"top")
+            archive.writestr("Metadata/plate_1.json", b"{}")
+            archive.writestr("Metadata/plate_1.gcode.md5", b"checksum")
+            archive.writestr("Metadata/project_settings.config", b"settings")
+            archive.writestr("Metadata/model_settings.config", b"model")
+            archive.writestr("Metadata/filament_sequence.json", b"[]")
+            archive.writestr("Metadata/cut_information.xml", b"<cut/>")
+        model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
+        model_path.parent.mkdir(parents=True, exist_ok=True)
+        model_path.write_bytes(buffer.getvalue())
+        self.cache._list_remote_models.return_value = [
+            make_model("Cube.gcode.3mf", size=2147)
+        ]
+        self.cache._cached_model_file.return_value = str(model_path)
+
+        self.cache.refresh_print_cache()
+
+        expected = {
+            "2147-Cube.gcode.plate.png": b"cover",
+            "2147-Cube.gcode.plate_small.png": b"small",
+            "2147-Cube.gcode.plate_no_light.png": b"no_light",
+            "2147-Cube.gcode.top.png": b"top",
+            "2147-Cube.gcode.plate.json": b"{}",
+            "2147-Cube.gcode.plate.gcode.md5": b"checksum",
+            "2147-Cube.gcode.project_settings.config": b"settings",
+            "2147-Cube.gcode.model_settings.config": b"model",
+            "2147-Cube.gcode.filament_sequence.json": b"[]",
+            "2147-Cube.gcode.cut_information.xml": b"<cut/>",
+        }
+        for name, content in expected.items():
+            self.assertEqual((model_path.parent / name).read_bytes(), content, name)
+
+    def test_project_settings_config_never_lands_in_the_slice_info_sidecar(self):
+        """The slice info sidecar is matched by the whole entry name, not the
+        extension: with project_settings.config ahead of slice_info.config in
+        the archive, it must land in its own sidecar and leave the slice info
+        sidecar to slice_info.config."""
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            # project_settings.config first: a Path.suffix match on ".config"
+            # would let it take the slice info sidecar.
+            archive.writestr("Metadata/project_settings.config", b"settings")
+            archive.writestr("Metadata/slice_info.config", b"<config/>")
+        model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
+        model_path.parent.mkdir(parents=True, exist_ok=True)
+        model_path.write_bytes(buffer.getvalue())
+        self.cache._list_remote_models.return_value = [
+            make_model("Cube.gcode.3mf", size=2147)
+        ]
+        self.cache._cached_model_file.return_value = str(model_path)
+
+        self.cache.refresh_print_cache()
+
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.slice_info.config").read_bytes(),
+            b"<config/>",
+        )
+        self.assertEqual(
+            (
+                model_path.parent / "2147-Cube.gcode.project_settings.config"
+            ).read_bytes(),
+            b"settings",
+        )
+
+    def test_the_plate_image_family_follows_the_slice_info_plate(self):
+        """The family is the plate the cover came from: with the slice info
+        naming plate 2, the plate_2 entries are extracted, not the plate_1 ones."""
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        slice_info = (
+            b'<config><plate><metadata key="index" value="2"/></plate></config>'
+        )
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr("Metadata/slice_info.config", slice_info)
+            archive.writestr("Metadata/plate_1.png", b"one")
+            archive.writestr("Metadata/plate_2.png", b"two")
+            archive.writestr("Metadata/plate_1_small.png", b"one-small")
+            archive.writestr("Metadata/plate_2_small.png", b"two-small")
+            archive.writestr("Metadata/plate_1.json", b"one-json")
+            archive.writestr("Metadata/plate_2.json", b"two-json")
+        model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
+        model_path.parent.mkdir(parents=True, exist_ok=True)
+        model_path.write_bytes(buffer.getvalue())
+        self.cache._list_remote_models.return_value = [
+            make_model("Cube.gcode.3mf", size=2147)
+        ]
+        self.cache._cached_model_file.return_value = str(model_path)
+
+        self.cache.refresh_print_cache()
+
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.plate.png").read_bytes(), b"two"
+        )
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.plate_small.png").read_bytes(),
+            b"two-small",
+        )
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.plate.json").read_bytes(),
+            b"two-json",
+        )
+        self.assertFalse((model_path.parent / "2147-Cube.gcode.top.png").exists())
+
+    def test_prune_removes_the_fixed_name_sidecars(self):
+        """The fixed-name Metadata sidecars are pruned with their 3mf, like the
+        extension-based ones."""
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+        for name in (
+            "2147-Cube.gcode.project_settings.config",
+            "2147-Cube.gcode.cut_information.xml",
+        ):
+            (model_path.parent / name).write_bytes(b"x")
+
+        self.cache._prune_print_history(keep=0)
+
+        self.assertFalse(model_path.exists())
+        self.assertFalse(
+            (model_path.parent / "2147-Cube.gcode.project_settings.config").exists()
+        )
+        self.assertFalse(
+            (model_path.parent / "2147-Cube.gcode.cut_information.xml").exists()
+        )
+
     def _write_cached_3mf(self, filename):
         """A cached 3mf with a slice info, a cover and a gcode entry, as the printer writes it."""
         from io import BytesIO
