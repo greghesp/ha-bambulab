@@ -393,8 +393,6 @@ class Device:
             )
         elif feature == Features.CAMERA_IMAGE:
             return model in (a1_printers | a2_printers | p1_printers)
-        elif feature == Features.SUPPORTS_EARLY_FTP_DOWNLOAD:
-            return model in (a1_printers | a2_printers | p1_printers | p2_printers)
 
         # Now check that we have a version. All tests after this are expected to only be called after the
         # first full set of data from the printer has been received and so version will be available.
@@ -2015,22 +2013,19 @@ class PrintJob:
 
         # If we are FTP enabled and we haven't yet downloaded the model data, see if we can now.
         if not self._loaded_model_data:
-            if self._client._device.supports_feature(
-                Features.SUPPORTS_EARLY_FTP_DOWNLOAD
+            if (
+                self.gcode_state == "PREPARE"
+                and old_gcode_file_prepare_percent > 0
+                and old_gcode_file_prepare_percent
+                != self._gcode_file_prepare_percent
+                and self._gcode_file_prepare_percent >= 99
             ):
-                if (
-                    self.gcode_state == "PREPARE"
-                    and old_gcode_file_prepare_percent > 0
-                    and old_gcode_file_prepare_percent
-                    != self._gcode_file_prepare_percent
-                    and self._gcode_file_prepare_percent >= 99
-                ):
-                    # P1 sometimes only gets to 99% download and never reaches 100% so we treat 99% as complete.
+                # P1 sometimes only gets to 99% download and never reaches 100% so we treat 99% as complete.
 
-                    # Now we can update the model data by ftp. By this point the model has been successfully loaded to the printer.
-                    # and it's network stack is idle and shouldn't timeout or fail on us randomly.
-                    LOGGER.debug("DOWNLOAD TO PRINTER IS COMPLETE")
-                    self._update_task_data()
+                # Now we can update the model data by ftp. By this point the model has been successfully loaded to the printer.
+                # and it's network stack is idle and shouldn't timeout or fail on us randomly.
+                LOGGER.debug("DOWNLOAD TO PRINTER IS COMPLETE")
+                self._update_task_data()
 
             if self.gcode_state == "RUNNING" and (
                 previously_idle or previous_gcode_state == "PREPARE"
