@@ -14,8 +14,7 @@ from pybambu.media_sources import (
 
 
 class FakeClient:
-    tcp6000_media_supported = True
-    tcp6000_media_storages = []
+    pass
 
 
 class TestRemoteMediaSources(unittest.TestCase):

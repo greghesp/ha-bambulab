@@ -216,10 +216,7 @@ class TestRefusedConnectionWithPaho(unittest.TestCase):
         client._port = broker.port
         events = []
 
-        with (
-            patch.object(BambuClient, "setup_tls"),
-            patch.object(BambuClient, "probe_remote_media_sources"),
-        ):
+        with patch.object(BambuClient, "setup_tls"):
             asyncio.run(client.connect(callback=events.append))
         self.addCleanup(client.disconnect)
 

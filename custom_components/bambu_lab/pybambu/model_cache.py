@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
-from .const import LOGGER
+from .const import Features, LOGGER
 from .media_sources import (
     Ftps990MediaSource,
     ProgressCallback,
@@ -244,17 +244,12 @@ class ModelCache:
         if not self._client.ftp_enabled:
             return []
 
-        try:
-            self._client.probe_remote_media_sources()
-        except Exception as e:
-            LOGGER.debug(
-                f"Remote media source probe failed during media trigger: {type(e)} Args: {e}"
-            )
-
+        use_tcp6000 = self._client._device.supports_feature(Features.USE_TCP6000)
         sources: list[RemoteMediaSource] = []
-        if self._client.tcp6000_media_supported is True:
+        if use_tcp6000:
             sources.append(Tcp6000MediaSource(self._client))
-        sources.append(Ftps990MediaSource(self._client))
+        else:
+            sources.append(Ftps990MediaSource(self._client))
         return sources
 
     def _close_remote_media_sources(self, sources: list[RemoteMediaSource]) -> None:

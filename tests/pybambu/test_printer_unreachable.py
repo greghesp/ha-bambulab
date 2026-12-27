@@ -55,7 +55,6 @@ class TestPrinterUnreachable(unittest.TestCase):
         )
         client._port = port
         client.setup_tls = lambda: None
-        client.probe_remote_media_sources = lambda: False
         asyncio.run(client.connect(callback=events.append))
         self.addCleanup(client.disconnect)
         return events

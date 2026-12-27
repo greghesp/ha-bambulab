@@ -19,7 +19,6 @@ from typing import Any
 from .const import LOGGER
 
 ProgressCallback = Callable[[int], None]
-TCP6000_PROBE_TTL_SECONDS = 300
 INTERNAL_STORAGES = {"internal", "emmc"}
 EXTERNAL_STORAGES = {"", "external", "udisk", "sdcard", "usb"}
 
@@ -446,13 +445,7 @@ class Tcp6000MediaSource(RemoteMediaSource):
         self._ssl: ssl.SSLSocket | None = None
         self._frame_seq = random.randint(1, 0x7FFFFFFF)
         self._cmd_seq = 1
-        client_storages = getattr(client, "tcp6000_media_storages", None)
-        if client_storages:
-            self._ability_storages = list(client_storages)
-        elif getattr(client, "tcp6000_media_supported", None) is True:
-            self._ability_storages = []
-        else:
-            self._ability_storages: list[str] | None = None
+        self._ability_storages: list[str] | None = None
 
     def _next_frame_seq(self) -> int:
         seq = self._frame_seq
