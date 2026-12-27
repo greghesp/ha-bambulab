@@ -647,6 +647,17 @@ class TestMakerWorldCloudCalls(unittest.TestCase):
         with patch.object(BambuCloud, "_get", side_effect=PermissionError(403, "nope")):
             self.assertIsNone(cloud.get_uid())
 
+    def test_get_uid_falls_back_when_login_could_not_read_username(self):
+        # A non-JWT token with no usable preference response leaves the
+        # username as None; get_uid must still reach the preference fallback.
+        cloud = BambuCloud("", "", "", "token")
+        cloud._username = None
+        response = MagicMock()
+        response.json.return_value = {"uid": 55, "name": "Some Creator"}
+        with patch.object(BambuCloud, "_get", return_value=response) as mock_get:
+            self.assertEqual(cloud.get_uid(), "55")
+        mock_get.assert_called_once_with(BambuUrl.PREFERENCE)
+
 
 if __name__ == "__main__":
     unittest.main()

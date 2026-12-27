@@ -902,7 +902,11 @@ class BambuCloud:
     def get_uid(self) -> str | None:
         """The numeric account id, which doubles as the MakerWorld profile id."""
         # The cloud login already stores this as the mqtt username in 'u_<uid>' form.
-        if self._username.startswith("u_") and self._username[2:].isdigit():
+        if (
+            self._username
+            and self._username.startswith("u_")
+            and self._username[2:].isdigit()
+        ):
             return self._username[2:]
 
         LOGGER.debug(
