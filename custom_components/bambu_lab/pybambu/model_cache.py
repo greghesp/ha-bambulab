@@ -732,37 +732,60 @@ class ModelCache:
         """Run the full asset extraction for one cached 3mf, writing every sidecar it
         can find, and record what it wrote in the {name}.manifest.
 
-        Called when the manifest is missing or from another version. Returns whether
-        the manifest was written: the manifest only lands when the archive was read,
-        so a 3mf that can't be opened is retried on later refreshes."""
-        # The archive names its metadata entries "slice_info.config" and "plate_1.png"
+        Called when the manifest is missing or from another version: the cover and
+        pick images are overwritten from the archive, because a wrong pick image
+        may be sitting in the cover sidecar, while every other sidecar already on
+        disk is left alone. Returns whether the manifest was written: the manifest
+        only lands when the archive was read, so a 3mf that can't be opened is
+        retried on later refreshes."""
+        # The archive names its metadata entries "slice_info.config" and "plate_N.png"
         # whatever the model is called, so the sidecars are matched by extension,
-        # except the slice info, whose archive name is fixed, and the png: "plate_1.png"
-        # is the cover image the .png sidecar shows. The pick_N.png entries are the
-        # pick image, written to {name}.pick.png: never over the cover, and never
-        # standing in for it. The manifest is not extracted from the archive, so
-        # it is left out of the scan targets.
+        # except the slice info, whose archive name is fixed, and the png: the cover
+        # image the .png sidecar shows is only ever a plate_N.png entry, the one the
+        # slice info names. The pick_N.png entries are the pick image, written to
+        # {name}.pick.png: never over the cover, and never standing in for it. The
+        # manifest is not extracted from the archive, so it is left out of the scan
+        # targets.
         paths = [
             path
             for path in cls._model_sidecar_paths(model_path)
             if not path.name.endswith(cls.PRINT_CACHE_ASSETS_SUFFIX)
         ]
-        wanted = {
-            path.suffix.lower(): path
-            for path in paths
-            if not path.name.endswith(".pick.png")
-        }
+        cover_target = next(
+            (path for path in paths if path.name.endswith(".png")),
+            None,
+        )
         pick_target = next(
             (path for path in paths if path.name.endswith(".pick.png")),
             None,
         )
+        wanted = {
+            path.suffix.lower(): path
+            for path in paths
+            if path is not cover_target and path is not pick_target
+        }
         written = False
+
+        def write(entry_name: str, target: Path) -> None:
+            nonlocal written
+            with (
+                archive.open(entry_name) as entry,
+                open(target, "wb") as out,
+            ):
+                shutil.copyfileobj(entry, out)
+            written = True
+            LOGGER.debug(f"Restored missing cache sidecar: {target}")
+
         try:
             with ZipFile(model_path) as archive:
                 names = archive.namelist()
-                # The cover is the plate slice_info names, as the download path
-                # picks it, falling back to plate_1.png.
+                # The cover is the plate_N.png the slice info names; nothing else.
                 cover_name = cls._find_cover_image(archive)
+                if cover_name is not None and cover_target is not None:
+                    # Always rewritten: the version mismatch is what called this,
+                    # and the file on disk may be the pick image under the cover's
+                    # name.
+                    write(cover_name, cover_target)
                 for name in names:
                     # Only the top level of Metadata/: subdirectories carry no sidecars.
                     if (
@@ -781,22 +804,17 @@ class ModelCache:
                             None,
                         )
                     elif base.lower().endswith(".png"):
-                        # Pick images are written to their own sidecar below.
-                        if name != cover_name:
-                            continue
-                        target = wanted.get(".png")
+                        # The cover is written above, the pick image below.
+                        continue
                     else:
                         target = wanted.get(os.path.splitext(name)[1].lower())
                     if target is None or target.exists():
                         continue
-                    with archive.open(name) as entry, open(target, "wb") as out:
-                        shutil.copyfileobj(entry, out)
-                    written = True
-                    LOGGER.debug(f"Restored missing cache sidecar: {target}")
+                    write(name, target)
 
-                if pick_target is not None and not pick_target.exists():
-                    # The pick image gets its own sidecar, missing included: a
-                    # refresh with one gone extracts it again.
+                if pick_target is not None:
+                    # The pick image gets its own sidecar, always rewritten at this
+                    # version for the same reason as the cover.
                     pick_name = next(
                         (
                             n
@@ -807,13 +825,7 @@ class ModelCache:
                         None,
                     )
                     if pick_name is not None:
-                        with (
-                            archive.open(pick_name) as entry,
-                            open(pick_target, "wb") as out,
-                        ):
-                            shutil.copyfileobj(entry, out)
-                        written = True
-                        LOGGER.debug(f"Restored missing cache sidecar: {pick_target}")
+                        write(pick_name, pick_target)
         except Exception as e:
             LOGGER.debug(
                 f"Could not restore the missing sidecars of {model_path.name}: "
@@ -855,33 +867,27 @@ class ModelCache:
     def _find_cover_image(archive: ZipFile) -> str | None:
         """The archive entry whose png is the model's cover image.
 
-        The plate slice_info names, as the download path picks it, falling back
-        to plate_1.png and then any png that is not a pick image."""
+        Only a plate_N.png entry the slice info names: plate_1.png when the slice
+        info is missing or unreadable, or its index when it names one. Nothing
+        else - never a pick image, never an arbitrary png."""
         names = archive.namelist()
         by_lower = {n.lower(): n for n in names}
+        index = None
         try:
             slice_info = ElementTree.fromstring(
                 archive.read("Metadata/slice_info.config")
             )
-            plates = slice_info.findall("plate")
-            indices = [
-                meta.get("value")
-                for plate in plates
-                for meta in plate
-                if meta.get("key") == "index"
-            ]
-            if len(indices) == 1:
-                cover = f"Metadata/plate_{indices[0]}.png"
-                if cover.lower() in by_lower:
-                    return by_lower[cover.lower()]
+            for plate in slice_info.findall("plate"):
+                for meta in plate:
+                    if meta.get("key") == "index":
+                        index = meta.get("value")
+                        break
+                if index is not None:
+                    break
         except Exception:
             pass
-        candidates = ["Metadata/plate_1.png"]
-        candidates += [
-            n
-            for n in names
-            if os.path.basename(n).lower().endswith(".png") and "pick" not in n.lower()
-        ]
+        candidates = [f"Metadata/plate_{index}.png"] if index is not None else []
+        candidates.append("Metadata/plate_1.png")
         for candidate in candidates:
             if candidate.lower() in by_lower:
                 return by_lower[candidate.lower()]

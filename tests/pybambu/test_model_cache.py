@@ -315,7 +315,8 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
     def test_recreation_only_writes_the_sidecars_that_are_missing(self):
         """An extraction fills in the sidecars that are missing and leaves the ones
-        already on disk alone."""
+        already on disk alone - except the cover, which is always rewritten from
+        the archive because what is on disk may be a wrong image."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         (model_path.parent / "2147-Cube.gcode.png").write_bytes(b"existing")
         os.utime(model_path.parent / "2147-Cube.gcode.png", (1500, 1500))
@@ -323,7 +324,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache.refresh_print_cache()
 
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"existing"
+            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"cover"
         )
         self.assertEqual(
             (model_path.parent / "2147-Cube.gcode.slice_info.config").read_bytes(),
@@ -331,7 +332,8 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         )
 
     def test_sidecars_are_re_stamped_to_the_3mf_time(self):
-        """A sidecar whose time drifted from the 3mf's is fixed up, without being rewritten."""
+        """A sidecar whose time drifted from the 3mf's is fixed up; the cover is
+        rewritten from the archive as always."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         os.utime(model_path, (1500, 1500))
         sidecar = model_path.parent / "2147-Cube.gcode.png"
@@ -340,7 +342,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
         self.cache.refresh_print_cache()
 
-        self.assertEqual(sidecar.read_bytes(), b"existing")
+        self.assertEqual(sidecar.read_bytes(), b"cover")
         self.assertAlmostEqual(
             sidecar.stat().st_mtime, model_path.stat().st_mtime, places=0
         )
@@ -354,7 +356,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
-        self.assertEqual(manifest["version"], 1)
+        self.assertEqual(manifest["version"], 3)
         self.assertIn("2147-Cube.gcode.png", manifest["assets"])
         self.assertIn("2147-Cube.gcode.slice_info.config", manifest["assets"])
 
@@ -388,11 +390,12 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.assertAlmostEqual(manifest["model_mtime"], model_path.stat().st_mtime)
 
     def test_sidecars_are_re_stamped_even_with_an_up_to_date_manifest(self):
-        """A manifest with no recorded time is not trusted: its sidecars are
-        re-stamped, and the extraction runs again."""
+        """A manifest with no recorded time is not trusted: the extraction runs
+        again, rewriting the cover from the archive, and every sidecar lands on
+        the 3mf's time."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         (model_path.parent / "2147-Cube.gcode.manifest").write_text(
-            json.dumps({"version": 1, "assets": []})
+            json.dumps({"version": 3, "assets": []})
         )
         for name in (
             "2147-Cube.gcode.png",
@@ -405,9 +408,14 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
         self.cache.refresh_print_cache()
 
-        # The extraction was skipped: the files were not rewritten.
+        # The cover was rewritten from the archive; the slice info already existed
+        # and was left alone.
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"existing"
+            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"cover"
+        )
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.slice_info.config").read_bytes(),
+            b"existing",
         )
         for name in (
             "2147-Cube.gcode.png",
@@ -469,7 +477,51 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
-        self.assertEqual(manifest["version"], 1)
+        self.assertEqual(manifest["version"], 3)
+
+    def test_a_stale_version_overwrites_the_cover_with_the_plate_image(self):
+        """A cache written by version 1 can hold a pick image under the cover's
+        name. The version mismatch re-extracts and overwrites it with the real
+        plate_N.png entry, and the pick sidecar with its own."""
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr("Metadata/slice_info.config", b"<config/>")
+            archive.writestr("Metadata/plate_1.png", b"cover")
+            archive.writestr("Metadata/pick_0.png", b"pick")
+        model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
+        model_path.parent.mkdir(parents=True, exist_ok=True)
+        model_path.write_bytes(buffer.getvalue())
+        # What version 1 left behind: the pick image written over the cover.
+        (model_path.parent / "2147-Cube.gcode.png").write_bytes(b"pick")
+        (model_path.parent / "2147-Cube.gcode.manifest").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "assets": ["2147-Cube.gcode.png"],
+                    "model_mtime": model_path.stat().st_mtime,
+                }
+            )
+        )
+        self.cache._list_remote_models.return_value = [
+            make_model("Cube.gcode.3mf", size=2147)
+        ]
+        self.cache._cached_model_file.return_value = str(model_path)
+
+        self.cache.refresh_print_cache()
+
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"cover"
+        )
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.pick.png").read_bytes(), b"pick"
+        )
+        manifest = json.loads(
+            (model_path.parent / "2147-Cube.gcode.manifest").read_text()
+        )
+        self.assertEqual(manifest["version"], 3)
 
     def test_an_up_to_date_assets_manifest_skips_the_extraction(self):
         """With a manifest at the current version, no sidecar is scanned or written
@@ -478,7 +530,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         (model_path.parent / "2147-Cube.gcode.manifest").write_text(
             json.dumps(
                 {
-                    "version": 1,
+                    "version": 3,
                     "assets": [],
                     "model_mtime": model_path.stat().st_mtime,
                 }
@@ -543,6 +595,61 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache.refresh_print_cache()
 
         self.assertFalse((model_path.parent / "2147-Cube.gcode.png").exists())
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.pick.png").read_bytes(), b"pick"
+        )
+
+    def test_an_unrelated_png_never_fills_the_cover_sidecar(self):
+        """The cover is only ever a plate_N.png entry. An archive whose only png
+        is an arbitrary entry named in neither the slice info nor plate_1 leaves
+        the .png cover sidecar missing."""
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr("Metadata/slice_info.config", b"<config/>")
+            archive.writestr("Metadata/preview.png", b"unrelated")
+        model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
+        model_path.parent.mkdir(parents=True, exist_ok=True)
+        model_path.write_bytes(buffer.getvalue())
+        self.cache._list_remote_models.return_value = [
+            make_model("Cube.gcode.3mf", size=2147)
+        ]
+        self.cache._cached_model_file.return_value = str(model_path)
+
+        self.cache.refresh_print_cache()
+
+        self.assertFalse((model_path.parent / "2147-Cube.gcode.png").exists())
+
+    def test_the_slice_info_plate_picks_the_cover(self):
+        """The slice info names the plate whose png is the cover, so plate_2.png
+        is written even when plate_1.png is also in the archive."""
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        slice_info = (
+            b'<config><plate><metadata key="index" value="2"/></plate></config>'
+        )
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr("Metadata/slice_info.config", slice_info)
+            archive.writestr("Metadata/plate_1.png", b"one")
+            archive.writestr("Metadata/plate_2.png", b"two")
+            archive.writestr("Metadata/pick_2.png", b"pick")
+        model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
+        model_path.parent.mkdir(parents=True, exist_ok=True)
+        model_path.write_bytes(buffer.getvalue())
+        self.cache._list_remote_models.return_value = [
+            make_model("Cube.gcode.3mf", size=2147)
+        ]
+        self.cache._cached_model_file.return_value = str(model_path)
+
+        self.cache.refresh_print_cache()
+
+        self.assertEqual(
+            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"two"
+        )
         self.assertEqual(
             (model_path.parent / "2147-Cube.gcode.pick.png").read_bytes(), b"pick"
         )
