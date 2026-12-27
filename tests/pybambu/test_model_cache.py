@@ -356,7 +356,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
-        self.assertEqual(manifest["version"], 3)
+        self.assertEqual(manifest["version"], 1)
         self.assertIn("2147-Cube.gcode.png", manifest["assets"])
         self.assertIn("2147-Cube.gcode.slice_info.config", manifest["assets"])
 
@@ -395,7 +395,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         the 3mf's time."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         (model_path.parent / "2147-Cube.gcode.manifest").write_text(
-            json.dumps({"version": 3, "assets": []})
+            json.dumps({"version": 1, "assets": []})
         )
         for name in (
             "2147-Cube.gcode.png",
@@ -477,12 +477,12 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
-        self.assertEqual(manifest["version"], 3)
+        self.assertEqual(manifest["version"], 1)
 
     def test_a_stale_version_overwrites_the_cover_with_the_plate_image(self):
-        """A cache written by version 1 can hold a pick image under the cover's
-        name. The version mismatch re-extracts and overwrites it with the real
-        plate_N.png entry, and the pick sidecar with its own."""
+        """A cache written by another version can hold a pick image under the
+        cover's name. The version mismatch re-extracts and overwrites it with
+        the real plate_N.png entry, and the pick sidecar with its own."""
         from io import BytesIO
         from zipfile import ZipFile
 
@@ -494,12 +494,12 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
         model_path.parent.mkdir(parents=True, exist_ok=True)
         model_path.write_bytes(buffer.getvalue())
-        # What version 1 left behind: the pick image written over the cover.
+        # What an older version left behind: the pick image written over the cover.
         (model_path.parent / "2147-Cube.gcode.png").write_bytes(b"pick")
         (model_path.parent / "2147-Cube.gcode.manifest").write_text(
             json.dumps(
                 {
-                    "version": 1,
+                    "version": 0,
                     "assets": ["2147-Cube.gcode.png"],
                     "model_mtime": model_path.stat().st_mtime,
                 }
@@ -521,7 +521,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
-        self.assertEqual(manifest["version"], 3)
+        self.assertEqual(manifest["version"], 1)
 
     def test_an_up_to_date_assets_manifest_skips_the_extraction(self):
         """With a manifest at the current version, no sidecar is scanned or written
@@ -530,7 +530,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         (model_path.parent / "2147-Cube.gcode.manifest").write_text(
             json.dumps(
                 {
-                    "version": 3,
+                    "version": 1,
                     "assets": [],
                     "model_mtime": model_path.stat().st_mtime,
                 }
