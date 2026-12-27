@@ -1285,10 +1285,7 @@ class ModelCache:
         and size accounting: the printer's companions plus every name template in
         PRINT_CACHE_SIDECARS with {name} left empty."""
         return [
-            *(
-                template.format(name="")
-                for template, _ in self.PRINT_CACHE_SIDECARS
-            ),
+            *(template.format(name="") for template, _ in self.PRINT_CACHE_SIDECARS),
         ]
 
     def _prune_print_history(self, keep: int, max_bytes: int = 0):

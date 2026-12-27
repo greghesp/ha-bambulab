@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
+from pybambu.media_sources import Ftps990MediaSource, RemoteMediaFile
 from pybambu.model_cache import ModelCache
 
 

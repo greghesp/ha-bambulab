@@ -436,6 +436,10 @@ class Device:
             return model in (
                 h2_printers | h3_printers | p2_printers | p3_printers | x2_printers
             )
+        elif feature == Features.USE_TCP6000:
+            return not model in (
+                a1_printers | p1_printers
+            )
         elif feature == Features.HYBRID_MODE_BLOCKS_CONTROL:
             if model in p1_printers:
                 # Not sure what the first version that did this was. At least this - could be earlier.
@@ -2008,8 +2012,7 @@ class PrintJob:
             if (
                 self.gcode_state == "PREPARE"
                 and old_gcode_file_prepare_percent > 0
-                and old_gcode_file_prepare_percent
-                != self._gcode_file_prepare_percent
+                and old_gcode_file_prepare_percent != self._gcode_file_prepare_percent
                 and self._gcode_file_prepare_percent >= 99
             ):
                 # P1 sometimes only gets to 99% download and never reaches 100% so we treat 99% as complete.
@@ -2514,7 +2517,6 @@ class PrintJob:
             _printable_objects = {}
             filament_slots = self._filament_slot_indexes()
             filament_count = len(filament_slots)
-            plate_filament_count = len(plate.findall("filament"))
 
             # Reset filament data
             self._ams_print_weights = {}
@@ -2557,7 +2559,6 @@ class PrintJob:
 
                         # Zero-index the filament ID
                         filament_index = int(metadata.get("id")) - 1
-                        log_label = "External spool"
 
                         # Filament count should be greater than the zero-indexed filament ID
                         if filament_count > filament_index:
@@ -2577,12 +2578,6 @@ class PrintJob:
                                     self._ams_print_lengths.get(ams_index, 0.0)
                                     + float(metadata.get("used_m"))
                                 )
-                                log_label = ams_name
-                        elif plate_filament_count > 0:
-                            # Multi filament print but the AMS mapping is unknown
-                            # The data is only sent in the mqtt payload once and isn't part of the 'full' data so the integration must be
-                            # live and listening to capture it.
-                            log_label = "AMS Tray unknown"
 
                         # Increase the total print length
                         print_length += float(metadata.get("used_m"))
