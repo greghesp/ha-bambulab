@@ -292,6 +292,65 @@ class CloudTaskIdentityTest(unittest.TestCase):
 
         self.assertEqual(4.44, self.job.print_weight)
 
+    # _clear_model_data clears, and the cloud task only adds: a stale cloud reply must not
+    # wipe figures the printer's own 3mf has already provided.
+
+    def test_a_failed_cloud_lookup_keeps_the_3mf_figures(self):
+        """A local print with no task must go from 12.5 g to 0 only if nothing else has figures."""
+        self.client.ftp_enabled = True
+        self.job._print_type = "local"
+        self.job.print_weight = 12.5
+        self.job.print_length = 800.0
+        self.job._ams_print_weights[2] = 12.5
+        self.client._device.cover_image.set_image.reset_mock()
+
+        self.job._apply_cloud_task(None)
+
+        self.assertEqual(12.5, self.job.print_weight)
+        self.assertEqual(800.0, self.job.print_length)
+        self.assertEqual({2: 12.5}, self.job._ams_print_weights)
+        self.client._device.cover_image.set_image.assert_not_called()
+
+    def test_a_previous_jobs_task_does_not_empty_the_ams_usage(self):
+        self.client.ftp_enabled = True
+        self.job._print_type = "local"
+        self.job.print_weight = 12.5
+        self.job._ams_print_weights[2] = 12.5
+        self.job._ams_print_lengths[2] = 800.0
+
+        self.job._apply_cloud_task(PREVIOUS)
+
+        self.assertEqual(12.5, self.job.print_weight)
+        self.assertEqual({2: 12.5}, self.job._ams_print_weights)
+        self.assertEqual({2: 800.0}, self.job._ams_print_lengths)
+
+    def test_a_local_print_takes_nothing_from_the_cloud_with_ftp(self):
+        self.client.ftp_enabled = True
+        self.job._print_type = "local"
+
+        self.job._apply_cloud_task(CURRENT)
+
+        self.assertEqual(0, self.job.print_weight)
+        self.assertEqual({}, self.job._ams_print_weights)
+        self.assertEqual("unknown", self.job.print_bed_type)
+        self.cloud.download.assert_not_called()
+        self.client._device.cover_image.set_image.assert_not_called()
+
+    def test_ams_usage_is_replaced_only_when_the_task_has_some(self):
+        self.job._print_type = "cloud"
+        self.job._ams_print_weights[1] = 30.0
+        self.job._ams_print_lengths[1] = 5.0
+
+        # The task has amsDetailMapping, so its usage replaces what the 3mf left.
+        task = dict(CURRENT)
+        task["amsDetailMapping"] = [{"ams": 2, "weight": 24.0}]
+        self.job._apply_cloud_task(task)
+        self.assertEqual({2: 24.0}, self.job._ams_print_weights)
+
+        # A task with amsDetailMapping empty keeps what was there.
+        self.job._apply_cloud_task({**task, "amsDetailMapping": []})
+        self.assertEqual({2: 24.0}, self.job._ams_print_weights)
+
 
 if __name__ == "__main__":
     unittest.main()

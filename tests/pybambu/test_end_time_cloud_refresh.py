@@ -114,14 +114,14 @@ class EndTimeCloudRefreshTest(unittest.TestCase):
         self.assertEqual(started, self.job.start_time)
         self.assertEqual(self.expected_end, self.job.end_time)
 
-    def test_times_are_cleared_when_idle_with_no_cloud_task(self):
+    def test_times_are_kept_when_idle_with_no_cloud_task(self):
         self.job.print_update({"gcode_state": "FINISH"})
         self.cloud.get_tasklist = MagicMock(return_value={"hits": []})
 
         self.job._download_task_data_from_cloud()
 
-        self.assertIsNone(self.job.start_time)
-        self.assertIsNone(self.job.end_time)
+        self.assertIsNotNone(self.job.start_time)
+        self.assertEqual(self.expected_end, self.job.end_time)
 
 
 if __name__ == "__main__":

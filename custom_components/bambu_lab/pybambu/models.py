@@ -2935,79 +2935,61 @@ class PrintJob:
         self._apply_cloud_task(task)
 
     def _apply_cloud_task(self, task: dict | None):
-        self._task_data = task
-        self._ams_print_weights = {}
-        self._ams_print_lengths = {}
-        if self._task_data is None:
+        if self._print_type == "local" and self._client.ftp_enabled:
+            # With a printer connection the printer's 3mf is the authoritative
+            # source: take no figures, cover or bed type from the cloud. Bambu
+            # Cloud's "latest task" can lag behind the active print.
+            LOGGER.debug("Local print with printer connection: skipping cloud task.")
+        elif task is None:
+            # Failure to retrieve a cloud task should not reset print related state.
             LOGGER.debug("No bambu cloud task data found for printer.")
-            self._client._device.cover_image.set_image(None)
-            self.print_weight = 0
-            self.print_length = 0
-            self.print_bed_type = "unknown"
-            # A failed cloud lookup mid-print (an outage) says nothing about the running job's times.
-            if not self._is_printing():
-                self.start_time = None
-                self.end_time = None
         elif self._is_previous_cloud_task(task):
+            # Getting a stale task should not reset current print state.
             LOGGER.debug("Newest bambu cloud task belongs to an earlier print.")
-            self.print_weight = 0
-            self.print_length = 0
         else:
+            self._task_data = task
             LOGGER.debug("Updating bambu cloud task data found for printer.")
-            # For local prints with FTP available, the printer's 3mf is the
-            # authoritative source. Bambu Cloud's "latest task" can lag behind
-            # the active print, and a print started from the printer's own
-            # touchscreen registers no cloud task at all, so the newest one can
-            # belong to an arbitrarily older job.
-            use_cloud_task = not (
-                self._print_type == "local" and self._client.ftp_enabled
-            )
-            url = self._task_data.get("cover", "")
-            if use_cloud_task and url != "":
+            url = task.get("cover", "")
+            if url != "":
                 data = self._client.bambu_cloud.download(url)
                 self._client._device.cover_image.set_image(data)
 
-            self.print_bed_type = self._task_data.get("bedType", self.print_bed_type)
+            self.print_bed_type = task.get("bedType", self.print_bed_type)
 
-            # The cover was already guarded against that staleness. The print
-            # figures need the same guard: filament usage attributed to another
-            # job, and to that job's trays, is silently wrong rather than
-            # visibly missing.
-            if use_cloud_task:
-                self.print_length = (
-                    self._task_data.get("length", self.print_length * 100) / 100
-                )
-                self.print_weight = self._task_data.get("weight", self.print_weight)
-                ams_print_data = self._task_data.get("amsDetailMapping", [])
-                if self.print_weight != 0:
-                    for ams_data in ams_print_data:
-                        index = ams_data["ams"]
-                        weight = ams_data["weight"]
-                        if ams_slot_name(index) is not None:
-                            self._ams_print_weights[index] = weight
-                            self._ams_print_lengths[index] = (
-                                self.print_length * weight / self.print_weight
-                            )
-                        else:
-                            # Common case is this is a machine without an AMS and we get index == 255 (not 254 as might be expected)
-                            # And probably also a machine with an AMS but you did a print from the external spool.
-                            # This could also hit if you have reconfigured your printer and removed an AMS.
-                            LOGGER.debug(
-                                f"AMS tray {index} not found in _ams_print_weights"
-                            )
-                            LOGGER.debug(f"ams_print_data: {ams_print_data}")
+            self.print_length = task.get("length", self.print_length * 100) / 100
+            self.print_weight = task.get("weight", self.print_weight)
+            ams_print_data = task.get("amsDetailMapping", [])
+            if ams_print_data:
+                # The cloud task's usage describes this print, so it replaces the
+                # sparse usage the 3mf may have left, attributed to that job's trays.
+                self._ams_print_weights = {}
+                self._ams_print_lengths = {}
+            if self.print_weight != 0:
+                for ams_data in ams_print_data:
+                    index = ams_data["ams"]
+                    weight = ams_data["weight"]
+                    if ams_slot_name(index) is not None:
+                        self._ams_print_weights[index] = weight
+                        self._ams_print_lengths[index] = (
+                            self.print_length * weight / self.print_weight
+                        )
+                    else:
+                        # Common case is this is a machine without an AMS and we get index == 255 (not 254 as might be expected)
+                        # And probably also a machine with an AMS but you did a print from the external spool.
+                        # This could also hit if you have reconfigured your printer and removed an AMS.
+                        LOGGER.debug(
+                            f"AMS tray {index} not found in _ams_print_weights"
+                        )
+                        LOGGER.debug(f"ams_print_data: {ams_print_data}")
 
-            status = self._task_data["status"]
+            status = task["status"]
             LOGGER.debug(f"CLOUD PRINT STATUS: {status}")
-            # The same staleness guard as the print figures: for a local FTP print the
-            # newest cloud task can be an older job, and its start time would then be
-            # counted as usage hours when this print ends.
-            if status == 4 and use_cloud_task:
+            if status == 4:
                 # If we generate the start time (not X1), then rely more heavily on the cloud task data and
                 # do so uniformly so we always have matched start/end times.
                 # "startTime": "2023-12-21T19:02:16Z"
 
-                cloud_time_str = self._task_data.get("startTime", "")
+                cloud_time_str = task.get("startTime", "")
                 LOGGER.debug(f"CLOUD START TIME1: {self.start_time}")
                 if cloud_time_str != "":
                     cloud_dt = parser.parse(cloud_time_str)
