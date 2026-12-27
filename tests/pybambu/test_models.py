@@ -359,9 +359,9 @@ class TestPrintJob(unittest.TestCase):
         self.print_job.model_cache.refresh_print_cache_async.assert_not_called()
         sleep.assert_not_called()
 
-    def test_update_task_data_never_downloads_from_the_printer(self):
-        """Each update reads the cloud and matches the cache. Matching never
-        refreshes the cache and never touches the printer, cache hit or miss."""
+    def test_update_task_data_requests_a_cache_refresh(self):
+        """Each update reads the cloud, matches the cache, and requests a cache
+        refresh so a file the print was made from can land in the cache."""
         self.client._test_mode = False
         self.client.model_download_enabled = True
         self.print_job._subtask_name = "Current print"
@@ -374,11 +374,14 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._update_task_data()
 
         self.assertEqual(self.print_job._download_task_data_from_cloud.call_count, 2)
-        self.print_job.model_cache.refresh_print_cache_async.assert_not_called()
+        self.assertEqual(
+            self.print_job.model_cache.refresh_print_cache_async.call_count, 2
+        )
         self.assertEqual(self.print_job._apply_model_from_cache.call_count, 2)
 
-    def test_update_task_data_with_cached_model_never_populates(self):
-        """Matching the task to a cached model never populates the cache."""
+    def test_update_task_data_with_cached_model_requests_a_refresh_too(self):
+        """Matching the task to a cached model does not block the refresh: the
+        cache may still be missing other files."""
         self.client._test_mode = False
         self.client.model_download_enabled = True
         self.print_job._subtask_name = "Current print"
@@ -391,7 +394,7 @@ class TestPrintJob(unittest.TestCase):
 
         self.print_job._update_task_data()
 
-        self.print_job.model_cache.refresh_print_cache_async.assert_not_called()
+        self.print_job.model_cache.refresh_print_cache_async.assert_called_once_with()
         self.print_job._apply_model_from_cache.assert_called_once_with()
 
     def test_slice_info_weight_is_a_float(self):

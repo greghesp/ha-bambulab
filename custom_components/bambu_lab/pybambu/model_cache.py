@@ -1158,6 +1158,10 @@ class ModelCache:
         pruned afterwards when it now exceeds the limits. Returns whether a new file was
         downloaded. Runs on its own thread via refresh_print_cache_async(); never on the
         caller's."""
+        if not self._client.model_download_enabled:
+            # Nothing is downloaded when the print cache count is 0.
+            return False
+
         sources = self._remote_media_sources()
         found_new = False
         try:

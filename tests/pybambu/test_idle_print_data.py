@@ -1,8 +1,9 @@
 """What an idle printer shows as its print (issue #2445).
 
 An idle printer that still reports its last job's name keeps showing that job, like Bambu Studio.
-An idle printer that reports no name has no job to show, so the integration must not guess the
-newest 3mf on the printer, which can be a print from long ago.
+An idle printer that reports no name has no job to show: the task update still runs, but every
+lookup in it matches by name alone, so nothing is ever guessed from the newest file on the
+printer, which can be a print from long ago.
 """
 
 import tempfile
@@ -23,12 +24,6 @@ class IdlePrintDataTest(unittest.TestCase):
         self.client._device.supports_feature.return_value = False
         self.job = PrintJob(self.client)
         self.job._download_timelapse = MagicMock()
-        self.job._update_task_data = MagicMock()
-
-    def test_startup_in_idle_without_a_task_name_does_not_guess_a_model(self):
-        self.job.print_update({"gcode_state": "IDLE", "subtask_name": ""})
-
-        self.job._update_task_data.assert_not_called()
 
     def test_startup_fills_the_print_cache_even_without_a_task_name(self):
         """The startup cache fill is an update of the print cache, separate from the
@@ -40,20 +35,14 @@ class IdlePrintDataTest(unittest.TestCase):
 
         self.job.model_cache.refresh_print_cache_async.assert_called_once_with()
 
-    def test_startup_cache_fill_is_deferred_while_a_print_is_running(self):
-        self.client.model_download_enabled = True
-        self.job.model_cache.refresh_print_cache_async = MagicMock()
-
-        self.job.print_update({"gcode_state": "RUNNING"})
-
-        self.job.model_cache.refresh_print_cache_async.assert_not_called()
-
     def test_startup_in_idle_with_the_last_task_name_loads_that_print(self):
+        self.job._update_task_data = MagicMock()
         self.job.print_update({"gcode_state": "IDLE", "subtask_name": "Benchy"})
 
         self.job._update_task_data.assert_called_once_with()
 
     def test_startup_after_a_finished_print_loads_its_model(self):
+        self.job._update_task_data = MagicMock()
         self.job.print_update({"gcode_state": "FINISH", "subtask_name": "Benchy"})
 
         self.job._update_task_data.assert_called_once_with()

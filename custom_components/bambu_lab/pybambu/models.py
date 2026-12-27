@@ -1930,15 +1930,7 @@ class PrintJob:
         # a print from long ago (issue #2445).
         if previous_gcode_state == "unknown" and self.gcode_state != "unknown":
             self._async_restore_active_print_record()
-            if self.gcode_state != "IDLE" or self._subtask_name != "":
-                self._update_task_data()
-            if self._client.model_download_enabled and not self._is_printing():
-                # The startup refresh is an update of the print cache, never part of the
-                # task-name lookup above: it runs even when there is nothing to match, so a
-                # print's 3mf is in the cache before the lookup tries to match it.
-                # A refresh downloads files; it must never run on the caller's
-                # thread, which is Home Assistant's main MQTT payload processor.
-                self.model_cache.refresh_print_cache_async()
+            self._update_task_data()
             self._download_timelapse()
 
         # Generate the end_time from the remaining_time mqtt payload value if present.
@@ -2456,6 +2448,7 @@ class PrintJob:
 
         self._download_task_data_from_cloud()
         self._apply_model_from_cache()
+        self.model_cache.refresh_print_cache_async()
 
     def _clear_model_data(self):
         LOGGER.debug("Clearing model data")

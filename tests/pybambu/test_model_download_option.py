@@ -88,10 +88,21 @@ class PrintStartDownloadTest(unittest.TestCase):
 
         self._start_print(job)
 
-        job.model_cache.refresh_print_cache_async.assert_not_called()
+        # The refresh is still requested, but refresh_print_cache() itself returns
+        # without touching the printer when downloads are turned off.
         # Cloud task data (cover image, weight) is still fetched, and at print
         # start rather than waiting for a download that will never happen.
         job._download_task_data_from_cloud.assert_called()
+
+    def test_refresh_print_cache_returns_without_downloading_when_turned_off(self):
+        """The internal gate: with downloads off the refresh must not reach the
+        printer, even when a task-name update requested it."""
+        job = self._job(model_download_enabled=False)
+        job.model_cache._remote_media_sources = MagicMock(return_value=[])
+
+        self.assertFalse(job.model_cache.refresh_print_cache())
+
+        job.model_cache._remote_media_sources.assert_not_called()
 
     def test_cloud_task_is_still_not_trusted_for_local_prints(self):
         """The newest cloud task can be an older job, so turning the download off
