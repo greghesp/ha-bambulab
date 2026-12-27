@@ -649,17 +649,27 @@ class ModelCache:
         if not cache_dir.is_dir():
             return False
         touched = False
+        extracted = 0
+        extracted_for = 0
         for model_path in cache_dir.rglob("*.3mf"):
             if not model_path.is_file():
                 continue
             if not self._model_assets_up_to_date(model_path):
-                if self._extract_model_sidecars(model_path):
+                count = self._extract_model_sidecars(model_path)
+                if count:
+                    extracted += count
+                    extracted_for += 1
                     touched = True
             # The time check runs on every cached 3mf, not only on a refreshed one:
             # sidecars written by an older version of the integration never went
             # through the sync, and their times must be fixed up too.
             if self._sync_model_sidecar_times(model_path):
                 touched = True
+        if extracted:
+            LOGGER.debug(
+                f"Restored {extracted} missing cache sidecar(s) "
+                f"for {extracted_for} cached model(s)."
+            )
         return touched
 
     @classmethod
@@ -732,16 +742,16 @@ class ModelCache:
         return synced
 
     @classmethod
-    def _extract_model_sidecars(cls, model_path: Path) -> bool:
+    def _extract_model_sidecars(cls, model_path: Path) -> int:
         """Run the full asset extraction for one cached 3mf, writing every sidecar it
         can find, and record what it wrote in the {name}.manifest.
 
         Called when the manifest is missing or from another version: the cover and
         pick images are overwritten from the archive, because a wrong pick image
         may be sitting in the cover sidecar, while every other sidecar already on
-        disk is left alone. Returns whether the manifest was written: the manifest
-        only lands when the archive was read, so a 3mf that can't be opened is
-        retried on later refreshes."""
+        disk is left alone. Returns how many sidecars were written: zero means
+        nothing landed, so the manifest was never written and the 3mf is retried on
+        later refreshes."""
         # Every sidecar has a name in PRINT_CACHE_SIDECARS, so nothing is
         # matched by extension: each entry with an archive pattern is extracted
         # from exactly the entry its pattern names, and the entries without one -
@@ -757,7 +767,7 @@ class ModelCache:
             (path for path in paths if path.name.endswith(".pick.png")),
             None,
         )
-        written = False
+        written = 0
 
         def write(entry_name: str, target: Path) -> None:
             nonlocal written
@@ -766,8 +776,7 @@ class ModelCache:
                 open(target, "wb") as out,
             ):
                 shutil.copyfileobj(entry, out)
-            written = True
-            LOGGER.debug(f"Restored missing cache sidecar: {target}")
+            written += 1
 
         try:
             with ZipFile(model_path) as archive:
