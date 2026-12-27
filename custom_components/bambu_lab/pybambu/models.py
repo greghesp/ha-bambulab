@@ -437,9 +437,7 @@ class Device:
                 h2_printers | h3_printers | p2_printers | p3_printers | x2_printers
             )
         elif feature == Features.USE_TCP6000:
-            return not model in (
-                a1_printers | p1_printers
-            )
+            return model not in (a1_printers | p1_printers)
         elif feature == Features.HYBRID_MODE_BLOCKS_CONTROL:
             if model in p1_printers:
                 # Not sure what the first version that did this was. At least this - could be earlier.
