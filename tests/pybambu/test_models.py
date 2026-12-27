@@ -302,36 +302,6 @@ class TestPrintJob(unittest.TestCase):
         self.client.bambu_cloud.download.assert_not_called()
         self.client._device.cover_image.set_image.assert_not_called()
 
-    def test_active_cover_loads_from_current_gcode_metadata_path(self):
-        """The active plate thumbnail can be loaded without finding the full 3mf."""
-        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
-        self.print_job.plate_idx = 1
-
-        source = MagicMock()
-        source.name = "tcp6000"
-
-        with tempfile.TemporaryDirectory() as temp_dir:
-            self.client.cache_path = temp_dir
-
-            def download_cover(
-                _source, remote_file, local_path, progress_callback=None
-            ):
-                self.assertEqual(remote_file.path, "/data/Metadata/plate_1.png")
-                Path(local_path).parent.mkdir(parents=True, exist_ok=True)
-                Path(local_path).write_bytes(b"active-cover")
-                return len(b"active-cover")
-
-            self.print_job._download_remote_file_atomic = MagicMock(
-                side_effect=download_cover
-            )
-
-            result = self.print_job._try_active_cover_from_printer([source])
-
-        self.assertTrue(result)
-        self.client._device.cover_image.set_image.assert_called_once_with(
-            b"active-cover"
-        )
-
     @staticmethod
     def _pick_png_with_object_1() -> bytes:
         """A pick image where identify_id 1 is drawn as the colour (r=1, g=0, b=0)."""
@@ -340,110 +310,6 @@ class TestPrintJob(unittest.TestCase):
         pick_buf = io.BytesIO()
         pick.save(pick_buf, format="PNG")
         return pick_buf.getvalue()
-
-    def _tcp6000_metadata_download(self, remote_files: dict):
-        """Fake _download_remote_file_atomic that serves remote_files by path, failing others."""
-        requested = []
-
-        def download(_source, remote_file, local_path, progress_callback=None):
-            requested.append(remote_file.path)
-            if remote_file.path not in remote_files:
-                raise FileNotFoundError(remote_file.path)
-            Path(local_path).parent.mkdir(parents=True, exist_ok=True)
-            Path(local_path).write_bytes(remote_files[remote_file.path])
-            return len(remote_files[remote_file.path])
-
-        return download, requested
-
-    def test_active_metadata_loads_pick_image_over_tcp6000(self):
-        """With no 3mf, the pick image and objects come from the active Metadata dir (#2175)."""
-        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
-        self.print_job.plate_idx = 1
-        self.print_job.ams_mapping = []
-        pick_bytes = self._pick_png_with_object_1()
-
-        source = MagicMock()
-        source.name = Tcp6000MediaSource.name
-
-        with tempfile.TemporaryDirectory() as temp_dir:
-            self.client.cache_path = temp_dir
-            download, requested = self._tcp6000_metadata_download(
-                {
-                    "/data/Metadata/slice_info.config": (
-                        b'<config><plate><metadata key="index" value="1" />'
-                        b'<object identify_id="1" name="Cube" skipped="false" />'
-                        b'<object identify_id="2" name="Hidden" skipped="false" />'
-                        b"</plate></config>"
-                    ),
-                    "/data/Metadata/pick_1.png": pick_bytes,
-                }
-            )
-            self.print_job._download_remote_file_atomic = MagicMock(
-                side_effect=download
-            )
-
-            result = self.print_job._try_active_metadata_from_printer([source])
-
-        self.assertTrue(result)
-        self.client._device.pick_image.set_image.assert_called_with(pick_bytes)
-        self.assertEqual(self.print_job.get_printable_objects, {"1": "Cube"})
-        self.assertIn("/data/Metadata/pick_1.png", requested)
-
-    def test_active_metadata_sets_pick_image_without_slice_info(self):
-        """The pick image is still shown when slice_info.config cannot be read."""
-        self.print_job.gcode_file = "/data/Metadata/plate_2.gcode"
-        self.print_job.plate_idx = 2
-        pick_bytes = self._pick_png_with_object_1()
-
-        source = MagicMock()
-        source.name = Tcp6000MediaSource.name
-
-        with tempfile.TemporaryDirectory() as temp_dir:
-            self.client.cache_path = temp_dir
-            download, _ = self._tcp6000_metadata_download(
-                {
-                    "/data/Metadata/pick_2.png": pick_bytes,
-                }
-            )
-            self.print_job._download_remote_file_atomic = MagicMock(
-                side_effect=download
-            )
-
-            result = self.print_job._try_active_metadata_from_printer([source])
-
-        self.assertTrue(result)
-        self.client._device.pick_image.set_image.assert_called_with(pick_bytes)
-
-    def test_active_metadata_skips_without_tcp6000_source(self):
-        """Only the TCP 6000 source can reach the printer's Metadata RAM drive."""
-        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
-        self.print_job.plate_idx = 1
-        source = MagicMock()
-        source.name = Ftps990MediaSource.name
-        self.print_job._download_remote_file_atomic = MagicMock()
-
-        self.assertFalse(self.print_job._try_active_metadata_from_printer([source]))
-        self.print_job._download_remote_file_atomic.assert_not_called()
-
-    def test_worker_falls_back_to_active_metadata_when_no_3mf(self):
-        """P2S: no 3mf and no FTPS Metadata dir, but TCP 6000 still provides the pick image."""
-        self.client._device.supports_feature.return_value = True
-        self.print_job._subtask_name = "Current print"
-        self.print_job.prune_print_history_files = MagicMock()
-        sources = [MagicMock()]
-        self.print_job._remote_media_sources = MagicMock(return_value=sources)
-        self.print_job._try_active_cover_from_printer = MagicMock(return_value=True)
-        self.print_job._find_cached_model = MagicMock(return_value=None)
-        self.print_job._try_active_metadata_from_printer = MagicMock(return_value=True)
-        close_sources = MagicMock()
-        self.print_job._close_remote_media_sources = close_sources
-
-        self.assertTrue(self.print_job._apply_model_from_cache())
-        self.print_job._try_active_metadata_from_printer.assert_called_once_with(
-            sources
-        )
-        # The TCP 6000 sources must still be open when the metadata fallback runs.
-        close_sources.assert_called_once_with(sources)
 
     def test_ftp_cover_uses_active_mqtt_plate(self):
         """The active MQTT plate wins when archive metadata points elsewhere."""
@@ -468,10 +334,7 @@ class TestPrintJob(unittest.TestCase):
                     "Metadata/plate_4.json", '{"bed_type": "textured_plate"}'
                 )
 
-            sources = [MagicMock()]
-            self.print_job._remote_media_sources = MagicMock(return_value=sources)
             self.print_job._find_cached_model = MagicMock(return_value=model_path)
-            self.print_job._close_remote_media_sources = MagicMock()
 
             result = self.print_job._apply_model_from_cache()
 
@@ -480,43 +343,20 @@ class TestPrintJob(unittest.TestCase):
             b"active-plate-cover"
         )
 
-    def test_active_cover_is_read_once_when_no_3mf_is_cached(self):
-        """X1C media that is not ready is picked up by a later update, not a retry loop."""
-        self.client._device.supports_feature.return_value = False
-        self.print_job._subtask_name = "Current print"
-        self.print_job.gcode_file = "/data/Current/plate.gcode.3mf"
-        sources = [MagicMock()]
-        self.print_job._remote_media_sources = MagicMock(return_value=sources)
-        self.print_job._find_cached_model = MagicMock(return_value=None)
-        self.print_job._close_remote_media_sources = MagicMock()
-        self.print_job._try_active_cover_from_printer = MagicMock(return_value=True)
-
-        with patch("pybambu.models.time.sleep") as sleep:
-            self.assertFalse(self.print_job._apply_model_from_cache())
-
-        self.print_job._try_active_cover_from_printer.assert_called_once_with(sources)
-        sleep.assert_not_called()
-
     def test_no_task_name_does_not_trigger_the_model_download(self):
         """An idle printer with no task name has no print to look up: nothing is
         triggered for it and no model download runs."""
         self.client._device.supports_feature.return_value = False
         self.print_job._subtask_name = ""
         self.print_job.gcode_file = ""
-        sources = [MagicMock()]
-        self.print_job._remote_media_sources = MagicMock(return_value=sources)
-        self.print_job._find_cached_model = MagicMock(return_value=None)
-        self.print_job._try_active_cover_from_printer = MagicMock(return_value=False)
-        self.print_job._close_remote_media_sources = MagicMock()
-        self.print_job._try_active_metadata_from_printer = MagicMock(return_value=False)
+        self.print_job.model_cache.refresh_print_cache_async = MagicMock()
+        self.print_job.model_cache._find_cached_model = MagicMock(return_value=None)
 
         with patch("pybambu.models.time.sleep") as sleep:
             self.assertFalse(self.print_job._apply_model_from_cache())
 
-        # With no print to look up, the printer is never contacted.
-        self.print_job._remote_media_sources.assert_not_called()
-        self.print_job._try_active_cover_from_printer.assert_not_called()
-        self.print_job._try_active_metadata_from_printer.assert_not_called()
+        # Matching never downloads: only the cache is consulted.
+        self.print_job.model_cache.refresh_print_cache_async.assert_not_called()
         sleep.assert_not_called()
 
     def test_update_task_data_never_downloads_from_the_printer(self):
@@ -578,9 +418,7 @@ class TestPrintJob(unittest.TestCase):
                     "Metadata/plate_1.json", '{"bed_type": "textured_plate"}'
                 )
 
-            self.print_job._remote_media_sources = MagicMock(return_value=[MagicMock()])
             self.print_job._find_cached_model = MagicMock(return_value=model_path)
-            self.print_job._close_remote_media_sources = MagicMock()
 
             self.assertTrue(self.print_job._apply_model_from_cache())
 
@@ -620,9 +458,7 @@ class TestPrintJob(unittest.TestCase):
                     "Metadata/plate_1.json", '{"bed_type": "textured_plate"}'
                 )
 
-            self.print_job._remote_media_sources = MagicMock(return_value=[MagicMock()])
             self.print_job._find_cached_model = MagicMock(return_value=model_path)
-            self.print_job._close_remote_media_sources = MagicMock()
 
             with patch("pybambu.models.LOGGER") as logger:
                 self.assertTrue(self.print_job._apply_model_from_cache())
@@ -673,9 +509,7 @@ class TestPrintJob(unittest.TestCase):
                         f"Metadata/plate_{plate}.png", f"plate-{plate}-cover".encode()
                     )
 
-            self.print_job._remote_media_sources = MagicMock(return_value=[MagicMock()])
             self.print_job._find_cached_model = MagicMock(return_value=model_path)
-            self.print_job._close_remote_media_sources = MagicMock()
 
             self.assertTrue(self.print_job._apply_model_from_cache())
 
@@ -1126,7 +960,7 @@ class TestPrintJob(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as cache_dir:
             self.client.cache_path = cache_dir
-            self.print_job._download_remote_file_atomic = MagicMock(
+            self.print_job.model_cache._download_remote_file_atomic = MagicMock(
                 side_effect=OSError("connection reset")
             )
 
@@ -1207,7 +1041,9 @@ class TestPrintJob(unittest.TestCase):
         self.print_job.gcode_file = ""
         ftps_source = MagicMock()
         ftps_source.name = Ftps990MediaSource.name
-        self.print_job._collect_remote_files = MagicMock(return_value=[newest, older])
+        self.print_job.model_cache._collect_remote_files = MagicMock(
+            return_value=[newest, older]
+        )
         self.print_job.model_cache._download_model_file_from_remote = MagicMock(
             return_value="/cache/prints/newest.3mf"
         )
@@ -1325,7 +1161,9 @@ class TestPrintJob(unittest.TestCase):
         self.print_job.gcode_file = ""
         ftps_source = MagicMock()
         ftps_source.name = Ftps990MediaSource.name
-        self.print_job._collect_remote_files = MagicMock(return_value=[newest])
+        self.print_job.model_cache._collect_remote_files = MagicMock(
+            return_value=[newest]
+        )
         self.print_job.model_cache._download_model_file_from_remote = MagicMock(
             return_value="/cache/prints/newest.3mf"
         )
@@ -1342,8 +1180,10 @@ class TestPrintJob(unittest.TestCase):
         self.client._device.supports_feature.return_value = True
         self.print_job.prune_print_history_files = MagicMock()
         sources = [MagicMock()]
-        self.print_job._remote_media_sources = MagicMock(return_value=sources)
-        self.print_job._close_remote_media_sources = MagicMock()
+        self.print_job.model_cache._remote_media_sources = MagicMock(
+            return_value=sources
+        )
+        self.print_job.model_cache._close_remote_media_sources = MagicMock()
         self.print_job._find_cached_model = MagicMock(
             return_value="/cache/prints/dragon.gcode.3mf"
         )

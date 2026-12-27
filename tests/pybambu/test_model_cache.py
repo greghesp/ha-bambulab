@@ -476,7 +476,13 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         and the task match is not re-run."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         (model_path.parent / "2147-Cube.gcode.manifest").write_text(
-            json.dumps({"version": 1, "assets": []})
+            json.dumps(
+                {
+                    "version": 1,
+                    "assets": [],
+                    "model_mtime": model_path.stat().st_mtime,
+                }
+            )
         )
 
         self.cache.refresh_print_cache()

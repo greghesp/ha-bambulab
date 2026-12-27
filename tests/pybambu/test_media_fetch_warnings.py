@@ -51,7 +51,7 @@ class TestCollectRemoteFilesWarnings(unittest.TestCase):
         ]
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            files = self.print_job._collect_remote_files(
+            files = self.print_job.model_cache._collect_remote_files(
                 sources, media_type="timelapse", extensions=[".mp4"]
             )
 
@@ -67,16 +67,16 @@ class TestCollectRemoteFilesWarnings(unittest.TestCase):
         failing = [_source("ftps", error=OSError("No route to host"))]
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            self.print_job._collect_remote_files(
+            self.print_job.model_cache._collect_remote_files(
                 failing, media_type="model", extensions=[".3mf"]
             )
-            self.print_job._collect_remote_files(
+            self.print_job.model_cache._collect_remote_files(
                 failing, media_type="timelapse", extensions=[".mp4"]
             )
         self.assertEqual(len(_warnings(logs)), 1)
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            self.print_job._collect_remote_files(
+            self.print_job.model_cache._collect_remote_files(
                 [_source("ftps")], media_type="model", extensions=[".3mf"]
             )
         self.assertTrue(
@@ -87,7 +87,7 @@ class TestCollectRemoteFilesWarnings(unittest.TestCase):
         )
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            self.print_job._collect_remote_files(
+            self.print_job.model_cache._collect_remote_files(
                 failing, media_type="model", extensions=[".3mf"]
             )
         self.assertEqual(len(_warnings(logs)), 1)
@@ -99,7 +99,7 @@ class TestCollectRemoteFilesWarnings(unittest.TestCase):
         ]
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            self.print_job._collect_remote_files(
+            self.print_job.model_cache._collect_remote_files(
                 sources, media_type="model", extensions=[".3mf"]
             )
 
@@ -107,7 +107,7 @@ class TestCollectRemoteFilesWarnings(unittest.TestCase):
 
     def test_no_warning_without_sources(self):
         with self.assertNoLogs(LOGGER_NAME, level="WARNING"):
-            self.print_job._collect_remote_files(
+            self.print_job.model_cache._collect_remote_files(
                 [], media_type="model", extensions=[".3mf"]
             )
 

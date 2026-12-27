@@ -65,7 +65,7 @@ class TestLastTimelapse(unittest.TestCase):
 
         self.print_job._async_download_timelapse()
 
-        expected = self.print_job._timelapse_cache_path(remote)
+        expected = self.print_job.model_cache._timelapse_cache_path(remote)
         self.assertEqual(self.print_job.last_timelapse_path, str(expected))
         self.assertTrue(expected.exists())
         self.assertIn("event_timelapse_downloaded", self._callbacks())
@@ -109,7 +109,7 @@ class TestLastTimelapse(unittest.TestCase):
 
     def test_cached_file_still_records_path(self):
         remote = _remote_file()
-        local = self.print_job._timelapse_cache_path(remote)
+        local = self.print_job.model_cache._timelapse_cache_path(remote)
         self._write_local(None, remote, local)
         self.print_job.model_cache._collect_remote_files = MagicMock(
             return_value=[remote]

@@ -262,28 +262,22 @@ class CloudTaskIdentityTest(unittest.TestCase):
 
         self.assertEqual(24.0, self.job.print_weight)
 
-    def test_weight_is_filled_in_when_the_printer_has_the_cover_but_no_matching_3mf(
-        self,
-    ):
-        """The P2S case: the active cover loads over TCP 6000, so model loading isn't retried."""
+    def test_weight_is_filled_in_when_the_3mf_is_not_cached(self):
+        """The P2S case: the cache miss leaves the printer figures for the cloud task."""
         self.client.ftp_enabled = True
         self.client.model_download_enabled = True
         self.client._device.supports_feature.return_value = True
-        self.job._remote_media_sources = MagicMock(return_value=[])
-        self.job._try_active_cover_from_printer = MagicMock(return_value=True)
         self.job.model_cache._find_cached_model = MagicMock(return_value=None)
         self.job.model_cache._attempt_remote_model_download = MagicMock(
             return_value=None
         )
         self.job.model_cache._apply_model_from_cache = MagicMock(return_value=False)
-        self.job._try_active_metadata_from_printer = MagicMock(return_value=False)
         self.job.prune_print_history_files = MagicMock()
         self._start_print()
         self._set_tasks(CURRENT, PREVIOUS)
 
         self._wait(CLOUD_TASK_RETRY_DELAYS[0])
 
-        self.job._try_active_cover_from_printer.assert_called()
         self.assertEqual(24.0, self.job.print_weight)
 
     def test_unfinished_newest_task_is_still_used_when_the_job_has_no_cloud_id(self):

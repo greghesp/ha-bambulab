@@ -79,12 +79,6 @@ from .const import (
     TempEnum,
 )
 from .filament_colors import get_filament_color_name
-from .media_sources import (
-    ProgressCallback,
-    RemoteMediaFile,
-    RemoteMediaSource,
-    Tcp6000MediaSource,
-)
 from .model_cache import (
     FILENAME_ILLEGAL_CHARS,
     ModelCache,
@@ -2364,84 +2358,10 @@ class PrintJob:
             f"Restored AMS mapping {self.ams_mapping} for '{self._subtask_name}' after restart"
         )
 
-    # Everything below talks to the printer to fill the caches. That logic belongs to
-    # ModelCache; these delegators keep it reachable through PrintJob, where the
-    # metadata lookups and the tests reach it.
-    def _remote_media_sources(self) -> list[RemoteMediaSource]:
-        return self.model_cache._remote_media_sources()
-
-    def _close_remote_media_sources(self, sources: list[RemoteMediaSource]) -> None:
-        self.model_cache._close_remote_media_sources(sources)
-
-    def _collect_remote_files(
-        self,
-        sources: list[RemoteMediaSource],
-        media_type: str,
-        extensions: list[str],
-        ftps_search_paths: list[str] | None = None,
-    ) -> list[RemoteMediaFile]:
-        return self.model_cache._collect_remote_files(
-            sources,
-            media_type=media_type,
-            extensions=extensions,
-            ftps_search_paths=ftps_search_paths,
-        )
-
-    def _report_media_reachability(
-        self, media_type: str, sources: list[RemoteMediaSource], errors: list[str]
-    ) -> None:
-        self.model_cache._report_media_reachability(media_type, sources, errors)
-
-    def _download_remote_file_atomic(
-        self,
-        source: RemoteMediaSource,
-        remote_file: RemoteMediaFile,
-        final_path: Path,
-        progress_callback: ProgressCallback | None = None,
-    ) -> int:
-        return self.model_cache._download_remote_file_atomic(
-            source,
-            remote_file,
-            final_path,
-            progress_callback=progress_callback,
-        )
-
-    def _same_remote_media_file(
-        self, left: RemoteMediaFile, right: RemoteMediaFile
-    ) -> bool:
-        return self.model_cache._same_remote_media_file(left, right)
-
-    def _remote_file_aliases(
-        self,
-        remote_files: list[RemoteMediaFile],
-        selected: RemoteMediaFile,
-    ) -> list[RemoteMediaFile]:
-        return self.model_cache._remote_file_aliases(remote_files, selected)
-
-    def _remote_file_is_stable(
-        self,
-        source: RemoteMediaSource,
-        remote_file: RemoteMediaFile,
-        media_type: str,
-        extensions: list[str],
-        ftps_search_paths: list[str] | None = None,
-        wait_seconds: float = 1.0,
-    ) -> bool:
-        return self.model_cache._remote_file_is_stable(
-            source,
-            remote_file,
-            media_type=media_type,
-            extensions=extensions,
-            ftps_search_paths=ftps_search_paths,
-            wait_seconds=wait_seconds,
-        )
-
+    # Cache lookups only. Everything that pulls files off the printer lives in
+    # ModelCache; these keep the match-by-name surface the coordinator reaches.
     def _model_filenames_to_try(self) -> list[str]:
         return self.model_cache._model_filenames_to_try()
-
-    def _cached_model_file(self, remote_file: RemoteMediaFile) -> str | None:
-        """The local copy of a printer 3mf, if the print cache already holds it. Never downloads."""
-        return self.model_cache._cached_model_file(remote_file)
 
     def _find_cached_model(self) -> str | None:
         """The cached file the active print was made from, by file name alone."""
@@ -2526,19 +2446,6 @@ class PrintJob:
         """Delete every cached timelapse video and thumbnail, ignoring timelapse_cache_count."""
         self.model_cache.clear_timelapse_files()
 
-    def _timelapse_cache_path(self, remote_file: RemoteMediaFile) -> Path:
-        return self.model_cache._timelapse_cache_path(remote_file)
-
-    def _download_timelapse_thumbnail(
-        self,
-        source: RemoteMediaSource,
-        remote_file: RemoteMediaFile,
-        local_file_path: Path,
-    ) -> None:
-        self.model_cache._download_timelapse_thumbnail(
-            source, remote_file, local_file_path
-        )
-
     def _download_timelapse(self):
         self.model_cache._download_timelapse()
 
@@ -2578,43 +2485,6 @@ class PrintJob:
         self._client._device.pick_image.set_image(None)
         self._printable_objects = {}
 
-    def _try_active_cover_from_printer(self, sources: list[RemoteMediaSource]) -> bool:
-        """Load the active print's plate thumbnail directly from the printer."""
-        if not self.gcode_file or not self.plate_idx:
-            return False
-
-        metadata_dir = self.gcode_file.replace("\\", "/").rsplit("/", 1)[0]
-        cover_path = f"{metadata_dir}/plate_{self.plate_idx}.png"
-
-        for source in sources:
-            if source.name != Tcp6000MediaSource.name:
-                continue
-
-            remote_file = RemoteMediaFile(
-                name=os.path.basename(cover_path),
-                path=cover_path,
-                size=0,
-                media_type="model",
-                source=source.name,
-                storage="",
-            )
-            local_path = Path(self._client.cache_path) / "prints" / "active-cover.png"
-
-            try:
-                self._download_remote_file_atomic(source, remote_file, local_path)
-                data = local_path.read_bytes()
-                if data:
-                    self._client._device.cover_image.set_image(data)
-                    LOGGER.debug(f"Loaded active cover directly from {cover_path}")
-                    return True
-            except Exception as e:
-                LOGGER.debug(
-                    f"Direct active cover lookup failed for {cover_path}: "
-                    f"{type(e)} Args: {e}"
-                )
-
-        return False
-
     @staticmethod
     def _pick_image_names(*plates) -> list[str]:
         """Pick image filenames to look for, in order, ending with the single-plate pick_1.png."""
@@ -2623,89 +2493,6 @@ class PrintJob:
             if plate and f"pick_{plate}.png" not in names:
                 names.append(f"pick_{plate}.png")
         return names
-
-    def _read_active_metadata_file(
-        self, source: RemoteMediaSource, remote_path: str
-    ) -> bytes | None:
-        """Read one file from the active print's Metadata directory over TCP 6000."""
-        remote_file = RemoteMediaFile(
-            name=os.path.basename(remote_path),
-            path=remote_path,
-            size=0,
-            media_type="model",
-            source=source.name,
-            storage="",
-        )
-        local_path = (
-            Path(self._client.cache_path) / "prints" / f"active-{remote_file.name}"
-        )
-        try:
-            self._download_remote_file_atomic(source, remote_file, local_path)
-            return local_path.read_bytes() or None
-        except Exception as e:
-            LOGGER.debug(
-                f"Direct active metadata lookup failed for {remote_path}: {type(e)} Args: {e}"
-            )
-            return None
-
-    def _try_active_metadata_from_printer(
-        self, sources: list[RemoteMediaSource]
-    ) -> bool:
-        """Load the active print's pick image and slice info directly from the printer.
-
-        The P2S (like the X1/H2) keeps the running job's Metadata on a RAM drive that FTPS
-        can't see, so when no 3mf is found this is the only way to get the pick image.
-        """
-        if not self.gcode_file or not self.plate_idx:
-            return False
-
-        metadata_dir = self.gcode_file.replace("\\", "/").rsplit("/", 1)[0]
-        for source in sources:
-            if source.name != Tcp6000MediaSource.name:
-                continue
-
-            pick_image_bytes = None
-            for pick_name in self._pick_image_names(str(self.plate_idx)):
-                pick_image_bytes = self._read_active_metadata_file(
-                    source, f"{metadata_dir}/{pick_name}"
-                )
-                if pick_image_bytes:
-                    break
-
-            slice_info_bytes = self._read_active_metadata_file(
-                source, f"{metadata_dir}/slice_info.config"
-            )
-            if slice_info_bytes:
-                project_settings_bytes = self._read_active_metadata_file(
-                    source, f"{metadata_dir}/project_settings.config"
-                )
-                if project_settings_bytes:
-                    try:
-                        self._client.slicer_settings.learned.learn_from_project_settings(
-                            project_settings_bytes
-                        )
-                    except Exception as e:
-                        LOGGER.debug(
-                            f"Failed to learn custom filaments from project_settings.config: {e}"
-                        )
-                plate_json_bytes = self._read_active_metadata_file(
-                    source, f"{metadata_dir}/plate_{self.plate_idx}.json"
-                )
-                if self._parse_and_apply_model_metadata(
-                    slice_info_bytes=slice_info_bytes,
-                    plate_json_bytes=plate_json_bytes,
-                    pick_image_bytes=pick_image_bytes,
-                ):
-                    LOGGER.debug(f"Loaded active metadata directly from {metadata_dir}")
-                    return True
-
-            if pick_image_bytes:
-                # No usable slice info, so objects can't be named, but the image itself is still useful.
-                self._client._device.pick_image.set_image(pick_image_bytes)
-                LOGGER.debug(f"Loaded active pick image directly from {metadata_dir}")
-                return True
-
-        return False
 
     def _parse_and_apply_model_metadata(
         self,
@@ -2877,27 +2664,8 @@ class PrintJob:
         job's file from the printer is a cache population (see ModelCache), which
         calls back here when it lands a new file."""
         model_file_path = self._find_cached_model()
-        sources = []
-        # A printer that reports no task name and no 3mf has no print to look up, so
-        # nothing is triggered for it.
-        active_print = self._subtask_name != "" or self.gcode_file.endswith(".3mf")
-        try:
-            if model_file_path is None and active_print:
-                # The active plate cover and the job's own Metadata directory are read
-                # straight from the printer; only the model file itself comes from the
-                # cache.
-                sources = self._remote_media_sources()
-                self._try_active_cover_from_printer(sources)
-                # The active job's Metadata over TCP 6000, which can be the pick image
-                # alone. This needs the sources still open.
-                if self._try_active_metadata_from_printer(sources):
-                    self.prune_print_history_files()
-                    return True
-        finally:
-            self._close_remote_media_sources(sources)
-
         if model_file_path is None:
-            LOGGER.debug("No cached model and no active metadata available.")
+            LOGGER.debug("No cached model for the active print.")
             self._log_cloud_task_hint()
             self.prune_print_history_files()
             return False

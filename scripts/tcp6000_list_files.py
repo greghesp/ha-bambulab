@@ -23,7 +23,7 @@ import ssl
 import struct
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 MAGIC_LOGIN = 0x0101013F
@@ -369,7 +369,7 @@ def _format_size(size: Any) -> str:
         return "?"
     try:
         size = int(size)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return str(size)
     if size < 1024:
         return f"{size} B"
@@ -387,9 +387,9 @@ def _format_time(item: dict[str, Any]) -> str:
     ts = item.get("time")
     if ts:
         try:
-            dt = datetime.fromtimestamp(int(ts), tz=timezone.utc)
+            dt = datetime.fromtimestamp(int(ts), tz=UTC)
             return dt.strftime("%Y-%m-%d %H:%M:%S")
-        except (TypeError, ValueError, OSError):
+        except TypeError, ValueError, OSError:
             pass
     # Try date string
     date_val = item.get("date")
@@ -460,7 +460,9 @@ def main() -> int:
             ability = lister.media_ability()
             print(f"Media ability storages: {ability}")
         except Exception as e:
-            print(f"Media ability probe failed ({e}); listing with no storage parameter")
+            print(
+                f"Media ability probe failed ({e}); listing with no storage parameter"
+            )
             ability = [""]
 
         # Try all storage × type combinations and merge everything.
@@ -473,7 +475,9 @@ def main() -> int:
                 try:
                     files = list_storage_files(lister, storage, [media_type])
                 except Exception as e:
-                    print(f"  storage={storage!r} type={media_type!r}: {type(e).__name__}: {e}")
+                    print(
+                        f"  storage={storage!r} type={media_type!r}: {type(e).__name__}: {e}"
+                    )
                     continue
                 for path in sorted(files):
                     if path in seen_paths:
