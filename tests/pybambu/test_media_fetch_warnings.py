@@ -144,7 +144,7 @@ class TestTimelapseDownloadWarning(unittest.TestCase):
         warnings = _warnings(logs)
         self.assertEqual(len(warnings), 1)
         self.assertIn("Permission denied", warnings[0].getMessage())
-        self.assertIsNone(self.print_job.last_timelapse_path)
+        self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
 
     def test_no_warning_when_timelapse_download_succeeds(self):
         def write(source, remote_file, local_path, progress_callback=None):

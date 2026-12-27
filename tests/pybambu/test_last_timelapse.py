@@ -52,7 +52,7 @@ class TestLastTimelapse(unittest.TestCase):
         return [c.args[0] for c in self.client.callback.call_args_list]
 
     def test_last_timelapse_is_none_before_any_download(self):
-        self.assertIsNone(self.print_job.last_timelapse_path)
+        self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
 
     def test_download_records_path_and_fires_event(self):
         remote = _remote_file()
@@ -63,7 +63,7 @@ class TestLastTimelapse(unittest.TestCase):
         self.print_job._async_download_timelapse()
 
         expected = self.print_job.model_cache._timelapse_cache_path(remote)
-        self.assertEqual(self.print_job.last_timelapse_path, str(expected))
+        self.assertEqual(self.print_job.model_cache.last_timelapse_path, str(expected))
         self.assertTrue(expected.exists())
         self.assertIn("event_timelapse_downloaded", self._callbacks())
 
@@ -115,7 +115,7 @@ class TestLastTimelapse(unittest.TestCase):
         self.print_job._async_download_timelapse()
 
         self.print_job.model_cache._download_remote_file_atomic.assert_not_called()
-        self.assertEqual(self.print_job.last_timelapse_path, str(local))
+        self.assertEqual(self.print_job.model_cache.last_timelapse_path, str(local))
         self.assertIn("event_timelapse_downloaded", self._callbacks())
 
     def test_no_candidates_leaves_path_unset_and_fires_no_event(self):
@@ -123,7 +123,7 @@ class TestLastTimelapse(unittest.TestCase):
 
         self.print_job._async_download_timelapse()
 
-        self.assertIsNone(self.print_job.last_timelapse_path)
+        self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
         self.assertNotIn("event_timelapse_downloaded", self._callbacks())
 
     def test_failed_download_fires_no_event(self):
@@ -136,7 +136,7 @@ class TestLastTimelapse(unittest.TestCase):
 
         self.print_job._async_download_timelapse()
 
-        self.assertIsNone(self.print_job.last_timelapse_path)
+        self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
         self.assertNotIn("event_timelapse_downloaded", self._callbacks())
 
     def test_prune_restores_newest_cached_timelapse(self):
@@ -151,16 +151,16 @@ class TestLastTimelapse(unittest.TestCase):
 
         self.print_job.prune_timelapse_files()
 
-        self.assertEqual(self.print_job.last_timelapse_path, str(newer))
+        self.assertEqual(self.print_job.model_cache.last_timelapse_path, str(newer))
 
     def test_prune_clears_path_when_file_is_gone(self):
-        self.print_job.last_timelapse_path = str(
+        self.print_job.model_cache.last_timelapse_path = str(
             self.cache / "timelapse" / "missing.mp4"
         )
 
         self.print_job.prune_timelapse_files()
 
-        self.assertIsNone(self.print_job.last_timelapse_path)
+        self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
 
 
 if __name__ == "__main__":

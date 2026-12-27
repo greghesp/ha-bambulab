@@ -128,14 +128,12 @@ def strip_model_extension(filename: str) -> str:
 class ModelCache:
     """Downloads and caches the printer's files: models, metadata and timelapses.
 
-    This class is the sole manager of the model and timelapse caches: everything that
-    talks to the printer over FTPS or port 6000 to fill them lives here. Model data is
-    only read from the local cache; the cache is refreshed from the printer by
-    refresh_print_cache(), which downloads the first missing file that would survive
-    pruning, and reports through the cache_new_file event when it found one.
-    All refresh and download work runs on a background thread, never on the caller's.
-    PrintJob delegates the members that were moved here, so the public surface
-    (last_timelapse_path, model_download_percentage, prune/clear methods) stays on PrintJob.
+    This class is the mechanism, not the policy: everything that talks to the printer
+    over FTPS or port 6000 to fill the caches lives here, and it manages what the
+    caches hold. When to fetch, and what to fetch next, is PrintJob's call: the cache
+    only ever holds the single media download in flight, and hands control back to
+    PrintJob.model_refresh_completed or PrintJob.timelapse_refresh_completed when it
+    ends.
     """
 
     # Minimum time between remote model download progress updates.
@@ -143,7 +141,7 @@ class ModelCache:
 
     # Files kept in the local print history and timelapse caches. A sidecar shares its primary
     # file's base name and is removed along with it. The extracted gcode is not a generic
-    # sidecar: only the active print's is kept (see _extract_gcode).
+    # sidecar: only the active print's is kept (see _extract_active_gcode).
     PRINT_CACHE_EXTENSIONS = [".3mf"]
     # {name}.manifest records which sidecars a full asset extraction wrote for a
     # cached 3mf, with the version of that extraction scheme. A missing manifest or
@@ -151,34 +149,32 @@ class ModelCache:
     PRINT_CACHE_ASSETS_SUFFIX = ".manifest"
     PRINT_CACHE_ASSETS_VERSION = 1
     # Every sidecar a cached 3mf carries next to it, by name template: {name} is
-    # the cached 3mf's base name, {plate} the plate the cover came from. The
+    # the cached 3mf's base name, {plates} a plate the archive sliced. The
     # archive entry patterns are looked up case-insensitively; a pattern with no
-    # {plate} is plate-independent, and an empty one is a target the printer's
-    # archive never provides directly - {name}.png is the cover, the plate_N.png
-    # the slice info names; {name}.pick.png the pick_N.png entry; {name}.manifest
-    # the extraction's own record.
+    # {plates} is plate-independent, and an empty one is a target the printer's
+    # archive never provides directly - {name}.manifest is the extraction's own
+    # record. The plate-keyed patterns are written for every sliced plate, not
+    # only the cover's: a plate's cover image is its {name}.plate.{plates}.png.
     PRINT_CACHE_SIDECARS = [
-        # The cover: always rewritten from the archive, the pick image may be
-        # sitting under its name.
-        ("{name}.png", ""),
         # The plate image family: the plate image itself, a small preview, a
-        # no-light render, the plate top render, the plate metadata and the gcode
-        # checksum. Only the plate the cover came from.
-        ("{name}.plate.png", "Metadata/plate_{plate}.png"),
-        ("{name}.plate_small.png", "Metadata/plate_{plate}_small.png"),
-        ("{name}.plate_no_light.png", "Metadata/plate_no_light_{plate}.png"),
-        ("{name}.top.png", "Metadata/top_{plate}.png"),
-        ("{name}.plate.json", "Metadata/plate_{plate}.json"),
-        ("{name}.plate.gcode.md5", "Metadata/plate_{plate}.gcode.md5"),
+        # no-light render, the plate top render, the plate metadata, the gcode
+        # checksum and the pick image. Every sliced plate has its own.
+        ("{name}.plate.{plates}.png", "Metadata/plate_{plates}.png"),
+        ("{name}.plate_small.{plates}.png", "Metadata/plate_{plates}_small.png"),
+        (
+            "{name}.plate_no_light.{plates}.png",
+            "Metadata/plate_no_light_{plates}.png",
+        ),
+        ("{name}.top.{plates}.png", "Metadata/top_{plates}.png"),
+        ("{name}.plate.{plates}.json", "Metadata/plate_{plates}.json"),
+        ("{name}.pick.{plates}.png", "Metadata/pick_{plates}.png"),
+        ("{name}.plate.{plates}.gcode.md5", "Metadata/plate_{plates}.gcode.md5"),
         # The fixed-name Metadata/ entries.
         ("{name}.project_settings.config", "Metadata/project_settings.config"),
         ("{name}.model_settings.config", "Metadata/model_settings.config"),
         ("{name}.filament_sequence.json", "Metadata/filament_sequence.json"),
         ("{name}.cut_information.xml", "Metadata/cut_information.xml"),
         ("{name}.slice_info.config", "Metadata/slice_info.config"),
-        # The pick image: always rewritten from the archive for the same reason
-        # as the cover.
-        ("{name}.pick.png", ""),
         # The extraction's own record, written after the sidecars land.
         ("{name}" + PRINT_CACHE_ASSETS_SUFFIX, ""),
     ]
@@ -233,6 +229,19 @@ class ModelCache:
 
     def __init__(self, print_job: PrintJob):
         self._job = print_job
+        # Only one media download - model or timelapse - runs at a time. The slot is
+        # this attribute; what is fetched next is PrintJob's decision, made in its
+        # model_refresh_completed and timelapse_refresh_completed when the download in
+        # flight ends.
+        self._ftpThread: threading.Thread | None = None
+        # Local path of the most recently downloaded timelapse video, if any.
+        self.last_timelapse_path: str | None = None
+        # Set post-download from the listings the pass just made: whether another
+        # file that would meet the cache policies is still out there. PrintJob uses
+        # these to decide what to fetch next; they are only ever refreshed by a
+        # completed download, never stale-queried.
+        self._more_models_available = False
+        self._more_timelapses_available = False
 
     @property
     def _client(self):
@@ -415,14 +424,6 @@ class ModelCache:
 
     def _end_failed_model_download(self) -> None:
         self._job._end_failed_model_download()
-
-    @property
-    def last_timelapse_path(self) -> str | None:
-        return self._job.last_timelapse_path
-
-    @last_timelapse_path.setter
-    def last_timelapse_path(self, value: str | None) -> None:
-        self._job.last_timelapse_path = value
 
     def _report_media_reachability(
         self, media_type: str, sources: list[RemoteMediaSource], errors: list[str]
@@ -665,11 +666,6 @@ class ModelCache:
             # through the sync, and their times must be fixed up too.
             if self._sync_model_sidecar_times(model_path):
                 touched = True
-        if extracted:
-            LOGGER.debug(
-                f"Restored {extracted} missing cache sidecar(s) "
-                f"for {extracted_for} cached model(s)."
-            )
         return touched
 
     @classmethod
@@ -702,15 +698,22 @@ class ModelCache:
 
     @classmethod
     def _model_sidecar_paths(cls, model_path: Path) -> list[Path]:
-        """The sidecar files a cached 3mf carries next to it, as extracted from its archive.
+        """The sidecar files a cached 3mf carries next to it, as extracted from its
+        archive.
 
         The extra sidecars are listed by name template, not by extension, so
-        pruning and the time sync match them too."""
+        pruning and the time sync match them too. A plate-keyed template stands
+        for every plate: the directory is globbed for what the 3mf actually
+        carries, which plate or plates included."""
         base = model_path.name[: -len(".3mf")]
-        paths = [
-            model_path.with_name(template.format(name=base))
-            for template, _ in cls.PRINT_CACHE_SIDECARS
-        ]
+        paths = []
+        for template, _ in cls.PRINT_CACHE_SIDECARS:
+            if "{plates}" in template:
+                paths.extend(
+                    model_path.parent.glob(template.format(name=base, plates="*"))
+                )
+            else:
+                paths.append(model_path.with_name(template.format(name=base)))
         return paths
 
     @staticmethod
@@ -746,27 +749,20 @@ class ModelCache:
         """Run the full asset extraction for one cached 3mf, writing every sidecar it
         can find, and record what it wrote in the {name}.manifest.
 
-        Called when the manifest is missing or from another version: the cover and
-        pick images are overwritten from the archive, because a wrong pick image
-        may be sitting in the cover sidecar, while every other sidecar already on
-        disk is left alone. Returns how many sidecars were written: zero means
-        nothing landed, so the manifest was never written and the 3mf is retried on
-        later refreshes."""
+        Called when the manifest is missing or from another version: every
+        sidecar already on disk is left alone, so only the missing ones are
+        written. The plate-keyed sidecars - the image family, the plate
+        metadata and the sliced gcode - are written for every plate the archive
+        sliced, so the model match can read a plate's data without opening the
+        3mf. Returns how many sidecars were written: zero means nothing landed,
+        so the manifest was never written and the 3mf is retried on later
+        refreshes."""
         # Every sidecar has a name in PRINT_CACHE_SIDECARS, so nothing is
         # matched by extension: each entry with an archive pattern is extracted
-        # from exactly the entry its pattern names, and the entries without one -
-        # the cover, the pick image and the manifest - are written specially
-        # below. A file the archive holds under no pattern is left alone rather
-        # than guessed into a sidecar by suffix.
-        paths = cls._model_sidecar_paths(model_path)
-        cover_target = next(
-            (path for path in paths if path.name.endswith(".png")),
-            None,
-        )
-        pick_target = next(
-            (path for path in paths if path.name.endswith(".pick.png")),
-            None,
-        )
+        # from exactly the entry its pattern names, and the entry without one -
+        # the manifest - is written after the loop below. A file the archive
+        # holds under no pattern is left alone rather than guessed into a
+        # sidecar by suffix.
         written = 0
 
         def write(entry_name: str, target: Path) -> None:
@@ -778,48 +774,44 @@ class ModelCache:
                 shutil.copyfileobj(entry, out)
             written += 1
 
+        def write_plate(template: str, entry_pattern: str, plates: list[str]) -> None:
+            # A plate-keyed target is never rewritten: no wrong file is known to
+            # sit there, so a sidecar already on disk stays.
+            for plate in plates:
+                target = model_path.with_name(
+                    template.format(name=model_base, plates=plate)
+                )
+                if target.exists():
+                    continue
+                entry_name = by_lower.get(entry_pattern.format(plates=plate).lower())
+                if entry_name is not None:
+                    write(entry_name, target)
+
         try:
             with ZipFile(model_path) as archive:
-                names = archive.namelist()
-                by_lower = {name.lower(): name for name in names}
+                by_lower = {name.lower(): name for name in archive.namelist()}
+                plate_indexes = cls._slice_info_plate_indexes(archive)
+                # Every plate the archive sliced, falling back to plate 1: the
+                # sidecars are needed for any plate MQTT can say is printing.
+                plates = plate_indexes or ["1"]
                 model_base = model_path.name[: -len(".3mf")]
-                # The cover is the plate_N.png the slice info names; nothing else.
-                cover_name = cls._find_cover_image(archive)
-                plate_number = cls._slice_info_plate_index(archive)
-                if cover_name is not None and cover_target is not None:
-                    # Always rewritten: the version mismatch is what called this,
-                    # and the file on disk may be the pick image under the cover's
-                    # name.
-                    write(cover_name, cover_target)
-                # The plate the cover came from: the index the slice info names,
-                # falling back to plate 1. Entries whose pattern takes no {plate}
-                # extract the same way whichever plate it is.
-                plate = plate_number or "1"
                 for template, entry_pattern in cls.PRINT_CACHE_SIDECARS:
                     if not entry_pattern:
-                        # The cover, the pick image and the manifest are handled
-                        # around this loop.
+                        # The manifest is handled after this loop.
                         continue
+                    if "{plates}" in template:
+                        write_plate(template, entry_pattern, plates)
+                        continue
+                    # A plate-independent entry extracts the same way whichever
+                    # plate it would name.
                     target = model_path.with_name(template.format(name=model_base))
                     if target.exists():
                         continue
-                    entry_name = by_lower.get(entry_pattern.format(plate=plate).lower())
+                    entry_name = by_lower.get(
+                        entry_pattern.format(plates=plates[0]).lower()
+                    )
                     if entry_name is not None:
                         write(entry_name, target)
-                if pick_target is not None:
-                    # The pick image gets its own sidecar, always rewritten at this
-                    # version for the same reason as the cover.
-                    pick_name = next(
-                        (
-                            n
-                            for n in names
-                            if n.startswith("Metadata/pick_")
-                            and n.lower().endswith(".png")
-                        ),
-                        None,
-                    )
-                    if pick_name is not None:
-                        write(pick_name, pick_target)
         except Exception as e:
             LOGGER.debug(
                 f"Could not restore the missing sidecars of {model_path.name}: "
@@ -858,36 +850,63 @@ class ModelCache:
         return written
 
     @staticmethod
-    def _slice_info_plate_index(archive: ZipFile) -> str | None:
-        """The plate index the slice info names, or None when it is missing or unreadable."""
+    def _slice_info_plate_indexes(archive: ZipFile) -> list[str]:
+        """Every plate index the slice info names, in document order.
+
+        "Export all sliced file" writes one <plate> per sliced plate; the order
+        the archive lists them in is the order the extraction writes them."""
         try:
-            slice_info = ElementTree.fromstring(
+            return ModelCache._slice_info_bytes_plate_indexes(
                 archive.read("Metadata/slice_info.config")
             )
-            for plate in slice_info.findall("plate"):
-                for meta in plate:
-                    if meta.get("key") == "index":
-                        return meta.get("value")
         except Exception:
-            pass
-        return None
+            return []
 
-    @classmethod
-    def _find_cover_image(cls, archive: ZipFile) -> str | None:
-        """The archive entry whose png is the model's cover image.
+    @staticmethod
+    def _slice_info_bytes_plate_indexes(slice_info: bytes) -> list[str]:
+        """The plate indexes a slice_info.config document names, in order."""
+        try:
+            root = ElementTree.fromstring(slice_info)
+        except ElementTree.ParseError:
+            return []
+        indexes = []
+        for plate in root.findall("plate"):
+            for meta in plate:
+                if meta.get("key") == "index":
+                    index = meta.get("value")
+                    if index and index not in indexes:
+                        indexes.append(index)
+                    break
+        return indexes
 
-        Only a plate_N.png entry the slice info names: plate_1.png when the slice
-        info is missing or unreadable, or its index when it names one. Nothing
-        else - never a pick image, never an arbitrary png."""
-        names = archive.namelist()
-        by_lower = {n.lower(): n for n in names}
-        index = cls._slice_info_plate_index(archive)
-        candidates = [f"Metadata/plate_{index}.png"] if index is not None else []
-        candidates.append("Metadata/plate_1.png")
-        for candidate in candidates:
-            if candidate.lower() in by_lower:
-                return by_lower[candidate.lower()]
-        return None
+    def _extract_active_gcode(self, model_path: Path, plate: str) -> str | None:
+        """Extract the plate's sliced gcode next to the cached 3mf, if that plate
+        was sliced and the gcode download is enabled.
+
+        Called for the plate the active print is on, which the cache sidecar
+        extraction never writes for every plate. Returns the extracted gcode's
+        file name - {name}.gcode, the one the pruning keeps for the active print -
+        "ERROR" when the extraction failed, or None when there is nothing to
+        extract."""
+        if not self._client.settings.get("download_gcode"):
+            return None
+        try:
+            with ZipFile(model_path) as archive:
+                by_lower = {name.lower(): name for name in archive.namelist()}
+                entry_name = by_lower.get(f"metadata/plate_{plate}.gcode".lower())
+                if entry_name is None:
+                    return None
+                target = model_path.parent / f"{model_path.name[: -len('.3mf')]}.gcode"
+                with (
+                    archive.open(entry_name) as entry,
+                    open(target, "wb") as out,
+                ):
+                    shutil.copyfileobj(entry, out)
+            self._sync_model_sidecar_times(model_path, [target])
+            return target.name
+        except Exception as e:
+            LOGGER.error(f"Error while extracting gcode from {model_path.name}: {e}")
+            return "ERROR"
 
     def _find_cached_model(self) -> str | None:
         """The cached file the active print was made from, by file name alone.
@@ -951,7 +970,7 @@ class ModelCache:
         # Newest match first: an older job with the same name must not beat the one just printed.
         candidates.sort(key=lambda path: path.stat().st_mtime, reverse=True)
         selected = candidates[0]
-        LOGGER.debug(f"Matched the active print to cached model {selected}")
+        LOGGER.debug(f"Matched the active print to {selected}")
         os.utime(selected, None)
         self._prune_extracted_gcodes(selected)
         return str(selected)
@@ -978,15 +997,26 @@ class ModelCache:
         match = re.match(r"^\d+-", filename)
         return filename[match.end() :] if match else filename
 
+    # Printer-internal model directories that are never offered to the cache: the
+    # firmware copies its own models and per-print history into these paths.
+    _INTERNAL_MODEL_PATH_PREFIXES = ("/userdata/model/bbl", "/userdata/model/history")
+
     def _list_remote_models(
         self, sources: list[RemoteMediaSource]
     ) -> list[RemoteMediaFile]:
-        return self._collect_remote_files(
+        files = self._collect_remote_files(
             sources,
             media_type="model",
             extensions=[".3mf"],
             ftps_search_paths=self.ftp_search_paths,
         )
+        return [
+            file
+            for file in files
+            if not file.path.replace("\\", "/")
+            .lower()
+            .startswith(self._INTERNAL_MODEL_PATH_PREFIXES)
+        ]
 
     def _model_candidate_score(self, remote_file: RemoteMediaFile) -> tuple:
         path = remote_file.path.replace("\\", "/").lower()
@@ -1017,10 +1047,6 @@ class ModelCache:
             return (in_cache, sort_time, gcode_3mf, source_rank)
 
         return sorted(remote_files, key=score, reverse=True)
-
-    def _apply_active_print_model(self) -> None:
-        """Re-run the task match against the cache after a population pulled a new file."""
-        self._job._apply_model_from_cache()
 
     def _attempt_remote_model_download(
         self,
@@ -1101,41 +1127,52 @@ class ModelCache:
 
         return None
 
-    # The media thread a refresh runs on, and a request that arrives while it is busy.
-    _ftpThread: threading.Thread | None = None
-    _printCacheRunAgain = False
-
     def _refresh_on_thread(self) -> None:
         current_thread = threading.current_thread()
         current_thread.name = (
             f"{self._client._device.info.device_type}-Media-{threading.get_native_id()}"
         )
+        found_new = False
         try:
-            self.refresh_print_cache()
+            found_new = self.refresh_print_cache()
         except Exception as e:
             LOGGER.error(f"Print cache refresh failed with exception {e}")
         finally:
             self._ftpThread = None
-        if self._printCacheRunAgain:
-            self._printCacheRunAgain = False
-            self.refresh_print_cache_async()
+        # One pass, then this thread exits: the completion callback on the model is
+        # its chance to decide whether another pass is worth starting, and to run
+        # the task match if appropriate.
+        self._job.model_refresh_completed(found_new)
+
+    @staticmethod
+    def _model_download_key(remote_file: RemoteMediaFile) -> str:
+        """The identity of a printer file, for tracking a download that just failed."""
+        return "/".join(
+            (
+                remote_file.source,
+                canonical_storage(remote_file.storage),
+                remote_file.path.replace("\\", "/").strip("/").lower(),
+            )
+        )
 
     def refresh_print_cache(self) -> bool:
         """Fill the print cache from the printer with one missing file, if there is one.
 
-        Downloads only the first missing file that the cache's limits would keep: a file
+        Downloads the first missing file that the cache's limits would keep: a file
         that is not newer than the oldest cached file and would push the count or size
-        past the limits is left alone, because pruning would only delete it again.
+        past the limits is left alone, because pruning would only delete it again. A
+        file the printer refuses to serve is skipped and the next one tried.
         Anything newer than the oldest cached file is always downloaded; the cache is
         pruned afterwards when it now exceeds the limits. Returns whether a new file was
-        downloaded. Runs on its own thread via refresh_print_cache_async(); never on the
-        caller's."""
+        downloaded. Runs on its own thread via refresh_print_cache_async(); the model's
+        model_refresh_completed decides whether another pass follows."""
         if not self._client.model_download_enabled:
             # Nothing is downloaded when the print cache count is 0.
             return False
 
         sources = self._remote_media_sources()
         found_new = False
+        refused: set[str] = set()
         try:
             remote_files = [
                 file
@@ -1155,23 +1192,31 @@ class ModelCache:
                     continue
                 result = self._download_model_file_from_remote(source, remote_file)
                 if result is None:
-                    # The printer refused this one; the rest are likely to fail too.
-                    break
+                    # The printer refused this one; skip to the next file.
+                    refused.add(self._model_download_key(remote_file))
+                    continue
                 found_new = True
                 break
         finally:
             self._close_remote_media_sources(sources)
-        # The comparison only looks at the 3mf itself, so a sidecar deleted after
-        # its 3mf was cached is recreated here.
-        sidecars_touched = self._extract_missing_model_sidecars()
+        # Whether another pass is worth starting: anything the cache doesn't hold yet
+        # and the limits would keep, minus the files this pass just failed on, so a
+        # file the printer refuses doesn't keep re-triggering passes that only fail.
+        self._more_models_available = any(
+            file
+            for file in remote_files
+            if self._cached_model_file(file) is None
+            and self._file_would_be_kept(file)
+            and self._model_download_key(file) not in refused
+        )
+        # Housekeeping only. When to run the task match against the cache is the
+        # model's call, made in model_refresh_completed, never the cache's.
+        self._extract_missing_model_sidecars()
+        # A downloaded file can be the active print's own: prune to the limits and
+        # announce the new file.
         if found_new:
-            # A new file can be the active print's own: prune to the limits, then
-            # re-run the task match against the cache and announce the new file.
             self.prune_print_history_files()
-            self._apply_active_print_model()
             self._client.callback("cache_new_file")
-        elif sidecars_touched:
-            self._apply_active_print_model()
         return found_new
 
     def _file_would_be_kept(self, remote_file: RemoteMediaFile) -> bool:
@@ -1217,12 +1262,53 @@ class ModelCache:
                 return False
         return True
 
+    def _is_cache_enabled(self):
+        if self._client._test_mode:
+            return False
+        if not self._client.ftp_enabled:
+            return False
+        return True
+
+    def _timelapse_cache_short(self) -> bool:
+        """Whether the timelapse cache is due for a download: fewer cached videos
+        than the configured count, so another one is worth fetching."""
+        timelapse_dir = Path(self._client.cache_path) / "timelapse"
+        if not timelapse_dir.is_dir():
+            return True
+        count = sum(
+            1
+            for path in timelapse_dir.rglob("*")
+            if path.is_file()
+            and path.suffix.lower() in ModelCache.TIMELAPSE_CACHE_EXTENSIONS
+        )
+        return count < self._client._timelapse_cache_count
+
+    @property
+    def more_models_available(self) -> bool:
+        """Whether a model file the cache policies would keep is still off the
+        printer, per the listing the last refresh pass made."""
+        return self._more_models_available
+
+    @property
+    def more_timelapses_available(self) -> bool:
+        """Whether the timelapse cache is short of what its count limit holds, and
+        the last timelapse listing made still had candidates: a new video is worth
+        coming back for."""
+        return self._more_timelapses_available
+
     def refresh_print_cache_async(self) -> None:
-        """Run a cache refresh on its own media thread, deferring a request that
-        arrives while a media thread is still running. It never runs on the caller's
-        thread, which is Home Assistant's main MQTT payload processor."""
+        """Run a cache refresh on its own media thread. It never runs on the caller's
+        thread, which is Home Assistant's main MQTT payload processor.
+
+        A request that arrives while a media thread is still running is a no-op: the
+        running pass is already fetching from the printer, and anything still wanted
+        is picked up by the next refresh, whether that is the one this pass schedules
+        through model_refresh_completed or a request from elsewhere."""
+
+        if not self._is_cache_enabled():
+            return False
+
         if self._ftpThread is not None:
-            self._printCacheRunAgain = True
             return
         thread = threading.Thread(target=self._refresh_on_thread, daemon=True)
         self._ftpThread = thread
@@ -1254,10 +1340,12 @@ class ModelCache:
 
     def _print_cache_sidecar_suffixes(self) -> list[str]:
         """The suffixes a cached 3mf's sidecars add to its base name, for pruning
-        and size accounting: the printer's companions plus every name template in
-        PRINT_CACHE_SIDECARS with {name} left empty."""
+        and size accounting: every name template in PRINT_CACHE_SIDECARS, with
+        {name} left empty. A plate-keyed template leaves a trailing star for the
+        plate index, which the pruning matches as a glob."""
         return [
-            *(template.format(name="") for template, _ in self.PRINT_CACHE_SIDECARS),
+            template.format(name="", plates="*")
+            for template, _ in self.PRINT_CACHE_SIDECARS
         ]
 
     def _prune_print_history(self, keep: int, max_bytes: int = 0):
@@ -1311,6 +1399,13 @@ class ModelCache:
             self.last_timelapse_path = newest
             self._client.callback("event_printer_data_update")
 
+    @property
+    def last_timelapse_name(self) -> str | None:
+        """File name of the most recently downloaded timelapse video."""
+        if not self.last_timelapse_path:
+            return None
+        return os.path.basename(self.last_timelapse_path)
+
     def _cleanup_stale_part_files(
         self, dir_path: Path, older_than_seconds: int = 24 * 60 * 60
     ) -> int:
@@ -1336,7 +1431,15 @@ class ModelCache:
         """Size in bytes of a cached file plus any sidecars that are pruned with it."""
         size = 0
         base_name = os.path.splitext(primary_file)[0]
-        for path in [str(primary_file)] + [base_name + ext for ext in extra_extensions]:
+        paths = [Path(primary_file)]
+        base_dir = Path(base_name).parent
+        for ext in extra_extensions:
+            if "*" in ext:
+                # glob() rejects absolute patterns.
+                paths.extend(base_dir.glob(Path(base_name).name + ext))
+            else:
+                paths.append(Path(base_name + ext))
+        for path in paths:
             try:
                 size += os.path.getsize(path)
             except OSError:
@@ -1359,7 +1462,6 @@ class ModelCache:
 
         if keep == -1 and max_bytes <= 0:
             # Cache pruning is disabled.
-            LOGGER.debug("Skipping as pruning is disabled.")
             return
 
         if extra_extensions is None:
@@ -1383,9 +1485,10 @@ class ModelCache:
         else:
             kept_files, old_files = matching_files[:keep], matching_files[keep:]
 
-        LOGGER.debug(
-            f"Keeping up to {keep} files. Deleting {len(old_files)} excess files."
-        )
+        if len(old_files) != 0:
+            LOGGER.debug(
+                f"Keeping up to {keep} files. Deleting {len(old_files)} excess files."
+            )
 
         if max_bytes > 0:
             # Also enforce a total size limit across each kept file and its sidecars. The newest
@@ -1409,13 +1512,23 @@ class ModelCache:
                 LOGGER.error(f"Failed to delete {primary_file}: {e}")
                 continue
 
-            # Get base name without extension
+            # The primary's base name without its extension: "name.gcode.3mf"
+            # splits to "name.gcode". Sidecars are named from that base, with
+            # the plate-keyed suffixes globbed. The pattern stays relative to
+            # the cache directory, because glob() rejects absolute ones.
             base_name = os.path.splitext(primary_file)[0]
-
-            # Delete associated files with alternate extensions
+            rel_base = os.path.relpath(base_name, dir_path)
             for ext in extra_extensions:
-                assoc_file = base_name + ext
-                if os.path.exists(assoc_file):
+                if "*" in ext:
+                    # The star stands for the plate index and is globbed. The
+                    # pattern stays relative to the cache directory, because
+                    # glob() rejects absolute ones.
+                    assoc_files = dir_path.glob(rel_base + ext)
+                else:
+                    assoc_files = [Path(base_name + ext)]
+                for assoc_file in assoc_files:
+                    if not os.path.exists(assoc_file):
+                        continue
                     try:
                         os.remove(assoc_file)
                         LOGGER.debug(f"Deleted associated: {assoc_file}")
@@ -1472,45 +1585,43 @@ class ModelCache:
             / remote_file.basename
         )
 
-    def _download_timelapse(self):
-        # If we are running in connection test mode, skip updating the last print task data.
-        if self._job._client._test_mode:
-            return
-        if not self._job._client.ftp_enabled:
-            return
-        if self._job._client._timelapse_cache_count == 0:
-            return
-        if self._timelapse_cache_needs_population():
-            thread = threading.Thread(
-                target=self._async_download_timelapse, daemon=True
-            )
-            thread.start()
+    def download_timelapse_async(self) -> bool:
+        """Download the newest timelapses off the printer, on the media thread.
 
-    def _timelapse_cache_needs_population(self) -> bool:
-        """Whether the timelapse cache is due for a download."""
-        if self._job._is_printing():
-            return False
-        if self.last_timelapse_path and os.path.isfile(self.last_timelapse_path):
-            return False
-        timelapse_dir = Path(self._client.cache_path) / "timelapse"
-        if not timelapse_dir.is_dir():
-            return True
-        count = sum(
-            1
-            for path in timelapse_dir.rglob("*")
-            if path.is_file() and path.suffix.lower() in self.TIMELAPSE_CACHE_EXTENSIONS
-        )
-        return count < self._client._timelapse_cache_count
+        Like the model refresh, a request that arrives while another media download is
+        in flight is a no-op: PrintJob asks again from timelapse_refresh_completed
+        once the download in flight ends."""
 
-    def _async_download_timelapse(self):
+        if not self._is_cache_enabled():
+            return False
+        if self._client._timelapse_cache_count == 0:
+            return False
+
+        if self._ftpThread is not None:
+            return False
+        thread = threading.Thread(target=self._timelapse_on_thread, daemon=True)
+        self._ftpThread = thread
+        self._more_timelapses_available = False
+        thread.start()
+
+    def _timelapse_on_thread(self) -> None:
         current_thread = threading.current_thread()
         current_thread.name = (
             f"{self._client._device.info.device_type}-Media-{threading.get_native_id()}"
         )
+        found_new = False
+        try:
+            found_new = self._async_download_timelapse()
+        finally:
+            self._ftpThread = None
+        self._job.timelapse_refresh_completed(found_new)
+
+    def _async_download_timelapse(self) -> bool:
         start_time = datetime.now()
         LOGGER.debug("Downloading latest timelapse from remote media sources")
 
         sources = self._remote_media_sources()
+        found_new = False
         try:
             video_extensions = self.TIMELAPSE_CACHE_EXTENSIONS
             candidates = self._collect_remote_files(
@@ -1518,6 +1629,17 @@ class ModelCache:
                 media_type="timelapse",
                 extensions=video_extensions,
                 ftps_search_paths=self.timelapse_search_paths,
+            )
+            # The listing the pass just made says what is still out there: the
+            # newest file the cache doesn't hold at this size.
+            self._more_timelapses_available = any(
+                file
+                for file in candidates
+                if not (
+                    file.size > 0
+                    and self._timelapse_cache_path(file).exists()
+                    and self._timelapse_cache_path(file).stat().st_size == file.size
+                )
             )
             if not candidates:
                 LOGGER.debug("No remote timelapse candidates found.")
@@ -1617,6 +1739,7 @@ class ModelCache:
                                 source, remote_file, local_file_path
                             )
                             self.last_timelapse_path = str(local_file_path)
+                            found_new = True
                             LOGGER.debug(
                                 f"Latest timelapse available at '{self.last_timelapse_path}'"
                             )
@@ -1642,9 +1765,9 @@ class ModelCache:
             self._close_remote_media_sources(sources)
 
         end_time = datetime.now()
-
         self.prune_timelapse_files()
 
         LOGGER.debug(
             f"Done downloading timelapse from remote media. Elapsed time = {(end_time - start_time).seconds}s"
         )
+        return found_new

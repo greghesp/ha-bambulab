@@ -1,10 +1,8 @@
-import io
 import json
 import os
 import tempfile
 import unittest
 from unittest.mock import MagicMock
-from zipfile import ZipFile
 
 from pybambu.learned_filaments import (
     LearnedFilamentStore,
@@ -152,23 +150,15 @@ class TestLearnedFilamentStore(unittest.TestCase):
             get_learned_filament_store(None), get_learned_filament_store(None)
         )
 
-    def test_learn_from_3mf(self):
-        buf = io.BytesIO()
-        with ZipFile(buf, "w") as archive:
-            archive.writestr("Metadata/project_settings.config", _project_settings())
-        buf.seek(0)
+    def test_learn_from_project_settings_payload(self):
         store = LearnedFilamentStore(None)
-        with ZipFile(buf) as archive:
-            self.assertTrue(store.learn_from_3mf(archive))
+        self.assertTrue(store.learn_from_project_settings(_project_settings()))
         self.assertIn("P9816594", store.filaments)
 
-    def test_learn_from_3mf_without_settings(self):
-        buf = io.BytesIO()
-        with ZipFile(buf, "w") as archive:
-            archive.writestr("Metadata/slice_info.config", "<config/>")
-        buf.seek(0)
-        with ZipFile(buf) as archive:
-            self.assertFalse(LearnedFilamentStore(None).learn_from_3mf(archive))
+    def test_learn_from_invalid_payload(self):
+        self.assertFalse(
+            LearnedFilamentStore(None).learn_from_project_settings(b"not json")
+        )
 
 
 class _FakeCloud:

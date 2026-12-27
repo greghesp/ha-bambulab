@@ -57,6 +57,86 @@ class IdlePrintDataTest(unittest.TestCase):
         self.client._device.cover_image.set_image.assert_not_called()
         self.assertTrue(self.job._loaded_model_data)
 
+    def test_model_refresh_stops_when_nothing_more_is_available(self):
+        """After a pass the cache asks PrintJob what is next: while more models are
+        available they go first; with none left the timelapse gets its turn."""
+        self.job.model_cache._more_models_available = True
+        self.job.model_cache._more_timelapses_available = True
+        self.job.model_cache.refresh_print_cache_async = MagicMock()
+
+        self.job.model_refresh_completed(True)
+
+        self.job.model_cache.refresh_print_cache_async.assert_called_once_with()
+
+        self.job.model_cache._more_models_available = False
+        self.job.model_cache.refresh_print_cache_async = MagicMock()
+
+        self.job.model_refresh_completed(True)
+
+        self.job.model_cache.refresh_print_cache_async.assert_not_called()
+
+    def test_model_refresh_stops_when_nothing_was_downloaded(self):
+        """A pass that found no file and nothing left available means the cache is
+        as full as it can get: no further attempt."""
+        self.job.model_cache._more_models_available = False
+        self.job.model_cache._more_timelapses_available = False
+        self.job.model_cache.refresh_print_cache_async = MagicMock()
+
+        self.job.model_refresh_completed(False)
+
+        self.job.model_cache.refresh_print_cache_async.assert_not_called()
+
+    def test_the_task_match_runs_once_per_print_even_after_later_refreshes(self):
+        """The cache can be asked to refresh again mid-print, and the pass that
+        ends with nothing more available must not match the task a second time."""
+        self.job.model_cache._more_models_available = False
+        self.job.model_cache._more_timelapses_available = False
+        self.job.model_cache.refresh_print_cache_async = MagicMock()
+        self.job._apply_model_from_cache = MagicMock(return_value=False)
+
+        self.job.model_refresh_completed(False)
+        self.job.model_refresh_completed(False)
+        self.job.model_refresh_completed(True)
+
+        self.job._apply_model_from_cache.assert_called_once_with()
+
+    def test_a_new_print_matches_again_once_its_refresh_ends(self):
+        """The once-per-print guard is reset with the model data at print start,
+        so the next print's refresh still matches its own file."""
+        self.job.model_cache._more_models_available = False
+        self.job.model_cache._more_timelapses_available = False
+        self.job.model_cache.refresh_print_cache_async = MagicMock()
+        self.job._apply_model_from_cache = MagicMock(return_value=False)
+
+        self.job.model_refresh_completed(False)
+        self.job._clear_model_data()
+        self.job.model_refresh_completed(False)
+
+        self.assertEqual(self.job._apply_model_from_cache.call_count, 2)
+
+    def test_timelapse_refresh_defers_to_available_models(self):
+        """A finished timelapse pass yields the slot to the model pass whenever a
+        model the cache would keep is still off the printer."""
+        self.job.model_cache._more_models_available = True
+        self.job._download_timelapse = MagicMock()
+        self.job.model_cache.refresh_print_cache_async = MagicMock()
+
+        self.job.timelapse_refresh_completed(True)
+
+        self.job.model_cache.refresh_print_cache_async.assert_called_once_with()
+        self.job._download_timelapse.assert_not_called()
+
+    def test_timelapse_refresh_stops_when_nothing_was_downloaded(self):
+        """No models outstanding and no new timelapse this pass: there is nothing
+        left worth fetching."""
+        self.job.model_cache._more_models_available = False
+        self.job.model_cache._more_timelapses_available = False
+        self.job._download_timelapse = MagicMock()
+
+        self.job.timelapse_refresh_completed(False)
+
+        self.job._download_timelapse.assert_not_called()
+
 
 class CoverImageAvailabilityTest(unittest.TestCase):
     """The cover entity is available only while there is an image (image.py checks the time)."""

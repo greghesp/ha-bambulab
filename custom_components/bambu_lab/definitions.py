@@ -816,12 +816,12 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         icon="mdi:filmstrip",
         available_fn=lambda self: True,
         value_fn=lambda self: (
-            self.coordinator.get_model().print_job.last_timelapse_name
+            self.coordinator.get_model().print_job.model_cache.last_timelapse_name
         ),
         extra_attributes=lambda self: {
-            "path": self.coordinator.get_model().print_job.last_timelapse_path,
+            "path": self.coordinator.get_model().print_job.model_cache.last_timelapse_path,
             "url": self.coordinator.get_local_media_url(
-                self.coordinator.get_model().print_job.last_timelapse_path
+                self.coordinator.get_model().print_job.model_cache.last_timelapse_path
             ),
         },
     ),

@@ -17,6 +17,7 @@ from pybambu.media_sources import (
     RemoteMediaFile,
     Tcp6000MediaSource,
 )
+from pybambu.model_cache import ModelCache
 from pybambu.models import (
     AMSList,
     Camera,
@@ -311,14 +312,17 @@ class TestPrintJob(unittest.TestCase):
         pick.save(pick_buf, format="PNG")
         return pick_buf.getvalue()
 
-    def test_ftp_cover_uses_active_mqtt_plate(self):
-        """The active MQTT plate wins when archive metadata points elsewhere."""
+    def test_ftp_cover_follows_the_active_plate(self):
+        """The cover is the archive's plate_N.png of the active plate the slice
+        info names: MQTT reports plate 2, which the slice info doesn't list, so
+        the first sliced plate - plate_4 - is the cover."""
         self.client.ftp_enabled = True
         self.client._device.supports_feature.return_value = False
         self.print_job._subtask_name = "Current print"
         self.print_job.plate_idx = 2
         self.print_job.ams_mapping = []
         self.print_job.prune_print_history_files = MagicMock()
+        self.client.settings["download_gcode"] = True
 
         with tempfile.TemporaryDirectory() as temp_dir:
             model_path = os.path.join(temp_dir, "current.3mf")
@@ -327,20 +331,22 @@ class TestPrintJob(unittest.TestCase):
                     "Metadata/slice_info.config",
                     '<config><plate><metadata key="index" value="4" /></plate></config>',
                 )
-                archive.writestr("Metadata/plate_2.png", b"active-plate-cover")
-                archive.writestr("Metadata/plate_4.png", b"stale-plate-cover")
+                archive.writestr("Metadata/plate_2.png", b"unlisted-plate")
+                archive.writestr("Metadata/plate_4.png", b"sliced-plate-cover")
                 archive.writestr("Metadata/plate_4.gcode", b"gcode")
                 archive.writestr(
                     "Metadata/plate_4.json", '{"bed_type": "textured_plate"}'
                 )
 
+            # The cache populates the sidecars; the match only reads them.
+            ModelCache._extract_model_sidecars(Path(model_path))
             self.print_job._find_cached_model = MagicMock(return_value=model_path)
 
             result = self.print_job._apply_model_from_cache()
 
         self.assertTrue(result)
         self.client._device.cover_image.set_image.assert_called_once_with(
-            b"active-plate-cover"
+            b"sliced-plate-cover"
         )
 
     def test_no_task_name_does_not_trigger_the_model_download(self):
@@ -360,8 +366,9 @@ class TestPrintJob(unittest.TestCase):
         sleep.assert_not_called()
 
     def test_update_task_data_requests_a_cache_refresh(self):
-        """Each update reads the cloud, matches the cache, and requests a cache
-        refresh so a file the print was made from can land in the cache."""
+        """Each update reads the cloud and requests a cache refresh so a file the
+        print was made from can land in the cache. The task match runs once per
+        print, not once per update, so the second call matches no further."""
         self.client._test_mode = False
         self.client.model_download_enabled = True
         self.print_job._subtask_name = "Current print"
@@ -377,6 +384,23 @@ class TestPrintJob(unittest.TestCase):
         self.assertEqual(
             self.print_job.model_cache.refresh_print_cache_async.call_count, 2
         )
+        self.assertEqual(self.print_job._apply_model_from_cache.call_count, 1)
+
+    def test_a_new_print_matches_again_after_the_model_data_is_cleared(self):
+        """The once-per-print guard is reset with the model data, so the next
+        print's _update_task_data matches afresh."""
+        self.client._test_mode = False
+        self.client.model_download_enabled = True
+        self.print_job._subtask_name = "Current print"
+        self.print_job._download_task_data_from_cloud = MagicMock()
+        self.print_job._apply_model_from_cache = MagicMock(return_value=False)
+        self.print_job.model_cache._find_cached_model = MagicMock(return_value=None)
+        self.print_job.model_cache.refresh_print_cache_async = MagicMock()
+
+        self.print_job._update_task_data()
+        self.print_job._clear_model_data()
+        self.print_job._update_task_data()
+
         self.assertEqual(self.print_job._apply_model_from_cache.call_count, 2)
 
     def test_update_task_data_with_cached_model_requests_a_refresh_too(self):
@@ -421,6 +445,7 @@ class TestPrintJob(unittest.TestCase):
                     "Metadata/plate_1.json", '{"bed_type": "textured_plate"}'
                 )
 
+            ModelCache._extract_model_sidecars(Path(model_path))
             self.print_job._find_cached_model = MagicMock(return_value=model_path)
 
             self.assertTrue(self.print_job._apply_model_from_cache())
@@ -461,6 +486,7 @@ class TestPrintJob(unittest.TestCase):
                     "Metadata/plate_1.json", '{"bed_type": "textured_plate"}'
                 )
 
+            ModelCache._extract_model_sidecars(Path(model_path))
             self.print_job._find_cached_model = MagicMock(return_value=model_path)
 
             with patch("pybambu.models.LOGGER") as logger:
@@ -470,7 +496,7 @@ class TestPrintJob(unittest.TestCase):
         self.assertFalse([m for m in logged_errors if "pick image" in m], logged_errors)
         self.assertEqual(self.print_job.get_printable_objects, {"1": "Cube"})
 
-    def _parse_multi_plate_3mf(self, plate_idx, extra_covers=()):
+    def _parse_multi_plate_3mf(self, plate_idx):
         """Run the FTP worker over a two plate 3MF, as written by "Export all sliced file".
 
         Bambu Studio writes one <plate> per sliced plate, so the indices need not be contiguous.
@@ -507,11 +533,8 @@ class TestPrintJob(unittest.TestCase):
                         f"Metadata/plate_{plate}.json",
                         json.dumps({"bed_type": bed_type}),
                     )
-                for plate in extra_covers:
-                    archive.writestr(
-                        f"Metadata/plate_{plate}.png", f"plate-{plate}-cover".encode()
-                    )
 
+            ModelCache._extract_model_sidecars(Path(model_path))
             self.print_job._find_cached_model = MagicMock(return_value=model_path)
 
             self.assertTrue(self.print_job._apply_model_from_cache())
@@ -525,6 +548,7 @@ class TestPrintJob(unittest.TestCase):
         """Weight, filaments, gcode and bed come from the plate MQTT says is printing, not plate 1."""
         gcode = self._parse_multi_plate_3mf(plate_idx=3)
 
+        # The cover is the active plate's plate image.
         self.client._device.cover_image.set_image.assert_called_once_with(
             b"plate-3-cover"
         )
@@ -578,28 +602,22 @@ class TestPrintJob(unittest.TestCase):
     def test_multi_plate_3mf_with_unlisted_active_plate_uses_first_plate(self):
         """A plate_idx with no <plate> in slice_info selects the first plate's data.
 
-        Only the plate selection is pinned here. The cover lookup from #2112 still reads
-        plate_<plate_idx>.png, so the archive carries one; a real export has no cover for an
-        unlisted plate, and there the worker stops at that read on main as well.
+        The cover likewise follows the active plate, not the unlisted one.
         """
-        gcode = self._parse_multi_plate_3mf(plate_idx=2, extra_covers=("2",))
+        gcode = self._parse_multi_plate_3mf(plate_idx=2)
 
         self.client._device.cover_image.set_image.assert_called_once_with(
-            b"plate-2-cover"
+            b"plate-1-cover"
         )
         self.assertEqual(self.print_job.print_weight, 12.5)
         self.assertEqual(self.print_job.print_bed_type, "cool_plate")
         self.assertEqual(gcode, b"plate-1-gcode")
 
-    def test_pick_1_fallback_names_used_by_cache_parse(self):
-        """Single-plate exports name the pick image pick_1.png even when the plate index differs."""
+    def test_pick_image_used_by_cache_parse(self):
+        """The pick image for the sliced plate is applied to the device."""
         self.print_job.plate_idx = 2
         self.print_job.ams_mapping = []
         pick_bytes = self._pick_png_with_object_1()
-
-        self.assertEqual(
-            self.print_job._pick_image_names("2", "2"), ["pick_2.png", "pick_1.png"]
-        )
 
         slice_info = (
             b'<config><plate><metadata key="index" value="2" />'
@@ -790,12 +808,18 @@ class TestPrintJob(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             self.client.cache_path = temp_dir
             self.client._print_cache_count = -1
+            self.client._test_mode = False
             cache_dir = Path(temp_dir) / "prints" / "cache"
             cache_dir.mkdir(parents=True)
             files = []
-            for name in ("123-plate.3mf", "456-other.gcode.3mf"):
+            for name in ("123-model.3mf", "456-other.gcode.3mf"):
                 stem = name.removesuffix(".3mf")
-                for suffix in (".3mf", ".png", ".slice_info.config", ".gcode"):
+                for suffix in (
+                    ".3mf",
+                    ".plate.1.png",
+                    ".slice_info.config",
+                    ".gcode",
+                ):
                     path = cache_dir / f"{stem}{suffix}"
                     path.write_bytes(b"data")
                     files.append(path)
@@ -845,7 +869,7 @@ class TestPrintJob(unittest.TestCase):
         """A failed download on the first alias is retried on the next."""
         emmc = RemoteMediaFile(
             name="dragon.gcode.3mf",
-            path="/userdata/model/history/dragon.gcode.3mf",
+            path="/cache/dragon.gcode.3mf",
             size=954727,
             media_type="model",
             source=Tcp6000MediaSource.name,
@@ -1201,6 +1225,7 @@ class TestPrintJob(unittest.TestCase):
                 archive.writestr(
                     "Metadata/plate_1.json", '{"bed_type": "textured_plate"}'
                 )
+            ModelCache._extract_model_sidecars(Path(model_path))
             self.print_job._find_cached_model = MagicMock(return_value=model_path)
 
             self.assertTrue(self.print_job._apply_model_from_cache())

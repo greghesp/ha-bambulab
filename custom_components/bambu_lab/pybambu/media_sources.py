@@ -583,7 +583,7 @@ class Tcp6000MediaSource(RemoteMediaSource):
                         break
 
         self._ability_storages = ordered_unique(storages)
-        LOGGER.debug(f"TCP 6000 media ability storages: {self._ability_storages}")
+        # LOGGER.debug(f"TCP 6000 media ability storages: {self._ability_storages}")
         return self._ability_storages
 
     def _storage_candidates(self, media_type: str) -> list[str]:

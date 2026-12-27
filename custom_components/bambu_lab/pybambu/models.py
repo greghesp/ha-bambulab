@@ -14,7 +14,6 @@ import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from zipfile import ZipFile
 
 from dateutil import parser, tz
 from PIL import Image
@@ -1607,7 +1606,6 @@ class PrintJob:
     start_time: datetime
     end_time: datetime
     finish_time: datetime
-    last_timelapse_path: str | None
     remaining_time: int
     current_layer: int
     total_layers: int
@@ -1622,6 +1620,7 @@ class PrintJob:
     _printable_objects: dict
     _gcode_file_prepare_percent: int
     _loaded_model_data: bool
+    _task_match_done: bool
     _cloudTaskThread: threading.Thread
     _ftp_download_percentage: int
 
@@ -1639,8 +1638,6 @@ class PrintJob:
         self.start_time = None
         self.end_time = None
         self.finish_time = None
-        # Local path of the most recently downloaded timelapse video, if any.
-        self.last_timelapse_path = None
         self.remaining_time = 0
         self.current_layer = 0
         self.total_layers = 0
@@ -1658,6 +1655,9 @@ class PrintJob:
         self._skipped_objects = []
         self._gcode_file_prepare_percent = -1
         self._loaded_model_data = False
+        # The task match runs once per print (see _match_active_model); False until it
+        # does. Reset with the rest of the model data when a new print starts.
+        self._task_match_done = False
         # The restart record's disk operations are queued on their own daemon thread; the
         # main MQTT thread never touches that file.
         self._activeRecordThread = None
@@ -1692,6 +1692,38 @@ class PrintJob:
         self._active_print_record = None
         self.model_cache = ModelCache(self)
 
+    def model_refresh_completed(self, file_downloaded: bool) -> None:
+        """Decide what to fetch next now that a model download has ended, and
+        whether the task match runs.
+
+        The task match runs once per print, not once per pass: once the population
+        is over - the last file downloaded, or nothing left to download - the cache
+        holds everything it can, and the match runs against it a single time.
+        A refresh later in the same print never matches again (see _match_active_model).
+        Model downloads are always the priority: if the last pass left more models
+        to cache, they go first. Only once nothing more is available does the
+        timelapse get its turn, and a pass that downloaded nothing means the cache
+        is as full as it can get, so there is nothing to fetch."""
+        if not self.model_cache.more_models_available:
+            self._match_active_model()
+        if self.model_cache.more_models_available:
+            self.model_cache.refresh_print_cache_async()
+        elif self.model_cache.more_timelapses_available:
+            self._download_timelapse()
+
+    def timelapse_refresh_completed(self, file_downloaded: bool) -> None:
+        """Decide what to fetch next now that a timelapse download has ended.
+
+        The task match ran when the model pass ended - the timelapse never changes
+        the print cache - so this only picks what to fetch. The model pass has
+        priority over another timelapse: if models are still available, that is
+        what gets fetched next; otherwise another timelapse is only worth fetching
+        if this pass actually downloaded one."""
+        if self.model_cache.more_models_available:
+            self.model_cache.refresh_print_cache_async()
+        elif self.model_cache.more_timelapses_available:
+            self._download_timelapse()
+
     @property
     def elapsed_time(self) -> int | None:
         """Whole minutes the current or most recent print has been running.
@@ -1711,13 +1743,6 @@ class PrintJob:
         if end is None:
             return None
         return max(0, int((end - self.start_time).total_seconds() // 60))
-
-    @property
-    def last_timelapse_name(self) -> str | None:
-        """File name of the most recently downloaded timelapse video."""
-        if not self.last_timelapse_path:
-            return None
-        return os.path.basename(self.last_timelapse_path)
 
     @property
     def model_download_percentage(self) -> int:
@@ -2435,10 +2460,29 @@ class PrintJob:
         self.model_cache.clear_timelapse_files()
 
     def _download_timelapse(self):
-        self.model_cache._download_timelapse()
+        """Fetch the finished print's timelapse, if the cache is due for one.
+
+        A download already in flight - the model pass, or a timelapse itself - holds
+        the single media slot; this is then a no-op and the refresh-completed
+        callbacks pick the timelapse up once that download ends."""
+        if not self.model_cache._timelapse_cache_short():
+            return
+        self.model_cache.download_timelapse_async()
 
     def _async_download_timelapse(self):
         self.model_cache._async_download_timelapse()
+
+    def _match_active_model(self):
+        """Run the task match against the cache, at most once per print.
+
+        The match reads the print's figures from its own 3mf; no later cache
+        refresh changes that file, so later refreshes - however they are
+        triggered - never match again. The flag is reset with the model data in
+        _clear_model_data, so the next print matches afresh."""
+        if self._task_match_done:
+            return
+        self._task_match_done = True
+        self._apply_model_from_cache()
 
     def _update_task_data(self):
         self._loaded_model_data = True
@@ -2448,12 +2492,13 @@ class PrintJob:
             return
 
         self._download_task_data_from_cloud()
-        self._apply_model_from_cache()
+        self._match_active_model()
         self.model_cache.refresh_print_cache_async()
 
     def _clear_model_data(self):
         LOGGER.debug("Clearing model data")
         self._loaded_model_data = False
+        self._task_match_done = False
         self._task_data = None
         self._model_metadata_loaded = False
         self._cloud_task_retries = 0
@@ -2473,15 +2518,6 @@ class PrintJob:
         LOGGER.debug("Clearing pick data")
         self._client._device.pick_image.set_image(None)
         self._printable_objects = {}
-
-    @staticmethod
-    def _pick_image_names(*plates) -> list[str]:
-        """Pick image filenames to look for, in order, ending with the single-plate pick_1.png."""
-        names = []
-        for plate in (*plates, "1"):
-            if plate and f"pick_{plate}.png" not in names:
-                names.append(f"pick_{plate}.png")
-        return names
 
     def _parse_and_apply_model_metadata(
         self,
@@ -2638,12 +2674,7 @@ class PrintJob:
         )
 
     def _apply_model_from_cache(self) -> bool:
-        """Load the active print's figures from its 3mf in the print cache.
-
-        The cache match is by file name alone and never guesses, so a match here is
-        the active print's own file. The printer is never contacted: pulling the
-        job's file from the printer is a cache population (see ModelCache), which
-        calls back here when it lands a new file."""
+        """Load the active print's figures from the print cache."""
         model_file_path = self._find_cached_model()
         if model_file_path is None:
             LOGGER.debug("No cached model for the active print.")
@@ -2654,141 +2685,73 @@ class PrintJob:
         result = False
 
         try:
-            LOGGER.debug(f"File size is {os.path.getsize(model_file_path)} bytes")
+            # LOGGER.debug(f"File size is {os.path.getsize(model_file_path)} bytes")
 
-            model_dir = os.path.dirname(model_file_path)
+            model_path = Path(model_file_path)
+            model_dir = model_path.parent
+            model_base_name = model_path.name[: -len(".3mf")]
 
-            # Open the 3mf zip archive
-            with ZipFile(model_file_path) as archive:
-                try:
-                    self._client.slicer_settings.learned.learn_from_3mf(archive)
-                except Exception as e:
-                    LOGGER.error(f"Failed to learn custom filaments from 3mf: {e}")
-                slice_info_bytes = archive.read("Metadata/slice_info.config")
-                model_base_name = os.path.splitext(os.path.basename(model_file_path))[0]
-                slice_info = ElementTree.fromstring(slice_info_bytes)
-                plate = slice_info.find("plate")
-                if self.plate_idx:
-                    for candidate in slice_info.findall("plate"):
-                        if (
-                            candidate.find(
-                                f"metadata[@key='index'][@value='{self.plate_idx}']"
-                            )
-                            is not None
-                        ):
-                            plate = candidate
-                            break
+            def load_file_bytes(name: str) -> bytes | None:
+                sidecar = model_dir / name
+                if not sidecar.is_file():
+                    return None
+                return sidecar.read_bytes()
 
-                plate_number = None
-                if plate is not None:
-                    for meta in plate:
-                        if meta.get("key") == "index":
-                            plate_number = meta.get("value")
-                            break
+            project_settings_bytes = load_file_bytes(
+                f"{model_base_name}.project_settings.config"
+            )
+            self._client.slicer_settings.learned.learn_from_project_settings(
+                project_settings_bytes
+            )
 
-                active_plate_number = (
-                    str(self.plate_idx) if self.plate_idx else plate_number
+            slice_info_bytes = load_file_bytes(f"{model_base_name}.slice_info.config")
+            if slice_info_bytes is None:
+                LOGGER.debug("No slice_info.config sidecar for the cached model.")
+                return False
+
+            # The active plate: the one MQTT says is printing when the slice info
+            # lists it, otherwise the slice info's first plate. Every plate
+            # figure - the cover included - follows this choice.
+            sliced = self.model_cache._slice_info_bytes_plate_indexes(slice_info_bytes)
+            mqtt_plate = str(self.plate_idx) if self.plate_idx else None
+            active_plate_number = (
+                mqtt_plate
+                if mqtt_plate is not None and mqtt_plate in sliced
+                else (sliced[0] if sliced else None)
+            )
+
+            cover_image_bytes = None
+            if active_plate_number:
+                cover_image_bytes = load_file_bytes(
+                    f"{model_base_name}.plate.{active_plate_number}.png"
                 )
-                namelist_map = {name.lower(): name for name in archive.namelist()}
 
-                candidates = []
-                if active_plate_number:
-                    candidates.append(f"Metadata/plate_{active_plate_number}.png")
-                if plate_number and plate_number != active_plate_number:
-                    candidates.append(f"Metadata/plate_{plate_number}.png")
-                candidates.append("Metadata/plate_1.png")
-
-                cover_entry_name = None
-                for c in candidates:
-                    if c.lower() in namelist_map:
-                        cover_entry_name = namelist_map[c.lower()]
-                        break
-
-                if not cover_entry_name:
-                    for name in archive.namelist():
-                        nl = name.lower()
-                        if (
-                            nl.endswith(".png")
-                            and ("plate" in nl or "cover" in nl)
-                            and "pick" not in nl
-                        ):
-                            cover_entry_name = name
-                            break
-
-                cover_image_bytes = None
-                if cover_entry_name:
-                    try:
-                        cover_image_bytes = archive.read(cover_entry_name)
-                        LOGGER.debug(
-                            f"Read cover image ({len(cover_image_bytes)} bytes) from {cover_entry_name}"
-                        )
-                        # A cache refresh can find the 3mf already cached and skip the
-                        # download, so extract the sidecars even when their files are
-                        # already on disk.
-                        cover_path = os.path.join(model_dir, f"{model_base_name}.png")
-                        with open(cover_path, "wb") as f:
-                            f.write(cover_image_bytes)
-                        LOGGER.debug(f"Cover image saved to: {cover_path}")
-                    except Exception as e:
-                        LOGGER.error(f"Failed to save cover image: {e}")
-
-                target_plate = plate_number or active_plate_number or "1"
-                plate_json_bytes = None
-                for jc in [
-                    f"Metadata/plate_{target_plate}.json",
-                    f"Metadata/plate_{active_plate_number}.json",
-                    "Metadata/plate_1.json",
-                ]:
-                    if jc and jc.lower() in namelist_map:
-                        plate_json_bytes = archive.read(namelist_map[jc.lower()])
-                        break
-
-                pick_image_bytes = None
-                for pick_name in self._pick_image_names(
-                    target_plate, active_plate_number
-                ):
-                    pc = f"Metadata/{pick_name}"
-                    if pc.lower() in namelist_map:
-                        pick_image_bytes = archive.read(namelist_map[pc.lower()])
-                        break
-
-                if self._client.settings.get("download_gcode"):
-                    if plate_number:
-                        try:
-                            gcode_entry = f"Metadata/plate_{plate_number}.gcode"
-                            if gcode_entry in archive.namelist():
-                                gcode_filename = f"{model_base_name}.gcode"
-                                gcode_path = os.path.join(model_dir, gcode_filename)
-                                with (
-                                    archive.open(gcode_entry) as ge,
-                                    open(gcode_path, "wb") as tp,
-                                ):
-                                    shutil.copyfileobj(ge, tp)
-                                self.model_cache._sync_model_sidecar_times(
-                                    Path(model_file_path), [Path(gcode_path)]
-                                )
-                                self.gcode_file_downloaded = gcode_filename
-                        except Exception as e:
-                            self.gcode_file_downloaded = "ERROR"
-                            LOGGER.error(
-                                f"Error while extracting gcode zip entry to target path: {repr(e)}"
-                            )
-
-                try:
-                    slice_info_path = os.path.join(
-                        model_dir, f"{model_base_name}.slice_info.config"
-                    )
-                    with open(slice_info_path, "wb") as f:
-                        f.write(slice_info_bytes)
-                except Exception as e:
-                    LOGGER.error(f"Failed to save slice_info.config: {e}")
-
-                result = self._parse_and_apply_model_metadata(
-                    slice_info_bytes=slice_info_bytes,
-                    cover_image_bytes=cover_image_bytes,
-                    plate_json_bytes=plate_json_bytes,
-                    pick_image_bytes=pick_image_bytes,
+            plate_json_bytes = None
+            if active_plate_number:
+                plate_json_bytes = load_file_bytes(
+                    f"{model_base_name}.plate.{active_plate_number}.json"
                 )
+            pick_image_bytes = None
+            for plate in (active_plate_number, "1"):
+                if not plate:
+                    continue
+                pick_image_bytes = load_file_bytes(
+                    f"{model_base_name}.pick.{plate}.png"
+                )
+                if pick_image_bytes is not None:
+                    break
+
+            self.gcode_file_downloaded = (
+                self.model_cache._extract_active_gcode(model_path, active_plate_number)
+                or ""
+            )
+
+            result = self._parse_and_apply_model_metadata(
+                slice_info_bytes=slice_info_bytes,
+                cover_image_bytes=cover_image_bytes,
+                plate_json_bytes=plate_json_bytes,
+                pick_image_bytes=pick_image_bytes,
+            )
 
         except Exception as e:
             LOGGER.error(f"Unexpected error parsing model data: {e}")

@@ -1411,7 +1411,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 "_publish_timelapse_downloaded: device not registered yet, skipping"
             )
             return
-        path = self.get_model().print_job.last_timelapse_path
+        path = self.get_model().print_job.model_cache.last_timelapse_path
         event_data = {
             "device_id": hadevice.id,
             "name": self.config_entry.options.get("name", ""),

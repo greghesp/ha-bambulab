@@ -3,6 +3,7 @@
 import json
 import os
 import tempfile
+import threading
 import time
 import unittest
 from datetime import UTC, datetime
@@ -59,20 +60,34 @@ class ModelCacheTestBase(unittest.TestCase):
         self.client.callback = MagicMock()
         self.print_job = MagicMock()
         self.print_job._client = self.client
-        self.print_job.last_timelapse_path = None
         self.print_job._is_printing.return_value = False
         self.cache = ModelCache(self.print_job)
-        # Everything printer-facing is mocked on the cache: the listing, the download,
-        # the media sources and the task re-match all live on the cache now.
+        # Everything printer-facing is mocked on the cache: the listing, the download
+        # and the media sources all live on the cache now. The task match never does:
+        # it is PrintJob's call, made from model_refresh_completed.
         self.cache._list_remote_models = MagicMock(return_value=[])
         self.cache._download_model_file_from_remote = MagicMock()
-        self.cache._apply_active_print_model = MagicMock()
         self.cache._cached_model_file = MagicMock(return_value=None)
         self.cache._remote_file_is_stable = MagicMock(return_value=True)
         self.source = MagicMock()
         self.source.name = "tcp6000"
         self.cache._remote_media_sources = MagicMock(return_value=[self.source])
         self.cache._close_remote_media_sources = MagicMock()
+        # The pass ends by handing control to the model; the tests that exercise the
+        # handoff set this up themselves.
+        self.print_job.model_refresh_completed = MagicMock()
+        self.print_job.timelapse_refresh_completed = MagicMock()
+
+    def _capture_thread(self):
+        """Capture the media thread from inside the mocked download: the cache's slot
+        is cleared before the callback runs, so reading _ftpThread back afterwards
+        can be too late."""
+        captured = {}
+
+        def capture(*args):
+            captured["thread"] = threading.current_thread()
+
+        return captured, capture
 
     def tearDown(self):
         self._temp_dir.cleanup()
@@ -241,9 +256,36 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
         found_new = self.cache.refresh_print_cache()
 
-        # A refused file means the rest are likely to fail too: stop after the first miss.
+        # Nothing downloaded and every file is refused: no more candidates.
         self.assertFalse(found_new)
-        self.assertEqual(self.cache._download_model_file_from_remote.call_count, 1)
+        self.assertFalse(self.cache.more_models_available)
+
+    def test_skips_a_refused_file_and_downloads_the_next_one(self):
+        """A file the printer refuses is skipped in the pass; the next missing file
+        is tried instead."""
+        files = [make_model("refused.3mf"), make_model("ok.3mf")]
+        self.cache._list_remote_models.return_value = files
+        self.cache._download_model_file_from_remote.side_effect = [None, "/ok"]
+
+        found_new = self.cache.refresh_print_cache()
+
+        self.assertTrue(found_new)
+        names = [
+            call.args[1].name
+            for call in self.cache._download_model_file_from_remote.call_args_list
+        ]
+        self.assertEqual(names, ["refused.3mf", "ok.3mf"])
+
+    def test_refused_file_does_not_keep_the_pass_loop_running(self):
+        """A pass that fails on the only candidate reports nothing available, so the
+        completion callback doesn't start another pass that would only fail again."""
+        files = [make_model("refused.3mf")]
+        self.cache._list_remote_models.return_value = files
+        self.cache._download_model_file_from_remote.return_value = None
+
+        self.cache.refresh_print_cache()
+
+        self.assertFalse(self.cache.more_models_available)
 
     def test_skips_a_file_the_limits_would_prune(self):
         """A file no newer than the oldest cached one is left alone: downloading it
@@ -278,24 +320,24 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
         self.cache.prune_print_history_files.assert_called_once_with()
 
-    def test_re_matches_the_task_when_a_new_file_landed(self):
-        """A downloaded file may be the active print's own, so the task match is
-        re-run against the cache and the new file is announced."""
+    def test_announces_a_new_file_but_never_matches_the_task(self):
+        """A downloaded file may be the active print's own, so the new file is
+        announced; running the task match against the cache is the model's call,
+        made in model_refresh_completed, never the cache's."""
         self.cache._list_remote_models.return_value = [make_model("fresh.3mf")]
         self.cache._download_model_file_from_remote.return_value = "/ok"
 
         self.cache.refresh_print_cache()
 
-        self.cache._apply_active_print_model.assert_called_once_with()
         self.client.callback.assert_any_call("cache_new_file")
+        self.assertFalse(hasattr(self.cache, "_apply_active_print_model"))
 
-    def test_does_not_re_match_when_nothing_new_landed(self):
+    def test_does_not_announce_when_nothing_new_landed(self):
         self.cache._list_remote_models.return_value = [make_model("cached.3mf")]
         self.cache._cached_model_file.return_value = "/cache/prints/cached.3mf"
 
         self.cache.refresh_print_cache()
 
-        self.cache._apply_active_print_model.assert_not_called()
         self.client.callback.assert_not_called()
 
     def test_recreates_missing_sidecars_of_a_cached_model(self):
@@ -305,7 +347,8 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache.refresh_print_cache()
 
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"cover"
+            (model_path.parent / "2147-Cube.gcode.plate.1.png").read_bytes(),
+            b"cover",
         )
         self.assertEqual(
             (model_path.parent / "2147-Cube.gcode.slice_info.config").read_bytes(),
@@ -315,16 +358,16 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
     def test_recreation_only_writes_the_sidecars_that_are_missing(self):
         """An extraction fills in the sidecars that are missing and leaves the ones
-        already on disk alone - except the cover, which is always rewritten from
-        the archive because what is on disk may be a wrong image."""
+        already on disk alone."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
-        (model_path.parent / "2147-Cube.gcode.png").write_bytes(b"existing")
-        os.utime(model_path.parent / "2147-Cube.gcode.png", (1500, 1500))
+        (model_path.parent / "2147-Cube.gcode.plate.1.png").write_bytes(b"existing")
+        os.utime(model_path.parent / "2147-Cube.gcode.plate.1.png", (1500, 1500))
 
         self.cache.refresh_print_cache()
 
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"cover"
+            (model_path.parent / "2147-Cube.gcode.plate.1.png").read_bytes(),
+            b"existing",
         )
         self.assertEqual(
             (model_path.parent / "2147-Cube.gcode.slice_info.config").read_bytes(),
@@ -332,17 +375,17 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         )
 
     def test_sidecars_are_re_stamped_to_the_3mf_time(self):
-        """A sidecar whose time drifted from the 3mf's is fixed up; the cover is
-        rewritten from the archive as always."""
+        """A sidecar whose time drifted from the 3mf's is fixed up, its content
+        left as it is."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         os.utime(model_path, (1500, 1500))
-        sidecar = model_path.parent / "2147-Cube.gcode.png"
+        sidecar = model_path.parent / "2147-Cube.gcode.plate.1.png"
         sidecar.write_bytes(b"existing")
         os.utime(sidecar, (1000, 1000))
 
         self.cache.refresh_print_cache()
 
-        self.assertEqual(sidecar.read_bytes(), b"cover")
+        self.assertEqual(sidecar.read_bytes(), b"existing")
         self.assertAlmostEqual(
             sidecar.stat().st_mtime, model_path.stat().st_mtime, places=0
         )
@@ -357,7 +400,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
         self.assertEqual(manifest["version"], 1)
-        self.assertIn("2147-Cube.gcode.png", manifest["assets"])
+        self.assertIn("2147-Cube.gcode.plate.1.png", manifest["assets"])
         self.assertIn("2147-Cube.gcode.slice_info.config", manifest["assets"])
 
     def test_the_manifest_carries_the_model_time_it_was_extracted_from(self):
@@ -377,7 +420,6 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
 
         self.cache.refresh_print_cache()
-        self.cache._apply_active_print_model.reset_mock()
         # A rewrite: the mtime drifts from the manifest's recorded time.
         os.utime(model_path, (model_path.stat().st_mtime + 600,) * 2)
 
@@ -391,14 +433,14 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
     def test_sidecars_are_re_stamped_even_with_an_up_to_date_manifest(self):
         """A manifest with no recorded time is not trusted: the extraction runs
-        again, rewriting the cover from the archive, and every sidecar lands on
-        the 3mf's time."""
+        again, leaving the sidecars already on disk alone, and every sidecar
+        lands on the 3mf's time."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         (model_path.parent / "2147-Cube.gcode.manifest").write_text(
             json.dumps({"version": 1, "assets": []})
         )
         for name in (
-            "2147-Cube.gcode.png",
+            "2147-Cube.gcode.plate.1.png",
             "2147-Cube.gcode.slice_info.config",
             "2147-Cube.gcode.manifest",
         ):
@@ -408,17 +450,17 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
         self.cache.refresh_print_cache()
 
-        # The cover was rewritten from the archive; the slice info already existed
-        # and was left alone.
+        # Every sidecar already existed and was left alone.
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"cover"
+            (model_path.parent / "2147-Cube.gcode.plate.1.png").read_bytes(),
+            b"existing",
         )
         self.assertEqual(
             (model_path.parent / "2147-Cube.gcode.slice_info.config").read_bytes(),
             b"existing",
         )
         for name in (
-            "2147-Cube.gcode.png",
+            "2147-Cube.gcode.plate.1.png",
             "2147-Cube.gcode.slice_info.config",
             "2147-Cube.gcode.manifest",
         ):
@@ -436,7 +478,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache.refresh_print_cache()
 
         for name in (
-            "2147-Cube.gcode.png",
+            "2147-Cube.gcode.plate.1.png",
             "2147-Cube.gcode.slice_info.config",
             "2147-Cube.gcode.manifest",
         ):
@@ -453,13 +495,11 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
 
         self.cache.refresh_print_cache()
-        self.cache._apply_active_print_model.reset_mock()
 
         self.cache.refresh_print_cache()
 
         self.assertFalse((model_path.parent / "2147-Cube.gcode.jpg").exists())
         self.assertTrue((model_path.parent / "2147-Cube.gcode.manifest").exists())
-        self.cache._apply_active_print_model.assert_not_called()
 
     def test_a_mismatched_assets_version_runs_the_full_extraction_again(self):
         """A manifest from another version of the extraction scheme is ignored:
@@ -472,17 +512,18 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache.refresh_print_cache()
 
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"cover"
+            (model_path.parent / "2147-Cube.gcode.plate.1.png").read_bytes(),
+            b"cover",
         )
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
         self.assertEqual(manifest["version"], 1)
 
-    def test_a_stale_version_overwrites_the_cover_with_the_plate_image(self):
-        """A cache written by another version can hold a pick image under the
-        cover's name. The version mismatch re-extracts and overwrites it with
-        the real plate_N.png entry, and the pick sidecar with its own."""
+    def test_a_stale_version_extracts_the_missing_sidecars_without_rewriting(self):
+        """A cache written by another version is re-extracted, but an extraction
+        never rewrites a file that is already there - not even a sidecar the
+        stale version may have named wrongly."""
         from io import BytesIO
         from zipfile import ZipFile
 
@@ -490,17 +531,18 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         with ZipFile(buffer, "w") as archive:
             archive.writestr("Metadata/slice_info.config", b"<config/>")
             archive.writestr("Metadata/plate_1.png", b"cover")
-            archive.writestr("Metadata/pick_0.png", b"pick")
+            archive.writestr("Metadata/pick_1.png", b"pick")
         model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
         model_path.parent.mkdir(parents=True, exist_ok=True)
         model_path.write_bytes(buffer.getvalue())
-        # What an older version left behind: the pick image written over the cover.
-        (model_path.parent / "2147-Cube.gcode.png").write_bytes(b"pick")
+        # What an older version left behind: the pick image written over the
+        # plate sidecar.
+        (model_path.parent / "2147-Cube.gcode.plate.1.png").write_bytes(b"pick")
         (model_path.parent / "2147-Cube.gcode.manifest").write_text(
             json.dumps(
                 {
                     "version": 0,
-                    "assets": ["2147-Cube.gcode.png"],
+                    "assets": ["2147-Cube.gcode.plate.1.png"],
                     "model_mtime": model_path.stat().st_mtime,
                 }
             )
@@ -513,10 +555,11 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache.refresh_print_cache()
 
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"cover"
+            (model_path.parent / "2147-Cube.gcode.plate.1.png").read_bytes(),
+            b"pick",
         )
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.pick.png").read_bytes(), b"pick"
+            (model_path.parent / "2147-Cube.gcode.pick.1.png").read_bytes(), b"pick"
         )
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
@@ -524,8 +567,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.assertEqual(manifest["version"], 1)
 
     def test_an_up_to_date_assets_manifest_skips_the_extraction(self):
-        """With a manifest at the current version, no sidecar is scanned or written
-        and the task match is not re-run."""
+        """With a manifest at the current version, no sidecar is scanned or written."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         (model_path.parent / "2147-Cube.gcode.manifest").write_text(
             json.dumps(
@@ -538,17 +580,15 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         )
 
         self.cache.refresh_print_cache()
-        self.cache._apply_active_print_model.reset_mock()
 
         self.cache.refresh_print_cache()
 
-        self.assertFalse((model_path.parent / "2147-Cube.gcode.png").exists())
-        self.cache._apply_active_print_model.assert_not_called()
+        self.assertFalse((model_path.parent / "2147-Cube.gcode.plate.1.png").exists())
 
-    def test_a_pick_image_never_overwrites_the_cover(self):
-        """pick_N.png are pick images, not the cover. Only plate_1.png is the
-        cover, so a missing .png sidecar is restored from the plate entry, and
-        the pick image goes to {name}.pick.png of its own."""
+    def test_a_pick_image_never_overwrites_the_plate_sidecar(self):
+        """pick_N.png are pick images, not the plate image: a missing
+        {name}.plate.N.png sidecar is restored from the plate entry, and the
+        pick image goes to {name}.pick.N.png of its own."""
         from io import BytesIO
         from zipfile import ZipFile
 
@@ -556,7 +596,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         with ZipFile(buffer, "w") as archive:
             archive.writestr("Metadata/slice_info.config", b"<config/>")
             archive.writestr("Metadata/plate_1.png", b"cover")
-            archive.writestr("Metadata/pick_0.png", b"pick")
+            archive.writestr("Metadata/pick_1.png", b"pick")
         model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
         model_path.parent.mkdir(parents=True, exist_ok=True)
         model_path.write_bytes(buffer.getvalue())
@@ -568,22 +608,23 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache.refresh_print_cache()
 
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"cover"
+            (model_path.parent / "2147-Cube.gcode.plate.1.png").read_bytes(),
+            b"cover",
         )
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.pick.png").read_bytes(), b"pick"
+            (model_path.parent / "2147-Cube.gcode.pick.1.png").read_bytes(), b"pick"
         )
 
-    def test_a_pick_image_never_fills_the_cover_sidecar(self):
-        """An archive with only a pick image leaves the .png cover sidecar
-        missing: the pick image is not a cover, so it is not written there."""
+    def test_a_pick_image_never_fills_the_plate_sidecar(self):
+        """An archive with only a pick image leaves the plate sidecar missing:
+        the pick image is not a plate image, so it is not written there."""
         from io import BytesIO
         from zipfile import ZipFile
 
         buffer = BytesIO()
         with ZipFile(buffer, "w") as archive:
             archive.writestr("Metadata/slice_info.config", b"<config/>")
-            archive.writestr("Metadata/pick_0.png", b"pick")
+            archive.writestr("Metadata/pick_1.png", b"pick")
         model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
         model_path.parent.mkdir(parents=True, exist_ok=True)
         model_path.write_bytes(buffer.getvalue())
@@ -594,15 +635,14 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
         self.cache.refresh_print_cache()
 
-        self.assertFalse((model_path.parent / "2147-Cube.gcode.png").exists())
+        self.assertFalse((model_path.parent / "2147-Cube.gcode.plate.1.png").exists())
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.pick.png").read_bytes(), b"pick"
+            (model_path.parent / "2147-Cube.gcode.pick.1.png").read_bytes(), b"pick"
         )
 
-    def test_an_unrelated_png_never_fills_the_cover_sidecar(self):
-        """The cover is only ever a plate_N.png entry. An archive whose only png
-        is an arbitrary entry named in neither the slice info nor plate_1 leaves
-        the .png cover sidecar missing."""
+    def test_an_unrelated_png_never_fills_a_sidecar(self):
+        """An archive whose only png is an arbitrary entry named by no pattern
+        leaves it unextracted: nothing lands under a guessed sidecar name."""
         from io import BytesIO
         from zipfile import ZipFile
 
@@ -620,11 +660,11 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
         self.cache.refresh_print_cache()
 
-        self.assertFalse((model_path.parent / "2147-Cube.gcode.png").exists())
+        self.assertFalse((model_path.parent / "2147-Cube.gcode.plate.1.png").exists())
 
-    def test_the_slice_info_plate_picks_the_cover(self):
-        """The slice info names the plate whose png is the cover, so plate_2.png
-        is written even when plate_1.png is also in the archive."""
+    def test_the_slice_info_plate_picks_the_plate_sidecars(self):
+        """The slice info names plate 2, so the plate_2 entries are the ones
+        extracted, even with plate_1.png also in the archive."""
         from io import BytesIO
         from zipfile import ZipFile
 
@@ -648,15 +688,15 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache.refresh_print_cache()
 
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.png").read_bytes(), b"two"
+            (model_path.parent / "2147-Cube.gcode.plate.2.png").read_bytes(), b"two"
         )
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.pick.png").read_bytes(), b"pick"
+            (model_path.parent / "2147-Cube.gcode.pick.2.png").read_bytes(), b"pick"
         )
 
     def test_extracts_the_plate_image_family_and_fixed_metadata(self):
-        """The plate image family follows the cover's plate, and the fixed-name
-        Metadata/ entries land next to the 3mf under their own names."""
+        """The plate image family and the fixed-name Metadata/ entries land next
+        to the 3mf under their own names."""
         from io import BytesIO
         from zipfile import ZipFile
 
@@ -684,12 +724,12 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache.refresh_print_cache()
 
         expected = {
-            "2147-Cube.gcode.plate.png": b"cover",
-            "2147-Cube.gcode.plate_small.png": b"small",
-            "2147-Cube.gcode.plate_no_light.png": b"no_light",
-            "2147-Cube.gcode.top.png": b"top",
-            "2147-Cube.gcode.plate.json": b"{}",
-            "2147-Cube.gcode.plate.gcode.md5": b"checksum",
+            "2147-Cube.gcode.plate.1.png": b"cover",
+            "2147-Cube.gcode.plate_small.1.png": b"small",
+            "2147-Cube.gcode.plate_no_light.1.png": b"no_light",
+            "2147-Cube.gcode.top.1.png": b"top",
+            "2147-Cube.gcode.plate.1.json": b"{}",
+            "2147-Cube.gcode.plate.1.gcode.md5": b"checksum",
             "2147-Cube.gcode.project_settings.config": b"settings",
             "2147-Cube.gcode.model_settings.config": b"model",
             "2147-Cube.gcode.filament_sequence.json": b"[]",
@@ -734,7 +774,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         )
 
     def test_the_plate_image_family_follows_the_slice_info_plate(self):
-        """The family is the plate the cover came from: with the slice info
+        """The family is the plate the slice info names: with the slice info
         naming plate 2, the plate_2 entries are extracted, not the plate_1 ones."""
         from io import BytesIO
         from zipfile import ZipFile
@@ -762,17 +802,18 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache.refresh_print_cache()
 
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.plate.png").read_bytes(), b"two"
+            (model_path.parent / "2147-Cube.gcode.plate.2.png").read_bytes(), b"two"
         )
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.plate_small.png").read_bytes(),
+            (model_path.parent / "2147-Cube.gcode.plate_small.2.png").read_bytes(),
             b"two-small",
         )
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.plate.json").read_bytes(),
+            (model_path.parent / "2147-Cube.gcode.plate.2.json").read_bytes(),
             b"two-json",
         )
-        self.assertFalse((model_path.parent / "2147-Cube.gcode.top.png").exists())
+        self.assertFalse((model_path.parent / "2147-Cube.gcode.plate.1.png").exists())
+        self.assertFalse((model_path.parent / "2147-Cube.gcode.top.1.png").exists())
 
     def test_prune_removes_the_fixed_name_sidecars(self):
         """The fixed-name Metadata sidecars are pruned with their 3mf, like the
@@ -820,86 +861,55 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache._close_remote_media_sources.assert_called_once()
 
 
-class TestTimelapseCacheNeedsPopulation(ModelCacheTestBase):
-    def test_false_while_printing(self):
-        self.print_job._is_printing.return_value = True
+class TestDownloadTimelapseAsync(ModelCacheTestBase):
+    """The cache never decides whether a timelapse is due: it only holds the one
+    download slot, and hands control back to the model when it ends."""
 
-        self.assertFalse(self.cache._timelapse_cache_needs_population())
-
-    def test_false_when_last_timelapse_file_still_exists(self):
-        video = self.touch_cached_video("done.mp4")
-        self.print_job.last_timelapse_path = str(video)
-
-        self.assertFalse(self.cache._timelapse_cache_needs_population())
-
-    def test_true_when_timelapse_cache_is_short(self):
-        self.client._timelapse_cache_count = 2
-        self.touch_cached_video("only.mp4")
-
-        self.assertTrue(self.cache._timelapse_cache_needs_population())
-
-    def test_false_when_timelapse_cache_is_full(self):
-        self.client._timelapse_cache_count = 1
-        self.touch_cached_video("full.mp4")
-
-        self.assertFalse(self.cache._timelapse_cache_needs_population())
-
-    def test_true_when_no_timelapse_dir(self):
-        self.client._timelapse_cache_count = 3
-
-        self.assertTrue(self.cache._timelapse_cache_needs_population())
-
-
-class TestDownloadTimelapseGate(ModelCacheTestBase):
-    def test_test_mode_does_nothing(self):
-        self.client._test_mode = True
+    def test_download_runs_on_its_own_thread_and_frees_the_slot(self):
+        captured, capture = self._capture_thread()
 
         with unittest.mock.patch.object(
-            ModelCache, "_async_download_timelapse"
+            ModelCache, "_async_download_timelapse", side_effect=capture
         ) as download_mock:
-            self.cache._download_timelapse()
+            self.cache.download_timelapse_async()
+        captured["thread"].join(5)
 
-        download_mock.assert_not_called()
+        download_mock.assert_called_once_with()
+        self.assertIsNone(self.cache._ftpThread)
 
-    def test_ftp_disabled_does_nothing(self):
-        self.client.ftp_enabled = False
+    def test_callback_asks_the_model_what_is_next(self):
+        captured, capture = self._capture_thread()
 
         with unittest.mock.patch.object(
-            ModelCache, "_async_download_timelapse"
-        ) as download_mock:
-            self.cache._download_timelapse()
+            ModelCache,
+            "_async_download_timelapse",
+            side_effect=lambda *args: (capture(), False)[1],
+        ):
+            self.cache.download_timelapse_async()
+        captured["thread"].join(5)
 
-        download_mock.assert_not_called()
+        self.print_job.timelapse_refresh_completed.assert_called_once_with(False)
 
-    def test_zero_count_disables(self):
-        self.client._timelapse_cache_count = 0
+    def test_noops_while_a_download_is_in_flight(self):
+        started = threading.Event()
+        release = threading.Event()
 
-        with unittest.mock.patch.object(
-            ModelCache, "_async_download_timelapse"
-        ) as download_mock:
-            self.cache._download_timelapse()
+        def slow_download():
+            started.set()
+            release.wait(5)
 
-        download_mock.assert_not_called()
+        self.cache._async_download_timelapse = MagicMock(side_effect=slow_download)
 
-    def test_printing_does_not_fetch_timelapse(self):
-        self.print_job._is_printing.return_value = True
+        self.cache.download_timelapse_async()
+        first = self.cache._ftpThread
+        self.assertTrue(started.wait(5))
 
-        with unittest.mock.patch.object(
-            ModelCache, "_async_download_timelapse"
-        ) as download_mock:
-            self.cache._download_timelapse()
+        self.cache.download_timelapse_async()
+        self.assertIs(self.cache._ftpThread, first)
 
-        download_mock.assert_not_called()
-
-    def test_fetches_timelapse_when_needed(self):
-        self.client._timelapse_cache_count = 1
-
-        with unittest.mock.patch.object(
-            ModelCache, "_async_download_timelapse"
-        ) as download_mock:
-            self.cache._download_timelapse()
-
-        download_mock.assert_called_once()
+        release.set()
+        first.join(5)
+        self.cache._async_download_timelapse.assert_called_once_with()
 
 
 class TestAsyncDownloadTimelapse(ModelCacheTestBase):
@@ -938,12 +948,12 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         video = make_video("cached.mp4")
         local = self.touch_cached_video("cached.mp4")
         os.utime(local, None)
-        self.print_job.last_timelapse_path = None
+        self.cache.last_timelapse_path = None
 
         self.run_download([video])
 
         self.cache._download_remote_file_atomic.assert_not_called()
-        self.assertEqual(self.print_job.last_timelapse_path, str(local))
+        self.assertEqual(self.cache.last_timelapse_path, str(local))
         self.client.callback.assert_any_call("event_timelapse_downloaded")
 
     def test_cached_path_not_overwritten_when_already_set(self):
@@ -952,11 +962,11 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         self.touch_cached_video("cached.mp4")
         other = self.cache_path / "other.mp4"
         other.write_bytes(b"o")
-        self.print_job.last_timelapse_path = str(other)
+        self.cache.last_timelapse_path = str(other)
 
         self.run_download([video])
 
-        self.assertEqual(self.print_job.last_timelapse_path, str(other))
+        self.assertEqual(self.cache.last_timelapse_path, str(other))
 
     def test_size_mismatch_re_downloads(self):
         self.client._timelapse_cache_count = 2
@@ -1039,44 +1049,58 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
 
 
 class TestRefreshPrintCacheAsync(ModelCacheTestBase):
-    def tearDown(self):
-        ModelCache._ftpThread = None
-        ModelCache._printCacheRunAgain = False
-        super().tearDown()
-
-    def test_defers_when_media_thread_running(self):
+    def test_noops_when_media_thread_running(self):
         self.cache._ftpThread = MagicMock()
-        self.cache._printCacheRunAgain = False
 
         with unittest.mock.patch.object(
             ModelCache, "refresh_print_cache"
         ) as refresh_mock:
             self.cache.refresh_print_cache_async()
 
-        self.assertTrue(self.cache._printCacheRunAgain)
         refresh_mock.assert_not_called()
 
     def test_refreshes_and_clears_thread(self):
-        ModelCache._ftpThread = None
-        ModelCache._printCacheRunAgain = False
         self.cache._list_remote_models.return_value = []
+        captured, capture = self._capture_thread()
 
         with unittest.mock.patch.object(
-            ModelCache, "refresh_print_cache"
+            ModelCache, "refresh_print_cache", side_effect=capture
         ) as refresh_mock:
             self.cache.refresh_print_cache_async()
+        captured["thread"].join(5)
 
         refresh_mock.assert_called_once()
-        self.assertIsNone(ModelCache._ftpThread)
+        self.assertIsNone(self.cache._ftpThread)
 
     def test_exception_does_not_leave_thread_set(self):
-        ModelCache._ftpThread = None
-        ModelCache._printCacheRunAgain = False
-        self.cache._list_remote_models.side_effect = RuntimeError("boom")
+        done = threading.Event()
+        self.print_job.model_refresh_completed.side_effect = lambda *args: done.set()
 
-        self.cache.refresh_print_cache_async()
+        with unittest.mock.patch.object(
+            ModelCache, "refresh_print_cache", side_effect=RuntimeError("boom")
+        ):
+            self.cache.refresh_print_cache_async()
+            self.assertTrue(done.wait(5))
 
-        self.assertIsNone(ModelCache._ftpThread)
+        self.assertIsNone(self.cache._ftpThread)
+
+
+class TestRefreshCallbackChain(ModelCacheTestBase):
+    """One pass per media thread: it exits, and the callback on the model decides
+    what gets fetched next."""
+
+    def test_callback_fires_after_the_thread_exits(self):
+        captured, capture = self._capture_thread()
+
+        with unittest.mock.patch.object(
+            ModelCache,
+            "refresh_print_cache",
+            side_effect=lambda *args: (capture(), True)[1],
+        ):
+            self.cache.refresh_print_cache_async()
+        captured["thread"].join(5)
+
+        self.print_job.model_refresh_completed.assert_called_once_with(True)
 
 
 class TestFindCachedModel(ModelCacheTestBase):
@@ -1126,6 +1150,28 @@ class TestFindCachedModel(ModelCacheTestBase):
         self.cache._find_cached_model()
 
         self.assertGreater(cached.stat().st_mtime, 1001)
+
+
+class TestListRemoteModels(ModelCacheTestBase):
+    def test_internal_model_paths_are_filtered_out(self):
+        """The firmware's own model directories are never offered to the cache."""
+        self.cache._list_remote_models = ModelCache._list_remote_models.__get__(
+            self.cache
+        )
+        self.cache._collect_remote_files = MagicMock(
+            return_value=[
+                make_model("bbl.gcode.3mf", path="/userdata/model/bbl/bbl.gcode.3mf"),
+                make_model(
+                    "Swatch Rack.gcode.3mf",
+                    path="/userdata/model/history/Swatch Rack.gcode.3mf",
+                ),
+                make_model("Cube.gcode.3mf", path="/Cube.gcode.3mf"),
+            ]
+        )
+
+        result = self.cache._list_remote_models([self.source])
+
+        self.assertEqual(["/Cube.gcode.3mf"], [file.path for file in result])
 
 
 class TestDownloadTimestamp(ModelCacheTestBase):
