@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
-from .const import Features, LOGGER
+from .const import LOGGER, Features
 from .media_sources import (
     Ftps990MediaSource,
     ProgressCallback,
@@ -34,9 +34,7 @@ from .media_sources import (
     RemoteMediaSource,
     Tcp6000MediaSource,
     canonical_storage,
-    dedupe_remote_files,
     sort_newest_first,
-    source_priority,
     storage_cache_segment,
 )
 
@@ -288,7 +286,7 @@ class ModelCache:
                 errors.append(f"{source.name}: {type(e).__name__}: {e}")
 
         self._report_media_reachability(media_type, sources, errors)
-        return sort_newest_first(dedupe_remote_files(files))
+        return sort_newest_first(files)
 
     def _download_remote_file_atomic(
         self,
@@ -361,22 +359,6 @@ class ModelCache:
         """Re-stamp a file that is already cached but carries a different time from the
         printer's, so the cache order keeps matching the printer's order."""
         self._stamp_cache_file_time(local_path, remote_file)
-
-    def _remote_file_aliases(
-        self,
-        remote_files: list[RemoteMediaFile],
-        selected: RemoteMediaFile,
-    ) -> list[RemoteMediaFile]:
-        aliases = [
-            file
-            for file in remote_files
-            if self._same_remote_media_file(file, selected)
-        ]
-        return sorted(
-            aliases,
-            key=lambda file: (source_priority(file.source), file.sort_time, file.size),
-            reverse=True,
-        )
 
     def _remote_file_is_stable(
         self,
@@ -1027,20 +1009,6 @@ class ModelCache:
 
         return sorted(remote_files, key=score, reverse=True)
 
-    def _remote_candidates_for(
-        self, matches: list[RemoteMediaFile]
-    ) -> list[RemoteMediaFile]:
-        """Aliases of the selected file first, then every other match as a fallback. A copy on
-        a different storage volume is not an alias, but it is often the only copy the printer
-        will actually serve."""
-        ranked = self._rank_model_candidates(matches)
-        selected = ranked[0]
-        aliases = self._remote_file_aliases(matches, selected)
-        remaining = [
-            file for file in ranked if not self._same_remote_media_file(file, selected)
-        ]
-        return aliases + remaining
-
     def _apply_active_print_model(self) -> None:
         """Re-run the task match against the cache after a population pulled a new file."""
         self._job._apply_model_from_cache()
@@ -1098,7 +1066,7 @@ class ModelCache:
         matches: list[RemoteMediaFile],
     ) -> str | None:
         """Download one of the printer's copies of a matched file, best first."""
-        for candidate in self._remote_candidates_for(matches):
+        for candidate in self._rank_model_candidates(matches):
             source = next(
                 (item for item in sources if item.name == candidate.source), None
             )

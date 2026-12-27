@@ -872,10 +872,6 @@ class TestPrintJob(unittest.TestCase):
         self.print_job.model_cache._collect_remote_files = MagicMock(
             return_value=[emmc, sdcard]
         )
-        # Both files are the same job on different storages, so both are aliases of the selection.
-        self.print_job.model_cache._remote_file_aliases = MagicMock(
-            side_effect=lambda candidates, selected: candidates
-        )
         self.print_job.model_cache._remote_file_is_stable = MagicMock(return_value=True)
 
         def download(source, remote_file, progress_callback=None):

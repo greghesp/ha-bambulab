@@ -19,10 +19,6 @@ class TestModelSelectionForRepeatedTaskName(unittest.TestCase):
         self.print_job.gcode_file = ""
         self.print_job._subtask_name = ""
         self.print_job.plate_idx = None
-        # Aliases are what the real PrintJob reports for the same file on another storage.
-        self.print_job._remote_file_aliases.side_effect = lambda candidates, selected: [
-            selected
-        ]
         self.cache = ModelCache(self.print_job)
 
     def remote(self, path, modified, size=1000):

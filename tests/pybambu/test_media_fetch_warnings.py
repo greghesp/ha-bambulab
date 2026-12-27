@@ -126,9 +126,6 @@ class TestTimelapseDownloadWarning(unittest.TestCase):
         )
         self.print_job.model_cache._close_remote_media_sources = MagicMock()
         self.print_job.model_cache._remote_file_is_stable = MagicMock(return_value=True)
-        self.print_job.model_cache._remote_file_aliases = MagicMock(
-            side_effect=lambda candidates, selected: [selected]
-        )
         self.print_job.model_cache._collect_remote_files = MagicMock(
             return_value=[_remote_file()]
         )

@@ -70,44 +70,10 @@ def storage_cache_segment(storage: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", canonical_storage(storage))
 
 
-def source_priority(source: str) -> int:
-    if source == Tcp6000MediaSource.name:
-        return 2
-    if source == Ftps990MediaSource.name:
-        return 1
-    return 0
-
-
-def dedupe_remote_files(files: Iterable[RemoteMediaFile]) -> list[RemoteMediaFile]:
-    """Deduplicate path aliases while preserving distinct storage volumes."""
-    by_key: dict[tuple[str, str, int, str], RemoteMediaFile] = {}
-    for file in files:
-        normalized_path = file.path.replace("\\", "/").strip("/").lower()
-        key = (
-            canonical_storage(file.storage),
-            normalized_path or file.basename.lower(),
-            file.size,
-            file.media_type,
-        )
-        existing = by_key.get(key)
-        if existing is None:
-            by_key[key] = file
-            continue
-
-        file_priority = source_priority(file.source)
-        existing_priority = source_priority(existing.source)
-        if file_priority > existing_priority:
-            by_key[key] = file
-        elif file_priority == existing_priority and file.sort_time > existing.sort_time:
-            by_key[key] = file
-
-    return list(by_key.values())
-
-
 def sort_newest_first(files: Iterable[RemoteMediaFile]) -> list[RemoteMediaFile]:
     return sorted(
         files,
-        key=lambda file: (file.sort_time, source_priority(file.source), file.size),
+        key=lambda file: (file.sort_time, file.size),
         reverse=True,
     )
 
@@ -587,17 +553,6 @@ class Tcp6000MediaSource(RemoteMediaSource):
             f"TCP 6000 timed out waiting for cmdtype={cmdtype} sequence={sequence}"
         )
 
-    def probe(self) -> list[str]:
-        self._connect()
-        try:
-            self._ability_storages = self.media_ability()
-        except Exception as e:
-            LOGGER.debug(
-                f"TCP 6000 media ability failed after setup, using storage fallbacks: {e}"
-            )
-            self._ability_storages = []
-        return self._ability_storages
-
     def media_ability(self) -> list[str]:
         sequence = self._send_ctrl_request(
             7,
@@ -728,7 +683,7 @@ class Tcp6000MediaSource(RemoteMediaSource):
                     f"TCP 6000 list failed for {media_type}/{storage}: {type(e)} Args: {e}"
                 )
 
-        return dedupe_remote_files(files)
+        return files
 
     @staticmethod
     def _download_request(remote_file: RemoteMediaFile) -> dict[str, Any]:
