@@ -193,7 +193,7 @@ def _entry(entry_id, disabled=False, entry_type=None, cards=None):
 
 
 def _hass_with(*entries):
-    """Only enabled, not ignored, entries are returned, as the integration asks for."""
+    """Mimic the config entry filters used by the integration."""
     hass = MagicMock()
 
     def async_entries(domain, include_ignore=True, include_disabled=True):
@@ -327,3 +327,61 @@ def test_removing_the_last_printer_that_wants_the_cards_removes_the_resource(
         bambu_lab.async_remove_entry(_hass_with(_entry("b", cards=False)), _entry("a"))
     )
     unregister.assert_awaited_once()
+
+
+def _setup_cards(hass, enabled=True):
+    config = bambu_lab.CONFIG_SCHEMA({DOMAIN: {"keep_cards_registered": enabled}})
+    assert asyncio.run(bambu_lab.async_setup(hass, config))
+
+
+def test_keep_cards_when_disabling_last_printer(register, unregister):
+    entry = _entry("a")
+    hass = _hass_with(entry)
+    _setup_cards(hass)
+    register.assert_not_awaited()  # Printer setup handles the initial registration.
+    asyncio.run(bambu_lab._async_update_card_registration(hass))
+    register.assert_awaited_once()
+
+    entry.disabled_by = "user"
+    asyncio.run(bambu_lab.async_unload_entry(hass, entry))
+    unregister.assert_not_awaited()
+
+
+def test_start_with_only_disabled_printer(register, unregister):
+    entry = _entry("a", disabled=True)
+    hass = _hass_with(entry)
+    _setup_cards(hass)
+    register.assert_awaited_once()
+    unregister.assert_not_awaited()
+
+    asyncio.run(bambu_lab.async_remove_entry(hass, entry))
+    unregister.assert_awaited_once()
+
+
+def test_keep_cards_respects_printer_opt_out(register, unregister):
+    _setup_cards(_hass_with(_entry("a", disabled=True, cards=False)))
+    register.assert_not_awaited()
+    unregister.assert_awaited_once()
+
+
+def test_disabled_printer_can_keep_cards_for_another_entry(register, unregister):
+    entry = _entry("a", cards=False)
+    hass = _hass_with(entry, _entry("b", disabled=True))
+    _setup_cards(hass)
+    asyncio.run(bambu_lab._async_update_card_registration(hass))
+    register.assert_awaited_once()
+    asyncio.run(bambu_lab.async_remove_entry(hass, entry))
+    unregister.assert_not_awaited()
+
+
+def test_explicitly_turning_keep_cards_off_cleans_up(register, unregister):
+    _setup_cards(_hass_with(_entry("a", disabled=True)), enabled=False)
+    register.assert_not_awaited()
+    unregister.assert_awaited_once()
+
+
+def test_no_yaml_leaves_registration_to_printers(register, unregister):
+    hass = _hass_with(_entry("a"))
+    assert asyncio.run(bambu_lab.async_setup(hass, {}))
+    register.assert_not_awaited()
+    unregister.assert_not_awaited()
