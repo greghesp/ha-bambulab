@@ -792,7 +792,7 @@ class TestPrintJob(unittest.TestCase):
             files = []
             for name in ("123-plate.3mf", "456-other.gcode.3mf"):
                 stem = name.removesuffix(".3mf")
-                for suffix in (".3mf", ".png", ".jpg", ".slice_info.config", ".gcode"):
+                for suffix in (".3mf", ".png", ".slice_info.config", ".gcode"):
                     path = cache_dir / f"{stem}{suffix}"
                     path.write_bytes(b"data")
                     files.append(path)

@@ -152,11 +152,6 @@ class ModelCache:
     # a mismatched version means the full extraction runs again.
     PRINT_CACHE_ASSETS_SUFFIX = ".manifest"
     PRINT_CACHE_ASSETS_VERSION = 1
-    # Companions the printer stored next to the 3mf on its own storage, never
-    # extracted from the archive: matched by suffix, so the scan can't tell which
-    # of the 3mf's own pngs a bare .png belongs to. Every other sidecar is listed
-    # by name in PRINT_CACHE_EXTRA_SIDECARS.
-    PRINT_CACHE_SIDECAR_EXTENSIONS = [".jpg", ".jpeg", ".png"]
     # Every sidecar a cached 3mf carries next to it, by name template: {name} is
     # the cached 3mf's base name, {plate} the plate the cover came from. The
     # archive entry patterns are looked up case-insensitively; a pattern with no
@@ -164,7 +159,7 @@ class ModelCache:
     # archive never provides directly - {name}.png is the cover, the plate_N.png
     # the slice info names; {name}.pick.png the pick_N.png entry; {name}.manifest
     # the extraction's own record.
-    PRINT_CACHE_EXTRA_SIDECARS = [
+    PRINT_CACHE_SIDECARS = [
         # The cover: always rewritten from the archive, the pick image may be
         # sitting under its name.
         ("{name}.png", ""),
@@ -726,12 +721,8 @@ class ModelCache:
         pruning and the time sync match them too."""
         base = model_path.name[: -len(".3mf")]
         paths = [
-            model_path.with_name(base + extension)
-            for extension in ModelCache.PRINT_CACHE_SIDECAR_EXTENSIONS
-        ]
-        paths += [
             model_path.with_name(template.format(name=base))
-            for template, _ in cls.PRINT_CACHE_EXTRA_SIDECARS
+            for template, _ in cls.PRINT_CACHE_SIDECARS
         ]
         return paths
 
@@ -774,7 +765,7 @@ class ModelCache:
         disk is left alone. Returns whether the manifest was written: the manifest
         only lands when the archive was read, so a 3mf that can't be opened is
         retried on later refreshes."""
-        # Every sidecar has a name in PRINT_CACHE_EXTRA_SIDECARS, so nothing is
+        # Every sidecar has a name in PRINT_CACHE_SIDECARS, so nothing is
         # matched by extension: each entry with an archive pattern is extracted
         # from exactly the entry its pattern names, and the entries without one -
         # the cover, the pick image and the manifest - are written specially
@@ -818,7 +809,7 @@ class ModelCache:
                 # falling back to plate 1. Entries whose pattern takes no {plate}
                 # extract the same way whichever plate it is.
                 plate = plate_number or "1"
-                for template, entry_pattern in cls.PRINT_CACHE_EXTRA_SIDECARS:
+                for template, entry_pattern in cls.PRINT_CACHE_SIDECARS:
                     if not entry_pattern:
                         # The cover, the pick image and the manifest are handled
                         # around this loop.
@@ -1288,12 +1279,11 @@ class ModelCache:
     def _print_cache_sidecar_suffixes(self) -> list[str]:
         """The suffixes a cached 3mf's sidecars add to its base name, for pruning
         and size accounting: the printer's companions plus every name template in
-        PRINT_CACHE_EXTRA_SIDECARS with {name} left empty."""
+        PRINT_CACHE_SIDECARS with {name} left empty."""
         return [
-            *self.PRINT_CACHE_SIDECAR_EXTENSIONS,
             *(
                 template.format(name="")
-                for template, _ in self.PRINT_CACHE_EXTRA_SIDECARS
+                for template, _ in self.PRINT_CACHE_SIDECARS
             ),
         ]
 
