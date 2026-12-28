@@ -375,6 +375,46 @@ class Tcp6000Lister:
             raise RuntimeError("md5 mismatch")
         return bytes(data)
 
+    def get_project_file(self, rel_path: str, number: int) -> bytes:
+        """cmdtype 4 on mem:/16, with a second JSON block naming the file."""
+        param = json.dumps(
+            {
+                "sequence_id": number,
+                "version": 1,
+                "peer_host": "studio",
+                "command": "get_project_file",
+                "file_rel_path": rel_path,
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+        self.connect()
+        sequence = self._next_cmd_seq()
+        request = {"path": "mem:/16", "offset": 0, "mem_dl_param_size": len(param)}
+        envelope = _wrap_ctrl_json(
+            {"cmdtype": 4, "sequence": sequence, "req": request}
+        )
+        self._send_frame(MAGIC_CTRL, envelope + b"\n\n" + param)
+
+        data = bytearray()
+        status = ""
+        while True:
+            reply, chunk = self._read_matching_reply(4, sequence, timeout=30.0)
+            response = reply.get("reply") or {}
+            if response.get("mem_dl_param_size"):
+                # The printer's answer to the second block, not file content.
+                status = chunk.decode("utf-8", "replace")
+            else:
+                data.extend(chunk)
+            result = int(reply.get("result", -1))
+            if result == RESULT_CONTINUE:
+                continue
+            if result != RESULT_OK:
+                raise RuntimeError(f"result={result} {status}".strip())
+            break
+        if not data:
+            raise RuntimeError(f"no data {status}".strip())
+        return bytes(data)
+
     def close(self) -> None:
         if self._ssl is not None:
             try:
@@ -470,6 +510,27 @@ def list_storage_files(
     return files
 
 
+def fetch_project_files(lister: Tcp6000Lister) -> None:
+    """Ask for the active job's files as Bambu Studio's skip-object dialog does."""
+    print("\nTCP 6000, get_project_file for the active job")
+    names = [
+        "slice_info.config",
+        "model_settings.config",
+        f"pick_{PLATE}.png",
+        f"plate_{PLATE}.png",
+        f"plate_{PLATE}.json",
+        "project_settings.config",
+    ]
+    for number, name in enumerate(names, 1):
+        path = f"Metadata/{name}"
+        try:
+            data = lister.get_project_file(path, number)
+        except Exception as e:
+            print(f"  FAIL  {path}  ({type(e).__name__}: {e})")
+            continue
+        print(f"  OK    {path}  ({_format_size(len(data))})")
+
+
 def fetch_tcp6000(lister: Tcp6000Lister) -> None:
     print(f"\nTCP 6000, by exact path from {METADATA_DIR}")
 
@@ -504,7 +565,8 @@ def main() -> int:
     parser.add_argument(
         "path",
         nargs="?",
-        help="download this file path instead of listing (see the listing output for paths)",
+        help="download this file instead of listing: a path from the listing, or "
+        "Metadata/<name> for a file of the active job",
     )
     parser.add_argument(
         "-o",
@@ -523,7 +585,12 @@ def main() -> int:
         if args.path:
             dest = args.output or os.path.basename(args.path) or "downloaded_file"
             print(f"Downloading {args.path} -> {dest} ...")
-            data = lister.download(args.path)
+            # A relative Metadata/ name is a file of the active project, which
+            # the printer only serves through get_project_file.
+            if args.path.startswith("Metadata/"):
+                data = lister.get_project_file(args.path, 1)
+            else:
+                data = lister.download(args.path)
             with open(dest, "wb") as handle:
                 handle.write(data)
             print(f"Saved {dest} ({_format_size(len(data))})")
@@ -562,6 +629,7 @@ def main() -> int:
                     print(f"  {size_str:>10}  {time_str}  {path}")
 
         fetch_tcp6000(lister)
+        fetch_project_files(lister)
         lister.close()
 
         return 0
