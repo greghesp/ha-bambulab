@@ -2461,6 +2461,12 @@ class PrintJob:
         """Delete every cached timelapse video and thumbnail, ignoring timelapse_cache_count."""
         self.model_cache.clear_timelapse_files()
 
+    async def async_delete_cached_file(self, relative_path: str) -> tuple[int, bool]:
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(
+            None, self.model_cache.delete_cached_file, relative_path
+        )
+
     def _download_timelapse(self):
         """Fetch the finished print's timelapse, if the cache is due for one.
 

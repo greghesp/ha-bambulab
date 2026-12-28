@@ -1,7 +1,8 @@
-"""Tests for deleting individual cached files."""
+"""Tests for the coordinator's delete_cached_file delegation to pybambu."""
 
 import asyncio
-from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -10,41 +11,29 @@ pytest.importorskip("homeassistant")
 from custom_components.bambu_lab.coordinator import BambuDataUpdateCoordinator
 
 
-def _coordinator(cache_dir: Path) -> BambuDataUpdateCoordinator:
+def _coordinator(deleted_count: int, ok: bool):
+    delete = AsyncMock(return_value=(deleted_count, ok))
     coordinator = object.__new__(BambuDataUpdateCoordinator)
-    coordinator.get_file_cache_directory = lambda: str(cache_dir)
-    return coordinator
+    coordinator.get_model = lambda: SimpleNamespace(
+        print_job=SimpleNamespace(async_delete_cached_file=delete)
+    )
+    return coordinator, delete
 
 
-@pytest.mark.parametrize(
-    ("relative_path", "sidecars"),
-    [
-        ("prints/job.3mf", ("job.jpg", "job.gcode", "job.3mf.part")),
-        ("timelapse/video.mp4", ("video.jpg", "video.mp4.part")),
-    ],
-)
-def test_delete_cached_file_removes_file_and_sidecars(
-    tmp_path, relative_path, sidecars
-):
-    cache_dir = tmp_path
-    file_path = cache_dir / relative_path
-    file_path.parent.mkdir(parents=True)
-    file_path.write_bytes(b"cached file")
-    for sidecar in sidecars:
-        (file_path.parent / sidecar).write_bytes(b"sidecar")
+def test_delete_cached_file_delegates_to_pybambu():
+    coordinator, delete = _coordinator(deleted_count=3, ok=True)
 
-    result = asyncio.run(_coordinator(cache_dir).delete_cached_file(relative_path))
+    result = asyncio.run(coordinator.delete_cached_file("prints/job.3mf"))
 
-    assert result == {"success": True, "deleted_count": len(sidecars) + 1}
-    assert not file_path.exists()
-    assert all(not (file_path.parent / sidecar).exists() for sidecar in sidecars)
+    assert result == {"success": True, "deleted_count": 3}
+    delete.assert_awaited_once_with("prints/job.3mf")
 
 
-@pytest.mark.parametrize(
-    "relative_path",
-    ("timelapse/video.txt", "gcode/job.gcode", "../timelapse/video.mp4"),
-)
-def test_delete_cached_file_rejects_unsupported_paths(tmp_path, relative_path):
-    result = asyncio.run(_coordinator(tmp_path).delete_cached_file(relative_path))
+@pytest.mark.parametrize("relative_path", ("", None))
+def test_delete_cached_file_reports_a_rejected_path(relative_path):
+    coordinator, delete = _coordinator(deleted_count=0, ok=False)
 
-    assert result["success"] is False
+    result = asyncio.run(coordinator.delete_cached_file(relative_path))
+
+    assert result == {"success": False, "error": "Invalid file cache path"}
+    delete.assert_awaited_once_with(relative_path)

@@ -1389,6 +1389,46 @@ class ModelCache:
         LOGGER.info("Clearing cached timelapses")
         self._prune_timelapses(keep=0)
 
+    def delete_cached_file(self, relative_path: str) -> tuple[int, bool]:
+        """Delete one cached model or timelapse and its sidecars.
+
+        relative_path is relative to the cache root, e.g. "prints/cache/name.3mf" or
+        "timelapse/name.mp4". Returns (deleted_count, True) on success; the path is
+        rejected with (0, False) unless it names a cached file pybambu itself wrote.
+        """
+        if not isinstance(relative_path, str) or not relative_path:
+            return 0, False
+        # Join to the cache root and keep only resolved paths that stay inside it:
+        # absolute paths, ".." segments and symlinks out of the cache are all caught
+        # by the containment check, with no part-by-part checks to get wrong.
+        cache_root = Path(self._client.cache_path).resolve()
+        file_path = (cache_root / relative_path).resolve()
+        try:
+            file_path.relative_to(cache_root)
+        except ValueError:
+            return 0, False
+        if file_path.suffix.lower() not in (
+            *self.PRINT_CACHE_EXTENSIONS,
+            *self.TIMELAPSE_CACHE_EXTENSIONS,
+        ):
+            return 0, False
+        if not file_path.is_file():
+            return 0, False
+
+        paths = [
+            *self._cache_entry_paths(file_path),
+            Path(f"{file_path}.part"),
+        ]
+        deleted_count = 0
+        for path in paths:
+            try:
+                if path.is_file():
+                    os.remove(path)
+                    deleted_count += 1
+            except OSError as err:
+                LOGGER.error(f"Failed to delete {path}: {err}")
+        return deleted_count, True
+
     def _prune_print_history(self, keep: int, max_bytes: int = 0):
         cache_dir = os.path.join(self._client.cache_path, "prints")
         self._prune_old_files(
