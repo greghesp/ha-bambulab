@@ -2507,7 +2507,6 @@ class PrintJob:
             return
 
         self._download_task_data_from_cloud()
-        self._match_active_model()
         self.model_cache.refresh_print_cache_async()
 
     def _clear_model_data(self):
