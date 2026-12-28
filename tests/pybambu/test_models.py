@@ -378,7 +378,8 @@ class TestPrintJob(unittest.TestCase):
         self.client.model_download_enabled = True
         self.print_job._subtask_name = "Current print"
         self.print_job._download_task_data_from_cloud = MagicMock()
-        self.print_job._apply_model_from_cache = MagicMock(return_value=False)
+        # The match holds once it succeeded; a failure is retried by later updates.
+        self.print_job._apply_model_from_cache = MagicMock(return_value=True)
         self.print_job.model_cache._find_cached_model = MagicMock(return_value=None)
         self.print_job.model_cache.refresh_print_cache_async = MagicMock()
 

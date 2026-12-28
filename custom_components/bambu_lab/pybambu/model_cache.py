@@ -12,6 +12,7 @@ touch PrintJob attributes directly.
 
 from __future__ import annotations
 
+import glob
 import html
 import json
 import os
@@ -720,7 +721,9 @@ class ModelCache:
         for template, _ in cls.PRINT_CACHE_SIDECARS:
             if "{plates}" in template:
                 paths.extend(
-                    model_path.parent.glob(template.format(name=base, plates="*"))
+                    model_path.parent.glob(
+                        template.format(name=glob.escape(base), plates="*")
+                    )
                 )
             else:
                 paths.append(model_path.with_name(template.format(name=base)))
@@ -1472,7 +1475,7 @@ class ModelCache:
         """The cached file and its sidecars: every {base}.* file next to it, the
         primary itself included."""
         base = cls._cache_entry_base_name(primary_file)
-        paths = [primary_file, *primary_file.parent.glob(f"{base}.*")]
+        paths = [primary_file, *primary_file.parent.glob(f"{glob.escape(base)}.*")]
         return list(dict.fromkeys(paths))
 
     @classmethod

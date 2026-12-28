@@ -91,6 +91,12 @@ class CloudTaskIdentityTest(unittest.TestCase):
         self.job.print_update({"gcode_state": "IDLE"})
         self.cloud.download.reset_mock()
         self.job.print_update(_running_status(**overrides))
+        # Starting a print fetches its cloud task on a background thread. Let that
+        # finish before the test drives the retries, or its reply can land between
+        # the retry and the assertion and race with the figures under test.
+        thread = self.job._cloudTaskThread
+        if thread is not None:
+            thread.join(timeout=5)
 
     def _wait(self, seconds, **status):
         self._now += seconds
