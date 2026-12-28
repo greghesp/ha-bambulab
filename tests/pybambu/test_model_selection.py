@@ -75,25 +75,19 @@ class TestCachedModelSearch(unittest.TestCase):
         self.print_job._subtask_name = "Kostka"
         self.cached("Kostka.gcode.3mf")
 
-        self.assertTrue(
-            self.cache._find_cached_model("1").endswith("Kostka.gcode.3mf")
-        )
+        self.assertTrue(self.cache._find_cached_model("1").endswith("Kostka.gcode.3mf"))
 
     def test_strips_the_size_prefix_the_cache_adds(self):
         self.print_job._subtask_name = "Kostka"
         self.cached("1234-Kostka.gcode.3mf")
 
-        self.assertTrue(
-            self.cache._find_cached_model("1").endswith("Kostka.gcode.3mf")
-        )
+        self.assertTrue(self.cache._find_cached_model("1").endswith("Kostka.gcode.3mf"))
 
     def test_matches_the_3mf_the_printer_reports(self):
         self.print_job.gcode_file = "Kostka.gcode.3mf"
         self.cached("1234-Kostka.gcode.3mf")
 
-        self.assertTrue(
-            self.cache._find_cached_model("1").endswith("Kostka.gcode.3mf")
-        )
+        self.assertTrue(self.cache._find_cached_model("1").endswith("Kostka.gcode.3mf"))
 
     def test_newer_cache_file_with_the_task_name_wins(self):
         self.print_job._subtask_name = "Kostka"
