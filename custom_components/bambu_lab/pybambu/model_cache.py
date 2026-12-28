@@ -1068,7 +1068,11 @@ class ModelCache:
 
     # Printer-internal model directories that are never offered to the cache: the
     # firmware copies its own models and per-print history into these paths.
-    _INTERNAL_MODEL_PATH_PREFIXES = ("/userdata/model/bbl", "/userdata/model/history")
+    # Models that ship with the printer: never part of the user's print history.
+    _BUILT_IN_MODEL_PATH_PREFIX = "/userdata/model/bbl/"
+    # The user's own prints on internal storage: only served by some printers, some
+    # of the time.
+    _HISTORY_MODEL_PATH_PREFIX = "/userdata/model/history/"
 
     def _list_remote_models(
         self, sources: list[RemoteMediaSource]
@@ -1079,13 +1083,22 @@ class ModelCache:
             extensions=[".3mf"],
             ftps_search_paths=self.ftp_search_paths,
         )
-        return [
-            file
-            for file in files
-            if not file.path.replace("\\", "/")
-            .lower()
-            .startswith(self._INTERNAL_MODEL_PATH_PREFIXES)
-        ]
+        # Read after listing, which is when a source learns what its printer allows.
+        history_sources = {
+            source.name
+            for source in sources
+            if source.allow_internal_model_download is True
+        }
+
+        def wanted(file: RemoteMediaFile) -> bool:
+            path = file.path.replace("\\", "/").lower()
+            if path.startswith(self._BUILT_IN_MODEL_PATH_PREFIX):
+                return False
+            if path.startswith(self._HISTORY_MODEL_PATH_PREFIX):
+                return file.source in history_sources
+            return True
+
+        return [file for file in files if wanted(file)]
 
     def _model_candidate_score(self, remote_file: RemoteMediaFile) -> tuple:
         path = remote_file.path.replace("\\", "/").lower()

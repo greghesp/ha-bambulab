@@ -79,6 +79,9 @@ def sort_newest_first(files: Iterable[RemoteMediaFile]) -> list[RemoteMediaFile]
 
 
 class RemoteMediaSource:
+    # Whether the printer says it will serve files from its internal model folders.
+    allow_internal_model_download: bool = False
+
     name = "remote"
 
     def list_files(
@@ -565,6 +568,12 @@ class Tcp6000MediaSource(RemoteMediaSource):
             )
 
         reply_body = reply.get("reply")
+        # The flag is left out altogether when the printer will refuse, and it can
+        # change while the printer is running, so it is read from every session.
+        self.allow_internal_model_download = (
+            isinstance(reply_body, dict)
+            and reply_body.get("allow_internal_model_download") is True
+        )
         storages: list[str] = []
         if isinstance(reply_body, list):
             storages = [str(item) for item in reply_body]
