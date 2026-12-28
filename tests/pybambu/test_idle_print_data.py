@@ -60,15 +60,15 @@ class IdlePrintDataTest(unittest.TestCase):
     def test_model_refresh_stops_when_nothing_more_is_available(self):
         """After a pass the cache asks PrintJob what is next: while more models are
         available they go first; with none left the timelapse gets its turn."""
-        self.job.model_cache._more_models_available = True
-        self.job.model_cache._more_timelapses_available = True
+        self.job.model_cache._model_refresh_needed = True
+        self.job.model_cache._timelapse_refresh_needed = True
         self.job.model_cache.refresh_print_cache_async = MagicMock()
 
         self.job.model_refresh_completed(True)
 
         self.job.model_cache.refresh_print_cache_async.assert_called_once_with()
 
-        self.job.model_cache._more_models_available = False
+        self.job.model_cache._model_refresh_needed = False
         self.job.model_cache.refresh_print_cache_async = MagicMock()
 
         self.job.model_refresh_completed(True)
@@ -79,8 +79,8 @@ class IdlePrintDataTest(unittest.TestCase):
     def test_model_refresh_stops_when_nothing_was_downloaded(self):
         """A pass that found no file and nothing left available means the cache is
         as full as it can get: no further attempt."""
-        self.job.model_cache._more_models_available = False
-        self.job.model_cache._more_timelapses_available = False
+        self.job.model_cache._model_refresh_needed = False
+        self.job.model_cache._timelapse_refresh_needed = False
         self.job.model_cache.refresh_print_cache_async = MagicMock()
 
         self.job.model_refresh_completed(False)
@@ -91,8 +91,8 @@ class IdlePrintDataTest(unittest.TestCase):
     def test_the_task_match_runs_once_per_print_even_after_later_refreshes(self):
         """The cache can be asked to refresh again mid-print, and the pass that
         ends with nothing more available must not match the task a second time."""
-        self.job.model_cache._more_models_available = False
-        self.job.model_cache._more_timelapses_available = False
+        self.job.model_cache._model_refresh_needed = False
+        self.job.model_cache._timelapse_refresh_needed = False
         self.job.model_cache.refresh_print_cache_async = MagicMock()
         # The match only holds once it succeeded: a print whose 3mf never lands in
         # the cache is re-matched by later refreshes until it does.
@@ -107,8 +107,8 @@ class IdlePrintDataTest(unittest.TestCase):
     def test_a_print_without_a_cached_model_is_matched_again_by_later_refreshes(self):
         """A failed match is not final: when a later refresh still finds no model,
         the match runs again, so a 3mf that lands later is still picked up."""
-        self.job.model_cache._more_models_available = False
-        self.job.model_cache._more_timelapses_available = False
+        self.job.model_cache._model_refresh_needed = False
+        self.job.model_cache._timelapse_refresh_needed = False
         self.job.model_cache.refresh_print_cache_async = MagicMock()
         self.job._apply_model_from_cache = MagicMock(return_value=False)
 
@@ -120,21 +120,40 @@ class IdlePrintDataTest(unittest.TestCase):
     def test_a_new_print_matches_again_once_its_refresh_ends(self):
         """The once-per-print guard is reset with the model data at print start,
         so the next print's refresh still matches its own file."""
-        self.job.model_cache._more_models_available = False
-        self.job.model_cache._more_timelapses_available = False
+        self.job.model_cache._model_refresh_needed = False
+        self.job.model_cache._timelapse_refresh_needed = False
         self.job.model_cache.refresh_print_cache_async = MagicMock()
         self.job._apply_model_from_cache = MagicMock(return_value=True)
 
         self.job.model_refresh_completed(False)
         self.job._clear_model_data()
+        # The clear re-arms the flag for the new print's model pass; the fresh
+        # listing it starts settled the second match.
+        self.job.model_cache._model_refresh_needed = False
         self.job.model_refresh_completed(False)
 
         self.assertEqual(self.job._apply_model_from_cache.call_count, 2)
 
+    def test_print_start_rearms_the_refresh_needed_flag(self):
+        """A timelapse download still in flight at print start must chain into a
+        model pass for the new print: the flag is re-armed True, so the download's
+        completion callback starts that pass - its own listing then settles whether
+        more models are really out there."""
+        self.job.model_cache._model_refresh_needed = False
+        self.job._download_timelapse = MagicMock()
+        self.job.model_cache.refresh_print_cache_async = MagicMock()
+
+        self.job._clear_model_data()
+        self.job.timelapse_refresh_completed(True)
+
+        self.assertTrue(self.job.model_cache.model_refresh_needed)
+        self.job.model_cache.refresh_print_cache_async.assert_called_once_with()
+        self.job._download_timelapse.assert_not_called()
+
     def test_timelapse_refresh_defers_to_available_models(self):
         """A finished timelapse pass yields the slot to the model pass whenever a
         model the cache would keep is still off the printer."""
-        self.job.model_cache._more_models_available = True
+        self.job.model_cache._model_refresh_needed = True
         self.job._download_timelapse = MagicMock()
         self.job.model_cache.refresh_print_cache_async = MagicMock()
 
@@ -146,8 +165,8 @@ class IdlePrintDataTest(unittest.TestCase):
     def test_timelapse_refresh_stops_when_nothing_was_downloaded(self):
         """No models outstanding and no new timelapse this pass: there is nothing
         left worth fetching."""
-        self.job.model_cache._more_models_available = False
-        self.job.model_cache._more_timelapses_available = False
+        self.job.model_cache._model_refresh_needed = False
+        self.job.model_cache._timelapse_refresh_needed = False
         self.job._download_timelapse = MagicMock()
 
         self.job.timelapse_refresh_completed(False)

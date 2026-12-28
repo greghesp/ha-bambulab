@@ -1706,11 +1706,11 @@ class PrintJob:
         to cache, they go first. Only once nothing more is available does the
         timelapse get its turn, and a pass that downloaded nothing means the cache
         is as full as it can get, so there is nothing to fetch."""
-        if not self.model_cache.more_models_available:
+        if not self.model_cache.model_refresh_needed:
             self._match_active_model()
-        if self.model_cache.more_models_available:
+        if self.model_cache.model_refresh_needed:
             self.model_cache.refresh_print_cache_async()
-        elif self.model_cache.more_timelapses_available:
+        elif self.model_cache.timelapse_refresh_needed:
             self._download_timelapse()
 
     def timelapse_refresh_completed(self, file_downloaded: bool) -> None:
@@ -1721,9 +1721,10 @@ class PrintJob:
         priority over another timelapse: if models are still available, that is
         what gets fetched next; otherwise another timelapse is only worth fetching
         if this pass actually downloaded one."""
-        if self.model_cache.more_models_available:
+
+        if self.model_cache.model_refresh_needed:
             self.model_cache.refresh_print_cache_async()
-        elif file_downloaded and self.model_cache.more_timelapses_available:
+        elif file_downloaded and self.model_cache.timelapse_refresh_needed:
             self._download_timelapse()
 
     @property
@@ -2517,6 +2518,11 @@ class PrintJob:
         self._cloudTaskThread = None
         self._loaded_model_data = False
         self._task_match_done = False
+        # The previous print's refresh verdict is stale for this print: a timelapse
+        # download still in flight must chain into a model pass for the new print,
+        # and the flag's True makes timelapse_refresh_completed start that pass;
+        # its own listing then settles what is really there.
+        self.model_cache.reset_model_refresh_needed()
         self._task_data = None
         self._model_metadata_loaded = False
         self._cloud_task_retries = 0

@@ -252,8 +252,18 @@ class ModelCache:
         # completed download, never stale-queried. The timelapse flag starts True:
         # no timelapse listing has been made yet, so there is nothing to say the
         # cache doesn't want one - the first pass's listing settles it either way.
-        self._more_models_available = False
-        self._more_timelapses_available = True
+        self._model_refresh_needed = True
+        self._timelapse_refresh_needed = True
+
+    def reset_model_refresh_needed(self) -> None:
+        """Re-arm the model refresh flag at print start.
+
+        The last print's verdict is stale: a timelapse download still in flight at
+        print start reports back through timelapse_refresh_completed, which chains
+        to the model pass whenever the flag is True. Setting it True makes that
+        callback start a fresh model pass for the new print - one listing that
+        settles whether more are actually out there."""
+        self._model_refresh_needed = True
 
     @property
     def _client(self):
@@ -1268,7 +1278,7 @@ class ModelCache:
         # Whether another pass is worth starting: anything the cache doesn't hold yet
         # and the limits would keep, minus the files this pass just failed on, so a
         # file the printer refuses doesn't keep re-triggering passes that only fail.
-        self._more_models_available = any(
+        self._model_refresh_needed = any(
             file
             for file in remote_files
             if self._cached_model_file(file) is None
@@ -1347,17 +1357,17 @@ class ModelCache:
         return count < self._client._timelapse_cache_count
 
     @property
-    def more_models_available(self) -> bool:
+    def model_refresh_needed(self) -> bool:
         """Whether a model file the cache policies would keep is still off the
         printer, per the listing the last refresh pass made."""
-        return self._more_models_available
+        return self._model_refresh_needed
 
     @property
-    def more_timelapses_available(self) -> bool:
+    def timelapse_refresh_needed(self) -> bool:
         """Whether the timelapse cache is short of what its count limit holds, and
         the last timelapse listing made still had candidates: a new video is worth
         coming back for."""
-        return self._more_timelapses_available
+        return self._timelapse_refresh_needed
 
     def refresh_print_cache_async(self) -> None:
         """Run a cache refresh on its own media thread. It never runs on the caller's
@@ -1752,7 +1762,7 @@ class ModelCache:
             return False
         thread = threading.Thread(target=self._timelapse_on_thread, daemon=True)
         self._ftpThread = thread
-        self._more_timelapses_available = False
+        self._timelapse_refresh_needed = False
         thread.start()
 
     def _timelapse_on_thread(self) -> None:
@@ -1783,7 +1793,7 @@ class ModelCache:
             )
             # The listing the pass just made says what is still out there: the
             # newest file the cache doesn't hold at this size.
-            self._more_timelapses_available = any(
+            self._timelapse_refresh_needed = any(
                 file
                 for file in candidates
                 if not (
