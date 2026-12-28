@@ -392,6 +392,8 @@ class Device:
             )
         elif feature == Features.CAMERA_IMAGE:
             return model in (a1_printers | a2_printers | p1_printers)
+        elif feature == Features.USE_TCP6000:
+            return model not in (a1_printers | p1_printers)
 
         # Now check that we have a version. All tests after this are expected to only be called after the
         # first full set of data from the printer has been received and so version will be available.
@@ -435,8 +437,6 @@ class Device:
             return model in (
                 h2_printers | h3_printers | p2_printers | p3_printers | x2_printers
             )
-        elif feature == Features.USE_TCP6000:
-            return model not in (a1_printers | p1_printers)
         elif feature == Features.HYBRID_MODE_BLOCKS_CONTROL:
             if model in p1_printers:
                 # Not sure what the first version that did this was. At least this - could be earlier.

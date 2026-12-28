@@ -605,6 +605,7 @@ class ModelCache:
             last_progress_time = current_time
 
         try:
+            LOGGER.debug(f"Downloading '{remote_file.path}' from {remote_file.source}/")
             downloaded_size = self._download_remote_file_atomic(
                 source,
                 remote_file,
@@ -615,8 +616,7 @@ class ModelCache:
             download_time = time.time() - total_start_time
             download_speed = downloaded_size / download_time if download_time > 0 else 0
             LOGGER.debug(
-                f"Successfully downloaded '{remote_file.path}' from {remote_file.source}/"
-                f"{remote_file.storage} to cache. Time: {download_time:.0f}s, "
+                f"Successfully downloaded. Time: {download_time:.0f}s, "
                 f"Speed: {download_speed / 1024:.0f} KB/s"
             )
             return str(cache_file_path)
