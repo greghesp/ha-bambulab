@@ -10,7 +10,7 @@
       "event_printer_error": "Erro HMS",
       "event_printer_error_cleared": "Erro HMS resolvido",
       "event_printer_missing_sdcard": "Cartão SD ausente",
-      "event_timelapse_downloaded": "Lapso de tempo baixado",
+      "event_timelapse_downloaded": "Timelapse transferido",
       "event_print_layer_changed": "Camada de impressão alterada",
       "event_active_tray_changed": "Bandeja ativa alterada",
       "event_print_paused": "Impressão pausada"
@@ -25,9 +25,9 @@
       "no_working_credentials": "Nenhuma credencial de impressora Bambu Cloud funcional está disponível para esta conta.",
       "reconfigure_not_supported": "Somente as entradas da conta MakerWorld podem ser reconfiguradas desta forma.",
       "reconfigure_successful": "Credenciais do MakerWorld atualizadas.",
-      "device_not_found": "Esta impressora não está na conta Bambu Cloud. Tente novamente e faça login com a conta à qual a impressora está vinculada.",
-      "device_list_failed": "Falha ao obter a lista de impressoras do Bambu Cloud. Verifique o registro do Home Assistant e tente novamente.",
-      "already_configured_updated": "Esta impressora já está configurada. Seu endereço e código de acesso foram atualizados."
+      "device_not_found": "Esta impressora não está na conta Bambu Cloud. Tenta novamente e inicia sessão com a conta à qual a impressora está associada.",
+      "device_list_failed": "Falha ao obter a lista de impressoras da Bambu Cloud. Verifica o registo do Home Assistant e tenta novamente.",
+      "already_configured_updated": "Esta impressora já está configurada. O endereço e o código de acesso foram atualizados."
     },
     "error": {
       "cannot_connect": "Falha na ligação. Verifica as credenciais.",
@@ -49,8 +49,8 @@
       "code_expired": "Código de verificação expirado. Novo código solicitado. Verifica o e-mail ou telemóvel.",
       "code_incorrect": "O código de verificação está incorreto. Tenta de novo.",
       "tfaCode": "O código 2FA é obrigatório. Introduz o código agora.",
-      "tfa_csrf_fallback": "O endpoint de autenticação de dois fatores do Bambu Lab está atualmente rejeitando solicitações. Um código de verificação foi enviado para seu e-mail ou telefone. Insira-o abaixo.",
-      "incorrect_password": "Bambu Lab rejeitou a senha. Esta deve ser a senha da sua conta Bambu Lab, que é separada da sua senha do Google, Apple ou Facebook. Se você não tiver uma, deixe a senha em branco para fazer login com um código de verificação."
+      "tfa_csrf_fallback": "O endpoint de autenticação de dois fatores da Bambu Lab está a rejeitar pedidos de momento. Em alternativa, foi enviado um código de verificação para o teu e-mail ou telefone - introdu-lo abaixo.",
+      "incorrect_password": "A Bambu Lab rejeitou a palavra-passe. Tem de ser a palavra-passe da tua conta Bambu Lab, que é diferente da tua palavra-passe da Google, Apple ou Facebook. Se não tiveres uma, deixa a palavra-passe em branco para iniciar sessão com um código de verificação."
     },
     "step": {
       "user": {
@@ -71,7 +71,7 @@
           "tfaCode": "Código de autenticação de dois fatores"
         },
         "data_description": {
-          "password": "Deixe em branco para fazer login com um código de verificação enviado para seu e-mail ou telefone, por exemplo, se você fizer login no Bambu Lab com Google, Apple ou Facebook."
+          "password": "Deixa em branco para iniciar sessão com um código de verificação enviado para o teu e-mail ou telefone, por exemplo se iniciares sessão na Bambu Lab com a Google, Apple ou Facebook."
         }
       },
       "Bambu_Choose_Device": {
@@ -131,14 +131,14 @@
       },
       "makerworld": {
         "title": "Conta MakerWorld",
-        "description": "Use credenciais funcionais do Bambu Cloud de uma entrada de impressora existente. Nenhum login adicional é necessário.",
+        "description": "Usa credenciais da Bambu Cloud que funcionam, de uma entrada de impressora existente. Não é preciso iniciar sessão outra vez.",
         "data": {
           "username": "Conta Bambu:"
         }
       },
       "filament_inventory": {
         "title": "Inventário de Filamentos",
-        "description": "Use credenciais funcionais do Bambu Cloud de uma entrada de impressora existente. Nenhum login adicional é necessário.",
+        "description": "Usa credenciais da Bambu Cloud que funcionam, de uma entrada de impressora existente. Não é preciso iniciar sessão outra vez.",
         "data": {
           "username": "Conta Bambu:",
           "credential_source": "Fonte da credencial:",
@@ -147,7 +147,7 @@
       },
       "account_printer": {
         "title": "Adicionar {name}?",
-        "description": "A impressora {name} ({model}) está na conta Bambu que o Home Assistant já usa. Adicioná-lo no modo nuvem com o mesmo login?"
+        "description": "A impressora {name} ({model}) está na conta Bambu que o Home Assistant já usa. Adicioná-la no modo cloud com o mesmo início de sessão?"
       }
     },
     "flow_title": "{name}"
@@ -157,9 +157,9 @@
       "cloudflare": "A Cloudflare bloqueou a tentativa de ligação.",
       "curl_unavailable": "A biblioteca curl_cffi não está disponível.",
       "no_working_credentials": "Nenhuma credencial de impressora Bambu Cloud funcional está disponível para esta conta.",
-      "no_ams": "Nenhum AMS foi identificado nesta impressora ainda. Aguarde até que a impressora se conecte e relate suas unidades AMS e tente novamente.",
-      "device_not_found": "Esta impressora não está na conta Bambu Cloud. Tente novamente e faça login com a conta à qual a impressora está vinculada.",
-      "device_list_failed": "Falha ao obter a lista de impressoras do Bambu Cloud. Se o seu login salvo expirou, reconfigure novamente e escolha a nuvem Bambu Lab para fazer login. Caso contrário, verifique o log do Home Assistant e tente novamente."
+      "no_ams": "Ainda não foi identificado nenhum AMS nesta impressora. Espera que a impressora se ligue e comunique as unidades AMS e depois tenta novamente.",
+      "device_not_found": "Esta impressora não está na conta Bambu Cloud. Tenta novamente e inicia sessão com a conta à qual a impressora está associada.",
+      "device_list_failed": "Falha ao obter a lista de impressoras da Bambu Cloud. Se a sessão guardada expirou, reconfigura e escolhe a Bambu Lab Cloud para iniciar sessão. Caso contrário, verifica o registo do Home Assistant e tenta novamente."
     },
     "error": {
       "cannot_connect": "Falha na ligação",
@@ -181,11 +181,11 @@
       "code_expired": "Código de verificação expirado. Novo código solicitado. Verifica o e-mail ou telemóvel.",
       "code_incorrect": "O código de verificação está incorreto. Tenta de novo.",
       "tfaCode": "O código 2FA é obrigatório. Introduz o código agora.",
-      "tfa_csrf_fallback": "O endpoint de autenticação de dois fatores do Bambu Lab está atualmente rejeitando solicitações. Um código de verificação foi enviado para seu e-mail ou telefone. Insira-o abaixo.",
-      "incorrect_password": "Bambu Lab rejeitou a senha. Esta deve ser a senha da sua conta Bambu Lab, que é separada da sua senha do Google, Apple ou Facebook. Se você não tiver uma, deixe a senha em branco para fazer login com um código de verificação.",
-      "saved_login_failed": "Bambu Cloud não aceitou o login salvo para esta impressora. Escolha a nuvem Bambu Lab para fazer login novamente ou Modo Lan para manter a impressora apenas em uma conexão local.",
-      "panda_cannot_connect": "Nenhum dispositivo deste tipo atendeu naquele endereço. Verifique o endereço IP ou nome do host e se está na mesma rede.",
-      "panda_invalid_host": "Insira apenas o endereço IP ou nome do host, por exemplo 192.168.1.50.",
+      "tfa_csrf_fallback": "O endpoint de autenticação de dois fatores da Bambu Lab está a rejeitar pedidos de momento. Em alternativa, foi enviado um código de verificação para o teu e-mail ou telefone - introdu-lo abaixo.",
+      "incorrect_password": "A Bambu Lab rejeitou a palavra-passe. Tem de ser a palavra-passe da tua conta Bambu Lab, que é diferente da tua palavra-passe da Google, Apple ou Facebook. Se não tiveres uma, deixa a palavra-passe em branco para iniciar sessão com um código de verificação.",
+      "saved_login_failed": "A Bambu Cloud não aceitou a sessão guardada para esta impressora. Escolhe a Bambu Lab Cloud para voltar a iniciar sessão, ou o Modo LAN para manter a impressora só numa ligação local.",
+      "panda_cannot_connect": "Nenhum dispositivo deste tipo respondeu nesse endereço. Verifica o endereço IP ou o nome do anfitrião e se está na mesma rede.",
+      "panda_invalid_host": "Introduz apenas o endereço IP ou o nome do anfitrião, por exemplo 192.168.1.50.",
       "panda_duplicate_host": "Cada dispositivo Panda precisa do seu próprio endereço."
     },
     "step": {
@@ -208,7 +208,7 @@
           "tfaCode": "Código de autenticação de dois fatores"
         },
         "data_description": {
-          "password": "Deixe em branco para fazer login com um código de verificação enviado para seu e-mail ou telefone, por exemplo, se você fizer login no Bambu Lab com Google, Apple ou Facebook."
+          "password": "Deixa em branco para iniciar sessão com um código de verificação enviado para o teu e-mail ou telefone, por exemplo se iniciares sessão na Bambu Lab com a Google, Apple ou Facebook."
         }
       },
       "Bambu_Lan": {
@@ -262,11 +262,11 @@
       },
       "ams_heater": {
         "title": "Aquecedor ou secador AMS externo",
-        "description": "Aquecedores e secadores AMS complementares, como o aquecedor SUNLU AMS e o EIBOS Série X (Dyas/Tetras), não têm conexão de rede, portanto, o Home Assistant controla um trocando o plugue inteligente a partir do qual ele é alimentado.\n\nEscolha esse plugue para cada AMS que tenha um aquecedor instalado ou deixe-o vazio. Cada AMS vinculado obtém o modo de secagem do aquecedor, a potência do aquecedor, o limite de umidade, o corte de temperatura e as entidades de limite de tempo de execução.\n\nConfigure o aquecedor ou secador para começar a aquecer quando estiver ligado, de modo que trocar o plugue realmente comece a secar."
+        "description": "Os aquecedores e secadores complementares para o AMS, como o SUNLU AMS Heater e o EIBOS Series X (Dyas/Tetras), não têm ligação de rede, por isso o Home Assistant controla-os ligando e desligando a tomada inteligente que os alimenta.\n\nEscolhe essa tomada para cada AMS que tenha um aquecedor instalado, ou deixa vazio. Cada AMS associado recebe entidades de modo de secagem do aquecedor, potência do aquecedor, limiar de humidade, corte de temperatura e limite de tempo de funcionamento.\n\nConfigura o próprio aquecedor ou secador para começar a aquecer quando é ligado à corrente, para que ligar a tomada comece mesmo a secagem."
       },
       "makerworld": {
         "title": "Conta MakerWorld",
-        "description": "Use credenciais funcionais do Bambu Cloud de uma entrada de impressora existente. Nenhum login adicional é necessário.",
+        "description": "Usa credenciais da Bambu Cloud que funcionam, de uma entrada de impressora existente. Não é preciso iniciar sessão outra vez.",
         "data": {
           "username": "Conta Bambu:",
           "credential_source": "Conta Bambu:"
@@ -274,7 +274,7 @@
       },
       "filament_inventory": {
         "title": "Inventário de Filamentos",
-        "description": "Use credenciais funcionais do Bambu Cloud de uma entrada de impressora existente. Nenhum login adicional é necessário.",
+        "description": "Usa credenciais da Bambu Cloud que funcionam, de uma entrada de impressora existente. Não é preciso iniciar sessão outra vez.",
         "data": {
           "username": "Conta Bambu:",
           "credential_source": "Fonte da credencial:",
@@ -283,7 +283,7 @@
       },
       "panda_devices": {
         "title": "Dispositivos BIQU Panda",
-        "description": "Insira o endereço IP ou nome do host de cada dispositivo BIQU Panda para exibi-lo e controlá-lo com esta impressora. Deixe um campo vazio para desvincular esse dispositivo.\n\nEsses dispositivos não possuem senha em sua conexão local, portanto, use-a apenas em uma rede de sua confiança. O Panda Sense Pro não está listado porque se reporta ao próprio Home Assistant por meio do MQTT.",
+        "description": "Introduz o endereço IP ou o nome do anfitrião de cada dispositivo BIQU Panda para o mostrar e controlar com esta impressora. Deixa um campo vazio para desassociar esse dispositivo.\n\nEstes dispositivos não têm palavra-passe na ligação local, por isso usa isto apenas numa rede em que confies. O Panda Sense Pro não aparece na lista porque comunica diretamente com o Home Assistant por MQTT.",
         "data": {
           "panda_breath_host": "Aquecedor de câmara de respiração Panda",
           "panda_status_host": "Panda Status ou luz Panda Aura",
@@ -291,12 +291,12 @@
         },
         "data_description": {
           "panda_breath_host": "Por exemplo 192.168.1.50 ou PandaBreath.local",
-          "panda_pwr_host": "Geralmente é o switch ao qual a impressora está conectada. Desligar a saída de energia desliga a impressora."
+          "panda_pwr_host": "Normalmente é a tomada à qual a impressora está ligada. Desligar a saída de energia desliga a impressora."
         }
       },
       "account_printers": {
-        "title": "Impressoras na sua conta Bambu",
-        "description": "O Home Assistant verifica sua conta Bambu uma vez por dia em busca de impressoras que ainda não estão configuradas e oferece cada uma em Descoberta para você adicionar.\n\nAtive esta opção para adicioná-los automaticamente, no modo nuvem com o login desta impressora. A configuração se aplica a todas as impressoras desta conta Bambu.",
+        "title": "Impressoras na tua conta Bambu",
+        "description": "O Home Assistant verifica a tua conta Bambu uma vez por dia à procura de impressoras que ainda não estejam configuradas e mostra cada uma em Descobertos para a adicionares.\n\nAtiva esta opção para as adicionar automaticamente, no modo cloud, com o início de sessão desta impressora. A definição aplica-se a todas as impressoras desta conta Bambu.",
         "data": {
           "auto_add_account_printers": "Adicione novas impressoras automaticamente"
         }
@@ -1176,7 +1176,7 @@
         }
       },
       "connected_nozzle": {
-        "name": "Bocal conectado",
+        "name": "Bico ligado",
         "state": {
           "left": "Esquerda",
           "right": "Certo",
@@ -1196,9 +1196,9 @@
         "name": "Velocidade do exaustor"
       },
       "external_storage_connection": {
-        "name": "Conexão de armazenamento externo",
+        "name": "Ligação do armazenamento externo",
         "state": {
-          "connected": "Conectado",
+          "connected": "Ligado",
           "disconnected": "Desconectado"
         }
       },
@@ -1351,7 +1351,7 @@
         "name": "Imprimir o tempo decorrido"
       },
       "last_timelapse": {
-        "name": "Último lapso de tempo"
+        "name": "Último timelapse"
       },
       "filament_change_status": {
         "name": "Status de mudança de filamento",
@@ -1425,7 +1425,7 @@
         "name": "Receita de comissão"
       },
       "makerworld_exclusive_point_income": {
-        "name": "Renda de pontos exclusiva"
+        "name": "Rendimento de pontos exclusivos"
       },
       "makerworld_model_sales_income": {
         "name": "Receita de vendas do modelo"
@@ -1566,7 +1566,7 @@
         "ams_heater": "Aquecedor ou secador AMS externo (plugue inteligente)",
         "filament_inventory": "Inventário de Filamentos",
         "panda_devices": "Dispositivos BIQU Panda (respiração, status, PWR)",
-        "account_printers": "Impressoras na sua conta Bambu"
+        "account_printers": "Impressoras na tua conta Bambu"
       }
     },
     "mqtt_proxy_decision": {
@@ -1599,23 +1599,23 @@
     },
     "access_code_rejected": {
       "title": "Código de acesso rejeitado",
-      "description": "A impressora rejeitou o código de acesso configurado para {device}. Isso geralmente significa que o código foi regenerado, por exemplo, por uma redefinição de fábrica. Leia o novo código de acesso na tela de configurações de rede da impressora e reconfigure a integração com ele."
+      "description": "A impressora rejeitou o código de acesso configurado para {device}. Normalmente isto significa que o código foi gerado de novo, por exemplo após uma reposição de fábrica. Lê o novo código de acesso no ecrã de definições de rede da impressora e reconfigura a integração com ele."
     },
     "file_cache_not_persistent": {
-      "title": "Pasta de mídia não está em armazenamento persistente",
-      "description": "A pasta de mídia do Home Assistant `{media_dir}` não está em um volume montado, então qualquer coisa nela é perdida quando o contêiner é recriado, por exemplo, para atualizar o Home Assistant. O arquivo de impressão do Bambu Lab e o cache de lapso de tempo são, portanto, mantidos em `{cache_dir}`, onde não são mostrados no navegador de mídia e são incluídos nos backups de configuração.\n\nPara manter o cache na pasta de mídia, mapeie `{media_dir}` para uma pasta no host (para Docker, adicione um volume como `-v /path/on/host:{media_dir}`) e reinicie o Home Assistant. O cache é movido para lá automaticamente e esta mensagem é apagada."
+      "title": "A pasta de multimédia não está em armazenamento persistente",
+      "description": "A pasta de multimédia do Home Assistant `{media_dir}` não está num volume montado, por isso tudo o que lá estiver perde-se quando o contentor é recriado, por exemplo para atualizar o Home Assistant. A cache de ficheiros de impressão e de timelapses da Bambu Lab fica por isso em `{cache_dir}`, onde não aparece no navegador de multimédia e é incluída nas cópias de segurança da configuração.\n\nPara manter a cache na pasta de multimédia, mapeia `{media_dir}` para uma pasta no anfitrião (no Docker, adiciona um volume como `-v /path/on/host:{media_dir}`) e reinicia o Home Assistant. A cache é movida para lá automaticamente e esta mensagem desaparece."
     },
     "printer_not_on_account": {
-      "title": "{name} não está mais na sua conta Bambu",
-      "description": "A impressora {name} ({serial}) não estava na lista de impressoras da sua conta Bambu. Se você o removeu da conta, exclua sua entrada da integração do Bambu Lab. Se ainda for seu, verifique se está vinculado à mesma conta."
+      "title": "{name} já não está na tua conta Bambu",
+      "description": "A impressora {name} ({serial}) não estava na lista de impressoras da tua conta Bambu. Se a removeste da conta, elimina a entrada dela na integração Bambu Lab. Se ainda for tua, verifica se está associada à mesma conta."
     },
     "new_mqtt_proxy": {
-      "title": "Novo proxy MQTT detectado",
+      "title": "Novo proxy MQTT detetado",
       "fix_flow": {
         "step": {
           "init": {
-            "title": "Novo processador de carga útil detectado",
-            "description": "A integração `{proxy_domain}` deseja permissão para ler e/ou modificar mensagens MQTT de/para suas impressoras Bambu Lab.\n\n**Esta decisão se aplica a todas as impressoras Bambu Lab configuradas.**",
+            "title": "Novo processador de payload detetado",
+            "description": "A integração `{proxy_domain}` pede permissão para ler e/ou modificar mensagens MQTT de/para as tuas impressoras Bambu Lab.\n\n**Esta decisão aplica-se a todas as impressoras Bambu Lab configuradas.**",
             "data": {
               "decision": "Permitir que esta integração processe as mensagens?"
             }
