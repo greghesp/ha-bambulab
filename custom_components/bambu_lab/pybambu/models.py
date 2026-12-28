@@ -2498,6 +2498,7 @@ class PrintJob:
         LOGGER.debug("Clearing model data")
         self._loaded_model_data = False
         self._task_match_done = False
+        self.model_cache.clear_title_listing()
         self._task_data = None
         self._model_metadata_loaded = False
         self._cloud_task_retries = 0
@@ -2524,18 +2525,18 @@ class PrintJob:
         cover_image_bytes: bytes | None = None,
         plate_json_bytes: bytes | None = None,
         pick_image_bytes: bytes | None = None,
+        matched_plate: str | None = None,
     ) -> bool:
         try:
             slice_info = ElementTree.fromstring(slice_info_bytes)
             plate = slice_info.find("plate")
             # "Export all sliced file" writes one <plate> per sliced plate. Use the one MQTT says is
             # printing, falling back to the first plate as before when it isn't listed.
-            if self.plate_idx:
+            index = matched_plate or self.plate_idx
+            if index:
                 for candidate in slice_info.findall("plate"):
                     if (
-                        candidate.find(
-                            f"metadata[@key='index'][@value='{self.plate_idx}']"
-                        )
+                        candidate.find(f"metadata[@key='index'][@value='{index}']")
                         is not None
                     ):
                         plate = candidate
@@ -2675,6 +2676,11 @@ class PrintJob:
     def _apply_model_from_cache(self) -> bool:
         """Load the active print's figures from the print cache."""
         model_file_path = self._find_cached_model()
+        matched_plate = None
+        if model_file_path is None and self._print_type != "cloud":
+            match = self.model_cache.match_stored_title()
+            if match is not None:
+                model_file_path, matched_plate = match
         if model_file_path is None:
             LOGGER.debug("No cached model for the active print.")
             self._log_cloud_task_hint()
@@ -2713,7 +2719,11 @@ class PrintJob:
             # lists it, otherwise the slice info's first plate. Every plate
             # figure - the cover included - follows this choice.
             sliced = self.model_cache._slice_info_bytes_plate_indexes(slice_info_bytes)
-            mqtt_plate = str(self.plate_idx) if self.plate_idx else None
+            if matched_plate and matched_plate not in sliced:
+                return False
+            mqtt_plate = matched_plate or (
+                str(self.plate_idx) if self.plate_idx else None
+            )
             active_plate_number = (
                 mqtt_plate
                 if mqtt_plate is not None and mqtt_plate in sliced
@@ -2751,6 +2761,7 @@ class PrintJob:
                 cover_image_bytes=cover_image_bytes,
                 plate_json_bytes=plate_json_bytes,
                 pick_image_bytes=pick_image_bytes,
+                matched_plate=matched_plate,
             )
 
         except Exception as e:

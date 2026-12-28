@@ -20,10 +20,11 @@ import shutil
 import threading
 import time
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
 from xml.etree import ElementTree
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 from .const import LOGGER, Features
 from .media_sources import (
@@ -125,6 +126,43 @@ def strip_model_extension(filename: str) -> str:
     return filename
 
 
+def _model_title(archive: ZipFile) -> str:
+    """Read only the 3MF header. The mesh that follows can be very large."""
+    try:
+        with archive.open("3D/3dmodel.model") as model:
+            header = BytesIO(model.read(65536))
+        for _, element in ElementTree.iterparse(header):
+            if (
+                element.tag.rsplit("}", 1)[-1] == "metadata"
+                and element.get("name") == "Title"
+            ):
+                return (element.text or "").strip()
+    except KeyError, ElementTree.ParseError, OSError, RuntimeError, BadZipFile:
+        pass
+    return ""
+
+
+def _plate_signatures(
+    archive: ZipFile, entries: dict[str, str], indexes: list[str]
+) -> dict:
+    """Compare copies without reading G-code. Different slice data can mean different usage."""
+    if not indexes:
+        return {}
+    slice_crc = archive.getinfo("Metadata/slice_info.config").CRC
+    signatures = {}
+    for index in indexes:
+        entry = entries.get(f"metadata/plate_{index}.gcode")
+        if entry and index.isdecimal():
+            program = archive.getinfo(entry)
+            if program.file_size:
+                signatures[index] = {
+                    "crc32": program.CRC,
+                    "size": program.file_size,
+                    "slice": slice_crc,
+                }
+    return signatures
+
+
 class ModelCache:
     """Downloads and caches the printer's files: models, metadata and timelapses.
 
@@ -146,7 +184,7 @@ class ModelCache:
     # cached 3mf, with the version of that extraction scheme. A missing manifest or
     # a mismatched version means the full extraction runs again.
     PRINT_CACHE_ASSETS_SUFFIX = ".manifest"
-    PRINT_CACHE_ASSETS_VERSION = 1
+    PRINT_CACHE_ASSETS_VERSION = 2
     # Every sidecar a cached 3mf carries next to it, by name template: {name} is
     # the cached 3mf's base name, {plates} a plate the archive sliced. The
     # archive entry patterns are looked up case-insensitively; a pattern with no
@@ -247,6 +285,8 @@ class ModelCache:
         # no timelapse listing has been made yet, so there is nothing to say the
         # cache doesn't want one - the first pass's listing settles it either way.
         self._more_models_available = False
+        self._title_listing: tuple[dict, list[RemoteMediaFile]] | None = None
+        self._model_listing_failed = False
         self._more_timelapses_available = True
 
     @property
@@ -300,6 +340,8 @@ class ModelCache:
                 )
                 errors.append(f"{source.name}: {type(e).__name__}: {e}")
 
+        if media_type == "model":
+            self._model_listing_failed = bool(errors)
         self._report_media_reachability(media_type, sources, errors)
         return sort_newest_first(files)
 
@@ -427,6 +469,12 @@ class ModelCache:
 
     def _job_subtask_name(self) -> str:
         return self._job._subtask_name
+
+    def _job_plate_index(self) -> str:
+        return str(self._job.plate_idx or "")
+
+    def _job_identity(self) -> dict:
+        return self._job._active_print_identity()
 
     def _end_failed_model_download(self) -> None:
         self._job._end_failed_model_download()
@@ -665,7 +713,7 @@ class ModelCache:
         for model_path in cache_dir.rglob("*.3mf"):
             if not model_path.is_file():
                 continue
-            if not self._model_assets_up_to_date(model_path):
+            if self._read_model_manifest(model_path) is None:
                 count = self._extract_model_sidecars(model_path)
                 if count:
                     extracted += count
@@ -686,8 +734,8 @@ class ModelCache:
         )
 
     @classmethod
-    def _model_assets_up_to_date(cls, model_path: Path) -> bool:
-        """Whether the manifest says the sidecars were fully extracted at this version.
+    def _read_model_manifest(cls, model_path: Path) -> dict | None:
+        """Return the current manifest only if it still describes the cached file.
 
         A missing or unreadable manifest, or one written by another version of the
         extraction scheme, means not: the full asset extraction runs again. Neither
@@ -697,14 +745,20 @@ class ModelCache:
         """
         try:
             manifest = json.loads(cls._model_assets_path(model_path).read_text())
-            if manifest.get("version") != cls.PRINT_CACHE_ASSETS_VERSION:
-                return False
+            if (
+                not isinstance(manifest, dict)
+                or manifest.get("version") != cls.PRINT_CACHE_ASSETS_VERSION
+            ):
+                return None
             recorded = manifest.get("model_mtime")
-            if not isinstance(recorded, (int, float)):
-                return False
-            return abs(model_path.stat().st_mtime - float(recorded)) < 1
+            if (
+                isinstance(recorded, (int, float))
+                and abs(model_path.stat().st_mtime - recorded) < 1
+            ):
+                return manifest
         except OSError, ValueError:
-            return False
+            pass
+        return None
 
     @classmethod
     def _model_sidecar_paths(cls, model_path: Path) -> list[Path]:
@@ -818,6 +872,8 @@ class ModelCache:
             with ZipFile(model_path) as archive:
                 by_lower = {name.lower(): name for name in archive.namelist()}
                 plate_indexes = cls._slice_info_plate_indexes(archive)
+                title = _model_title(archive)
+                signatures = _plate_signatures(archive, by_lower, plate_indexes)
                 # Every plate the archive sliced, falling back to plate 1: the
                 # sidecars are needed for any plate MQTT can say is printing.
                 plates = plate_indexes or ["1"]
@@ -861,6 +917,8 @@ class ModelCache:
                 json.dumps(
                     {
                         "version": cls.PRINT_CACHE_ASSETS_VERSION,
+                        "title": title,
+                        "plates": signatures,
                         "assets": sorted(
                             path.name
                             for path in cls._model_sidecar_paths(model_path)
@@ -952,6 +1010,87 @@ class ModelCache:
         except Exception as e:
             LOGGER.error(f"Error while extracting gcode from {model_path.name}: {e}")
             return "ERROR"
+
+    def clear_title_listing(self) -> None:
+        self._title_listing = None
+
+    def match_stored_title(self) -> tuple[str, str] | None:
+        """Only a completed listing for this print can establish a unique title."""
+        listing = self._title_listing
+        if listing is None or listing[0] != self._job_identity():
+            return None
+        return self._find_cached_model_by_title(self._title_candidates(listing[1]))
+
+    def _title_candidates(self, files: list[RemoteMediaFile]) -> tuple[Path, ...]:
+        """Use the existing listing. A partial mirror can hide a same-title reslice."""
+        paths = {}
+        for remote in files:
+            # TCP 6000 can return the same file for several storage aliases.
+            key = (
+                remote.source,
+                canonical_storage(remote.storage),
+                remote.path.replace("\\", "/"),
+            )
+            for path in self._model_cache_paths(remote):
+                try:
+                    if remote.size > 0 and path.stat().st_size == remote.size:
+                        if paths.setdefault(path, key) != key:
+                            # Distinct remote files can share a local name and size.
+                            return ()
+                        break
+                except OSError:
+                    continue
+            else:
+                return ()
+        return tuple(sorted(paths))
+
+    def _active_plate_index(self) -> str:
+        """The active G-code path can identify the plate before plate_idx arrives."""
+        path = (self._job_gcode_file() or "").replace("\\", "/")
+        match = re.search(r"(?:^|/)plate_(\d+)\.gcode$", path, re.IGNORECASE)
+        return match[1] if match else self._job_plate_index()
+
+    def _find_cached_model_by_title(
+        self, paths: tuple[Path, ...]
+    ) -> tuple[str, str] | None:
+        """Try the embedded Title only after a filename miss. No printer I/O."""
+        title = html.unescape(self._job_subtask_name() or "").strip()
+        if not title or not paths or not self._client.model_download_enabled:
+            return None
+        index = self._active_plate_index()
+        selected = None
+        signature = None
+        for path in paths:
+            manifest = self._read_model_manifest(path)
+            if manifest is None:
+                return None  # A missing index could hide another slice.
+            if manifest.get("title") != title:
+                continue
+            plates = manifest.get("plates")
+            if not isinstance(plates, dict):
+                return None
+            if not index and len(plates) != 1:
+                return None
+            number = index or next(iter(plates))
+            if number not in plates:
+                continue
+            program = plates[number]
+            if (
+                not isinstance(program, dict)
+                or not {"crc32", "size", "slice"} <= program.keys()
+            ):
+                return None
+            if selected is not None and signature != (number, program):
+                LOGGER.debug("Different cached slices share the active title and plate")
+                return None
+            signature = (number, program)
+            selected = (path, number)
+        if selected is None:
+            return None
+        path, number = selected
+        self._sync_active_cover_image(path, number)
+        self._prune_extracted_gcodes(path)
+        return str(path), number
 
     def _find_cached_model(self, plate: str) -> str | None:
         """The cached file the active print was made from, by file name alone.
@@ -1213,6 +1352,8 @@ class ModelCache:
         pruned afterwards when it now exceeds the limits. Returns whether a new file was
         downloaded. Runs on its own thread via refresh_print_cache_async(); the model's
         model_refresh_completed decides whether another pass follows."""
+        self.clear_title_listing()
+        identity = self._job_identity()
         if not self._client.model_download_enabled:
             # Nothing is downloaded when the print cache count is 0.
             return False
@@ -1268,6 +1409,14 @@ class ModelCache:
         if found_new:
             self.prune_print_history_files()
             self._client.callback("cache_new_file")
+        if (
+            remote_files
+            and self._job_subtask_name()
+            and not (
+                self._more_models_available or refused or self._model_listing_failed
+            )
+        ):
+            self._title_listing = (identity, remote_files)
         return found_new
 
     def _file_would_be_kept(self, remote_file: RemoteMediaFile) -> bool:
