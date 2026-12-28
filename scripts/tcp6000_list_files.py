@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import random
@@ -25,8 +26,10 @@ import ssl
 import struct
 import sys
 import time
+import zipfile
 from datetime import UTC, datetime
 from typing import Any
+from xml.etree import ElementTree
 
 MAGIC_LOGIN = 0x0101013F
 MAGIC_CTRL = 0x0102013F
@@ -411,6 +414,20 @@ class Tcp6000Lister:
             raise RuntimeError(f"no data {status}".strip())
         return bytes(data)
 
+    def sub_file(self, request: dict[str, Any]) -> bytes:
+        """cmdtype 2: entries from inside a 3mf, without downloading the file."""
+        sequence = self._send_ctrl_request(2, request)
+        data = bytearray()
+        while True:
+            reply, chunk = self._read_matching_reply(2, sequence, timeout=30.0)
+            data.extend(chunk)
+            result = int(reply.get("result", -1))
+            if result == RESULT_CONTINUE:
+                continue
+            if result != RESULT_OK or not data:
+                raise RuntimeError(f"result={result} reply={reply.get('reply')}")
+            return bytes(data)
+
     def close(self) -> None:
         if self._ssl is not None:
             try:
@@ -549,6 +566,70 @@ def fetch_tcp6000(lister: Tcp6000Lister) -> None:
     fetch("project_settings.config")
 
 
+def fetch_sub_files(lister: Tcp6000Lister, path: str) -> None:
+    """Get a 3mf's details and thumbnail the way Bambu Studio's file list does."""
+    print(f"\nSUB_FILE for {path}")
+    try:
+        storages = lister.media_ability()
+    except Exception as e:
+        print(f"  media ability failed: {e}")
+        storages = []
+    members = [
+        "_rels/.rels",
+        "3D/3dmodel.model",
+        "Metadata/model_settings.config",
+        "Metadata/slice_info.config",
+        "Metadata/project_settings.config",
+    ]
+    for storage in ordered_unique(["internal", *storages, ""]):
+        extra = {"storage": storage} if storage else {}
+        try:
+            data = lister.sub_file(
+                {"paths": [f"{path}#{m}" for m in members], "zip": True, **extra}
+            )
+        except Exception as e:
+            print(f"  FAIL  metadata, storage={storage!r}  ({e})")
+            continue
+        break
+    else:
+        return
+
+    stem = os.path.basename(path)
+    with open(f"{stem}.metadata.zip", "wb") as handle:
+        handle.write(data)
+    print(f"  OK    metadata, storage={storage!r}  -> {stem}.metadata.zip")
+
+    thumbnail = "Metadata/plate_1.png"
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            names = archive.namelist()
+            print(f"  entries: {names}")
+            if "Metadata/slice_info.config" in names:
+                root = ElementTree.fromstring(
+                    archive.read("Metadata/slice_info.config")
+                )
+                for item in root.iter("metadata"):
+                    if item.get("key") in ("index", "prediction", "weight"):
+                        print(f"    {item.get('key')}: {item.get('value')}")
+            if "_rels/.rels" in names:
+                for rel in ElementTree.fromstring(archive.read("_rels/.rels")):
+                    if rel.get("Type", "").endswith("/metadata/thumbnail"):
+                        thumbnail = rel.get("Target", "").lstrip("/")
+                        break
+    except Exception as e:
+        print(f"  could not read the reply: {type(e).__name__}: {e}")
+
+    try:
+        image = lister.sub_file({"paths": [f"{path}#{thumbnail}"], **extra})
+    except Exception as e:
+        print(f"  FAIL  {thumbnail}  ({e})")
+        return
+    name = f"{stem}.{os.path.basename(thumbnail)}"
+    with open(name, "wb") as handle:
+        handle.write(image)
+    print(f"  OK    {thumbnail}  ({_format_size(len(image))}) -> {name}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
@@ -579,6 +660,10 @@ def main() -> int:
         lister.connect()
 
         if args.path:
+            # Try this first: it can work for files the download below refuses.
+            if args.path.lower().endswith(".3mf"):
+                fetch_sub_files(lister, args.path)
+
             dest = args.output or os.path.basename(args.path) or "downloaded_file"
             print(f"Downloading {args.path} -> {dest} ...")
             # A relative Metadata/ name is a file of the active project, which
