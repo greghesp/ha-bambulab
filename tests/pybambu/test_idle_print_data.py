@@ -94,7 +94,9 @@ class IdlePrintDataTest(unittest.TestCase):
         self.job.model_cache._more_models_available = False
         self.job.model_cache._more_timelapses_available = False
         self.job.model_cache.refresh_print_cache_async = MagicMock()
-        self.job._apply_model_from_cache = MagicMock(return_value=False)
+        # The match only holds once it succeeded: a print whose 3mf never lands in
+        # the cache is re-matched by later refreshes until it does.
+        self.job._apply_model_from_cache = MagicMock(return_value=True)
 
         self.job.model_refresh_completed(False)
         self.job.model_refresh_completed(False)
@@ -102,13 +104,26 @@ class IdlePrintDataTest(unittest.TestCase):
 
         self.job._apply_model_from_cache.assert_called_once_with()
 
+    def test_a_print_without_a_cached_model_is_matched_again_by_later_refreshes(self):
+        """A failed match is not final: when a later refresh still finds no model,
+        the match runs again, so a 3mf that lands later is still picked up."""
+        self.job.model_cache._more_models_available = False
+        self.job.model_cache._more_timelapses_available = False
+        self.job.model_cache.refresh_print_cache_async = MagicMock()
+        self.job._apply_model_from_cache = MagicMock(return_value=False)
+
+        self.job.model_refresh_completed(False)
+        self.job.model_refresh_completed(False)
+
+        self.assertEqual(self.job._apply_model_from_cache.call_count, 2)
+
     def test_a_new_print_matches_again_once_its_refresh_ends(self):
         """The once-per-print guard is reset with the model data at print start,
         so the next print's refresh still matches its own file."""
         self.job.model_cache._more_models_available = False
         self.job.model_cache._more_timelapses_available = False
         self.job.model_cache.refresh_print_cache_async = MagicMock()
-        self.job._apply_model_from_cache = MagicMock(return_value=False)
+        self.job._apply_model_from_cache = MagicMock(return_value=True)
 
         self.job.model_refresh_completed(False)
         self.job._clear_model_data()

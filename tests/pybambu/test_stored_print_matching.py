@@ -304,3 +304,20 @@ def test_continuous_population_matches_only_after_last_pass(job):
     assert job._task_match_done
     assert cache._download_model_file_from_remote.call_count == 2
     cache.refresh_print_cache_async.assert_called_once()
+
+
+def test_deleted_revision_cannot_confirm_an_older_title_match(job):
+    """A deletion marker suppresses downloads but contains no matching evidence."""
+    cached(job)
+    revision = cached(job, "revision.3mf", ((2, 100, b"G1 X1"),))
+    cache = job.model_cache
+    source = MagicMock()
+    source.name = "tcp6000"
+    cache._remote_media_sources.return_value = [source]
+    _, ok = cache.delete_cached_file(str(revision.relative_to(job._client.cache_path)))
+    assert ok
+    assert not refresh(job)
+    cache._download_model_file_from_remote.assert_not_called()
+    assert not cache.more_models_available
+    assert not job._task_match_done
+    assert not job.print_weight

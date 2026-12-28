@@ -12,6 +12,7 @@ touch PrintJob attributes directly.
 
 from __future__ import annotations
 
+import glob
 import html
 import json
 import os
@@ -185,6 +186,11 @@ class ModelCache:
     # a mismatched version means the full extraction runs again.
     PRINT_CACHE_ASSETS_SUFFIX = ".manifest"
     PRINT_CACHE_ASSETS_VERSION = 2
+    # {name}.deleted is written next to a cached file the user deleted through the
+    # integration, standing in for the removed file so the refresh passes don't
+    # immediately re-download the printer's copy. Like sidecars, it is removed
+    # together with its entry; a leftover is swept whenever the cache is refilled.
+    CACHE_DELETED_SUFFIX = ".deleted"
     # Every sidecar a cached 3mf carries next to it, by name template: {name} is
     # the cached 3mf's base name, {plates} a plate the archive sliced. The
     # archive entry patterns are looked up case-insensitively; a pattern with no
@@ -684,7 +690,11 @@ class ModelCache:
     def _cached_model_file(self, remote_file: RemoteMediaFile) -> str | None:
         """The local copy of a printer 3mf, if the print cache already holds it. Never downloads."""
         size = int(remote_file.size)
-        for path in self._model_cache_paths(remote_file):
+        paths = self._model_cache_paths(remote_file)
+        # Deleted on purpose this session; the sentinel keeps it out of the cache.
+        if any(self._cache_entry_deleted(path) for path in paths):
+            return "deleted"
+        for path in paths:
             if path.exists():
                 local_size = path.stat().st_size
                 if size > 0 and local_size != size:
@@ -774,7 +784,9 @@ class ModelCache:
         for template, _ in cls.PRINT_CACHE_SIDECARS:
             if "{plates}" in template:
                 paths.extend(
-                    model_path.parent.glob(template.format(name=base, plates="*"))
+                    model_path.parent.glob(
+                        template.format(name=glob.escape(base), plates="*")
+                    )
                 )
             else:
                 paths.append(model_path.with_name(template.format(name=base)))
@@ -1358,6 +1370,9 @@ class ModelCache:
             # Nothing is downloaded when the print cache count is 0.
             return False
 
+        # Sweep stale deleted markers before deciding what is missing: a marker
+        # whose primary is gone for good must not keep the file out of the cache.
+        self._sweep_delete_sentinels()
         sources = self._remote_media_sources()
         found_new = False
         refused: set[str] = set()
@@ -1535,6 +1550,130 @@ class ModelCache:
         LOGGER.info("Clearing cached timelapses")
         self._prune_timelapses(keep=0)
 
+    def list_cached_files(self, file_type: str) -> list[Path]:
+        """Every primary cached file of one type, newest first.
+
+        file_type is "prints" (cached models) or "timelapse" (cached videos);
+        anything else yields nothing. The cache's own layout knowledge lives
+        here: the extension that identifies the type, the directories that hold
+        it, and the size the cache's naming schemes give a file. Sidecars are
+        not listed; their sizes come from _cache_entry_size. Deleted entries
+        are absent - the file is gone; the sentinel only stops re-downloads."""
+        type_dirs = {
+            "prints": ("prints", self.PRINT_CACHE_EXTENSIONS),
+            "timelapse": ("timelapse", self.TIMELAPSE_CACHE_EXTENSIONS),
+        }.get(file_type)
+        if type_dirs is None:
+            return []
+        cache_dir = Path(self._client.cache_path) / type_dirs[0]
+        if not cache_dir.is_dir():
+            return []
+        extensions = tuple(extension.lower() for extension in type_dirs[1])
+        files = [
+            path
+            for path in cache_dir.rglob("*")
+            if path.is_file() and path.suffix.lower() in extensions
+        ]
+        files.sort(key=lambda path: path.stat().st_mtime, reverse=True)
+        return files
+
+    def cached_file_size(self, primary_file: Path) -> int:
+        """Size in bytes a cached file reports: the file plus its sidecars."""
+        return self._cache_entry_size(primary_file)
+
+    @staticmethod
+    def _cache_deleted_sentinel(primary_file: Path) -> Path:
+        """The {name}.deleted sentinel standing in for a deleted cached file."""
+        return primary_file.with_name(
+            primary_file.name + ModelCache.CACHE_DELETED_SUFFIX
+        )
+
+    def _cache_entry_deleted(self, primary_file: Path) -> bool:
+        """Whether a deleted sentinel stands in for this cached file."""
+        return self._cache_deleted_sentinel(primary_file).exists()
+
+    def _delete_cache_entry(self, file_path: Path) -> int:
+        """Delete one cached file with its sidecars and partial download, then write the
+        deleted sentinel in its place so the refresh passes don't immediately re-download
+        the printer's copy. Returns how many files were removed."""
+        deleted_count = 0
+        paths = [
+            *self._cache_entry_paths(file_path),
+            Path(f"{file_path}.part"),
+        ]
+        for path in paths:
+            try:
+                if path.is_file():
+                    os.remove(path)
+                    deleted_count += 1
+            except OSError as err:
+                LOGGER.error(f"Failed to delete {path}: {err}")
+        try:
+            file_path.parent.mkdir(parents=True, exist_ok=True)
+            self._cache_deleted_sentinel(file_path).touch()
+        except OSError as err:
+            # The delete succeeded; without the sentinel the file simply comes back
+            # on the next refresh.
+            LOGGER.error(f"Could not write the deleted marker for {file_path}: {err}")
+        return deleted_count
+
+    def _resolve_cached_file_path(self, relative_path: str) -> Path | None:
+        """A cached file inside the cache root, or None if the path isn't one.
+
+        Joining to the cache root and resolving catches absolute paths, ".."
+        segments and symlinks out of the cache with a single containment check.
+        The file must be one of the extensions the cache stores."""
+        if not isinstance(relative_path, str) or not relative_path:
+            return None
+        cache_root = Path(self._client.cache_path).resolve()
+        file_path = (cache_root / relative_path).resolve()
+        try:
+            file_path.relative_to(cache_root)
+        except ValueError:
+            return None
+        if file_path.suffix.lower() not in (
+            *self.PRINT_CACHE_EXTENSIONS,
+            *self.TIMELAPSE_CACHE_EXTENSIONS,
+        ):
+            return None
+        return file_path
+
+    def delete_cached_file(self, relative_path: str) -> tuple[int, bool]:
+        """Delete one cached model or timelapse and its sidecars.
+
+        relative_path is relative to the cache root, e.g. "prints/cache/name.3mf" or
+        "timelapse/name.mp4". A {name}.deleted sentinel is written in the entry's
+        place so the refresh passes don't immediately re-download the file. Returns
+        (deleted_count, True) on success; the path is rejected with (0, False) unless
+        it names a cached file pybambu itself wrote.
+        """
+        file_path = self._resolve_cached_file_path(relative_path)
+        if file_path is None or not file_path.is_file():
+            return 0, False
+
+        deleted_count = self._delete_cache_entry(file_path)
+        self._client.callback("event_printer_data_update")
+        return deleted_count, True
+
+    def _sweep_delete_sentinels(self) -> None:
+        """Remove sentinels that are standing in for a primary file that is no
+        longer deletable: one whose primary is back (re-downloaded or re-extracted),
+        or one with no primary at all (a cache clear removed both)."""
+        suffix_len = len(self.CACHE_DELETED_SUFFIX)
+        for cache_dir in ("prints", "timelapse"):
+            directory = Path(self._client.cache_path) / cache_dir
+            if not directory.is_dir():
+                continue
+            for sentinel in directory.rglob(f"*{self.CACHE_DELETED_SUFFIX}"):
+                primary_file = sentinel.with_name(sentinel.name[:-suffix_len])
+                # The sentinel's own name minus the suffix: "job.3mf.deleted" -> "job.3mf".
+                stale = primary_file.exists() or primary_file.suffix.lower() not in (
+                    *self.PRINT_CACHE_EXTENSIONS,
+                    *self.TIMELAPSE_CACHE_EXTENSIONS,
+                )
+                if stale:
+                    sentinel.unlink(missing_ok=True)
+
     def _prune_print_history(self, keep: int, max_bytes: int = 0):
         cache_dir = os.path.join(self._client.cache_path, "prints")
         self._prune_old_files(
@@ -1621,7 +1760,7 @@ class ModelCache:
         """The cached file and its sidecars: every {base}.* file next to it, the
         primary itself included."""
         base = cls._cache_entry_base_name(primary_file)
-        paths = [primary_file, *primary_file.parent.glob(f"{base}.*")]
+        paths = [primary_file, *primary_file.parent.glob(f"{glob.escape(base)}.*")]
         return list(dict.fromkeys(paths))
 
     @classmethod

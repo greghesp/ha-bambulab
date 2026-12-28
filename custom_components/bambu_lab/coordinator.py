@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
-import os
 import re
 import time
 from datetime import datetime
@@ -1970,238 +1969,72 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         return await self.hass.async_add_executor_job(self._get_cached_files, file_type)
 
     def _get_cached_files(self, file_type: str) -> list[dict[str, Any]]:
-        """Synchronously scan the selected cache folder for files and thumbnails."""
-        cache_dir = self.get_file_cache_directory()
-        if not cache_dir:
-            return []
+        """Synchronously scan the selected cache folder for files and thumbnails.
 
-        cache_dir = os.path.join(cache_dir, file_type)
-        if not os.path.exists(cache_dir):
+        Which files of a type the cache holds - and the sidecars that come with
+        each - is pybambu's knowledge; this only turns what it reports into the
+        API's file entries."""
+        cache_root = Path(self.get_file_cache_directory())
+        print_job = self.get_model().print_job
+        primary_files = print_job.list_cached_files(file_type)
+        if not primary_files:
             return []
 
         files = []
-        cache_path = Path(cache_dir)
-        cache_root = Path(
-            self.get_file_cache_directory()
-        )  # Get the root cache directory
+        for file_path in primary_files:
+            stat = file_path.stat()
 
-        # Define file type patterns
-        type_patterns = {
-            "prints": ["*.3mf"],
-            "gcode": ["*.gcode"],
-            "timelapse": ["*.mp4", "*.avi", "*.mov"],
-        }
+            # Look for thumbnail
+            thumbnail_path = None
+            for thumb_name in (".jpg", ".png", ".jpeg"):
+                thumb_path = file_path.with_name(file_path.stem + thumb_name)
+                if thumb_path.exists():
+                    thumbnail_path = thumb_path
+                    break
 
-        patterns = type_patterns.get(file_type, ["*"])
+            # Format file size, counting the sidecars pruned with the file
+            size_bytes = print_job.cached_file_size(file_path)
+            if size_bytes < 1024:
+                size_human = f"{size_bytes} B"
+            elif size_bytes < 1024 * 1024:
+                size_human = f"{size_bytes / 1024:.1f} KB"
+            elif size_bytes < 1024 * 1024 * 1024:
+                size_human = f"{size_bytes / (1024 * 1024):.1f} MB"
+            else:
+                size_human = f"{size_bytes / (1024 * 1024 * 1024):.1f} GB"
 
-        for pattern in patterns:
-            for file_path in cache_path.rglob(pattern):
-                if file_path.is_file():
-                    # Get file stats
-                    stat = file_path.stat()
-
-                    # Determine file type
-                    file_ext = file_path.suffix.lower()
-                    if file_ext == ".3mf":
-                        detected_type = "prints"
-                    elif file_ext == ".gcode":
-                        detected_type = "gcode"
-                    elif file_ext in [".mp4", ".avi", ".mov"]:
-                        detected_type = "timelapse"
-                    else:
-                        detected_type = "unknown"
-
-                    if detected_type != file_type:
-                        continue
-
-                    # Look for thumbnail
-                    thumbnail_path = None
-                    if detected_type in ["timelapse", "prints", "gcode"]:
-                        # Create thumbnail candidates relative to cache root
-                        file_relative_path = file_path.relative_to(cache_root)
-                        thumbnail_candidates = [
-                            cache_root
-                            / file_relative_path.parent
-                            / (file_path.stem + ".jpg"),
-                            cache_root
-                            / file_relative_path.parent
-                            / (file_path.stem + ".png"),
-                            cache_root
-                            / file_relative_path.parent
-                            / (file_path.stem + ".jpeg"),
-                        ]
-                        for thumb_path in thumbnail_candidates:
-                            if thumb_path.exists():
-                                thumbnail_path = thumb_path  # Store the real path
-                                break
-
-                    # Format file size
-                    size_bytes = stat.st_size
-                    if size_bytes < 1024:
-                        size_human = f"{size_bytes} B"
-                    elif size_bytes < 1024 * 1024:
-                        size_human = f"{size_bytes / 1024:.1f} KB"
-                    elif size_bytes < 1024 * 1024 * 1024:
-                        size_human = f"{size_bytes / (1024 * 1024):.1f} MB"
-                    else:
-                        size_human = f"{size_bytes / (1024 * 1024 * 1024):.1f} GB"
-
-                    # Build API path relative to cache root (preserves subdirs like 'cache/')
-                    api_path = f"{self.get_model().info.serial}/{file_path.relative_to(cache_root)}"
-                    api_thumbnail_path = None
-                    if thumbnail_path:
-                        api_thumbnail_path = f"{self.get_model().info.serial}/{thumbnail_path.relative_to(cache_root)}"
-
-                    file_info = {
-                        "filename": file_path.name,
-                        "path": api_path,
-                        "type": detected_type,
-                        "size": size_bytes,
-                        "size_human": size_human,
-                        "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(),
-                        "thumbnail_path": api_thumbnail_path,
-                    }
-
-                    files.append(file_info)
-
-        # Sort by modification time (newest first)
-        files.sort(key=lambda x: x["modified"], reverse=True)
-
-        return files
-
-    @staticmethod
-    def _cache_sidecar_extensions(file_type: str) -> list[str]:
-        if file_type == "prints":
-            return [".jpg", ".jpeg", ".png", ".slice_info.config", ".gcode"]
-        if file_type in ["gcode", "timelapse"]:
-            return [".jpg", ".jpeg", ".png"]
-        return []
-
-    @staticmethod
-    def _cache_part_patterns(file_type: str) -> list[str]:
-        type_patterns = {
-            "prints": ["*.3mf.part"],
-            "gcode": ["*.gcode.part"],
-            "timelapse": ["*.mp4.part", "*.avi.part", "*.mov.part"],
-        }
-        return type_patterns.get(file_type, [])
-
-    @staticmethod
-    def _cache_sidecar_paths(file_path: Path, file_type: str) -> list[Path]:
-        return [
-            file_path.with_suffix(extension)
-            for extension in BambuDataUpdateCoordinator._cache_sidecar_extensions(
-                file_type
+            # Build API path relative to cache root (preserves subdirs like 'cache/')
+            api_path = (
+                f"{self.get_model().info.serial}/{file_path.relative_to(cache_root)}"
             )
-        ]
+            api_thumbnail_path = None
+            if thumbnail_path:
+                api_thumbnail_path = f"{self.get_model().info.serial}/{thumbnail_path.relative_to(cache_root)}"
+
+            file_info = {
+                "filename": file_path.name,
+                "path": api_path,
+                "type": file_type,
+                "size": size_bytes,
+                "size_human": size_human,
+                "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(),
+                "thumbnail_path": api_thumbnail_path,
+            }
+
+            files.append(file_info)
+
+        # pybambu already lists newest first
+        return files
 
     async def delete_cached_file(self, relative_path: str) -> dict[str, Any]:
         """Delete one cached print model or timelapse and its sidecars."""
-        if not isinstance(relative_path, str) or not relative_path:
+        deleted_count, ok = await self.get_model().print_job.async_delete_cached_file(
+            relative_path
+        )
+        if not ok:
             return {"success": False, "error": "Invalid file cache path"}
-
-        cache_root = Path(self.get_file_cache_directory()).resolve()
-        requested_path = Path(relative_path)
-        if (
-            requested_path.is_absolute()
-            or ".." in requested_path.parts
-            or not requested_path.parts
-            or requested_path.parts[0] not in ("prints", "timelapse")
-        ):
-            return {"success": False, "error": "Invalid file cache path"}
-
-        file_type = requested_path.parts[0]
-        allowed_extensions = {
-            "prints": {".3mf"},
-            "timelapse": {".mp4", ".avi", ".mov"},
-        }
-        if requested_path.suffix.lower() not in allowed_extensions[file_type]:
-            return {"success": False, "error": "Unsupported cached file type"}
-
-        file_path = cache_root / requested_path
-        try:
-            file_path.resolve().relative_to(cache_root)
-        except ValueError:
-            return {"success": False, "error": "Invalid file cache path"}
-        if not file_path.is_file():
-            return {"success": False, "error": "Cached file not found"}
-
-        paths = [
-            file_path,
-            *self._cache_sidecar_paths(file_path, file_type),
-            Path(f"{file_path}.part"),
-        ]
-        deleted_count = 0
-        try:
-            for path in paths:
-                if path.is_file():
-                    path.unlink()
-                    deleted_count += 1
-        except OSError as err:
-            LOGGER.error("Error deleting cached file %s: %s", file_path, err)
-            return {"success": False, "error": str(err)}
-
-        LOGGER.info("Deleted cached file %s (%d files)", file_path, deleted_count)
+        LOGGER.info("Deleted cached file %s (%d files)", relative_path, deleted_count)
         return {"success": True, "deleted_count": deleted_count}
-
-    async def clear_file_cache(self, file_type: str = "all") -> dict[str, Any]:
-        """Clear the file cache."""
-        cache_dir = self.get_file_cache_directory()
-        if not cache_dir or not os.path.exists(cache_dir):
-            return {
-                "success": False,
-                "error": "File cache not enabled or directory not found",
-            }
-
-        try:
-            cache_path = Path(cache_dir)
-            deleted_count = 0
-            deleted_paths = set()
-
-            def delete_path(file_path: Path) -> int:
-                if file_path in deleted_paths:
-                    return 0
-                if not file_path.is_file():
-                    return 0
-                file_path.unlink()
-                deleted_paths.add(file_path)
-                return 1
-
-            if file_type == "all":
-                # Delete all files in cache directory
-                for file_path in cache_path.rglob("*"):
-                    deleted_count += delete_path(file_path)
-            else:
-                # Delete only specific file type
-                type_patterns = {
-                    "prints": ["*.3mf"],
-                    "gcode": ["*.gcode"],
-                    "timelapse": ["*.mp4", "*.avi", "*.mov"],
-                }
-
-                patterns = type_patterns.get(file_type, [])
-                for pattern in patterns:
-                    for file_path in cache_path.rglob(pattern):
-                        deleted_count += delete_path(file_path)
-                        for sidecar_path in self._cache_sidecar_paths(
-                            file_path, file_type
-                        ):
-                            deleted_count += delete_path(sidecar_path)
-                        deleted_count += delete_path(Path(f"{file_path}.part"))
-
-                for pattern in self._cache_part_patterns(file_type):
-                    for file_path in cache_path.rglob(pattern):
-                        deleted_count += delete_path(file_path)
-
-            return {
-                "success": True,
-                "deleted_count": deleted_count,
-                "file_type": file_type,
-            }
-
-        except Exception as e:
-            LOGGER.error(f"Error clearing file cache: {e}")
-            return {"success": False, "error": str(e)}
 
 
 def remove_legacy_filament_inventory_entity(
