@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
-import os
 import re
 import time
 from datetime import datetime
@@ -1970,103 +1969,61 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         return await self.hass.async_add_executor_job(self._get_cached_files, file_type)
 
     def _get_cached_files(self, file_type: str) -> list[dict[str, Any]]:
-        """Synchronously scan the selected cache folder for files and thumbnails."""
-        cache_dir = self.get_file_cache_directory()
-        if not cache_dir:
-            return []
+        """Synchronously scan the selected cache folder for files and thumbnails.
 
-        cache_dir = os.path.join(cache_dir, file_type)
-        if not os.path.exists(cache_dir):
+        Which files of a type the cache holds - and the sidecars that come with
+        each - is pybambu's knowledge; this only turns what it reports into the
+        API's file entries."""
+        cache_root = Path(self.get_file_cache_directory())
+        print_job = self.get_model().print_job
+        primary_files = print_job.list_cached_files(file_type)
+        if not primary_files:
             return []
 
         files = []
-        cache_path = Path(cache_dir)
-        cache_root = Path(
-            self.get_file_cache_directory()
-        )  # Get the root cache directory
+        for file_path in primary_files:
+            stat = file_path.stat()
 
-        # Define file type patterns
-        type_patterns = {
-            "prints": ["*.3mf"],
-            "gcode": ["*.gcode"],
-            "timelapse": ["*.mp4", "*.avi", "*.mov"],
-        }
+            # Look for thumbnail
+            thumbnail_path = None
+            for thumb_name in (".jpg", ".png", ".jpeg"):
+                thumb_path = file_path.with_name(file_path.stem + thumb_name)
+                if thumb_path.exists():
+                    thumbnail_path = thumb_path
+                    break
 
-        patterns = type_patterns.get(file_type, ["*"])
+            # Format file size, counting the sidecars pruned with the file
+            size_bytes = print_job.cached_file_size(file_path)
+            if size_bytes < 1024:
+                size_human = f"{size_bytes} B"
+            elif size_bytes < 1024 * 1024:
+                size_human = f"{size_bytes / 1024:.1f} KB"
+            elif size_bytes < 1024 * 1024 * 1024:
+                size_human = f"{size_bytes / (1024 * 1024):.1f} MB"
+            else:
+                size_human = f"{size_bytes / (1024 * 1024 * 1024):.1f} GB"
 
-        for pattern in patterns:
-            for file_path in cache_path.rglob(pattern):
-                if file_path.is_file():
-                    # Get file stats
-                    stat = file_path.stat()
+            # Build API path relative to cache root (preserves subdirs like 'cache/')
+            api_path = (
+                f"{self.get_model().info.serial}/{file_path.relative_to(cache_root)}"
+            )
+            api_thumbnail_path = None
+            if thumbnail_path:
+                api_thumbnail_path = f"{self.get_model().info.serial}/{thumbnail_path.relative_to(cache_root)}"
 
-                    # Determine file type
-                    file_ext = file_path.suffix.lower()
-                    if file_ext == ".3mf":
-                        detected_type = "prints"
-                    elif file_ext == ".gcode":
-                        detected_type = "gcode"
-                    elif file_ext in [".mp4", ".avi", ".mov"]:
-                        detected_type = "timelapse"
-                    else:
-                        detected_type = "unknown"
+            file_info = {
+                "filename": file_path.name,
+                "path": api_path,
+                "type": file_type,
+                "size": size_bytes,
+                "size_human": size_human,
+                "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(),
+                "thumbnail_path": api_thumbnail_path,
+            }
 
-                    if detected_type != file_type:
-                        continue
+            files.append(file_info)
 
-                    # Look for thumbnail
-                    thumbnail_path = None
-                    if detected_type in ["timelapse", "prints", "gcode"]:
-                        # Create thumbnail candidates relative to cache root
-                        file_relative_path = file_path.relative_to(cache_root)
-                        thumbnail_candidates = [
-                            cache_root
-                            / file_relative_path.parent
-                            / (file_path.stem + ".jpg"),
-                            cache_root
-                            / file_relative_path.parent
-                            / (file_path.stem + ".png"),
-                            cache_root
-                            / file_relative_path.parent
-                            / (file_path.stem + ".jpeg"),
-                        ]
-                        for thumb_path in thumbnail_candidates:
-                            if thumb_path.exists():
-                                thumbnail_path = thumb_path  # Store the real path
-                                break
-
-                    # Format file size
-                    size_bytes = stat.st_size
-                    if size_bytes < 1024:
-                        size_human = f"{size_bytes} B"
-                    elif size_bytes < 1024 * 1024:
-                        size_human = f"{size_bytes / 1024:.1f} KB"
-                    elif size_bytes < 1024 * 1024 * 1024:
-                        size_human = f"{size_bytes / (1024 * 1024):.1f} MB"
-                    else:
-                        size_human = f"{size_bytes / (1024 * 1024 * 1024):.1f} GB"
-
-                    # Build API path relative to cache root (preserves subdirs like 'cache/')
-                    api_path = f"{self.get_model().info.serial}/{file_path.relative_to(cache_root)}"
-                    api_thumbnail_path = None
-                    if thumbnail_path:
-                        api_thumbnail_path = f"{self.get_model().info.serial}/{thumbnail_path.relative_to(cache_root)}"
-
-                    file_info = {
-                        "filename": file_path.name,
-                        "path": api_path,
-                        "type": detected_type,
-                        "size": size_bytes,
-                        "size_human": size_human,
-                        "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(),
-                        "thumbnail_path": api_thumbnail_path,
-                    }
-
-                    files.append(file_info)
-
-        # Sort by modification time (newest first)
-        files.sort(key=lambda x: x["modified"], reverse=True)
-
+        # pybambu already lists newest first
         return files
 
     async def delete_cached_file(self, relative_path: str) -> dict[str, Any]:

@@ -1,10 +1,12 @@
 """Tests for deleting one cached file through ModelCache.delete_cached_file."""
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
+from pybambu.media_sources import RemoteMediaFile
 from pybambu.model_cache import ModelCache
 
 
@@ -63,7 +65,11 @@ class TestDeleteCachedFile(unittest.TestCase):
         self.assertEqual(deleted, 7)
         self.assertFalse(model.exists())
         self.assertFalse((model.parent / "100-job.gcode.3mf.part").exists())
-        self.assertEqual(list(model.parent.iterdir()), [])
+        # Only the deleted sentinel remains, standing in for the removed entry.
+        self.assertEqual(
+            [path.name for path in model.parent.iterdir()],
+            ["100-job.gcode.3mf.deleted"],
+        )
 
     def test_deletes_timelapse_with_sidecar(self):
         video = self.touch_cached_video("video.mp4", subdir="cache")
@@ -75,6 +81,9 @@ class TestDeleteCachedFile(unittest.TestCase):
         self.assertEqual(deleted, 2)
         self.assertFalse(video.exists())
         self.assertFalse((video.parent / "video.jpg").exists())
+        self.assertEqual(
+            [path.name for path in video.parent.iterdir()], ["video.mp4.deleted"]
+        )
 
     def test_rejects_paths_outside_the_caches(self):
         self.cache.delete_cached_file("../secrets")
@@ -108,6 +117,135 @@ class TestDeleteCachedFile(unittest.TestCase):
             outside.unlink(missing_ok=True)
 
         self.assertEqual((deleted, ok), (0, False))
+
+
+class TestDeletedSentinelSuppression(unittest.TestCase):
+    def setUp(self):
+        self._temp_dir = tempfile.TemporaryDirectory()
+        self.cache_path = Path(self._temp_dir.name)
+        print_job = MagicMock()
+        print_job._client = make_client(self.cache_path)
+        self.cache = ModelCache(print_job)
+
+    def tearDown(self):
+        self._temp_dir.cleanup()
+
+    def test_sentinel_suppresses_redownload(self):
+        remote = RemoteMediaFile(
+            name="job.gcode.3mf",
+            path="/job.gcode.3mf",
+            size=100,
+            media_type="model",
+            source="tcp6000",
+            storage="emmc",
+        )
+        primary, legacy = self.cache._model_cache_paths(remote)
+        primary.parent.mkdir(parents=True, exist_ok=True)
+        # The cache holds the file at this size; the user deleted it.
+        primary.write_bytes(b"x" * 100)
+        deleted, ok = self.cache.delete_cached_file(
+            str(primary.relative_to(self.cache_path))
+        )
+        self.assertEqual((deleted, ok), (1, True))
+
+        # The refresh pass skips the file: the sentinel counts as cached.
+        self.assertEqual(self.cache._cached_model_file(remote), "deleted")
+        # Without the sentinel the pass would download the printer's copy again.
+        self.assertFalse(primary.exists())
+        self.assertFalse(legacy.exists())
+
+
+class TestDeleteSentinelSweep(unittest.TestCase):
+    def setUp(self):
+        self._temp_dir = tempfile.TemporaryDirectory()
+        self.cache_path = Path(self._temp_dir.name)
+        print_job = MagicMock()
+        print_job._client = make_client(self.cache_path)
+        self.cache = ModelCache(print_job)
+
+    def tearDown(self):
+        self._temp_dir.cleanup()
+
+    def _sentinel(self, relative):
+        path = self.cache_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"")
+        return path
+
+    def test_removes_sentinel_when_primary_returns(self):
+        primary = self._sentinel("prints/job.3mf")
+        sentinel = self._sentinel("prints/job.3mf.deleted")
+
+        self.cache._sweep_delete_sentinels()
+
+        self.assertTrue(primary.exists())
+        self.assertFalse(sentinel.exists())
+
+    def test_keeps_sentinel_without_primary(self):
+        sentinel = self._sentinel("prints/job.3mf.deleted")
+
+        # No primary file exists: the sentinel keeps the entry out of the cache.
+        self.cache._sweep_delete_sentinels()
+
+        self.assertTrue(sentinel.exists())
+
+    def test_sweep_runs_before_download_decisions(self):
+        sentinel = self._sentinel("prints/job.3mf.deleted")
+        # The sweep drops sentinels whose primary is back; here the primary is
+        # gone, so the sentinel stays and the pass skips the file.
+        self.cache._client._remote_media_sources = MagicMock(return_value=[])
+        self.cache._list_remote_models = MagicMock(return_value=[])
+        self.cache.refresh_print_cache()
+        self.assertTrue(sentinel.exists())
+
+
+class TestListCachedFiles(unittest.TestCase):
+    def setUp(self):
+        self._temp_dir = tempfile.TemporaryDirectory()
+        self.cache_path = Path(self._temp_dir.name)
+        print_job = MagicMock()
+        print_job._client = make_client(self.cache_path)
+        self.cache = ModelCache(print_job)
+
+    def tearDown(self):
+        self._temp_dir.cleanup()
+
+    def test_lists_primary_files_newest_first(self):
+        old_model = self.cache_path / "prints" / "old.3mf"
+        new_model = self.cache_path / "prints" / "cache" / "new.3mf"
+        old_video = self.cache_path / "timelapse" / "cache" / "old.mp4"
+        new_video = self.cache_path / "timelapse" / "cache" / "new.mp4"
+        for path in (old_model, new_model, old_video, new_video):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"x")
+        # Sidecars are not listed as primary files.
+        (old_model.parent / "old.png").write_bytes(b"x")
+        (new_model.parent / "new.jpg").write_bytes(b"x")
+        os.utime(old_model, (1000, 1000))
+        os.utime(new_model, (2000, 2000))
+        os.utime(old_video, (1000, 1000))
+        os.utime(new_video, (2000, 2000))
+
+        prints = self.cache.list_cached_files("prints")
+        timelapses = self.cache.list_cached_files("timelapse")
+
+        self.assertEqual(prints, [new_model, old_model])
+        self.assertEqual(timelapses, [new_video, old_video])
+
+    def test_unknown_type_is_empty(self):
+        self.assertEqual(self.cache.list_cached_files("gcode"), [])
+        self.assertEqual(self.cache.list_cached_files(""), [])
+
+    def test_missing_cache_directory_is_empty(self):
+        self.assertEqual(self.cache.list_cached_files("prints"), [])
+
+    def test_cached_file_size_includes_sidecars(self):
+        model = self.cache_path / "prints" / "job.3mf"
+        model.parent.mkdir(parents=True)
+        model.write_bytes(b"12345")
+        (model.parent / "job.png").write_bytes(b"12")
+
+        self.assertEqual(self.cache.cached_file_size(model), 7)
 
 
 if __name__ == "__main__":
