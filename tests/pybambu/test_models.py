@@ -344,7 +344,12 @@ class TestPrintJob(unittest.TestCase):
 
             result = self.print_job._apply_model_from_cache()
 
-        self.assertTrue(result)
+            self.assertTrue(result)
+            # The plate-independent thumbnail {name}.png keeps the cover the slice
+            # info's first plate carries: plate 1 was never sliced, so it is plate 4's.
+            with open(os.path.join(temp_dir, "current.png"), "rb") as thumbnail:
+                self.assertEqual(thumbnail.read(), b"sliced-plate-cover")
+
         self.client._device.cover_image.set_image.assert_called_once_with(
             b"sliced-plate-cover"
         )
@@ -499,50 +504,51 @@ class TestPrintJob(unittest.TestCase):
     def _parse_multi_plate_3mf(self, plate_idx):
         """Run the FTP worker over a two plate 3MF, as written by "Export all sliced file".
 
-        Bambu Studio writes one <plate> per sliced plate, so the indices need not be contiguous.
-        Returns the contents of the gcode file the worker extracted.
-        """
+        Bambu Studio writes one <plate> per sliced plate, so the indices need not be
+        contiguous. The 3mf is left in the print cache so the match is the real one:
+        it picks the file up by name and syncs the plate-independent thumbnail itself.
+        Returns the contents of the gcode file the worker extracted."""
         self.client.ftp_enabled = True
         self.client._device.supports_feature.return_value = False
         self.client._device.external_spool[0].active = False
         self.print_job._subtask_name = "Current print"
+        self.print_job.gcode_file = ""
         self.print_job.plate_idx = plate_idx
         self.print_job.ams_mapping = [2]
         self.print_job.prune_print_history_files = MagicMock()
+        self.client.settings["download_gcode"] = True
 
-        with tempfile.TemporaryDirectory() as temp_dir:
-            model_path = os.path.join(temp_dir, "current.3mf")
-            with ZipFile(model_path, "w") as archive:
+        cache_dir = Path(self.client.cache_path) / "prints"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        model_path = cache_dir / "Current print.3mf"
+        with ZipFile(model_path, "w") as archive:
+            archive.writestr(
+                "Metadata/slice_info.config",
+                "<config>"
+                '<plate><metadata key="index" value="1" /><metadata key="weight" value="12.5" />'
+                '<filament id="1" type="PLA" used_m="4.2" used_g="12.5" /></plate>'
+                '<plate><metadata key="index" value="3" /><metadata key="weight" value="87.25" />'
+                '<filament id="1" type="PLA" used_m="29.1" used_g="87.25" /></plate>'
+                "</config>",
+            )
+            for plate, bed_type in (("1", "cool_plate"), ("3", "textured_plate")):
                 archive.writestr(
-                    "Metadata/slice_info.config",
-                    "<config>"
-                    '<plate><metadata key="index" value="1" /><metadata key="weight" value="12.5" />'
-                    '<filament id="1" type="PLA" used_m="4.2" used_g="12.5" /></plate>'
-                    '<plate><metadata key="index" value="3" /><metadata key="weight" value="87.25" />'
-                    '<filament id="1" type="PLA" used_m="29.1" used_g="87.25" /></plate>'
-                    "</config>",
+                    f"Metadata/plate_{plate}.png", f"plate-{plate}-cover".encode()
                 )
-                for plate, bed_type in (("1", "cool_plate"), ("3", "textured_plate")):
-                    archive.writestr(
-                        f"Metadata/plate_{plate}.png", f"plate-{plate}-cover".encode()
-                    )
-                    archive.writestr(
-                        f"Metadata/plate_{plate}.gcode", f"plate-{plate}-gcode".encode()
-                    )
-                    archive.writestr(
-                        f"Metadata/plate_{plate}.json",
-                        json.dumps({"bed_type": bed_type}),
-                    )
+                archive.writestr(
+                    f"Metadata/plate_{plate}.gcode", f"plate-{plate}-gcode".encode()
+                )
+                archive.writestr(
+                    f"Metadata/plate_{plate}.json",
+                    json.dumps({"bed_type": bed_type}),
+                )
 
-            ModelCache._extract_model_sidecars(Path(model_path))
-            self.print_job._find_cached_model = MagicMock(return_value=model_path)
+        ModelCache._extract_model_sidecars(model_path)
 
-            self.assertTrue(self.print_job._apply_model_from_cache())
+        self.assertTrue(self.print_job._apply_model_from_cache())
 
-            with open(
-                os.path.join(temp_dir, self.print_job.gcode_file_downloaded), "rb"
-            ) as gcode:
-                return gcode.read()
+        with open(cache_dir / self.print_job.gcode_file_downloaded, "rb") as gcode:
+            return gcode.read()
 
     def test_multi_plate_3mf_uses_active_plate_metadata(self):
         """Weight, filaments, gcode and bed come from the plate MQTT says is printing, not plate 1."""
@@ -558,6 +564,37 @@ class TestPrintJob(unittest.TestCase):
         self.assertEqual(self.print_job.get_print_lengths, {"AMS 1 Tray 3": 29.1})
         self.assertEqual(self.print_job.print_bed_type, "textured_plate")
         self.assertEqual(gcode, b"plate-3-gcode")
+
+    def test_multi_plate_3mf_match_copies_the_active_plate_over_the_thumbnail(self):
+        """The print history serves {name}.png with no plate index, so a match on
+        plate 3 copies its cover over the thumbnail, stamped to the 3mf's time."""
+        self._parse_multi_plate_3mf(plate_idx=3)
+
+        cache_dir = Path(self.client.cache_path) / "prints"
+        with open(cache_dir / "Current print.png", "rb") as thumbnail:
+            self.assertEqual(thumbnail.read(), b"plate-3-cover")
+        model_mtime = (cache_dir / "Current print.3mf").stat().st_mtime
+        thumbnail_mtime = (cache_dir / "Current print.png").stat().st_mtime
+        self.assertAlmostEqual(model_mtime, thumbnail_mtime, delta=1)
+
+    def test_multi_plate_3mf_back_on_plate_1_restores_the_extracted_thumbnail(self):
+        """A print that ended on another plate leaves the thumbnail showing that
+        plate; matching a print on plate 1 needs the extracted thumbnail back.
+
+        Plate 1's cover sidecar is the archive's plate_1.png itself, so the
+        thumbnail is copied from it the same way as for any other plate.
+        """
+        self._parse_multi_plate_3mf(plate_idx=3)
+
+        cache_dir = Path(self.client.cache_path) / "prints"
+        with open(cache_dir / "Current print.png", "rb") as thumbnail:
+            self.assertEqual(thumbnail.read(), b"plate-3-cover")
+
+        self.print_job.plate_idx = 1
+        self.assertTrue(self.print_job._apply_model_from_cache())
+
+        with open(cache_dir / "Current print.png", "rb") as thumbnail:
+            self.assertEqual(thumbnail.read(), b"plate-1-cover")
 
     def test_metadata_accumulates_filaments_in_same_slot(self):
         self.client._device.external_spool[0].active = False
@@ -648,7 +685,9 @@ class TestPrintJob(unittest.TestCase):
             self.assertFalse(stale_part.exists())
             self.assertTrue(recent_part.exists())
 
-    def test_prune_deletes_model_sidecars(self):
+    def test_prune_deletes_sidecars_matching_the_primed_base_name(self):
+        """A pruned model takes every file sharing its base name, including a
+        name-only sibling with no known sidecar suffix."""
         with tempfile.TemporaryDirectory() as temp_dir:
             old_model = Path(temp_dir) / "old.3mf"
             new_model = Path(temp_dir) / "new.3mf"
@@ -660,6 +699,7 @@ class TestPrintJob(unittest.TestCase):
                 Path(temp_dir) / "old.png",
                 Path(temp_dir) / "old.slice_info.config",
                 Path(temp_dir) / "old.gcode",
+                Path(temp_dir) / "old.plate.1.png",
             ]
             for sidecar in sidecars:
                 sidecar.write_bytes(b"sidecar")
@@ -669,18 +709,7 @@ class TestPrintJob(unittest.TestCase):
             os.utime(old_model, (old_time, old_time))
             os.utime(new_model, (new_time, new_time))
 
-            self.print_job.model_cache._prune_old_files(
-                temp_dir,
-                [".3mf"],
-                keep=1,
-                extra_extensions=[
-                    ".jpg",
-                    ".jpeg",
-                    ".png",
-                    ".slice_info.config",
-                    ".gcode",
-                ],
-            )
+            self.print_job.model_cache._prune_old_files(temp_dir, [".3mf"], keep=1)
 
             self.assertFalse(old_model.exists())
             for sidecar in sidecars:
@@ -690,6 +719,7 @@ class TestPrintJob(unittest.TestCase):
     def _make_cached_model(
         self, directory, name, model_bytes, gcode_bytes, age_seconds
     ):
+        """A cached model plus its extracted gcode sidecar, all sharing the base name."""
         model = Path(directory) / f"{name}.3mf"
         gcode = Path(directory) / f"{name}.gcode"
         model.write_bytes(b"m" * model_bytes)
@@ -709,7 +739,6 @@ class TestPrintJob(unittest.TestCase):
                 temp_dir,
                 [".3mf"],
                 keep=100,
-                extra_extensions=[".gcode"],
                 max_bytes=1500,
             )
 
@@ -728,7 +757,6 @@ class TestPrintJob(unittest.TestCase):
                 temp_dir,
                 [".3mf"],
                 keep=100,
-                extra_extensions=[".gcode"],
                 max_bytes=1000,
             )
 
@@ -743,7 +771,7 @@ class TestPrintJob(unittest.TestCase):
             oldest = self._make_cached_model(temp_dir, "oldest", 600, 0, 20)
 
             self.print_job.model_cache._prune_old_files(
-                temp_dir, [".3mf"], keep=-1, extra_extensions=[".gcode"], max_bytes=1000
+                temp_dir, [".3mf"], keep=-1, max_bytes=1000
             )
 
             self.assertTrue(newest[0].exists())
@@ -756,12 +784,11 @@ class TestPrintJob(unittest.TestCase):
                 for i in range(3)
             ]
 
-            self.print_job.model_cache._prune_old_files(
-                temp_dir, [".3mf"], keep=2, extra_extensions=[".gcode"]
-            )
+            self.print_job.model_cache._prune_old_files(temp_dir, [".3mf"], keep=2)
 
-            self.assertTrue(models[0][0].exists())
-            self.assertTrue(models[1][0].exists())
+            for model, gcode in models[:2]:
+                self.assertTrue(model.exists())
+                self.assertTrue(gcode.exists())
             self.assertFalse(models[2][0].exists())
             self.assertFalse(models[2][1].exists())
 
@@ -780,28 +807,6 @@ class TestPrintJob(unittest.TestCase):
 
             self.assertTrue(newest[0].exists())
             self.assertFalse(oldest[0].exists())
-
-    def test_prune_print_history_keeps_only_newest_gcode_regardless_of_model_count(
-        self,
-    ):
-        for keep, expected_gcode_count in ((0, 0), (1, 1), (3, 1)):
-            with self.subTest(keep=keep), tempfile.TemporaryDirectory() as temp_dir:
-                self.client.cache_path = temp_dir
-                cache_dir = Path(temp_dir) / "prints" / "cache"
-                cache_dir.mkdir(parents=True)
-                models = [
-                    self._make_cached_model(cache_dir, name, 100, 100, age)
-                    for name, age in (("old", 30), ("middle", 20), ("new", 10))
-                ]
-
-                self.print_job.model_cache._prune_print_history(keep=keep)
-
-                self.assertEqual(
-                    sum(model.exists() for model, _ in models), min(keep, len(models))
-                )
-                self.assertEqual(
-                    sum(gcode.exists() for _, gcode in models), expected_gcode_count
-                )
 
     def test_clear_print_history_deletes_every_model_and_sidecar(self):
         """Clearing removes all cached prints, even when pruning is disabled (#1585)."""
@@ -960,9 +965,7 @@ class TestPrintJob(unittest.TestCase):
         ]
         self.assertEqual(
             [
-                "Remote model download progress: 0%",
                 "Remote model download progress: 60%",
-                "Remote model download progress: 100%",
             ],
             progress_messages,
         )

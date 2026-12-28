@@ -2378,7 +2378,7 @@ class PrintJob:
 
     def _find_cached_model(self) -> str | None:
         """The cached file the active print was made from, by file name alone."""
-        return self.model_cache._find_cached_model()
+        return self.model_cache._find_cached_model(str(self.plate_idx or 1))
 
     def refresh_print_cache(self) -> bool:
         """Fill the print cache with one missing file, if there is one."""

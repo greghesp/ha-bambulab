@@ -1109,7 +1109,7 @@ class TestFindCachedModel(ModelCacheTestBase):
         self.print_job._subtask_name = "Hase / Osterhase"
         cached = self.touch_cached_model("12345-Hase 2f Osterhase.gcode.3mf")
 
-        result = self.cache._find_cached_model()
+        result = self.cache._find_cached_model("1")
 
         self.assertEqual(result, str(cached))
 
@@ -1121,7 +1121,7 @@ class TestFindCachedModel(ModelCacheTestBase):
         os.utime(old, (1000, 1000))
         os.utime(new, (2000, 2000))
 
-        result = self.cache._find_cached_model()
+        result = self.cache._find_cached_model("1")
 
         self.assertEqual(result, str(new))
 
@@ -1130,7 +1130,7 @@ class TestFindCachedModel(ModelCacheTestBase):
         self.print_job._subtask_name = "Mini Hase / Osterhase"
         cached = self.touch_cached_model("Mini_Hase_Osterhase.3mf")
 
-        result = self.cache._find_cached_model()
+        result = self.cache._find_cached_model("1")
 
         self.assertEqual(result, str(cached))
 
@@ -1139,7 +1139,7 @@ class TestFindCachedModel(ModelCacheTestBase):
         self.print_job._subtask_name = "Cube"
         self.touch_cached_model("Other.3mf")
 
-        self.assertIsNone(self.cache._find_cached_model())
+        self.assertIsNone(self.cache._find_cached_model("1"))
 
     def test_touches_matched_file(self):
         self.print_job.gcode_file = ""
@@ -1147,7 +1147,7 @@ class TestFindCachedModel(ModelCacheTestBase):
         cached = self.touch_cached_model("Cube.gcode.3mf")
         os.utime(cached, (1000, 1000))
 
-        self.cache._find_cached_model()
+        self.cache._find_cached_model("1")
 
         self.assertGreater(cached.stat().st_mtime, 1001)
 

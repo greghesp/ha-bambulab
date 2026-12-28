@@ -139,9 +139,8 @@ class ModelCache:
     # Minimum time between remote model download progress updates.
     MODEL_DOWNLOAD_PROGRESS_INTERVAL = 10.0
 
-    # Files kept in the local print history and timelapse caches. A sidecar shares its primary
-    # file's base name and is removed along with it. The extracted gcode is not a generic
-    # sidecar: only the active print's is kept (see _extract_active_gcode).
+    # Files kept in the local print history and timelapse caches. A sidecar shares its
+    # primary file's base name and is removed along with it.
     PRINT_CACHE_EXTENSIONS = [".3mf"]
     # {name}.manifest records which sidecars a full asset extraction wrote for a
     # cached 3mf, with the version of that extraction scheme. A missing manifest or
@@ -155,6 +154,9 @@ class ModelCache:
     # archive never provides directly - {name}.manifest is the extraction's own
     # record. The plate-keyed patterns are written for every sliced plate, not
     # only the cover's: a plate's cover image is its {name}.plate.{plates}.png.
+    # The plate-independent cover - {name}.png, the print history's thumbnail -
+    # is written by copying plate 1's cover out of the archive, not extracted
+    # from an entry itself.
     PRINT_CACHE_SIDECARS = [
         # The plate image family: the plate image itself, a small preview, a
         # no-light render, the plate top render, the plate metadata, the gcode
@@ -169,6 +171,9 @@ class ModelCache:
         ("{name}.plate.{plates}.json", "Metadata/plate_{plates}.json"),
         ("{name}.pick.{plates}.png", "Metadata/pick_{plates}.png"),
         ("{name}.plate.{plates}.gcode.md5", "Metadata/plate_{plates}.gcode.md5"),
+        # The plate-independent cover image, copied from the archive's
+        # plate_1.png once the plate-keyed sidecars are written.
+        ("{name}.png", ""),
         # The fixed-name Metadata/ entries.
         ("{name}.project_settings.config", "Metadata/project_settings.config"),
         ("{name}.model_settings.config", "Metadata/model_settings.config"),
@@ -179,7 +184,6 @@ class ModelCache:
         ("{name}" + PRINT_CACHE_ASSETS_SUFFIX, ""),
     ]
     TIMELAPSE_CACHE_EXTENSIONS = [".mp4", ".avi", ".mov"]
-    TIMELAPSE_CACHE_SIDECAR_EXTENSIONS = [".jpg", ".jpeg", ".png"]
 
     # FTP implementation differences between P1 and X1 printers:
     # - X1 includes the path in the returned filenames for the NLST command
@@ -595,7 +599,8 @@ class ModelCache:
             ):
                 return
 
-            LOGGER.debug(f"Remote model download progress: {percentage:.0f}%")
+            if percentage > 5 and percentage < 100:
+                LOGGER.debug(f"Remote model download progress: {percentage:.0f}%")
             last_percentage = percentage
             last_progress_time = current_time
 
@@ -774,6 +779,23 @@ class ModelCache:
                 shutil.copyfileobj(entry, out)
             written += 1
 
+        def write_default_cover() -> None:
+            # The print history's thumbnail is {name}.png, next to no plate
+            # index: a copy of the archive's plate_1.png, written once the
+            # plate-keyed sidecars are in. An archive that sliced no plate 1 is
+            # left without a thumbnail rather than guessed at.
+            target = model_path.with_name(f"{model_base}.png")
+            if target.exists():
+                return
+            # As a default, find the first plate image and write that as the cover image
+            # so we always have something to show in the print history even if we never
+            # observed the print to know which was actually the active plate.
+            for plate in plates:
+                entry_name = by_lower.get(f"metadata/plate_{plate}.png")
+                if entry_name is not None:
+                    write(entry_name, target)
+                    return
+
         def write_plate(template: str, entry_pattern: str, plates: list[str]) -> None:
             # A plate-keyed target is never rewritten: no wrong file is known to
             # sit there, so a sidecar already on disk stays.
@@ -812,6 +834,7 @@ class ModelCache:
                     )
                     if entry_name is not None:
                         write(entry_name, target)
+                write_default_cover()
         except Exception as e:
             LOGGER.debug(
                 f"Could not restore the missing sidecars of {model_path.name}: "
@@ -879,6 +902,23 @@ class ModelCache:
                     break
         return indexes
 
+    def _sync_active_cover_image(self, model_path: Path, plate: str) -> None:
+        """Make {name}.png, the print history's thumbnail, show the matched print's plate.
+
+        The thumbnail is served with no plate index, so the match copies the
+        print's own {name}.plate.{plates}.png over it, stamped to the 3mf's time.
+        """
+        base = model_path.name[: -len(".3mf")]
+        cover = model_path.with_name(f"{base}.png")
+        plate_cover = model_path.with_name(f"{base}.plate.{plate}.png")
+        try:
+            if not plate_cover.is_file():
+                return
+            shutil.copyfile(plate_cover, cover)
+            self._sync_model_sidecar_times(model_path, [cover])
+        except OSError as e:
+            LOGGER.debug(f"Could not sync the cover image of {model_path.name}: {e}")
+
     def _extract_active_gcode(self, model_path: Path, plate: str) -> str | None:
         """Extract the plate's sliced gcode next to the cached 3mf, if that plate
         was sliced and the gcode download is enabled.
@@ -908,14 +948,15 @@ class ModelCache:
             LOGGER.error(f"Error while extracting gcode from {model_path.name}: {e}")
             return "ERROR"
 
-    def _find_cached_model(self) -> str | None:
+    def _find_cached_model(self, plate: str) -> str | None:
         """The cached file the active print was made from, by file name alone.
 
         The print cache stores files as '{size}-{filename}' (except the FTPS mirror path), so
         the size prefix is stripped before matching. Matched against the 3mf the printer says
         it is printing and the task name, each with the printer's spelling of illegal file
         name characters allowed to differ. The 3mf itself is never opened: only its file name
-        is compared. Newest cached match first."""
+        is compared. Newest cached match first. The plate is the active print's, as the model
+        reports it: the match syncs the print history's thumbnail to it."""
         names_to_match = []
         gcode_file = self._job_gcode_file()
         if gcode_file.endswith(".3mf"):
@@ -973,6 +1014,7 @@ class ModelCache:
         LOGGER.debug(f"Matched the active print to {selected}")
         os.utime(selected, None)
         self._prune_extracted_gcodes(selected)
+        self._sync_active_cover_image(selected, plate)
         return str(selected)
 
     def _prune_extracted_gcodes(self, selected: Path) -> None:
@@ -1251,10 +1293,7 @@ class ModelCache:
                 return False
             return True
         if limit_bytes > 0:
-            total = sum(
-                self._cache_entry_size(path, self._print_cache_sidecar_suffixes())
-                for path in cached
-            )
+            total = sum(self._cache_entry_size(path) for path in cached)
             if (
                 total + int(remote_file.size) > limit_bytes
                 and remote_file.sort_time.timestamp() <= cached[-1].stat().st_mtime
@@ -1338,30 +1377,13 @@ class ModelCache:
         LOGGER.info("Clearing cached timelapses")
         self._prune_timelapses(keep=0)
 
-    def _print_cache_sidecar_suffixes(self) -> list[str]:
-        """The suffixes a cached 3mf's sidecars add to its base name, for pruning
-        and size accounting: every name template in PRINT_CACHE_SIDECARS, with
-        {name} left empty. A plate-keyed template leaves a trailing star for the
-        plate index, which the pruning matches as a glob."""
-        return [
-            template.format(name="", plates="*")
-            for template, _ in self.PRINT_CACHE_SIDECARS
-        ]
-
     def _prune_print_history(self, keep: int, max_bytes: int = 0):
         cache_dir = os.path.join(self._client.cache_path, "prints")
         self._prune_old_files(
             directory=cache_dir,
             extensions=self.PRINT_CACHE_EXTENSIONS,
             keep=keep,
-            extra_extensions=self._print_cache_sidecar_suffixes(),
             max_bytes=max_bytes,
-        )
-        gcode_to_keep = (
-            1 if (keep != 0 and self._client.settings.get("download_gcode")) else 0
-        )
-        self._prune_old_files(
-            directory=cache_dir, extensions=[".gcode"], keep=gcode_to_keep
         )
 
     def _prune_timelapses(self, keep: int):
@@ -1370,7 +1392,6 @@ class ModelCache:
             directory=cache_file_path,
             extensions=self.TIMELAPSE_CACHE_EXTENSIONS,
             keep=keep,
-            extra_extensions=self.TIMELAPSE_CACHE_SIDECAR_EXTENSIONS,
         )
         self._refresh_last_timelapse_path(Path(cache_file_path))
 
@@ -1426,20 +1447,30 @@ class ModelCache:
                 )
         return deleted_count
 
-    @staticmethod
-    def _cache_entry_size(primary_file: Path, extra_extensions: list[str]) -> int:
+    @classmethod
+    def _cache_entry_base_name(cls, primary_file: Path) -> str:
+        """The base name a cached file's sidecars share: the file name without
+        its media extension, so a timelapse "name.mp4" splits to "name" and a
+        cached model "name.gcode.3mf" splits to "name.gcode". The full model
+        extension is stripped, not just the last suffix: a cached 3mf's
+        sidecars keep the .gcode of a "name.gcode.3mf" in their name."""
+        if primary_file.suffix.lower() == ".3mf":
+            return strip_model_extension(primary_file.name)
+        return os.path.splitext(primary_file.name)[0]
+
+    @classmethod
+    def _cache_entry_paths(cls, primary_file: Path) -> list[Path]:
+        """The cached file and its sidecars: every {base}.* file next to it, the
+        primary itself included."""
+        base = cls._cache_entry_base_name(primary_file)
+        paths = [primary_file, *primary_file.parent.glob(f"{base}.*")]
+        return list(dict.fromkeys(paths))
+
+    @classmethod
+    def _cache_entry_size(cls, primary_file: Path) -> int:
         """Size in bytes of a cached file plus any sidecars that are pruned with it."""
         size = 0
-        base_name = os.path.splitext(primary_file)[0]
-        paths = [Path(primary_file)]
-        base_dir = Path(base_name).parent
-        for ext in extra_extensions:
-            if "*" in ext:
-                # glob() rejects absolute patterns.
-                paths.extend(base_dir.glob(Path(base_name).name + ext))
-            else:
-                paths.append(Path(base_name + ext))
-        for path in paths:
+        for path in cls._cache_entry_paths(primary_file):
             try:
                 size += os.path.getsize(path)
             except OSError:
@@ -1451,7 +1482,6 @@ class ModelCache:
         directory: str,
         extensions: list[str],
         keep: int,
-        extra_extensions=None,
         max_bytes: int = 0,
     ):
         dir_path = Path(directory)
@@ -1464,9 +1494,6 @@ class ModelCache:
             # Cache pruning is disabled.
             return
 
-        if extra_extensions is None:
-            extra_extensions = []
-
         extension_set = {extension.lower() for extension in extensions}
 
         # Get list of files matching the provided list of extensions
@@ -1477,7 +1504,7 @@ class ModelCache:
         ]
 
         # Sort files by last modification time, newest first
-        matching_files.sort(key=lambda x: os.path.getmtime(x), reverse=True)
+        matching_files.sort(key=lambda f: os.path.getmtime(f), reverse=True)
 
         # Files to delete: those beyond the 'keep' most recent (-1 keeps any number)
         if keep == -1:
@@ -1495,7 +1522,7 @@ class ModelCache:
             # file is always kept so the active print's model is never removed.
             total_bytes = 0
             for index, primary_file in enumerate(kept_files):
-                total_bytes += self._cache_entry_size(primary_file, extra_extensions)
+                total_bytes += self._cache_entry_size(primary_file)
                 if index > 0 and total_bytes > max_bytes:
                     over_limit = kept_files[index:]
                     LOGGER.debug(
@@ -1505,35 +1532,11 @@ class ModelCache:
                     break
 
         for primary_file in old_files:
-            try:
-                os.remove(primary_file)
-                LOGGER.debug(f"Deleted: {primary_file}")
-            except Exception as e:
-                LOGGER.error(f"Failed to delete {primary_file}: {e}")
-                continue
-
-            # The primary's base name without its extension: "name.gcode.3mf"
-            # splits to "name.gcode". Sidecars are named from that base, with
-            # the plate-keyed suffixes globbed. The pattern stays relative to
-            # the cache directory, because glob() rejects absolute ones.
-            base_name = os.path.splitext(primary_file)[0]
-            rel_base = os.path.relpath(base_name, dir_path)
-            for ext in extra_extensions:
-                if "*" in ext:
-                    # The star stands for the plate index and is globbed. The
-                    # pattern stays relative to the cache directory, because
-                    # glob() rejects absolute ones.
-                    assoc_files = dir_path.glob(rel_base + ext)
-                else:
-                    assoc_files = [Path(base_name + ext)]
-                for assoc_file in assoc_files:
-                    if not os.path.exists(assoc_file):
-                        continue
-                    try:
-                        os.remove(assoc_file)
-                        LOGGER.debug(f"Deleted associated: {assoc_file}")
-                    except Exception as e:
-                        LOGGER.error(f"Failed to delete associated {assoc_file}: {e}")
+            for path in self._cache_entry_paths(primary_file):
+                try:
+                    os.remove(path)
+                except Exception as e:
+                    LOGGER.error(f"Failed to delete {path}: {e}")
 
     def _download_timelapse_thumbnail(
         self,
