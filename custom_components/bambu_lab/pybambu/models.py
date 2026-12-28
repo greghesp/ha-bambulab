@@ -1654,6 +1654,8 @@ class PrintJob:
         self._printable_objects = {}
         self._skipped_objects = []
         self._gcode_file_prepare_percent = -1
+        # Bumped for each new job, so a late cloud reply can be recognised.
+        self._cloud_task_generation = 0
         self._loaded_model_data = False
         # The task match runs once per print (see _match_active_model); False until it
         # does. Reset with the rest of the model data when a new print starts.
@@ -2496,6 +2498,10 @@ class PrintJob:
 
     def _clear_model_data(self):
         LOGGER.debug("Clearing model data")
+        # A cloud fetch still in flight belongs to the job being cleared: drop its
+        # reply, and let the new job start a fetch of its own.
+        self._cloud_task_generation += 1
+        self._cloudTaskThread = None
         self._loaded_model_data = False
         self._task_match_done = False
         self._task_data = None
@@ -2813,21 +2819,23 @@ class PrintJob:
         if self._cloudTaskThread is None:
             self._cloudTaskThread = threading.Thread(
                 target=self._async_download_task_data_from_cloud,
+                args=(self._cloud_task_generation,),
                 daemon=True,
             )
             self._cloudTaskThread.start()
         else:
             LOGGER.debug("Cloud task thread already running.")
 
-    def _async_download_task_data_from_cloud(self):
+    def _async_download_task_data_from_cloud(self, generation: int | None = None):
         current_thread = threading.current_thread()
         current_thread.name = f"{self._client._device.info.device_type}-CloudTask-{threading.get_native_id()}"
         try:
-            self._apply_cloud_task(self._fetch_cloud_task())
+            self._apply_cloud_task(self._fetch_cloud_task(), generation)
         except Exception as e:
             LOGGER.error(f"Cloud task download thread failed with exception {e}")
         finally:
-            self._cloudTaskThread = None
+            if self._cloudTaskThread is current_thread:
+                self._cloudTaskThread = None
 
     def _cloud_task_ids(self) -> frozenset[str]:
         """The ids the running job's cloud task can have, empty if the printer reported none."""
@@ -2897,7 +2905,12 @@ class PrintJob:
             return
         self._apply_cloud_task(task)
 
-    def _apply_cloud_task(self, task: dict | None):
+    def _apply_cloud_task(self, task: dict | None, generation: int | None = None):
+        def superseded() -> bool:
+            return generation is not None and generation != self._cloud_task_generation
+
+        if superseded():
+            return
         if self._print_type == "local" and self._client.ftp_enabled:
             # With a printer connection the printer's 3mf is the authoritative
             # source: take no figures, cover or bed type from the cloud. Bambu
@@ -2910,11 +2923,14 @@ class PrintJob:
             # Getting a stale task should not reset current print state.
             LOGGER.debug("Newest bambu cloud task belongs to an earlier print.")
         else:
-            self._task_data = task
             LOGGER.debug("Updating bambu cloud task data found for printer.")
             url = task.get("cover", "")
+            data = self._client.bambu_cloud.download(url) if url != "" else None
+            # The cover download is slow, and a new job can start during it.
+            if superseded():
+                return
+            self._task_data = task
             if url != "":
-                data = self._client.bambu_cloud.download(url)
                 self._client._device.cover_image.set_image(data)
 
             self.print_bed_type = task.get("bedType", self.print_bed_type)
