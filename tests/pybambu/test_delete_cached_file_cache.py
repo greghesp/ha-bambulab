@@ -43,6 +43,7 @@ class TestDeleteCachedFile(unittest.TestCase):
         path = timelapse_dir / filename
         path.write_bytes(b"x" * size)
         return path
+
     def test_deletes_model_with_sidecars(self):
         model = self.touch_cached_model("100-job.gcode.3mf")
         for sidecar in (
