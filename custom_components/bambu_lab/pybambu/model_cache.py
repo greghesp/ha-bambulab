@@ -608,7 +608,7 @@ class ModelCache:
             last_progress_time = current_time
 
         try:
-            LOGGER.debug(f"Downloading '{remote_file.path}' from {remote_file.source}/")
+            LOGGER.debug(f"Downloading {index}: '{remote_file.path}' from {remote_file.source}/")
             downloaded_size = self._download_remote_file_atomic(
                 source,
                 remote_file,
