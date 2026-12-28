@@ -611,7 +611,7 @@ class TestPrintJob(unittest.TestCase):
         self.assertFalse([m for m in logged_errors if "pick image" in m], logged_errors)
         self.assertEqual(self.print_job.get_printable_objects, {"1": "Cube"})
 
-    def _parse_multi_plate_3mf(self, plate_idx, extra_covers=()):
+    def _parse_multi_plate_3mf(self, plate_idx, extra_covers=(), headers=None):
         """Run the FTP worker over a two plate 3MF, as written by "Export all sliced file".
 
         Bambu Studio writes one <plate> per sliced plate, so the indices need not be contiguous.
@@ -641,7 +641,8 @@ class TestPrintJob(unittest.TestCase):
                         f"Metadata/plate_{plate}.png", f"plate-{plate}-cover".encode()
                     )
                     archive.writestr(
-                        f"Metadata/plate_{plate}.gcode", f"plate-{plate}-gcode".encode()
+                        f"Metadata/plate_{plate}.gcode",
+                        (headers or {}).get(plate, f"plate-{plate}-gcode".encode()),
                     )
                     archive.writestr(
                         f"Metadata/plate_{plate}.json",
@@ -662,10 +663,66 @@ class TestPrintJob(unittest.TestCase):
                 self.print_job._async_download_task_data_from_printer_worker()
             )
 
+            if not self.client.settings.get("download_gcode"):
+                self.assertFalse(list(Path(temp_dir).glob("*.gcode")))
+                return None
+
             with open(
                 os.path.join(temp_dir, self.print_job.gcode_file_downloaded), "rb"
             ) as gcode:
                 return gcode.read()
+
+    def test_print_height_without_saving_gcode(self):
+        self.client.settings = {"download_gcode": False}
+        self.assertIsNone(self.print_job.print_height)
+        self._parse_multi_plate_3mf(
+            plate_idx="3",
+            headers={"1": b"; max_z_height: 10.0\n", "3": b"; max_z_height: 29.4\r\n"},
+        )
+        self.assertEqual(self.print_job.print_height, 29.4)
+        self.print_job._clear_model_data()
+        self.assertIsNone(self.print_job.print_height)
+
+    def test_print_height_ignores_parking_moves_and_preserves_gcode(self):
+        # H2C header and final moves from a 39-layer job.
+        data = b"; total layer number: 39\n; max_z_height: 7.82\nG1 Z103.912 F600\nG1 Z101.912\n"
+        self.assertEqual(self._parse_multi_plate_3mf(1, headers={"1": data}), data)
+        self.assertEqual(self.print_job.print_height, 7.82)
+
+    def test_print_height_does_not_guess_from_first_plate(self):
+        for plate in (0, 2):
+            with self.subTest(plate=plate):
+                self._parse_multi_plate_3mf(
+                    plate, extra_covers=("2",), headers={"1": b"; max_z_height: 10.0\n"}
+                )
+                self.assertIsNone(self.print_job.print_height)
+
+    def test_old_download_cannot_restore_height_after_job_change(self):
+        def change_job(archive, entry):
+            self.print_job._clear_model_data()
+            return 10.0
+
+        with patch.object(
+            self.print_job, "_read_print_height", side_effect=change_job
+        ) as read:
+            self._parse_multi_plate_3mf(1)
+        read.assert_called_once()
+        self.assertIsNone(self.print_job.print_height)
+
+    def test_print_height_rejects_truncated_header(self):
+        prefix = b"; max_z_height: 12"
+        data = prefix.rjust(16384, b"\n") + b"3.45\n"
+        self._parse_multi_plate_3mf(1, headers={"1": data})
+        self.assertIsNone(self.print_job.print_height)
+
+    def test_invalid_print_height_preserves_other_metadata(self):
+        for value in (b"NaN", b"-1", b"0", b"12oops", b""):
+            with self.subTest(value=value):
+                self._parse_multi_plate_3mf(
+                    1, headers={"1": b"; max_z_height: " + value}
+                )
+                self.assertIsNone(self.print_job.print_height)
+                self.assertEqual(self.print_job.print_weight, 12.5)
 
     def test_multi_plate_3mf_uses_active_plate_metadata(self):
         """Weight, filaments, gcode and bed come from the plate MQTT says is printing, not plate 1."""

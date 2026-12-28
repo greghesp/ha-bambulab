@@ -1632,6 +1632,7 @@ class PrintJob:
     current_layer: int
     total_layers: int
     print_error: int
+    print_height: float | None
     print_weight: float
     print_length: int
     print_bed_type: str
@@ -1668,6 +1669,8 @@ class PrintJob:
         self.total_layers = 0
         self.print_error = 0
         self.print_weight = 0
+        self.print_height = None
+        self._model_generation = 0
         self.ams_mapping = []
         self._tray_mapping = None
         self._ams_print_weights = {}
@@ -2874,6 +2877,8 @@ class PrintJob:
 
     def _clear_model_data(self):
         LOGGER.debug("Clearing model data")
+        self._model_generation += 1
+        self.print_height = None
         self._loaded_model_data = False
         self._task_data = None
         self._model_metadata_loaded = False
@@ -3335,7 +3340,31 @@ class PrintJob:
                 except Exception:
                     pass
 
+    @staticmethod
+    def _read_print_height(archive: ZipFile, entry: str) -> float | None:
+        """Read the slicer's maximum Z in mm without decompressing the whole plate."""
+        try:
+            with archive.open(entry) as gcode:
+                header = gcode.read(16384)
+                # Do not parse a number cut off at the read boundary.
+                if len(header) == 16384:
+                    header = header.rpartition(b"\n")[0]
+        except Exception as err:
+            LOGGER.debug("Cannot read print height from %s: %s", entry, err)
+            return None
+
+        match = re.search(
+            rb"^;[ \t]*max_z_height:[ \t]*(\d+(?:\.\d+)?)[ \t]*\r?$",
+            header,
+            re.MULTILINE,
+        )
+        if not match:
+            return None
+        height = float(match[1])
+        return height if math.isfinite(height) and height > 0 else None
+
     def _async_download_task_data_from_printer_worker(self):
+        generation = self._model_generation
         model_file_path = None
         cover_loaded = False
         sources = self._remote_media_sources()
@@ -3493,6 +3522,22 @@ class PrintJob:
                     if pc.lower() in namelist_map:
                         pick_image_bytes = archive.read(namelist_map[pc.lower()])
                         break
+
+                # A fallback cover can come from a different plate. Only report
+                # height for the requested plate or an unambiguous single plate.
+                height_entry = None
+                if self.plate_idx or len(slice_info.findall("plate")) == 1:
+                    height_entry = namelist_map.get(
+                        f"metadata/plate_{active_plate_number}.gcode"
+                    )
+                height = (
+                    self._read_print_height(archive, height_entry)
+                    if height_entry
+                    else None
+                )
+                # A new job may have started while the download was in progress.
+                if generation == self._model_generation:
+                    self.print_height = height
 
                 if self._client.settings.get("download_gcode"):
                     if plate_number:
