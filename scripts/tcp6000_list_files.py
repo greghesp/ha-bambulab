@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import io
 import json
 import os
 import random
@@ -28,7 +27,6 @@ import sys
 import time
 from datetime import UTC, datetime
 from typing import Any
-from xml.etree import ElementTree
 
 MAGIC_LOGIN = 0x0101013F
 MAGIC_CTRL = 0x0102013F
@@ -390,9 +388,7 @@ class Tcp6000Lister:
         self.connect()
         sequence = self._next_cmd_seq()
         request = {"path": "mem:/16", "offset": 0, "mem_dl_param_size": len(param)}
-        envelope = _wrap_ctrl_json(
-            {"cmdtype": 4, "sequence": sequence, "req": request}
-        )
+        envelope = _wrap_ctrl_json({"cmdtype": 4, "sequence": sequence, "req": request})
         self._send_frame(MAGIC_CTRL, envelope + b"\n\n" + param)
 
         data = bytearray()
