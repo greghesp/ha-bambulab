@@ -1721,7 +1721,7 @@ class PrintJob:
         if this pass actually downloaded one."""
         if self.model_cache.more_models_available:
             self.model_cache.refresh_print_cache_async()
-        elif self.model_cache.more_timelapses_available:
+        elif file_downloaded and self.model_cache.more_timelapses_available:
             self._download_timelapse()
 
     @property
@@ -2481,8 +2481,7 @@ class PrintJob:
         _clear_model_data, so the next print matches afresh."""
         if self._task_match_done:
             return
-        self._task_match_done = True
-        self._apply_model_from_cache()
+        self._task_match_done = self._apply_model_from_cache()
 
     def _update_task_data(self):
         self._loaded_model_data = True
@@ -2700,9 +2699,10 @@ class PrintJob:
             project_settings_bytes = load_file_bytes(
                 f"{model_base_name}.project_settings.config"
             )
-            self._client.slicer_settings.learned.learn_from_project_settings(
-                project_settings_bytes
-            )
+            if project_settings_bytes is not None:
+                self._client.slicer_settings.learned.learn_from_project_settings(
+                    project_settings_bytes
+                )
 
             slice_info_bytes = load_file_bytes(f"{model_base_name}.slice_info.config")
             if slice_info_bytes is None:

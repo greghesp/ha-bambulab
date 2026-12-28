@@ -10,12 +10,12 @@ parameter and return the same listing for every name.
 
 Usage:
     uv run python scripts/tcp6000_list_files.py <printer_ip> <access_code> [--insecure]
+    uv run python scripts/tcp6000_list_files.py <printer_ip> <access_code> <path> [--insecure]
 """
 
 from __future__ import annotations
 
 import argparse
-import ftplib
 import hashlib
 import io
 import json
@@ -470,32 +470,6 @@ def list_storage_files(
     return files
 
 
-class ImplicitFTP_TLS(ftplib.FTP_TLS):
-    """Implicit FTPS, as the integration connects to port 990."""
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._sock = None
-
-    @property
-    def sock(self):
-        return self._sock
-
-    @sock.setter
-    def sock(self, value):
-        if value is not None and not isinstance(value, ssl.SSLSocket):
-            value = self.context.wrap_socket(value)
-        self._sock = value
-
-    def ntransfercmd(self, cmd, rest=None):
-        conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
-        if self._prot_p:
-            conn = self.context.wrap_socket(
-                conn, server_hostname=self.host, session=self.sock.session
-            )
-        return conn, size
-
-
 def fetch_tcp6000(lister: Tcp6000Lister) -> None:
     print(f"\nTCP 6000, by exact path from {METADATA_DIR}")
 
@@ -510,72 +484,12 @@ def fetch_tcp6000(lister: Tcp6000Lister) -> None:
         return bool(data)
 
     fetch(f"plate_{PLATE}.png")
+    fetch(f"plate_{PLATE}.json")
     for name in ordered_unique([f"pick_{PLATE}.png", "pick_1.png"]):
         if fetch(name):
             break
-    if fetch("slice_info.config"):
-        fetch("project_settings.config")
-        fetch(f"plate_{PLATE}.json")
-
-
-def fetch_ftps(host: str, access_code: str, context: ssl.SSLContext) -> None:
-    print("\nFTPS, list and fetch")
-    ftp = ImplicitFTP_TLS(context=context)
-    try:
-        ftp.connect(host=host, port=990, timeout=15)
-        ftp.login(user="bblp", passwd=access_code)
-        ftp.prot_p()
-
-        target_dir = None
-        files: list[str] = []
-        for directory in ["/data/Metadata", "/Metadata"]:
-            try:
-                ftp.cwd(directory)
-                target_dir = directory
-                files = ftp.nlst()
-                break
-            except Exception as e:
-                print(f"  FAIL  {directory}  ({type(e).__name__}: {e})")
-        if not target_dir or not files:
-            print("  No Metadata directory found")
-            return
-        print(f"  {target_dir} contains: {files}")
-
-        def fetch(name: str) -> bytes | None:
-            buffer = io.BytesIO()
-            try:
-                ftp.retrbinary(f"RETR {name}", buffer.write)
-            except Exception as e:
-                print(f"  FAIL  {name}  ({type(e).__name__}: {e})")
-                return None
-            print(f"  OK    {name}  ({_format_size(len(buffer.getvalue()))})")
-            return buffer.getvalue()
-
-        slice_info = next((f for f in files if f.endswith("slice_info.config")), None)
-        data = fetch(slice_info) if slice_info else None
-        if data is None:
-            print("  No slice_info.config, so the old code stopped here")
-            return
-
-        index = None
-        element = ElementTree.fromstring(data).find("plate")
-        if element is not None:
-            index = next(
-                (m.get("value") for m in element if m.get("key") == "index"), None
-            )
-        covers = [f"plate_{PLATE}.png", f"plate_{index}.png", "plate_1.png"]
-        covers += [f for f in files if f.startswith("plate_") and f.endswith(".png")]
-        cover = next((name for name in covers if name in files), None)
-        target = index or str(PLATE)
-        picks = [f"pick_{target}.png", f"pick_{PLATE}.png", "pick_1.png"]
-        pick = next((name for name in picks if name in files), None)
-        for name in (cover, f"plate_{target}.json", "project_settings.config", pick):
-            if name and name in files:
-                fetch(name)
-    except Exception as e:
-        print(f"  {type(e).__name__}: {e}")
-    finally:
-        ftp.close()
+    fetch("slice_info.config")
+    fetch("project_settings.config")
 
 
 def main() -> int:
@@ -588,6 +502,16 @@ def main() -> int:
     parser.add_argument("host", help="printer IP address")
     parser.add_argument("access_code", help="printer access code")
     parser.add_argument(
+        "path",
+        nargs="?",
+        help="download this file path instead of listing (see the listing output for paths)",
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        help="local file to write when downloading (default: the path's basename in the current directory)",
+    )
+    parser.add_argument(
         "--insecure", action="store_true", help="skip certificate verification"
     )
     args = parser.parse_args()
@@ -595,6 +519,15 @@ def main() -> int:
     lister = Tcp6000Lister(args.host, args.access_code, verify_ssl=not args.insecure)
     try:
         lister.connect()
+
+        if args.path:
+            dest = args.output or os.path.basename(args.path) or "downloaded_file"
+            print(f"Downloading {args.path} -> {dest} ...")
+            data = lister.download(args.path)
+            with open(dest, "wb") as handle:
+                handle.write(data)
+            print(f"Saved {dest} ({_format_size(len(data))})")
+            return 0
 
         try:
             ability = lister.media_ability()
@@ -630,7 +563,6 @@ def main() -> int:
 
         fetch_tcp6000(lister)
         lister.close()
-        fetch_ftps(args.host, args.access_code, lister._ctx)
 
         return 0
     except Exception as e:
