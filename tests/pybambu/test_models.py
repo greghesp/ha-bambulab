@@ -953,7 +953,7 @@ class TestPrintJob(unittest.TestCase):
                 patch("pybambu.model_cache.LOGGER.debug") as debug,
             ):
                 result = self.print_job.model_cache._download_model_file_from_remote(
-                    source, remote_file, progress_callback=progress_updates.append
+                    source, remote_file, 1, progress_callback=progress_updates.append
                 )
 
         self.assertIsNotNone(result)
@@ -991,7 +991,7 @@ class TestPrintJob(unittest.TestCase):
             )
 
             result = self.print_job.model_cache._download_model_file_from_remote(
-                source, remote_file
+                source, remote_file, 1
             )
 
         self.assertIsNone(result)

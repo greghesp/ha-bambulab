@@ -243,9 +243,11 @@ class ModelCache:
         # Set post-download from the listings the pass just made: whether another
         # file that would meet the cache policies is still out there. PrintJob uses
         # these to decide what to fetch next; they are only ever refreshed by a
-        # completed download, never stale-queried.
+        # completed download, never stale-queried. The timelapse flag starts True:
+        # no timelapse listing has been made yet, so there is nothing to say the
+        # cache doesn't want one - the first pass's listing settles it either way.
         self._more_models_available = False
-        self._more_timelapses_available = False
+        self._more_timelapses_available = True
 
     @property
     def _client(self):
@@ -536,6 +538,7 @@ class ModelCache:
         self,
         source: RemoteMediaSource,
         remote_file: RemoteMediaFile,
+        index: int,
         progress_callback=None,
     ) -> str | None:
         cache_file_path, cache_file_path_legacy = self._model_cache_paths(remote_file)
@@ -1163,7 +1166,7 @@ class ModelCache:
             ):
                 continue
 
-            result = self._download_model_file_from_remote(source, candidate)
+            result = self._download_model_file_from_remote(source, candidate, 0)
             if result is not None:
                 return result
 
@@ -1221,7 +1224,9 @@ class ModelCache:
                 for file in self._list_remote_models(sources)
                 if "Metadata" not in file.path
             ]
+            index = 0
             for remote_file in remote_files:
+                index = index + 1
                 source = next(
                     (item for item in sources if item.name == remote_file.source), None
                 )
@@ -1232,7 +1237,9 @@ class ModelCache:
                     continue
                 if not self._file_would_be_kept(remote_file):
                     continue
-                result = self._download_model_file_from_remote(source, remote_file)
+                result = self._download_model_file_from_remote(
+                    source, remote_file, index
+                )
                 if result is None:
                     # The printer refused this one; skip to the next file.
                     refused.add(self._model_download_key(remote_file))

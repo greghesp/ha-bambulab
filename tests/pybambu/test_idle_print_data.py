@@ -74,6 +74,7 @@ class IdlePrintDataTest(unittest.TestCase):
         self.job.model_refresh_completed(True)
 
         self.job.model_cache.refresh_print_cache_async.assert_not_called()
+        self.job._download_timelapse.assert_called_once_with()
 
     def test_model_refresh_stops_when_nothing_was_downloaded(self):
         """A pass that found no file and nothing left available means the cache is
@@ -85,6 +86,7 @@ class IdlePrintDataTest(unittest.TestCase):
         self.job.model_refresh_completed(False)
 
         self.job.model_cache.refresh_print_cache_async.assert_not_called()
+        self.job._download_timelapse.assert_not_called()
 
     def test_the_task_match_runs_once_per_print_even_after_later_refreshes(self):
         """The cache can be asked to refresh again mid-print, and the pass that
