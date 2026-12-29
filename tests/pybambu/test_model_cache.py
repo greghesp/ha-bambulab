@@ -258,7 +258,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
         # Nothing downloaded and every file is refused: no more candidates.
         self.assertFalse(found_new)
-        self.assertFalse(self.cache.more_models_available)
+        self.assertFalse(self.cache.model_refresh_needed)
 
     def test_skips_a_refused_file_and_downloads_the_next_one(self):
         """A file the printer refuses is skipped in the pass; the next missing file
@@ -285,7 +285,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
         self.cache.refresh_print_cache()
 
-        self.assertFalse(self.cache.more_models_available)
+        self.assertFalse(self.cache.model_refresh_needed)
 
     def test_skips_a_file_the_limits_would_prune(self):
         """A file no newer than the oldest cached one is left alone: downloading it

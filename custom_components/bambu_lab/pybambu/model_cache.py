@@ -290,10 +290,20 @@ class ModelCache:
         # completed download, never stale-queried. The timelapse flag starts True:
         # no timelapse listing has been made yet, so there is nothing to say the
         # cache doesn't want one - the first pass's listing settles it either way.
-        self._more_models_available = False
+        self._model_refresh_needed = True
+        self._timelapse_refresh_needed = True
         self._title_listing: tuple[dict, list[RemoteMediaFile]] | None = None
         self._model_listing_failed = False
-        self._more_timelapses_available = True
+
+    def reset_model_refresh_needed(self) -> None:
+        """Re-arm the model refresh flag at print start.
+
+        The last print's verdict is stale: a timelapse download still in flight at
+        print start reports back through timelapse_refresh_completed, which chains
+        to the model pass whenever the flag is True. Setting it True makes that
+        callback start a fresh model pass for the new print - one listing that
+        settles whether more are actually out there."""
+        self._model_refresh_needed = True
 
     @property
     def _client(self):
@@ -1197,7 +1207,11 @@ class ModelCache:
 
     # Printer-internal model directories that are never offered to the cache: the
     # firmware copies its own models and per-print history into these paths.
-    _INTERNAL_MODEL_PATH_PREFIXES = ("/userdata/model/bbl", "/userdata/model/history")
+    # Models that ship with the printer: never part of the user's print history.
+    _BUILT_IN_MODEL_PATH_PREFIX = "/userdata/model/bbl/"
+    # The user's own prints on internal storage: only served by some printers, some
+    # of the time.
+    _HISTORY_MODEL_PATH_PREFIX = "/userdata/model/history/"
 
     def _list_remote_models(
         self, sources: list[RemoteMediaSource]
@@ -1208,13 +1222,22 @@ class ModelCache:
             extensions=[".3mf"],
             ftps_search_paths=self.ftp_search_paths,
         )
-        return [
-            file
-            for file in files
-            if not file.path.replace("\\", "/")
-            .lower()
-            .startswith(self._INTERNAL_MODEL_PATH_PREFIXES)
-        ]
+        # Read after listing, which is when a source learns what its printer allows.
+        history_sources = {
+            source.name
+            for source in sources
+            if source.allow_internal_model_download is True
+        }
+
+        def wanted(file: RemoteMediaFile) -> bool:
+            path = file.path.replace("\\", "/").lower()
+            if path.startswith(self._BUILT_IN_MODEL_PATH_PREFIX):
+                return False
+            if path.startswith(self._HISTORY_MODEL_PATH_PREFIX):
+                return file.source in history_sources
+            return True
+
+        return [file for file in files if wanted(file)]
 
     def _model_candidate_score(self, remote_file: RemoteMediaFile) -> tuple:
         path = remote_file.path.replace("\\", "/").lower()
@@ -1409,7 +1432,7 @@ class ModelCache:
         # Whether another pass is worth starting: anything the cache doesn't hold yet
         # and the limits would keep, minus the files this pass just failed on, so a
         # file the printer refuses doesn't keep re-triggering passes that only fail.
-        self._more_models_available = any(
+        self._model_refresh_needed = any(
             file
             for file in remote_files
             if self._cached_model_file(file) is None
@@ -1428,7 +1451,7 @@ class ModelCache:
             remote_files
             and self._job_subtask_name()
             and not (
-                self._more_models_available or refused or self._model_listing_failed
+                self._model_refresh_needed or refused or self._model_listing_failed
             )
         ):
             self._title_listing = (identity, remote_files)
@@ -1496,17 +1519,17 @@ class ModelCache:
         return count < self._client._timelapse_cache_count
 
     @property
-    def more_models_available(self) -> bool:
+    def model_refresh_needed(self) -> bool:
         """Whether a model file the cache policies would keep is still off the
         printer, per the listing the last refresh pass made."""
-        return self._more_models_available
+        return self._model_refresh_needed
 
     @property
-    def more_timelapses_available(self) -> bool:
+    def timelapse_refresh_needed(self) -> bool:
         """Whether the timelapse cache is short of what its count limit holds, and
         the last timelapse listing made still had candidates: a new video is worth
         coming back for."""
-        return self._more_timelapses_available
+        return self._timelapse_refresh_needed
 
     def refresh_print_cache_async(self) -> None:
         """Run a cache refresh on its own media thread. It never runs on the caller's
@@ -1901,7 +1924,7 @@ class ModelCache:
             return False
         thread = threading.Thread(target=self._timelapse_on_thread, daemon=True)
         self._ftpThread = thread
-        self._more_timelapses_available = False
+        self._timelapse_refresh_needed = False
         thread.start()
 
     def _timelapse_on_thread(self) -> None:
@@ -1932,7 +1955,7 @@ class ModelCache:
             )
             # The listing the pass just made says what is still out there: the
             # newest file the cache doesn't hold at this size.
-            self._more_timelapses_available = any(
+            self._timelapse_refresh_needed = any(
                 file
                 for file in candidates
                 if not (

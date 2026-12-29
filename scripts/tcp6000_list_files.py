@@ -531,6 +531,8 @@ def fetch_project_files(lister: Tcp6000Lister) -> None:
         "model_settings.config",
         f"pick_{PLATE}.png",
         f"plate_{PLATE}.png",
+        f"plate_{PLATE}.gcode",
+        f"plate_{PLATE}.gcode.md5",
         f"plate_{PLATE}.json",
         "project_settings.config",
     ]
@@ -562,6 +564,7 @@ def fetch_tcp6000(lister: Tcp6000Lister) -> None:
     for name in ordered_unique([f"pick_{PLATE}.png", "pick_1.png"]):
         if fetch(name):
             break
+    fetch(f"plate_{PLATE}.gcode.md5")
     fetch("slice_info.config")
     fetch("project_settings.config")
 

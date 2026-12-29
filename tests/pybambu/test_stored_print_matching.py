@@ -318,6 +318,62 @@ def test_deleted_revision_cannot_confirm_an_older_title_match(job):
     assert ok
     assert not refresh(job)
     cache._download_model_file_from_remote.assert_not_called()
-    assert not cache.more_models_available
+    assert not cache.model_refresh_needed
+    assert not job._task_match_done
+    assert not job.print_weight
+
+
+def history_listing(job, allowed):
+    """Exercise the source's history filter before testing the title fallback."""
+    cache = job.model_cache
+    files = cache._list_remote_models.return_value
+    del cache._list_remote_models
+    source = MagicMock()
+    source.name = "tcp6000"
+    source.allow_internal_model_download = allowed
+    cache._remote_media_sources.return_value = [source]
+    directories = ("/userdata/model/history/", "/media/usb0/", "/userdata/model/bbl/")
+    cache._collect_remote_files = MagicMock(
+        return_value=[
+            replace(
+                file,
+                path=directory + file.name,
+                storage="usb" if "usb" in directory else "emmc",
+            )
+            for file, directory in zip(files, directories, strict=False)
+        ]
+    )
+
+
+@pytest.mark.parametrize("allowed", [None, False, True])
+def test_history_title_requires_current_download_permission(job, allowed):
+    cached(job, "stored.3mf")
+    history_listing(job, allowed)
+    refresh(job)
+    assert job.print_weight == (60 if allowed else 0)
+    assert bool(job.gcode_file_downloaded) == (allowed is True)
+
+
+@pytest.mark.parametrize(
+    ("grams", "program", "expected"),
+    [(60, b"G1 X2", 60), (60, b"G1 X3", 0), (90, b"G1 X2", 0)],
+)
+def test_history_and_usb_titles_must_agree_on_plate(job, grams, program, expected):
+    cached(job, "stored.3mf", ((2, grams, program),))
+    cached(job, "copy.3mf")
+    cached(job, "built-in.3mf", ((2, 99, b"G1 X9"),))
+    history_listing(job, True)
+    refresh(job)
+    assert job.print_weight == expected
+    assert bool(job.gcode_file_downloaded) == bool(expected)
+
+
+def test_refused_history_cannot_confirm_cached_usb_title(job):
+    cached(job, "stored.3mf").unlink()
+    cached(job, "copy.3mf")
+    history_listing(job, True)
+    assert not refresh(job)
+    job.model_cache._download_model_file_from_remote.assert_called_once()
+    assert not job.model_cache.model_refresh_needed
     assert not job._task_match_done
     assert not job.print_weight

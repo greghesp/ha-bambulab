@@ -372,14 +372,12 @@ class TestPrintJob(unittest.TestCase):
 
     def test_update_task_data_requests_a_cache_refresh(self):
         """Each update reads the cloud and requests a cache refresh so a file the
-        print was made from can land in the cache. The task match runs once per
-        print, not once per update, so the second call matches no further."""
+        print was made from can land in the cache. The task match no longer runs
+        here: it waits for the cache to fill up (model_refresh_completed)."""
         self.client._test_mode = False
         self.client.model_download_enabled = True
         self.print_job._subtask_name = "Current print"
         self.print_job._download_task_data_from_cloud = MagicMock()
-        # The match holds once it succeeded; a failure is retried by later updates.
-        self.print_job._apply_model_from_cache = MagicMock(return_value=True)
         self.print_job.model_cache._find_cached_model = MagicMock(return_value=None)
         self.print_job.model_cache.refresh_print_cache_async = MagicMock()
 
@@ -390,28 +388,35 @@ class TestPrintJob(unittest.TestCase):
         self.assertEqual(
             self.print_job.model_cache.refresh_print_cache_async.call_count, 2
         )
-        self.assertEqual(self.print_job._apply_model_from_cache.call_count, 1)
+        self.assertFalse(self.print_job._task_match_done)
 
     def test_a_new_print_matches_again_after_the_model_data_is_cleared(self):
         """The once-per-print guard is reset with the model data, so the next
-        print's _update_task_data matches afresh."""
+        print's refresh still matches afresh."""
         self.client._test_mode = False
         self.client.model_download_enabled = True
         self.print_job._subtask_name = "Current print"
         self.print_job._download_task_data_from_cloud = MagicMock()
-        self.print_job._apply_model_from_cache = MagicMock(return_value=False)
+        self.print_job._apply_model_from_cache = MagicMock(return_value=True)
         self.print_job.model_cache._find_cached_model = MagicMock(return_value=None)
         self.print_job.model_cache.refresh_print_cache_async = MagicMock()
 
-        self.print_job._update_task_data()
+        # The match now runs when the cache pass ends with nothing more available.
+        self.print_job.model_cache._model_refresh_needed = False
+        self.print_job.model_refresh_completed(False)
         self.print_job._clear_model_data()
-        self.print_job._update_task_data()
+        # The clear re-arms the flag for the new print's model pass; the fresh
+        # listing it starts settled the second match.
+        self.print_job.model_cache._model_refresh_needed = False
+        self.print_job.model_refresh_completed(False)
 
         self.assertEqual(self.print_job._apply_model_from_cache.call_count, 2)
 
-    def test_update_task_data_with_cached_model_requests_a_refresh_too(self):
-        """Matching the task to a cached model does not block the refresh: the
-        cache may still be missing other files."""
+    def test_update_task_data_with_cached_model_defers_the_match_to_the_refresh(self):
+        """A cached model is available immediately, but the match waits for the
+        cache pass to end: the refresh may still bring other files, and the
+        figures are read from the print's own 3mf once the cache is as full as
+        it can get."""
         self.client._test_mode = False
         self.client.model_download_enabled = True
         self.print_job._subtask_name = "Current print"
@@ -425,6 +430,10 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._update_task_data()
 
         self.print_job.model_cache.refresh_print_cache_async.assert_called_once_with()
+        self.print_job._apply_model_from_cache.assert_not_called()
+        # Once the pass ends with nothing more available, the match runs.
+        self.print_job.model_cache._model_refresh_needed = False
+        self.print_job.model_refresh_completed(False)
         self.print_job._apply_model_from_cache.assert_called_once_with()
 
     def test_slice_info_weight_is_a_float(self):
