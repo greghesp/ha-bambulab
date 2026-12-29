@@ -253,7 +253,15 @@ class BambuCloud:
                 raise IncorrectPasswordError()
             raise PermissionError(response.status_code)
 
-        auth_json = response.json()
+        try:
+            auth_json = response.json()
+        except ValueError as e:
+            LOGGER.error("Authentication response not understood")
+            raise UnknownLoginResponseError() from e
+        if not isinstance(auth_json, dict):
+            LOGGER.error("Authentication response not understood")
+            raise UnknownLoginResponseError()
+
         accessToken = auth_json.get("accessToken")
         if isinstance(accessToken, str) and accessToken:
             # We were provided the accessToken directly.

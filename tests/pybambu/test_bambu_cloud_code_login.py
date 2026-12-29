@@ -213,6 +213,31 @@ class TestIncorrectPassword(unittest.TestCase):
 
         self.assertEqual(cloud.auth_token, "")
 
+    def test_non_object_login_reply_is_rejected(self):
+        for body in ([], ["synthetic-secret"], "ok", None, 123):
+            with self.subTest(body=body):
+                cloud = FakeBambuCloud(
+                    {BambuUrl.LOGIN: _response(200, body)},
+                )
+
+                with self.assertRaises(UnknownLoginResponseError):
+                    cloud.login("Europe", EMAIL, "password")
+
+                self.assertEqual(cloud.auth_token, "")
+
+    def test_non_json_login_reply_is_rejected(self):
+        cloud = FakeBambuCloud(
+            {
+                BambuUrl.LOGIN: _response(200, {}),
+            }
+        )
+        cloud.answers[BambuUrl.LOGIN].json.side_effect = ValueError("not json")
+
+        with self.assertRaises(UnknownLoginResponseError):
+            cloud.login("Europe", EMAIL, "password")
+
+        self.assertEqual(cloud.auth_token, "")
+
 
 if __name__ == "__main__":
     unittest.main()
