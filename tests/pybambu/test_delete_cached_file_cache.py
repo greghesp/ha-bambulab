@@ -155,6 +155,93 @@ class TestDeletedSentinelSuppression(unittest.TestCase):
         self.assertFalse(legacy.exists())
 
 
+class TestTimelapseSentinelSuppression(unittest.TestCase):
+    """The timelapse pass honours the deleted marker like the model pass: a
+    video deleted through the integration is not re-downloaded."""
+
+    def setUp(self):
+        self._temp_dir = tempfile.TemporaryDirectory()
+        self.cache_path = Path(self._temp_dir.name)
+        print_job = MagicMock()
+        client = make_client(self.cache_path)
+        # Unlimited count: never breaks on a single match, so a suppressed file
+        # and the one behind it are both exercised in one pass.
+        client._timelapse_cache_count = -1
+        print_job._client = client
+        self.cache = ModelCache(print_job)
+        source = MagicMock()
+        source.name = "tcp6000"
+        self.cache._remote_media_sources = MagicMock(return_value=[source])
+        self.cache._close_remote_media_sources = MagicMock()
+        self.cache._remote_file_is_stable = MagicMock(return_value=True)
+        self.cache._download_remote_file_atomic = MagicMock(
+            side_effect=self._write_local
+        )
+
+    def tearDown(self):
+        self._temp_dir.cleanup()
+
+    def _write_local(self, source, remote_file, local_path, progress_callback=None):
+        local_path.parent.mkdir(parents=True, exist_ok=True)
+        local_path.write_bytes(b"x" * int(remote_file.size))
+
+    def _remote(self, name, size=100):
+        return RemoteMediaFile(
+            name=name,
+            path=f"/timelapse/{name}",
+            size=size,
+            media_type="timelapse",
+            source="tcp6000",
+            storage="emmc",
+        )
+
+    def test_sentinel_suppresses_timelapse_redownload(self):
+        deleted_remote = self._remote("deleted.mp4")
+        other_remote = self._remote("other.mp4")
+        local = self.cache._timelapse_cache_path(deleted_remote)
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_bytes(b"x" * 100)
+        deleted, ok = self.cache.delete_cached_file(
+            str(local.relative_to(self.cache_path))
+        )
+        self.assertEqual((deleted, ok), (1, True))
+        self.cache._collect_remote_files = MagicMock(
+            return_value=[deleted_remote, other_remote]
+        )
+
+        found_new = self.cache._async_download_timelapse()
+
+        # The deleted video is not re-downloaded; the marker is left in place.
+        downloaded_paths = [
+            call.args[2]
+            for call in self.cache._download_remote_file_atomic.call_args_list
+        ]
+        self.assertNotIn(local, downloaded_paths)
+        self.assertTrue(local.with_name(local.name + ".deleted").exists())
+        # The next candidate is still fetched.
+        self.assertTrue(self.cache._timelapse_cache_path(other_remote).exists())
+        self.assertTrue(found_new)
+        # The pass ran against the stale-marker sweep, not around it.
+        self.cache._sweep_delete_sentinels.assert_called_once()
+
+    def test_sentinel_is_swept_once_primary_is_back(self):
+        remote = self._remote("back.mp4")
+        local = self.cache._timelapse_cache_path(remote)
+        local.parent.mkdir(parents=True, exist_ok=True)
+        # A leftover marker standing in for a primary that came back.
+        local.write_bytes(b"x" * 100)
+        sentinel = local.with_name(local.name + ".deleted")
+        sentinel.touch()
+        self.cache._collect_remote_files = MagicMock(return_value=[remote])
+
+        found_new = self.cache._async_download_timelapse()
+
+        # The sweep removed the marker, so the cached video is honoured normally.
+        self.assertFalse(sentinel.exists())
+        self.cache._download_remote_file_atomic.assert_not_called()
+        self.assertFalse(found_new)
+
+
 class TestDeleteSentinelSweep(unittest.TestCase):
     def setUp(self):
         self._temp_dir = tempfile.TemporaryDirectory()

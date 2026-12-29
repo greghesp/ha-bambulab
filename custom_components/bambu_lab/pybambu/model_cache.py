@@ -1794,6 +1794,9 @@ class ModelCache:
         start_time = datetime.now()
         LOGGER.debug("Downloading latest timelapse from remote media sources")
 
+        # Sweep stale deleted markers before deciding what to fetch, like the
+        # model pass: a marker whose primary came back must not block re-download.
+        self._sweep_delete_sentinels()
         sources = self._remote_media_sources()
         found_new = False
         try:
@@ -1811,6 +1814,7 @@ class ModelCache:
                 for file in candidates
                 if not (
                     file.size > 0
+                    and not self._cache_entry_deleted(self._timelapse_cache_path(file))
                     and self._timelapse_cache_path(file).exists()
                     and self._timelapse_cache_path(file).stat().st_size == file.size
                 )
@@ -1843,6 +1847,15 @@ class ModelCache:
                     try:
                         local_file_path = self._timelapse_cache_path(remote_file)
                         should_download = False
+                        if self._cache_entry_deleted(local_file_path):
+                            # Deleted through the integration; the sentinel keeps the
+                            # file out of the cache, like _cached_model_file does for
+                            # models.
+                            LOGGER.debug(
+                                f"Timelapse '{remote_file.path}' was deleted from the "
+                                "cache; leaving the marker in place."
+                            )
+                            continue
                         if local_file_path.exists():
                             local_file_size = local_file_path.stat().st_size
                             if (
