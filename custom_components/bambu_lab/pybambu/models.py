@@ -393,7 +393,7 @@ class Device:
         elif feature == Features.CAMERA_IMAGE:
             return model in (a1_printers | a2_printers | p1_printers)
         elif feature == Features.USE_TCP6000:
-            return model not in (a1_printers | p1_printers)
+            return model not in (a1_printers | a2_printers | p1_printers)
 
         # Now check that we have a version. All tests after this are expected to only be called after the
         # first full set of data from the printer has been received and so version will be available.

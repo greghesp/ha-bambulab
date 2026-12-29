@@ -574,6 +574,10 @@ class Tcp6000MediaSource(RemoteMediaSource):
             isinstance(reply_body, dict)
             and reply_body.get("allow_internal_model_download") is True
         )
+        LOGGER.debug(
+            "Internal model download is %s",
+            "enabled" if self.allow_internal_model_download else "disabled",
+        )
         storages: list[str] = []
         if isinstance(reply_body, list):
             storages = [str(item) for item in reply_body]
