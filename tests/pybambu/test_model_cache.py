@@ -1117,6 +1117,42 @@ class TestRefreshPrintCacheAsync(ModelCacheTestBase):
 
         self.assertIsNone(self.cache._ftpThread)
 
+    def test_exception_still_calls_back_for_the_task_match(self):
+        """The callback is the task match's chance to run, so a failed pass must
+        still make it - the match runs against the cache as it stands."""
+        captured, capture = self._capture_thread()
+
+        def raise_after_capture(*args):
+            capture()
+            raise RuntimeError("boom")
+
+        with unittest.mock.patch.object(
+            ModelCache, "refresh_print_cache", side_effect=raise_after_capture
+        ):
+            self.cache.refresh_print_cache_async()
+            captured["thread"].join(5)
+
+        self.print_job.model_refresh_completed.assert_called_once_with(False)
+
+    def test_exception_clears_refresh_needed_so_the_chain_stops(self):
+        """A failed pass must not leave model_refresh_needed set: the callback
+        would chain another pass, and a persistent failure would spin and flood
+        the log. The next print start or finish requests a refresh instead."""
+        self.cache._model_refresh_needed = True
+        captured, capture = self._capture_thread()
+
+        def raise_after_capture(*args):
+            capture()
+            raise RuntimeError("boom")
+
+        with unittest.mock.patch.object(
+            ModelCache, "refresh_print_cache", side_effect=raise_after_capture
+        ):
+            self.cache.refresh_print_cache_async()
+            captured["thread"].join(5)
+
+        self.assertFalse(self.cache.model_refresh_needed)
+
 
 class TestRefreshCallbackChain(ModelCacheTestBase):
     """One pass per media thread: it exits, and the callback on the model decides

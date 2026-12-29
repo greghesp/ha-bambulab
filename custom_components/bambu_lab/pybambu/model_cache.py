@@ -1532,6 +1532,12 @@ class ModelCache:
             found_new = self.refresh_print_cache()
         except Exception as e:
             LOGGER.error(f"Print cache refresh failed with exception {e}")
+            # Clear the flag a failed pass leaves behind, so the callback below
+            # runs the task match and does not chain another pass: a persistent
+            # problem such as an unwritable cache folder would spin and flood
+            # the log. The next print start or finish requests a refresh, which
+            # tries again.
+            self._model_refresh_needed = False
         finally:
             self._ftpThread = None
         # One pass, then this thread exits: the completion callback on the model is
