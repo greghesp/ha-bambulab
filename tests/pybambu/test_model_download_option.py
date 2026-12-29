@@ -98,11 +98,11 @@ class PrintStartDownloadTest(unittest.TestCase):
         """The internal gate: with downloads off the refresh must not reach the
         printer, even when a task-name update requested it."""
         job = self._job(model_download_enabled=False)
-        job.model_cache._remote_media_sources = MagicMock(return_value=[])
+        job.model_cache._remote_media_source = MagicMock(return_value=None)
 
         self.assertFalse(job.model_cache.refresh_print_cache())
 
-        job.model_cache._remote_media_sources.assert_not_called()
+        job.model_cache._remote_media_source.assert_not_called()
 
     def test_cloud_task_is_still_not_trusted_for_local_prints(self):
         """The newest cloud task can be an older job, so turning the download off

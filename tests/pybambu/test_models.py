@@ -901,10 +901,8 @@ class TestPrintJob(unittest.TestCase):
             modified=datetime(2026, 9, 21, 22, 40, tzinfo=UTC),
         )
 
-        tcp_source = MagicMock()
-        tcp_source.name = Tcp6000MediaSource.name
-        ftp_source = MagicMock()
-        ftp_source.name = Ftps990MediaSource.name
+        source = MagicMock()
+        source.name = Ftps990MediaSource.name
 
         self.print_job._subtask_name = "dragon"
         self.print_job.gcode_file = ""
@@ -921,9 +919,7 @@ class TestPrintJob(unittest.TestCase):
             side_effect=download
         )
 
-        result = self.print_job.model_cache._attempt_remote_model_download(
-            [tcp_source, ftp_source]
-        )
+        result = self.print_job.model_cache._attempt_remote_model_download(source)
 
         self.assertEqual("/cache/prints/dragon.gcode.3mf", result)
         self.assertEqual(
@@ -963,7 +959,7 @@ class TestPrintJob(unittest.TestCase):
                 patch("pybambu.model_cache.LOGGER.debug") as debug,
             ):
                 result = self.print_job.model_cache._download_model_file_from_remote(
-                    source, remote_file, 1, progress_callback=progress_updates.append
+                    source, remote_file, 1, 1, progress_callback=progress_updates.append
                 )
 
         self.assertIsNotNone(result)
@@ -1001,7 +997,7 @@ class TestPrintJob(unittest.TestCase):
             )
 
             result = self.print_job.model_cache._download_model_file_from_remote(
-                source, remote_file, 1
+                source, remote_file, 1, 1
             )
 
         self.assertIsNone(result)
@@ -1039,9 +1035,7 @@ class TestPrintJob(unittest.TestCase):
             return_value="/cache/prints/Updated_Ghibli.gcode.3mf"
         )
 
-        result = self.print_job.model_cache._attempt_remote_model_download(
-            [ftps_source]
-        )
+        result = self.print_job.model_cache._attempt_remote_model_download(ftps_source)
 
         self.assertEqual("/cache/prints/Updated_Ghibli.gcode.3mf", result)
         self.assertEqual(
@@ -1084,9 +1078,7 @@ class TestPrintJob(unittest.TestCase):
             return_value="/cache/prints/newest.3mf"
         )
 
-        result = self.print_job.model_cache._attempt_remote_model_download(
-            [ftps_source]
-        )
+        result = self.print_job.model_cache._attempt_remote_model_download(ftps_source)
 
         self.assertIsNone(result)
         self.print_job.model_cache._download_model_file_from_remote.assert_not_called()
@@ -1123,9 +1115,7 @@ class TestPrintJob(unittest.TestCase):
             return_value="/cache/prints/dragon.3mf"
         )
 
-        result = self.print_job.model_cache._attempt_remote_model_download(
-            [ftps_source]
-        )
+        result = self.print_job.model_cache._attempt_remote_model_download(ftps_source)
 
         self.assertEqual("/cache/prints/dragon.3mf", result)
         self.assertEqual(
@@ -1169,9 +1159,7 @@ class TestPrintJob(unittest.TestCase):
             return_value="/cache/prints/Mini_Hase_Osterhase.3mf"
         )
 
-        result = self.print_job.model_cache._attempt_remote_model_download(
-            [ftps_source]
-        )
+        result = self.print_job.model_cache._attempt_remote_model_download(ftps_source)
 
         self.assertEqual("/cache/prints/Mini_Hase_Osterhase.3mf", result)
         self.assertEqual(
@@ -1204,9 +1192,7 @@ class TestPrintJob(unittest.TestCase):
             return_value="/cache/prints/newest.3mf"
         )
 
-        result = self.print_job.model_cache._attempt_remote_model_download(
-            [ftps_source]
-        )
+        result = self.print_job.model_cache._attempt_remote_model_download(ftps_source)
 
         self.assertIsNone(result)
         self.print_job.model_cache._download_model_file_from_remote.assert_not_called()
@@ -1215,11 +1201,11 @@ class TestPrintJob(unittest.TestCase):
         """The print cache is searched first; only a miss goes to the printer."""
         self.client._device.supports_feature.return_value = True
         self.print_job.prune_print_history_files = MagicMock()
-        sources = [MagicMock()]
-        self.print_job.model_cache._remote_media_sources = MagicMock(
+        sources = MagicMock()
+        self.print_job.model_cache._remote_media_source = MagicMock(
             return_value=sources
         )
-        self.print_job.model_cache._close_remote_media_sources = MagicMock()
+        self.print_job.model_cache._close_remote_media_source = MagicMock()
         self.print_job._find_cached_model = MagicMock(
             return_value="/cache/prints/dragon.gcode.3mf"
         )

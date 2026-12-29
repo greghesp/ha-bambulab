@@ -32,10 +32,8 @@ class TestLastTimelapse(unittest.TestCase):
 
         source = MagicMock()
         source.name = "ftps"
-        self.print_job.model_cache._remote_media_sources = MagicMock(
-            return_value=[source]
-        )
-        self.print_job.model_cache._close_remote_media_sources = MagicMock()
+        self.print_job.model_cache._remote_media_source = MagicMock(return_value=source)
+        self.print_job.model_cache._close_remote_media_source = MagicMock()
         self.print_job.model_cache._remote_file_is_stable = MagicMock(return_value=True)
         self.print_job.model_cache._download_remote_file_atomic = MagicMock(
             side_effect=self._write_local

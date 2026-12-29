@@ -1,6 +1,7 @@
 """Tests for ModelCache: cache filling, limits and the models-before-timelapses order."""
 
 import json
+import logging
 import os
 import tempfile
 import threading
@@ -10,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from pybambu.media_sources import RemoteMediaFile
+from pybambu.media_sources import RemoteMediaError, RemoteMediaFile, Tcp6000MediaSource
 from pybambu.model_cache import ModelCache
 
 LOGGER_NAME = "pybambu"
@@ -71,8 +72,8 @@ class ModelCacheTestBase(unittest.TestCase):
         self.cache._remote_file_is_stable = MagicMock(return_value=True)
         self.source = MagicMock()
         self.source.name = "tcp6000"
-        self.cache._remote_media_sources = MagicMock(return_value=[self.source])
-        self.cache._close_remote_media_sources = MagicMock()
+        self.cache._remote_media_source = MagicMock(return_value=self.source)
+        self.cache._close_remote_media_source = MagicMock()
         # The pass ends by handing control to the model; the tests that exercise the
         # handoff set this up themselves.
         self.print_job.model_refresh_completed = MagicMock()
@@ -93,9 +94,9 @@ class ModelCacheTestBase(unittest.TestCase):
         self._temp_dir.cleanup()
 
     def touch_cached_model(self, filename, size=100):
-        prints_dir = self.cache_path / "prints"
-        prints_dir.mkdir(parents=True, exist_ok=True)
-        path = prints_dir / filename
+        cache_dir = self.cache_path / "prints" / "cache"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        path = cache_dir / filename
         path.write_bytes(b"x" * size)
         return path
 
@@ -235,19 +236,6 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
         self.assertFalse(found_new)
         self.cache._download_model_file_from_remote.assert_not_called()
-
-    def test_skips_files_whose_source_is_not_available(self):
-        files = [make_model("no_source.3mf", source="other"), make_model("ok.3mf")]
-        self.cache._list_remote_models.return_value = files
-        self.cache._download_model_file_from_remote.return_value = "/ok"
-
-        self.cache.refresh_print_cache()
-
-        names = [
-            call.args[1].name
-            for call in self.cache._download_model_file_from_remote.call_args_list
-        ]
-        self.assertEqual(names, ["ok.3mf"])
 
     def test_stops_when_a_download_fails(self):
         files = [make_model(f"model_{i}.3mf") for i in range(3)]
@@ -852,13 +840,13 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache._cached_model_file.return_value = str(model_path)
         return model_path
 
-    def test_closes_sources_even_when_listing_fails(self):
+    def test_closes_source_even_when_listing_fails(self):
         self.cache._list_remote_models.side_effect = RuntimeError("ftp down")
 
         with self.assertRaises(RuntimeError):
             self.cache.refresh_print_cache()
 
-        self.cache._close_remote_media_sources.assert_called_once()
+        self.cache._close_remote_media_source.assert_called_once()
 
 
 class TestDownloadTimelapseAsync(ModelCacheTestBase):
@@ -1040,12 +1028,12 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
 
         self.cache.prune_timelapse_files.assert_called_once()
 
-    def test_closes_sources_even_without_candidates(self):
+    def test_closes_source_even_without_candidates(self):
         self.cache._collect_remote_files = MagicMock(return_value=[])
 
         self.cache._async_download_timelapse()
 
-        self.cache._close_remote_media_sources.assert_called_once()
+        self.cache._close_remote_media_source.assert_called_once()
 
 
 class TestRefreshPrintCacheAsync(ModelCacheTestBase):
@@ -1169,7 +1157,7 @@ class TestListRemoteModels(ModelCacheTestBase):
             ]
         )
 
-        result = self.cache._list_remote_models([self.source])
+        result = self.cache._list_remote_models(self.source)
 
         self.assertEqual(["/Cube.gcode.3mf"], [file.path for file in result])
 
@@ -1252,6 +1240,276 @@ class TestDownloadTimestamp(ModelCacheTestBase):
 
         self.assertEqual(result, str(cached))
         self.assertEqual(cached.stat().st_mtime_ns, before)
+
+
+def make_slice_info(plates):
+    """A slice_info.config document naming the plates it sliced."""
+    body = "".join(
+        f'<plate><meta key="index" value="{plate}" /></plate>' for plate in plates
+    )
+    return f"<config>{body}</config>".encode()
+
+
+class TestTcp6000MetadataPass(ModelCacheTestBase):
+    """The SUB_FILE pass: sidecars out of the 3mf before the 3mf is downloaded."""
+
+    def setUp(self):
+        super().setUp()
+        # A real Tcp6000MediaSource, with only its wire I/O mocked, so the cache's
+        # isinstance check for the SUB_FILE pass sees a genuine one.
+        self.tcp_source = Tcp6000MediaSource(self.client)
+        self.tcp_source._send_ctrl_request = MagicMock()
+        self.tcp_source._read_matching_reply = MagicMock()
+        self.tcp_source.fetch_metadata_entries = MagicMock()
+        self.cache._remote_media_source = MagicMock(return_value=self.tcp_source)
+        self.source = self.tcp_source
+
+    def probe_reply(self, plates, cover="Metadata/plate_1.png"):
+        """The discovery request's reply: the relationship file and the slice
+        info.
+
+        The relationship file names the archive's own cover image, the way the
+        script reads it."""
+        rels = (
+            f'<Relationships><Relationship Type="http://schemas.openxmlformats.org/'
+            f'drawingml/2006/relationships/metadata/thumbnail" Target="{cover}" />'
+            f"</Relationships>"
+        ).encode()
+        return {
+            "_rels/.rels": rels,
+            "metadata/slice_info.config": make_slice_info(plates),
+        }
+
+    def test_sidecars_land_with_the_manifest_recording_size_and_path(self):
+        remote = make_model("model.3mf", size=4096)
+        self.cache._list_remote_models.return_value = [remote]
+        self.tcp_source.fetch_metadata_entries.side_effect = [
+            (self.probe_reply(["1"]), 1),
+            ({"metadata/plate_1.png": b"cover", "metadata/plate_1.json": b"{}"}, 1),
+        ]
+
+        landed = self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
+
+        self.assertTrue(landed)
+        cache_dir = self.cache_path / "prints" / "cache"
+        self.assertEqual((cache_dir / "4096-model.plate.1.png").read_bytes(), b"cover")
+        self.assertEqual((cache_dir / "4096-model.plate.1.json").read_bytes(), b"{}")
+        manifest = json.loads((cache_dir / "4096-model.manifest").read_text())
+        self.assertEqual(manifest["model_size"], 4096)
+        self.assertEqual(manifest["remote_path"], "/model.3mf")
+        self.assertFalse((cache_dir / "4096-model.3mf").exists())
+
+    def test_two_plates_request_every_plate_entry(self):
+        remote = make_model("model.3mf", size=2048)
+        self.tcp_source.fetch_metadata_entries.side_effect = [
+            (self.probe_reply(["1", "2"]), 1),
+            ({}, 1),
+        ]
+
+        self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
+
+        _file, patterns, _known = self.tcp_source.fetch_metadata_entries.call_args_list[
+            1
+        ].args
+        self.assertIn("Metadata/plate_2.png", patterns)
+        self.assertIn("Metadata/pick_2.png", patterns)
+        self.assertIn("Metadata/plate_1.png", patterns)
+
+    def test_no_slice_info_falls_back_to_plate_one(self):
+        remote = make_model("model.3mf", size=2048)
+        self.tcp_source.fetch_metadata_entries.side_effect = [
+            ({}, 1),
+            ({}, 1),
+        ]
+
+        self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
+
+        _file, patterns, _known = self.tcp_source.fetch_metadata_entries.call_args_list[
+            1
+        ].args
+        self.assertIn("Metadata/plate_1.png", patterns)
+        self.assertNotIn("Metadata/plate_2.png", patterns)
+
+    def test_a_member_an_earlier_request_served_is_not_asked_for_again(self):
+        """The discovery request serves the slice info itself; asking for it
+        again in the sidecar request would duplicate the wire traffic - the 6th
+        unnecessary SUB_FILE the log showed."""
+        remote = make_model("model.3mf", size=2048)
+        self.tcp_source.fetch_metadata_entries.side_effect = [
+            (self.probe_reply(["1"]), 1),
+            ({}, 1),
+        ]
+
+        self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
+
+        _file, patterns, _known = self.tcp_source.fetch_metadata_entries.call_args_list[
+            1
+        ].args
+        self.assertNotIn("Metadata/slice_info.config", patterns)
+
+    def test_the_discovery_request_is_one_batch_of_both_members(self):
+        """The relationship file and the slice info are both members every
+        sliced 3mf carries: one batch, not two requests."""
+        remote = make_model("model.3mf", size=2048)
+        self.tcp_source.fetch_metadata_entries.side_effect = [
+            (self.probe_reply(["1"]), 1),
+            ({}, 1),
+        ]
+
+        self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
+
+        _file, patterns, known = self.tcp_source.fetch_metadata_entries.call_args_list[
+            0
+        ].args
+        self.assertEqual(patterns, ["_rels/.rels", "Metadata/slice_info.config"])
+        self.assertEqual(
+            known, frozenset({"_rels/.rels", "metadata/slice_info.config"})
+        )
+
+    def test_existing_sidecars_are_left_alone(self):
+        remote = make_model("model.3mf", size=4096)
+        cache_dir = self.cache_path / "prints" / "cache"
+        cache_dir.mkdir(parents=True)
+        existing = cache_dir / "4096-model.plate.1.png"
+        existing.write_bytes(b"old")
+        self.tcp_source.fetch_metadata_entries.side_effect = [
+            (self.probe_reply(["1"]), 1),
+            ({"metadata/plate_1.png": b"cover", "metadata/plate_1.json": b"{}"}, 1),
+        ]
+
+        self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
+
+        self.assertEqual(existing.read_bytes(), b"old")
+
+    def test_other_sources_skip_the_pass(self):
+        remote = make_model("model.3mf", size=2048)
+        plain_source = MagicMock()
+        plain_source.name = "ftps990"
+
+        landed = self.cache._tcp6000_metadata_pass(remote, plain_source)
+
+        self.assertFalse(landed)
+        self.tcp_source.fetch_metadata_entries.assert_not_called()
+
+    def test_a_refused_request_is_not_fatal(self):
+        remote = make_model("model.3mf", size=2048)
+        self.tcp_source.fetch_metadata_entries.side_effect = RemoteMediaError("no")
+
+        with self.assertRaises(RemoteMediaError):
+            self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
+
+    def test_refresh_runs_the_pass_for_every_model_then_downloads_one(self):
+        files = [make_model(f"model_{i}.3mf", size=10) for i in range(3)]
+        self.cache._list_remote_models.return_value = files
+        self.cache._download_model_file_from_remote.return_value = "/ok"
+        self.tcp_source.fetch_metadata_entries.return_value = ({}, 1)
+
+        found_new = self.cache.refresh_print_cache()
+
+        self.assertTrue(found_new)
+        # Every model got its metadata pass, not just the one downloaded.
+        self.assertEqual(
+            [
+                call.args[0].name
+                for call in self.tcp_source.fetch_metadata_entries.call_args_list
+            ][:6],
+            ["model_0.3mf"] * 2 + ["model_1.3mf"] * 2 + ["model_2.3mf"] * 2,
+        )
+        self.assertEqual(self.cache._download_model_file_from_remote.call_count, 1)
+
+    def test_refresh_never_runs_the_pass_on_a_printer_without_tcp6000(self):
+        """A P1S over ftps990 has no way to read one member out of a 3mf: the
+        refresh must not build the pass list nor log a no-op line per model."""
+        files = [make_model(f"model_{i}.3mf", size=10) for i in range(3)]
+        self.cache._list_remote_models.return_value = files
+        self.cache._download_model_file_from_remote.return_value = "/ok"
+        plain_source = MagicMock()
+        plain_source.name = "ftps990"
+        self.cache._remote_media_source = MagicMock(return_value=plain_source)
+        self.cache._client._device.supports_feature.return_value = False
+
+        messages = []
+
+        class Collector(logging.Handler):
+            def emit(self, record):
+                messages.append(record.getMessage())
+
+        handler = Collector(level=logging.DEBUG)
+        logger = logging.getLogger(LOGGER_NAME)
+        logger.addHandler(handler)
+        try:
+            self.cache.refresh_print_cache()
+        finally:
+            logger.removeHandler(handler)
+
+        self.tcp_source.fetch_metadata_entries.assert_not_called()
+        self.assertFalse(any("metadata" in message.lower() for message in messages))
+        # The download still happens, over the FTPS source as always.
+        self.assertEqual(self.cache._download_model_file_from_remote.call_count, 1)
+
+
+class TestManifestReservation(ModelCacheTestBase):
+    def touch_reservation(self, size, name="pending", entry_size=None):
+        cache_dir = self.cache_path / "prints" / "cache"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        entry_size = size if entry_size is None else entry_size
+        model_path = cache_dir / f"{entry_size}-{name}.3mf"
+        manifest = cache_dir / f"{entry_size}-{name}.manifest"
+        manifest.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "model_size": size,
+                    "remote_path": f"/{name}.3mf",
+                }
+            )
+        )
+        return model_path, manifest
+
+    def older_remote(self, name, size, modified_epoch):
+        return RemoteMediaFile(
+            name=name,
+            path=f"/{name}",
+            size=size,
+            media_type="model",
+            source="tcp6000",
+            storage="emmc",
+            modified=datetime.fromtimestamp(modified_epoch, tz=UTC),
+        )
+
+    def test_reserved_size_counts_against_the_size_limit(self):
+        self.client._print_cache_count = 100
+        self.client._print_cache_max_mb = 1
+        oldest = self.touch_cached_model("old.3mf", size=1024 * 1024)
+        os.utime(oldest, (1000, 1000))
+        self.touch_reservation(512 * 1024, name="res")
+        remote = self.older_remote("new.3mf", 600 * 1024, 1000)
+
+        self.assertFalse(self.cache._file_would_be_kept(remote))
+
+    def test_the_judged_files_own_reservation_is_not_double_counted(self):
+        self.client._print_cache_count = 100
+        self.client._print_cache_max_mb = 1
+        oldest = self.touch_cached_model("old.3mf", size=512 * 1024)
+        os.utime(oldest, (1000, 1000))
+        # The SUB_FILE pass writes the sidecars and the reservation under the
+        # size-prefixed name the landed 3mf will keep.
+        self.touch_reservation(200 * 1024, name="new", entry_size=400 * 1024)
+        remote = self.older_remote("new.3mf", 400 * 1024, 1000)
+
+        # 512 KiB cached + the file's own 400 KiB fits the 1 MiB limit; the 200 KiB
+        # reservation only breaks it if it is counted for the file being judged as
+        # well as skipped there - counted twice, the file would exceed the limit.
+        self.assertTrue(self.cache._file_would_be_kept(remote))
+
+    def test_the_manifest_size_stands_whether_or_not_the_3mf_landed(self):
+        model_path, _manifest = self.touch_reservation(4096)
+
+        self.assertEqual(self.cache._manifest_model_size(model_path), 4096)
+
+        model_path.write_bytes(b"x" * 4096)
+
+        self.assertEqual(self.cache._manifest_model_size(model_path), 4096)
 
 
 if __name__ == "__main__":

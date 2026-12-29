@@ -101,6 +101,40 @@ class TestDeleteCachedFile(unittest.TestCase):
 
         self.assertEqual((deleted, ok), (0, False))
 
+    def test_deletes_a_sidecar_only_entry_by_its_manifest(self):
+        # The 3mf is still on the printer; the manifest reserves its size and
+        # the sidecars have landed through SUB_FILE.
+        prints_dir = self.cache_path / "prints"
+        prints_dir.mkdir(parents=True, exist_ok=True)
+        (prints_dir / "2048-pending.manifest").write_text(
+            '{"version": 1, "model_size": 2048, "remote_path": "/pending.3mf"}'
+        )
+        (prints_dir / "2048-pending.png").write_bytes(b"x")
+        (prints_dir / "2048-pending.plate.1.png").write_bytes(b"x")
+
+        deleted, ok = self.cache.delete_cached_file("prints/2048-pending.3mf")
+
+        self.assertTrue(ok)
+        self.assertEqual(deleted, 3)
+        self.assertFalse(prints_dir.joinpath("2048-pending.manifest").exists())
+        self.assertFalse(prints_dir.joinpath("2048-pending.png").exists())
+        self.assertFalse(prints_dir.joinpath("2048-pending.plate.1.png").exists())
+        # No sentinel: the entry is gone whole, with no local 3mf to stand in for.
+        self.assertEqual([path.name for path in prints_dir.iterdir()], [])
+
+    def test_rejects_a_sidecar_only_entry_that_records_no_size(self):
+        # A manifest with no reservation is not a pending entry: the 3mf's path
+        # is just a name with no entry behind it, so nothing is deleted.
+        prints_dir = self.cache_path / "prints"
+        prints_dir.mkdir(parents=True, exist_ok=True)
+        (prints_dir / "0-pending.manifest").write_text('{"version": 1}')
+        (prints_dir / "0-pending.png").write_bytes(b"x")
+
+        deleted, ok = self.cache.delete_cached_file("prints/0-pending.3mf")
+
+        self.assertEqual((deleted, ok), (0, False))
+        self.assertTrue((prints_dir / "0-pending.png").exists())
+
     def test_rejects_a_symlink_outside_the_cache(self):
         outside = self.cache_path.parent / "outside.3mf"
         outside.write_bytes(b"x")
@@ -171,8 +205,8 @@ class TestTimelapseSentinelSuppression(unittest.TestCase):
         self.cache = ModelCache(print_job)
         source = MagicMock()
         source.name = "tcp6000"
-        self.cache._remote_media_sources = MagicMock(return_value=[source])
-        self.cache._close_remote_media_sources = MagicMock()
+        self.cache._remote_media_source = MagicMock(return_value=source)
+        self.cache._close_remote_media_source = MagicMock()
         self.cache._remote_file_is_stable = MagicMock(return_value=True)
         self.cache._download_remote_file_atomic = MagicMock(
             side_effect=self._write_local
@@ -282,7 +316,7 @@ class TestDeleteSentinelSweep(unittest.TestCase):
         sentinel = self._sentinel("prints/job.3mf.deleted")
         # The sweep drops sentinels whose primary is back; here the primary is
         # gone, so the sentinel stays and the pass skips the file.
-        self.cache._client._remote_media_sources = MagicMock(return_value=[])
+        self.cache._remote_media_source = MagicMock(return_value=None)
         self.cache._list_remote_models = MagicMock(return_value=[])
         self.cache.refresh_print_cache()
         self.assertTrue(sentinel.exists())
@@ -321,6 +355,38 @@ class TestListCachedFiles(unittest.TestCase):
         self.assertEqual(prints, [new_model, old_model])
         self.assertEqual(timelapses, [new_video, old_video])
 
+    def test_lists_sidecar_only_entries_by_their_manifest(self):
+        # A 3mf whose sidecars landed while it is still on the printer: the
+        # manifest reserves its size, and the entry is listed through it.
+        landed = self.cache_path / "prints" / "cache" / "9000-landed.3mf"
+        landed.parent.mkdir(parents=True)
+        landed.write_bytes(b"x")
+        reserved = self.cache_path / "prints" / "cache" / "4096-pending.3mf"
+        (reserved.parent / "4096-pending.manifest").write_text(
+            '{"version": 1, "model_size": 4096, "remote_path": "/pending.3mf"}'
+        )
+        # A manifest without a recorded size reserves nothing.
+        (self.cache_path / "prints" / "cache" / "0-empty.manifest").write_text(
+            '{"version": 1}'
+        )
+        os.utime(landed, (1000, 1000))
+        os.utime(reserved.parent / "4096-pending.manifest", (2000, 2000))
+
+        prints = self.cache.list_cached_files("prints")
+
+        self.assertEqual(prints, [reserved, landed])
+
+    def test_a_reserved_entry_lands_once_the_3mf_arrives(self):
+        # The 3mf exists: one entry, listed by the file's own time.
+        reserved = self.cache_path / "prints" / "cache" / "4096-pending.3mf"
+        reserved.parent.mkdir(parents=True)
+        reserved.write_bytes(b"x" * 4096)
+        (reserved.parent / "4096-pending.manifest").write_text(
+            '{"version": 1, "model_size": 4096, "remote_path": "/pending.3mf"}'
+        )
+
+        self.assertEqual(self.cache.list_cached_files("prints"), [reserved])
+
     def test_unknown_type_is_empty(self):
         self.assertEqual(self.cache.list_cached_files("gcode"), [])
         self.assertEqual(self.cache.list_cached_files(""), [])
@@ -328,13 +394,33 @@ class TestListCachedFiles(unittest.TestCase):
     def test_missing_cache_directory_is_empty(self):
         self.assertEqual(self.cache.list_cached_files("prints"), [])
 
-    def test_cached_file_size_includes_sidecars(self):
+    def test_metadata_size_and_time_include_sidecars(self):
         model = self.cache_path / "prints" / "job.3mf"
         model.parent.mkdir(parents=True)
         model.write_bytes(b"12345")
         (model.parent / "job.png").write_bytes(b"12")
+        os.utime(model, (1000, 1000))
 
-        self.assertEqual(self.cache.cached_file_size(model), 7)
+        entries = self.cache.cached_files_metadata("prints")
+
+        self.assertEqual(entries, [{"path": model, "size": 7, "modified": 1000.0}])
+
+    def test_metadata_time_of_a_sidecar_only_entry_is_its_manifest(self):
+        # The 3mf is still on the printer; the manifest and a landed sidecar
+        # stand in for it.
+        cache_dir = self.cache_path / "prints" / "cache"
+        cache_dir.mkdir(parents=True)
+        (cache_dir / "4096-pending.manifest").write_text(
+            '{"version": 1, "model_size": 4096, "remote_path": "/pending.3mf"}'
+        )
+        os.utime(cache_dir / "4096-pending.manifest", (2000, 2000))
+        (cache_dir / "4096-pending.png").write_bytes(b"x")
+        os.utime(cache_dir / "4096-pending.png", (3000, 3000))
+
+        entries = self.cache.cached_files_metadata("prints")
+
+        self.assertEqual(entries[0]["path"], cache_dir / "4096-pending.3mf")
+        self.assertEqual(entries[0]["modified"], 3000.0)
 
 
 if __name__ == "__main__":

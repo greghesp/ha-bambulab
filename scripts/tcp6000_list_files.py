@@ -191,9 +191,8 @@ class Tcp6000Lister:
     def _send_frame(self, magic: int, payload: bytes) -> None:
         if self._ssl is None:
             raise RuntimeError("TCP 6000 session is not connected")
-        self._ssl.sendall(
-            _build_frame_header(len(payload), magic, self._next_frame_seq())
-        )
+        header = _build_frame_header(len(payload), magic, self._next_frame_seq())
+        self._ssl.sendall(header)
         if payload:
             self._ssl.sendall(payload)
 

@@ -2468,13 +2468,10 @@ class PrintJob:
             None, self.model_cache.delete_cached_file, relative_path
         )
 
-    def list_cached_files(self, file_type: str) -> list:
-        """Every primary cached file of one type, newest first. Blocking."""
-        return self.model_cache.list_cached_files(file_type)
-
-    def cached_file_size(self, primary_file) -> int:
-        """Size in bytes a cached file reports: the file plus its sidecars."""
-        return self.model_cache.cached_file_size(primary_file)
+    def cached_files_metadata(self, file_type: str) -> list[dict]:
+        """The file listing API's figures for each cached file of one type,
+        newest first. Blocking."""
+        return self.model_cache.cached_files_metadata(file_type)
 
     def _download_timelapse(self):
         """Fetch the finished print's timelapse, if the cache is due for one.

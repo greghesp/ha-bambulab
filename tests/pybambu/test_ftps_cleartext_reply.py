@@ -163,7 +163,7 @@ class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
         self.cache._remote_model_matches = MagicMock(return_value=False)
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            result = self.cache._attempt_remote_model_download([MagicMock()])
+            result = self.cache._attempt_remote_model_download(MagicMock())
 
         self.assertIsNone(result)
         message = next(
@@ -182,7 +182,7 @@ class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
         self.cache._remote_model_matches = MagicMock(return_value=False)
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            self.cache._attempt_remote_model_download([MagicMock()])
+            self.cache._attempt_remote_model_download(MagicMock())
 
         message = next(
             r.getMessage()
@@ -203,7 +203,7 @@ class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
             return_value="/cache/prints/06_Stjerner_til_krans.gcode.3mf"
         )
 
-        result = self.cache._attempt_remote_model_download([source])
+        result = self.cache._attempt_remote_model_download(source)
 
         self.assertEqual("/cache/prints/06_Stjerner_til_krans.gcode.3mf", result)
 
