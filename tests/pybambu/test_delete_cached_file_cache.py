@@ -119,8 +119,10 @@ class TestDeleteCachedFile(unittest.TestCase):
         self.assertFalse(prints_dir.joinpath("2048-pending.manifest").exists())
         self.assertFalse(prints_dir.joinpath("2048-pending.png").exists())
         self.assertFalse(prints_dir.joinpath("2048-pending.plate.1.png").exists())
-        # No sentinel: the entry is gone whole, with no local 3mf to stand in for.
-        self.assertEqual([path.name for path in prints_dir.iterdir()], [])
+        # Only the sentinel stays, so the next refresh doesn't bring it back.
+        self.assertEqual(
+            [path.name for path in prints_dir.iterdir()], ["2048-pending.3mf.deleted"]
+        )
 
     def test_rejects_a_sidecar_only_entry_that_records_no_size(self):
         # A manifest with no reservation is not a pending entry: the 3mf's path

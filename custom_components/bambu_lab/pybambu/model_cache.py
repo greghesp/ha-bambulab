@@ -1949,6 +1949,8 @@ class ModelCache:
             )
             if manifest_path.is_file() and self._manifest_model_size(file_path) > 0:
                 deleted_count = self._delete_sidecar_only_entry(file_path)
+                # Stops the next refresh from listing or fetching it again.
+                self._cache_deleted_sentinel(file_path).touch()
                 self._client.callback("event_printer_data_update")
                 return deleted_count, True
             return 0, False
@@ -2151,7 +2153,8 @@ class ModelCache:
         for primary_file in old_files:
             for path in self._cache_entry_paths(primary_file):
                 try:
-                    os.remove(path)
+                    # A metadata-only entry has no 3mf on disk to remove.
+                    path.unlink(missing_ok=True)
                 except Exception as e:
                     LOGGER.error(f"Failed to delete {path}: {e}")
 
