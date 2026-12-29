@@ -1,7 +1,11 @@
 import unittest
 from unittest.mock import MagicMock
 
-from pybambu.bambu_cloud import BambuCloud, CodeIncorrectError
+from pybambu.bambu_cloud import (
+    BambuCloud,
+    CodeIncorrectError,
+    UnknownLoginResponseError,
+)
 
 
 def _response(status_code, text):
@@ -46,3 +50,19 @@ class TestTfaCodeResponse(unittest.TestCase):
         cloud = self._cloud(_response(200, "{}"))
         cloud.login_with_2fa_code("123456")
         self.assertEqual(cloud.auth_token, "token-from-tfa")
+
+    def test_success_without_token_cookie_is_rejected(self):
+        for cookies in ({}, {"token": None}, {"token": ""}):
+            with self.subTest(cookies=cookies):
+                response = _response(200, "{}")
+                response.cookies.get_dict.return_value = cookies
+                cloud = self._cloud(response)
+                with self.assertRaises(UnknownLoginResponseError):
+                    cloud.login_with_2fa_code("123456")
+                self.assertEqual(cloud.auth_token, "")
+
+    def test_unexpected_status_is_rejected(self):
+        cloud = self._cloud(_response(202, "{}"))
+        with self.assertRaises(UnknownLoginResponseError):
+            cloud.login_with_2fa_code("123456")
+        self.assertEqual(cloud.auth_token, "")

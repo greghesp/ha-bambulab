@@ -11,7 +11,14 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .const import DOMAIN
+from .const import (
+    DOMAIN,
+    ENTRY_TYPE,
+    ENTRY_TYPE_FILAMENT_INVENTORY,
+    ENTRY_TYPE_MAKERWORLD,
+    FILAMENT_INVENTORY_DATA,
+    MAKERWORLD_DATA,
+)
 from .coordinator import BambuDataUpdateCoordinator
 from .pybambu.commands import GET_VERSION, PUSH_ALL
 from .pybambu.const import Features
@@ -54,6 +61,8 @@ def _mask_ip_address(value: str) -> str:
 PARTIAL_REDACTION = {
     "tag_uid": partial(_mask_middle, prefix=4, suffix=4),
     "tray_uuid": partial(_mask_middle, prefix=6, suffix=6),
+    "rfid": partial(_mask_middle, prefix=4, suffix=4),
+    "RFID": partial(_mask_middle, prefix=4, suffix=4),
     "_ip_address": _mask_ip_address,
 }
 
@@ -143,7 +152,33 @@ async def async_get_config_entry_diagnostics(
     - Feature support information
     """
 
-    coordinator: BambuDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    entry_type = (getattr(entry, "data", None) or {}).get(ENTRY_TYPE)
+    if entry_type == ENTRY_TYPE_MAKERWORLD:
+        coordinator = (hass.data.get(MAKERWORLD_DATA) or {}).get(entry.entry_id)
+        return redact_diagnostics(
+            {
+                "config_entry": entry.as_dict(),
+                "profile": serialize_pybambu_object(
+                    coordinator.data if coordinator is not None else None
+                ),
+            }
+        )
+    if entry_type == ENTRY_TYPE_FILAMENT_INVENTORY:
+        coordinator = (hass.data.get(FILAMENT_INVENTORY_DATA) or {}).get(entry.entry_id)
+        return redact_diagnostics(
+            {
+                "config_entry": entry.as_dict(),
+                "inventory": serialize_pybambu_object(
+                    coordinator.inventory if coordinator is not None else None
+                ),
+            }
+        )
+
+    coordinator: BambuDataUpdateCoordinator = (hass.data.get(DOMAIN) or {}).get(
+        entry.entry_id
+    )
+    if coordinator is None:
+        return redact_diagnostics({"config_entry": entry.as_dict()})
 
     # Must convert this to a dict for redaction to work correctly. Redaction leaves empty values as empty so we know if a value was present or not.
     entry = coordinator.config_entry.as_dict()
