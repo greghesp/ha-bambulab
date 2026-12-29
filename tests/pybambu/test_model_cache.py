@@ -923,6 +923,27 @@ class TestDownloadTimelapseAsync(ModelCacheTestBase):
 
         self.print_job.timelapse_refresh_completed.assert_called_once_with(False)
 
+    def test_exception_still_calls_back_and_clears_the_flag(self):
+        """A failed pass must free the slot, still make the callback - it chains
+        to the model pass - and clear the timelapse flag, so a persistent
+        failure cannot spin the chain and flood the log."""
+        captured, capture = self._capture_thread()
+
+        def raise_after_capture(*args):
+            capture()
+            raise RuntimeError("boom")
+
+        self.cache._timelapse_refresh_needed = True
+        with unittest.mock.patch.object(
+            ModelCache, "_async_download_timelapse", side_effect=raise_after_capture
+        ):
+            self.cache.download_timelapse_async()
+        captured["thread"].join(5)
+
+        self.print_job.timelapse_refresh_completed.assert_called_once_with(False)
+        self.assertFalse(self.cache.timelapse_refresh_needed)
+        self.assertIsNone(self.cache._ftpThread)
+
     def test_noops_while_a_download_is_in_flight(self):
         started = threading.Event()
         release = threading.Event()

@@ -2232,6 +2232,14 @@ class ModelCache:
         found_new = False
         try:
             found_new = self._async_download_timelapse()
+        except Exception as e:
+            # Like the model pass: log it, and clear the flag so the callback
+            # below does not chain another pass - a persistent failure would
+            # spin and flood the log. There is no task match to run here, so
+            # the chain simply ends and the next print start or finish asks
+            # again.
+            LOGGER.error(f"Timelapse download failed with exception {e}")
+            self._timelapse_refresh_needed = False
         finally:
             self._ftpThread = None
         self._job.timelapse_refresh_completed(found_new)
