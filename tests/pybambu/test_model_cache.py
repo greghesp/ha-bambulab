@@ -1511,6 +1511,77 @@ class TestManifestReservation(ModelCacheTestBase):
 
         self.assertEqual(self.cache._manifest_model_size(model_path), 4096)
 
+    def test_the_download_records_the_remote_path_of_a_subdirectory_file(self):
+        """A file the download lands under the printer's own directory layout -
+        an ftps990 listing keeps the LIST directory in its path - gets the full
+        remote path in its manifest, not just the reservation a SUB_FILE pass
+        writes on a TCP6000 printer."""
+        remote = RemoteMediaFile(
+            name="model.3mf",
+            path="/prints/model.3mf",
+            size=2048,
+            media_type="model",
+            source="ftps990",
+            storage="external",
+        )
+        source = MagicMock()
+        source.name = "ftps990"
+        # An ftps990 file lands under the printer's own directory layout, mirroring
+        # the LIST directory the file was found in.
+        cache_dir = self.cache_path / "prints" / "prints"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        self.cache._download_remote_file_atomic = MagicMock(
+            side_effect=lambda _source, _remote, local_path, **_kwargs: (
+                local_path.write_bytes(b"x" * 2048) or 2048
+            )
+        )
+
+        result = ModelCache._download_model_file_from_remote(
+            self.cache, source, remote, 1, 1
+        )
+
+        self.assertIsNotNone(result)
+        manifest = json.loads((cache_dir / "2048-model.manifest").read_text())
+        self.assertEqual(manifest["model_size"], 2048)
+        self.assertEqual(manifest["remote_path"], "/prints/model.3mf")
+
+    def test_the_download_keeps_the_assets_an_extraction_recorded(self):
+        """The download runs before the extraction, so a manifest written by the
+        SUB_FILE pass or an earlier extraction is only added to: its version,
+        assets and model time survive the path being recorded."""
+        remote = make_model("model.3mf", size=2048, path="/prints/model.3mf")
+        source = MagicMock()
+        source.name = "ftps990"
+        cache_dir = self.cache_path / "prints" / "cache"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        manifest = cache_dir / "2048-model.manifest"
+        manifest.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "assets": ["2048-model.plate.1.png"],
+                    "model_mtime": 1000.0,
+                    "model_size": 2048,
+                    "remote_path": "",
+                }
+            )
+        )
+        self.cache._download_remote_file_atomic = MagicMock(
+            side_effect=lambda _source, _remote, local_path, **_kwargs: (
+                local_path.write_bytes(b"x" * 2048) or 2048
+            )
+        )
+
+        result = ModelCache._download_model_file_from_remote(
+            self.cache, source, remote, 1, 1
+        )
+
+        self.assertIsNotNone(result)
+        recorded = json.loads(manifest.read_text())
+        self.assertEqual(recorded["remote_path"], "/prints/model.3mf")
+        self.assertEqual(recorded["model_mtime"], 1000.0)
+        self.assertEqual(recorded["assets"], ["2048-model.plate.1.png"])
+
 
 if __name__ == "__main__":
     unittest.main()

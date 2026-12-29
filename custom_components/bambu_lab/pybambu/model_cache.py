@@ -573,6 +573,37 @@ class ModelCache:
 
         return cache_file_path, cache_file_path_legacy
 
+    def _record_landed_model_path(
+        self, model_path: Path, remote_file: RemoteMediaFile
+    ) -> None:
+        """Record the printer's full path of a 3mf the download just landed, in its
+        {name}.manifest's remote_path field.
+
+        The download pass serves every source, ftps990 included, so the reservation
+        a SUB_FILE pass writes on a TCP6000 printer is not the only way a manifest
+        learns the path: an ftps990 file's extraction has no remote_file to carry
+        over from, and without this its manifest would record an empty path. An
+        existing manifest is otherwise left as it is - the extraction already
+        carried its recorded size and path forward - and one that cannot be read
+        is written fresh, since the path just proven beats no record at all."""
+        manifest_path = self._model_assets_path(model_path)
+        recorded: dict[str, Any] = {}
+        try:
+            existing = json.loads(manifest_path.read_text())
+            if isinstance(existing, dict):
+                recorded = existing
+        except OSError, ValueError:
+            pass
+        recorded.setdefault("version", self.PRINT_CACHE_ASSETS_VERSION)
+        recorded.setdefault("model_size", int(remote_file.size))
+        recorded["remote_path"] = remote_file.path
+        try:
+            manifest_path.write_text(json.dumps(recorded, indent=2))
+        except OSError as err:
+            LOGGER.debug(
+                f"Could not record the printer's copy of {model_path.name}: {err}"
+            )
+
     def _download_model_file_from_remote(
         self,
         source: RemoteMediaSource,
@@ -664,6 +695,7 @@ class ModelCache:
                 f"Successfully downloaded. Time: {download_time:.0f}s, "
                 f"Speed: {download_speed / 1024:.0f} KB/s"
             )
+            self._record_landed_model_path(cache_file_path, remote_file)
             return str(cache_file_path)
         except Exception as e:
             LOGGER.debug(
@@ -879,7 +911,8 @@ class ModelCache:
                         "version": self.PRINT_CACHE_ASSETS_VERSION,
                         "model_size": size,
                         "remote_path": remote_file.path,
-                    }
+                    },
+                    indent=2,
                 )
             )
         except OSError as err:
@@ -1182,7 +1215,8 @@ class ModelCache:
                             "model_size", model_path.stat().st_size
                         ),
                         "remote_path": recorded.get("remote_path", ""),
-                    }
+                    },
+                    indent=2,
                 )
             )
             cls._sync_model_sidecar_times(model_path, [manifest_path])
