@@ -207,6 +207,41 @@ class TestMakerWorldProfileParsing(unittest.TestCase):
         self.assertIsNone(profile.level)
         self.assertIsNone(profile.designs)
 
+    def test_non_object_sections_do_not_raise(self):
+        profile = MakerWorldProfile.from_json(
+            {
+                "uid": 1,
+                "MWCount": ["unexpected"],
+                "personal": {"userLevel": "9"},
+            }
+        )
+        self.assertEqual(profile.uid, 1)
+        self.assertIsNone(profile.level)
+        self.assertIsNone(profile.designs)
+
+        profile = MakerWorldProfile.from_json({"uid": 1, "personal": ["unexpected"]})
+        self.assertEqual(profile.uid, 1)
+        self.assertIsNone(profile.level)
+
+    def test_non_object_private_responses_do_not_void_the_profile(self):
+        # A best-effort endpoint answering with JSON that is not an object must
+        # leave those sensors unknown, not fail the whole profile update.
+        profile = MakerWorldProfile.from_json(
+            PROFILE_RESPONSE,
+            points=["not", "an", "object"],
+            boosts="unexpected",
+            cash=[1],
+            wallet=["unexpected"],
+            income=["unexpected"],
+        )
+        self.assertEqual(profile.followers, PROFILE_RESPONSE["fanCount"])
+        self.assertEqual(profile.design_downloads, 4200)
+        self.assertIsNone(profile.points)
+        self.assertIsNone(profile.boost_tokens)
+        self.assertIsNone(profile.cash_redeemable)
+        self.assertIsNone(profile.wallet_balance)
+        self.assertIsNone(profile.income_commission)
+
     def test_partial_counts_still_produce_a_total(self):
         profile = MakerWorldProfile.from_json(
             {"uid": 1, "MWCount": {"myDesignDownloadCount": 10}}
