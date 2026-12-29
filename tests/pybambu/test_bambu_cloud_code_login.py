@@ -5,8 +5,10 @@ from unittest.mock import MagicMock
 from pybambu.bambu_cloud import (
     BambuCloud,
     BambuUrl,
+    CodeExpiredError,
     CodeRequiredError,
     IncorrectPasswordError,
+    UnknownLoginResponseError,
 )
 
 EMAIL = "user@example.com"
@@ -89,6 +91,68 @@ class TestLoginWithoutPassword(unittest.TestCase):
             cloud.login("Europe", EMAIL, "")
 
 
+class TestVerificationCodeResponse(unittest.TestCase):
+    def test_expired_code_requests_a_new_one(self):
+        cloud = FakeBambuCloud(
+            {
+                BambuUrl.EMAIL_CODE: _response(200, {}),
+                BambuUrl.LOGIN: _response(400, {"code": 1, "error": "Code expired"}),
+            }
+        )
+        cloud._email = EMAIL
+
+        with self.assertRaises(CodeExpiredError):
+            cloud.login_with_verification_code("123456")
+
+        self.assertEqual(
+            cloud.requests[-1],
+            (BambuUrl.EMAIL_CODE, {"email": EMAIL, "type": "codeLogin"}),
+        )
+        self.assertEqual(cloud.auth_token, "")
+
+    def test_unrecognized_400_raises_unknown_login_response(self):
+        for body in ({"error": "Something else"}, {"code": 7}, {"code": None}):
+            with self.subTest(body=body):
+                cloud = FakeBambuCloud(
+                    {BambuUrl.LOGIN: _response(400, body)},
+                )
+                with self.assertRaises(UnknownLoginResponseError):
+                    cloud.login_with_verification_code("123456")
+                self.assertEqual(cloud.auth_token, "")
+
+    def test_unexpected_status_is_rejected(self):
+        cloud = FakeBambuCloud(
+            {BambuUrl.LOGIN: _response(202, {"accessToken": "token"})},
+        )
+
+        with self.assertRaises(UnknownLoginResponseError):
+            cloud.login_with_verification_code("123456")
+
+        self.assertEqual(cloud.auth_token, "")
+
+    def test_success_without_usable_access_token_is_rejected(self):
+        for body in (
+            {},
+            {"accessToken": None},
+            {"accessToken": ""},
+            {"accessToken": 123},
+        ):
+            with self.subTest(body=body):
+                cloud = FakeBambuCloud({BambuUrl.LOGIN: _response(200, body)})
+                with self.assertRaises(UnknownLoginResponseError):
+                    cloud.login_with_verification_code("123456")
+                self.assertEqual(cloud.auth_token, "")
+
+    def test_non_json_reply_is_rejected(self):
+        for status_code in (200, 400):
+            with self.subTest(status_code=status_code):
+                cloud = FakeBambuCloud({BambuUrl.LOGIN: _response(status_code, {})})
+                cloud.answers[BambuUrl.LOGIN].json.side_effect = ValueError("not json")
+                with self.assertRaises(UnknownLoginResponseError):
+                    cloud.login_with_verification_code("123456")
+                self.assertEqual(cloud.auth_token, "")
+
+
 class TestIncorrectPassword(unittest.TestCase):
     def test_both_observed_error_codes_raise_incorrect_password(self):
         # Code 2 was reported on #1877, code 1 on #1496.
@@ -124,6 +188,30 @@ class TestIncorrectPassword(unittest.TestCase):
 
         self.assertEqual(cloud.auth_token, "token")
         self.assertEqual(cloud.requests[0][1]["password"], "password")
+
+    def test_unrecognized_login_reply_raises_and_leaves_token_empty(self):
+        cloud = FakeBambuCloud(
+            {
+                BambuUrl.LOGIN: _response(200, {"loginType": "somethingNew"}),
+            }
+        )
+
+        with self.assertRaises(UnknownLoginResponseError):
+            cloud.login("Europe", EMAIL, "password")
+
+        self.assertEqual(cloud.auth_token, "")
+
+    def test_null_access_token_is_rejected(self):
+        cloud = FakeBambuCloud(
+            {
+                BambuUrl.LOGIN: _response(200, {"accessToken": None}),
+            }
+        )
+
+        with self.assertRaises(UnknownLoginResponseError):
+            cloud.login("Europe", EMAIL, "password")
+
+        self.assertEqual(cloud.auth_token, "")
 
 
 if __name__ == "__main__":

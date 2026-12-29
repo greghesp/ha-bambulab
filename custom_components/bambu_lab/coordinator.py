@@ -1969,20 +1969,20 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         return await self.hass.async_add_executor_job(self._get_cached_files, file_type)
 
     def _get_cached_files(self, file_type: str) -> list[dict[str, Any]]:
-        """Synchronously scan the selected cache folder for files and thumbnails.
-
-        Which files of a type the cache holds - and the sidecars that come with
-        each - is pybambu's knowledge; this only turns what it reports into the
-        API's file entries."""
+        """Turn what pybambu reports about one cache type into the API's file
+        entries. Which files the cache holds, and their sidecars' sizes and
+        times, is pybambu's knowledge; this only adds the thumbnail lookup and
+        the API's path and size formatting."""
         cache_root = Path(self.get_file_cache_directory())
         print_job = self.get_model().print_job
-        primary_files = print_job.list_cached_files(file_type)
-        if not primary_files:
+        entries = print_job.cached_files_metadata(file_type)
+        if not entries:
             return []
 
         files = []
-        for file_path in primary_files:
-            stat = file_path.stat()
+        for entry in entries:
+            file_path = entry["path"]
+            size_bytes = entry["size"]
 
             # Look for thumbnail
             thumbnail_path = None
@@ -1991,9 +1991,6 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 if thumb_path.exists():
                     thumbnail_path = thumb_path
                     break
-
-            # Format file size, counting the sidecars pruned with the file
-            size_bytes = print_job.cached_file_size(file_path)
             if size_bytes < 1024:
                 size_human = f"{size_bytes} B"
             elif size_bytes < 1024 * 1024:
@@ -2017,7 +2014,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 "type": file_type,
                 "size": size_bytes,
                 "size_human": size_human,
-                "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(),
+                "modified": datetime.fromtimestamp(entry["modified"]).isoformat(),
                 "thumbnail_path": api_thumbnail_path,
             }
 

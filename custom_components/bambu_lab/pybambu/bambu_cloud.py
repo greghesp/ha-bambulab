@@ -78,6 +78,14 @@ class TfaCodeRequiredError(Exception):
         self.error_code = 400
 
 
+class UnknownLoginResponseError(Exception):
+    """The cloud login reply had no token and an unsupported challenge."""
+
+    def __init__(self):
+        super().__init__("Authentication response not understood")
+        self.error_code = 400
+
+
 class CurlUnavailableError(Exception):
     def __init__(self):
         super().__init__("curl library unavailable")
@@ -246,8 +254,8 @@ class BambuCloud:
             raise PermissionError(response.status_code)
 
         auth_json = response.json()
-        accessToken = auth_json.get("accessToken", "")
-        if accessToken != "":
+        accessToken = auth_json.get("accessToken")
+        if isinstance(accessToken, str) and accessToken:
             # We were provided the accessToken directly.
             return accessToken
 
@@ -255,7 +263,7 @@ class BambuCloud:
         if loginType is None:
             LOGGER.error("loginType not present")
             LOGGER.error("Authentication response not understood")
-            return ValueError(0)  # FIXME
+            raise UnknownLoginResponseError()
         elif loginType == "verifyCode":
             LOGGER.debug("Received verifyCode response")
             raise CodeRequiredError()
@@ -267,7 +275,7 @@ class BambuCloud:
         else:
             LOGGER.debug("Unsupported login challenge")
             LOGGER.error("Authentication response not understood")
-            return ValueError(1)  # FIXME
+            raise UnknownLoginResponseError()
 
     def _get_new_code(self):
         if "@" in self._email:
@@ -291,7 +299,7 @@ class BambuCloud:
         self._post(BambuUrl.SMS_CODE, json=data)
         LOGGER.debug("Verification code requested successfully.")
 
-    def _get_authentication_token_with_verification_code(self, code) -> dict:
+    def _get_authentication_token_with_verification_code(self, code) -> str:
         LOGGER.debug("Attempting to connect with provided verification code.")
         data = {"account": self._email, "code": code}
 
@@ -302,20 +310,34 @@ class BambuCloud:
             LOGGER.debug("Authentication successful.")
         elif status_code == 400:
             LOGGER.debug("Verification code rejected")
-            if response.json()["code"] == 1:
+            try:
+                error_code = response.json().get("code")
+            except ValueError, AttributeError:
+                error_code = None
+            if error_code == 1:
                 # Code has expired. Request a new one.
                 self._get_new_code()
                 raise CodeExpiredError()
-            elif response.json()["code"] == 2:
+            elif error_code == 2:
                 # Code was incorrect. Let the user try again.
                 raise CodeIncorrectError()
             else:
                 LOGGER.error("Verification response not understood")
-                raise ValueError(response.json()["code"])
+                raise UnknownLoginResponseError()
+        else:
+            LOGGER.error("Verification response not understood")
+            raise UnknownLoginResponseError()
 
-        return response.json()["accessToken"]
+        try:
+            access_token = response.json().get("accessToken")
+        except ValueError, AttributeError:
+            access_token = None
+        if not isinstance(access_token, str) or not access_token:
+            LOGGER.error("Verification response not understood")
+            raise UnknownLoginResponseError()
+        return access_token
 
-    def _get_authentication_token_with_2fa_code(self, code: str) -> dict:
+    def _get_authentication_token_with_2fa_code(self, code: str) -> str:
         LOGGER.debug("Attempting to connect with provided 2FA code.")
 
         data = {"tfaKey": self._tfaKey, "tfaCode": code}
@@ -352,10 +374,16 @@ class BambuCloud:
         LOGGER.debug(f"Response: {response.status_code}")
         if response.status_code == 200:
             LOGGER.debug("Authentication successful.")
+        else:
+            LOGGER.error("Authentication response not understood")
+            raise UnknownLoginResponseError()
 
         cookies = response.cookies.get_dict()
         token_from_tfa = cookies.get("token")
         # LOGGER.debug(f"token_from_tfa: {token_from_tfa}")
+        if not isinstance(token_from_tfa, str) or not token_from_tfa:
+            LOGGER.error("Authentication response did not include a token")
+            raise UnknownLoginResponseError()
 
         return token_from_tfa
 

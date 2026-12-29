@@ -32,7 +32,7 @@ def listed(allow_reply: dict) -> list[str]:
             for path in (BUILT_IN, HISTORY, USB)
         ]
     )
-    return [file.path for file in cache._list_remote_models([source])]
+    return [file.path for file in cache._list_remote_models(source)]
 
 
 class InternalModelFilterTest(unittest.TestCase):

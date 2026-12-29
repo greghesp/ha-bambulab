@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 from zipfile import ZipFile
 
 import pytest
-from pybambu.media_sources import RemoteMediaFile
+from pybambu.media_sources import RemoteMediaFile, Tcp6000MediaSource
 from pybambu.model_cache import ModelCache
 from pybambu.models import PrintJob
 
@@ -28,7 +28,10 @@ def job(tmp_path):
     current._subtask_name = REPORTED
     current.gcode_file = "/data/Metadata/plate_2.gcode"
     current.plate_idx = 2
-    current.model_cache._remote_media_sources = MagicMock(return_value=[])
+    source = MagicMock()
+    source.name = "tcp6000"
+    client._device.supports_feature.return_value = False
+    current.model_cache._remote_media_source = MagicMock(return_value=source)
     current.model_cache._list_remote_models = MagicMock(return_value=[])
     current.model_cache._download_model_file_from_remote = MagicMock(return_value=None)
     current.model_cache.refresh_print_cache_async = MagicMock()
@@ -42,7 +45,14 @@ def refresh(job):
     return downloaded
 
 
-def cached(job, name="unrelated.3mf", plates=((2, 60, b"G1 X2"),), title=REPORTED):
+def cached(
+    job,
+    name="unrelated.3mf",
+    plates=((2, 60, b"G1 X2"),),
+    title=REPORTED,
+    filament="",
+    suffix="",
+):
     directory = Path(job._client.cache_path) / "prints/cache"
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / name
@@ -55,12 +65,13 @@ def cached(job, name="unrelated.3mf", plates=((2, 60, b"G1 X2"),), title=REPORTE
         for number, grams, program in plates:
             elements.append(
                 f'<plate><metadata key="index" value="{number}"/>'
-                f'<metadata key="weight" value="{grams}"/></plate>'
+                f'<metadata key="weight" value="{grams}"/>{filament}</plate>'
             )
             if program:
                 archive.writestr(f"Metadata/plate_{number}.gcode", program)
         archive.writestr(
-            "Metadata/slice_info.config", "<config>" + "".join(elements) + "</config>"
+            "Metadata/slice_info.config",
+            "<config>" + "".join(elements) + "</config>" + suffix,
         )
     job.model_cache._list_remote_models.return_value.append(
         RemoteMediaFile(
@@ -87,13 +98,11 @@ def test_first_download_resolves_stored_print(job):
     content = path.read_bytes()
     path.unlink()
 
-    def download(source, remote, index):
+    def download(source, remote, index, total):
         path.write_bytes(content)
         return str(path)
 
     cache = job.model_cache
-    cache._remote_media_sources.return_value = [MagicMock()]
-    cache._remote_media_sources.return_value[0].name = "tcp6000"
     cache._download_model_file_from_remote.side_effect = download
     assert refresh(job)
     assert job.print_weight == 60
@@ -196,7 +205,7 @@ def test_old_manifest_is_rebuilt_and_invalid_manifest_is_not_used(job):
     refresh(job)
     assert job.print_weight == 60
     manifest.write_text("broken")
-    assert job.model_cache._find_cached_model_by_title((path,)) is None
+    assert job.model_cache.match_stored_title() is None
 
 
 def test_refresh_from_previous_job_cannot_confirm_same_title_reprint(job):
@@ -219,13 +228,11 @@ def test_unrelated_download_does_not_confirm_older_cached_slice(job):
     fresh.unlink()
     cached(job, "missing.3mf", ((2, 100, b"G1 X1"),)).unlink()
 
-    def download(source, remote, index):
+    def download(source, remote, index, total):
         fresh.write_bytes(content)
         return str(fresh)
 
     cache = job.model_cache
-    cache._remote_media_sources.return_value = [MagicMock()]
-    cache._remote_media_sources.return_value[0].name = "tcp6000"
     cache._download_model_file_from_remote.side_effect = download
     assert refresh(job)
     assert not job.gcode_file_downloaded
@@ -259,20 +266,17 @@ def test_previous_listing_cannot_confirm_new_print_with_same_identity(job):
     assert job.print_weight == 60
 
 
-def test_failed_second_source_does_not_confirm_first_source(job):
+def test_failed_listing_cannot_reuse_previous_results(job):
     cached(job)
     cache = job.model_cache
-    first, second = MagicMock(), MagicMock()
-    first.name = "tcp6000"
-    first.list_files.return_value = cache._list_remote_models.return_value
-    second.name = "ftps"
-    second.list_files.side_effect = OSError("listing unavailable")
-    cache._remote_media_sources.return_value = [first, second]
+    source = cache._remote_media_source.return_value
+    source.list_files.return_value = cache._list_remote_models.return_value
     del cache._list_remote_models
+    job.refresh_print_cache()
+    source.list_files.side_effect = OSError("listing unavailable")
     refresh(job)
     assert not job.print_weight
-    second.list_files.return_value = []
-    second.list_files.side_effect = None
+    source.list_files.side_effect = None
     refresh(job)
     assert job.print_weight == 60
 
@@ -287,9 +291,9 @@ def test_continuous_population_matches_only_after_last_pass(job):
     cache._list_remote_models.return_value.reverse()
     source = MagicMock()
     source.name = "tcp6000"
-    cache._remote_media_sources.return_value = [source]
+    cache._remote_media_source.return_value = source
 
-    def download(source, remote, index):
+    def download(source, remote, index, total):
         target = active.parent / remote.name
         target.write_bytes(data[remote.name])
         return str(target)
@@ -313,7 +317,7 @@ def test_deleted_revision_cannot_confirm_an_older_title_match(job):
     cache = job.model_cache
     source = MagicMock()
     source.name = "tcp6000"
-    cache._remote_media_sources.return_value = [source]
+    cache._remote_media_source.return_value = source
     _, ok = cache.delete_cached_file(str(revision.relative_to(job._client.cache_path)))
     assert ok
     assert not refresh(job)
@@ -331,7 +335,7 @@ def history_listing(job, allowed):
     source = MagicMock()
     source.name = "tcp6000"
     source.allow_internal_model_download = allowed
-    cache._remote_media_sources.return_value = [source]
+    cache._remote_media_source.return_value = source
     directories = ("/userdata/model/history/", "/media/usb0/", "/userdata/model/bbl/")
     cache._collect_remote_files = MagicMock(
         return_value=[
@@ -376,4 +380,131 @@ def test_refused_history_cannot_confirm_cached_usb_title(job):
     job.model_cache._download_model_file_from_remote.assert_called_once()
     assert not job.model_cache.model_refresh_needed
     assert not job._task_match_done
+    assert not job.print_weight
+
+
+def test_ignore_formatting_and_other_plates(job):
+    cached(job)
+    cached(job, "copy.3mf", ((1, 90, b"G1 X3"), (2, "60.00", b"G1 X2")), suffix="\n")
+    refresh(job)
+    assert job.print_weight == 60
+
+
+def test_different_filament_split_with_same_total_is_ambiguous(job):
+    def split(a, b):
+        return (
+            f'<filament id="1" used_g="{a}" used_m="2"/>'
+            f'<filament id="2" used_g="{b}" used_m="3"/>'
+        )
+
+    cached(job, filament=split(10, 50))
+    cached(job, "copy.3mf", filament=split(50, 10))
+    refresh(job)
+    assert not job._task_match_done
+    assert not job.print_weight
+
+
+def staged(job, checksum=b"1" * 32, download_gcode=False, missing_model=False):
+    """Serve only SUB_FILE metadata. The archive download returns no file."""
+    cache = job.model_cache
+    job._client.settings["download_gcode"] = download_gcode
+    job._client._device.supports_feature.return_value = True
+    source = MagicMock(spec=Tcp6000MediaSource)
+    source.name = "tcp6000"
+    cache._remote_media_source.return_value = source
+    archive = cached(job, "waiting.3mf")
+    remote = cache._list_remote_models.return_value[-1]
+    with ZipFile(archive) as z:
+        entries = {
+            name.lower(): z.read(name)
+            for name in ("3D/3dmodel.model", "Metadata/slice_info.config")
+        }
+    content = archive.read_bytes()
+    archive.unlink()
+    if missing_model:
+        del entries["3d/3dmodel.model"]
+    source.fetch_metadata_entries.side_effect = [
+        (entries, 1),
+        (
+            {"metadata/plate_2.gcode.md5": checksum}
+            if checksum
+            else {"metadata/plate_2.json": b"{}"},
+            1,
+        ),
+    ]
+    return cache._model_cache_paths(remote)[0], content
+
+
+def test_metadata_only_title_and_history_before_download(job):
+    path, _ = staged(job)
+    assert not refresh(job)
+    assert not path.exists()
+    assert path in job.model_cache.list_cached_files("prints")
+    manifest = json.loads(ModelCache._model_assets_path(path).read_text())
+    assert manifest["title"] == TITLE
+    assert manifest["remote_path"] == "/waiting.3mf"
+    assert job.print_weight == 60
+    assert not job.gcode_file_downloaded
+    assert not path.with_suffix(".gcode").exists()
+
+
+@pytest.mark.parametrize("checksum", [None, b"broken"])
+def test_incomplete_metadata_cannot_confirm_a_cached_copy(job, checksum):
+    cached(job)
+    staged(job, checksum)
+    refresh(job)
+    assert not job.print_weight
+
+
+def test_requested_gcode_waits_for_archive(job):
+    path, content = staged(job, download_gcode=True)
+    refresh(job)
+    assert not job.gcode_file_downloaded
+    assert not job._task_match_done
+    path.write_bytes(content)
+    refresh(job)
+    assert job.print_weight == 60
+    assert job.gcode_file_downloaded == path.with_suffix(".gcode").name
+
+
+@pytest.mark.parametrize("change", ["remote_path", "model_size", "removed", "deleted"])
+def test_pending_title_requires_current_path_size_and_slice(job, change):
+    path, _ = staged(job)
+    job.refresh_print_cache()
+    manifest = ModelCache._model_assets_path(path)
+    if change == "removed":
+        path.with_suffix(".slice_info.config").unlink()
+    elif change == "deleted":
+        job.model_cache._cache_deleted_sentinel(path).touch()
+    else:
+        data = json.loads(manifest.read_text())
+        data[change] = "/other.3mf" if change == "remote_path" else 1
+        manifest.write_text(json.dumps(data))
+    assert job.model_cache.match_stored_title() is None
+
+
+@pytest.mark.parametrize("same_program", [True, False])
+def test_compare_full_and_pending_copies(job, same_program):
+    path = cached(job)
+    with ZipFile(path, "a") as z:
+        z.writestr("Metadata/plate_2.gcode.md5", b"1" * 32)
+    files = job.model_cache._list_remote_models.return_value
+    files[0] = replace(files[0], size=path.stat().st_size)
+    staged(job, b"1" * 32 if same_program else b"2" * 32, download_gcode=True)
+    refresh(job)
+    assert job.print_weight == (60 if same_program else 0)
+    assert bool(job.gcode_file_downloaded) == same_program
+
+
+def test_missing_project_member_does_not_confirm_an_older_copy(job):
+    cached(job)
+    staged(job, missing_model=True)
+    refresh(job)
+    assert not job.print_weight
+
+
+def test_matching_checksum_sidecars_cannot_override_different_programs(job):
+    for path in (cached(job), cached(job, "copy.3mf", ((2, 60, b"G1 X3"),))):
+        path.with_suffix(".plate.2.gcode.md5").write_bytes(b"1" * 32)
+    refresh(job)
     assert not job.print_weight

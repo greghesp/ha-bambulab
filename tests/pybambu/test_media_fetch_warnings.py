@@ -42,17 +42,14 @@ class TestCollectRemoteFilesWarnings(unittest.TestCase):
         self.client = MagicMock()
         self.print_job = PrintJob(self.client)
 
-    def test_warns_when_every_source_fails(self):
-        sources = [
-            _source(
-                "ftps", error=ConnectionRefusedError("[Errno 111] Connection refused")
-            ),
-            _source("tcp6000", error=TimeoutError("timed out")),
-        ]
+    def test_warns_when_the_listing_fails(self):
+        source = _source(
+            "ftps", error=ConnectionRefusedError("[Errno 111] Connection refused")
+        )
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
             files = self.print_job.model_cache._collect_remote_files(
-                sources, media_type="timelapse", extensions=[".mp4"]
+                source, media_type="timelapse", extensions=[".mp4"]
             )
 
         self.assertEqual(files, [])
@@ -61,10 +58,9 @@ class TestCollectRemoteFilesWarnings(unittest.TestCase):
         message = warnings[0].getMessage()
         self.assertIn("timelapse", message)
         self.assertIn("Connection refused", message)
-        self.assertIn("timed out", message)
 
     def test_warns_only_once_until_a_listing_succeeds(self):
-        failing = [_source("ftps", error=OSError("No route to host"))]
+        failing = _source("ftps", error=OSError("No route to host"))
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
             self.print_job.model_cache._collect_remote_files(
@@ -77,7 +73,7 @@ class TestCollectRemoteFilesWarnings(unittest.TestCase):
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
             self.print_job.model_cache._collect_remote_files(
-                [_source("ftps")], media_type="model", extensions=[".3mf"]
+                _source("ftps"), media_type="model", extensions=[".3mf"]
             )
         self.assertTrue(
             any(
@@ -92,25 +88,6 @@ class TestCollectRemoteFilesWarnings(unittest.TestCase):
             )
         self.assertEqual(len(_warnings(logs)), 1)
 
-    def test_no_warning_when_one_source_works(self):
-        sources = [
-            _source("tcp6000", error=TimeoutError("timed out")),
-            _source("ftps"),
-        ]
-
-        with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            self.print_job.model_cache._collect_remote_files(
-                sources, media_type="model", extensions=[".3mf"]
-            )
-
-        self.assertEqual(_warnings(logs), [])
-
-    def test_no_warning_without_sources(self):
-        with self.assertNoLogs(LOGGER_NAME, level="WARNING"):
-            self.print_job.model_cache._collect_remote_files(
-                [], media_type="model", extensions=[".3mf"]
-            )
-
 
 class TestTimelapseDownloadWarning(unittest.TestCase):
     def setUp(self):
@@ -121,10 +98,10 @@ class TestTimelapseDownloadWarning(unittest.TestCase):
         self.client._timelapse_cache_count = -1
         self.print_job = PrintJob(self.client)
 
-        self.print_job.model_cache._remote_media_sources = MagicMock(
-            return_value=[_source("ftps")]
+        self.print_job.model_cache._remote_media_source = MagicMock(
+            return_value=_source("ftps")
         )
-        self.print_job.model_cache._close_remote_media_sources = MagicMock()
+        self.print_job.model_cache._close_remote_media_source = MagicMock()
         self.print_job.model_cache._remote_file_is_stable = MagicMock(return_value=True)
         self.print_job.model_cache._collect_remote_files = MagicMock(
             return_value=[_remote_file()]
