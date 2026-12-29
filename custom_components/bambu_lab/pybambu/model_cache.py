@@ -943,6 +943,8 @@ class ModelCache:
             model_path = manifest_path.with_name(
                 manifest_path.name[:-suffix_len] + ".3mf"
             )
+            if model_path.is_file():
+                continue  # landed: the file itself is the entry
             size = self._manifest_model_size(model_path)
             if size > 0:
                 entries.append((manifest_path, model_path, size))

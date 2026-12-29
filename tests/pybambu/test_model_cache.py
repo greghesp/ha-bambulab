@@ -823,6 +823,51 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             (model_path.parent / "2147-Cube.gcode.cut_information.xml").exists()
         )
 
+    def test_prune_keeps_downloaded_files_that_have_a_manifest(self):
+        """A landed 3mf with a manifest is one entry, not two. Counting its manifest
+        as a sidecar-only entry too made the count limit delete landed files the
+        limit had room for."""
+        # Six downloads and a limit of ten: with the manifests double-counted as
+        # sidecar-only entries the limit is hit at four, and the newest four
+        # land as if there were twelve.
+        models = [self.touch_cached_model(f"model_{i}.3mf") for i in range(6)]
+        for model_path in models:
+            (model_path.parent / f"{model_path.stem}.manifest").write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "model_size": 100,
+                        "remote_path": f"/{model_path.stem}.3mf",
+                    }
+                )
+            )
+
+        self.client._print_cache_count = 10
+        self.cache.prune_print_history_files()
+
+        for model_path in models:
+            self.assertTrue(model_path.exists(), model_path)
+
+    def test_prune_still_deletes_a_genuinely_pending_entry_beyond_the_limit(self):
+        """The count limit counts a sidecar-only entry like any cached file: one
+        beyond the limit is deleted, manifest and sidecars and all."""
+        self.touch_cached_model("kept.3mf")
+        pending = self.cache_path / "prints" / "cache" / "9000-pending.3mf"
+        (pending.parent / "9000-pending.manifest").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "model_size": 9000,
+                    "remote_path": "/pending.3mf",
+                }
+            )
+        )
+
+        self.cache._prune_print_history(keep=1)
+
+        self.assertFalse(pending.exists())
+        self.assertFalse((pending.parent / "9000-pending.manifest").exists())
+
     def _write_cached_3mf(self, filename):
         """A cached 3mf with a slice info, a cover and a gcode entry, as the printer writes it."""
         from io import BytesIO
