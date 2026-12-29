@@ -1208,7 +1208,20 @@ class BambuClient:
                     self.client = None
 
         def try_on_message(client, userdata, message):
-            json_data = safe_json_loads(message.payload)
+            try:
+                json_data = safe_json_loads(message.payload)
+            except Exception as e:
+                # A malformed payload must not escape the paho callback during the
+                # connection test; drop it the same way on_message does.
+                LOGGER.error("An exception occurred processing a message:", exc_info=e)
+                LOGGER.debug(message.payload)
+                return
+            if not isinstance(json_data, dict):
+                LOGGER.error(
+                    "An exception occurred processing a message: payload was not a JSON object"
+                )
+                LOGGER.debug(message.payload)
+                return
 
             # X1 mqtt payload is inconsistent. Adjust it for consistent logging.
             clean_msg = re.sub(r"\\n *", "", str(message.payload))
@@ -1218,17 +1231,18 @@ class BambuClient:
             clean_msg = re.sub(r"False", "false", str(clean_msg))
 
             LOGGER.debug(f"try_on_message: Got '{clean_msg}'")
-            if (
-                json_data.get("info")
-                and json_data.get("info").get("command") == "get_version"
-            ):
+            info = json_data.get("info")
+            if isinstance(info, dict) and info.get("command") == "get_version":
                 LOGGER.debug("Got Version Command Data")
-                self._device.info_update(data=json_data.get("info"))
+                self._device.info_update(data=info)
                 self.received_info = True
-            if (json_data.get("print", {}).get("command", "") == "push_status") and (
-                json_data.get("print", {}).get("msg", 0) == 0
+            print_data = json_data.get("print")
+            if (
+                isinstance(print_data, dict)
+                and print_data.get("command", "") == "push_status"
+                and print_data.get("msg", 0) == 0
             ):
-                self._device.print_update(data=json_data.get("print"))
+                self._device.print_update(data=print_data)
                 self.received_push = True
             # Observe system command is not needed here because it is not an initial message.
 
