@@ -208,6 +208,8 @@ class TestTimelapseSentinelSuppression(unittest.TestCase):
         self.cache._collect_remote_files = MagicMock(
             return_value=[deleted_remote, other_remote]
         )
+        sweep = MagicMock(wraps=self.cache._sweep_delete_sentinels)
+        self.cache._sweep_delete_sentinels = sweep
 
         found_new = self.cache._async_download_timelapse()
 
@@ -222,7 +224,7 @@ class TestTimelapseSentinelSuppression(unittest.TestCase):
         self.assertTrue(self.cache._timelapse_cache_path(other_remote).exists())
         self.assertTrue(found_new)
         # The pass ran against the stale-marker sweep, not around it.
-        self.cache._sweep_delete_sentinels.assert_called_once()
+        sweep.assert_called_once()
 
     def test_sentinel_is_swept_once_primary_is_back(self):
         remote = self._remote("back.mp4")
