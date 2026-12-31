@@ -3848,8 +3848,11 @@ class PrintJob:
                 Path(self._client.cache_path) / "prints" / relative_path
             )
             this_printer_cache_file_path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(local_path, this_printer_cache_file_path)
-            LOGGER.debug(f"Copied file to local cache: {this_printer_cache_file_path}")
+            if Path(local_path).resolve() != this_printer_cache_file_path.resolve():
+                shutil.copy2(local_path, this_printer_cache_file_path)
+                LOGGER.debug(
+                    f"Copied file to local cache: {this_printer_cache_file_path}"
+                )
         except Exception as e:
             LOGGER.error(f"Failed to copy file to local cache: {e}")
 
