@@ -93,7 +93,8 @@ class DownloadModelToCacheTest(unittest.TestCase):
         self.assertEqual(manifest["state"], "full")
         self.assertAlmostEqual(manifest["effective_time"], time.time(), delta=2)
         self.assertNotIn("deleted", manifest)
-        self.client.callback.assert_any_call("cache_new_file")
+        # A landed file updates the cache silently; nothing announces it.
+        self.client.callback.assert_not_called()
         self.cache.prune_print_history_files.assert_not_called()
 
     def test_lifts_a_deleted_stand_in(self):
@@ -179,7 +180,8 @@ class DownloadModelToCacheTest(unittest.TestCase):
         # The metadata pass ran, but the entry is not made newer for cache
         # aging - an on-demand metadata fetch changes nothing about it.
         self.assertNotIn("effective_time", manifest)
-        self.client.callback.assert_any_call("cache_new_file")
+        # Nothing announces the landed metadata; the cache updates silently.
+        self.client.callback.assert_not_called()
 
     def test_metadata_only_reports_a_pass_that_landed_nothing(self):
         remote = make_model("job.3mf")

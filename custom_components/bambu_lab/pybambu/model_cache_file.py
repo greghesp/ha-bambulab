@@ -67,31 +67,13 @@ CACHE_STATES = (
 # is written by copying plate 1's cover out of the archive, not extracted
 # from an entry itself.
 MODEL_CACHE_SIDECARS = [
-    # The plate image family: the plate image itself, a small preview, a
-    # no-light render, the plate top render, the plate metadata, the gcode
-    # checksum and the pick image. Every sliced plate has its own.
     ("{name}.plate.{plates}.png", "Metadata/plate_{plates}.png"),
-    ("{name}.plate_small.{plates}.png", "Metadata/plate_{plates}_small.png"),
-    (
-        "{name}.plate_no_light.{plates}.png",
-        "Metadata/plate_no_light_{plates}.png",
-    ),
-    ("{name}.top.{plates}.png", "Metadata/top_{plates}.png"),
     ("{name}.plate.{plates}.json", "Metadata/plate_{plates}.json"),
     ("{name}.pick.{plates}.png", "Metadata/pick_{plates}.png"),
     ("{name}.plate.{plates}.gcode.md5", "Metadata/plate_{plates}.gcode.md5"),
-    # The plate-independent cover image, copied from the archive's
-    # plate_1.png once the plate-keyed sidecars are written.
-    ("{name}.png", ""),
-    # The fixed-name Metadata/ entries.
     ("{name}.project_settings.config", "Metadata/project_settings.config"),
-    ("{name}.model_settings.config", "Metadata/model_settings.config"),
-    ("{name}.filament_sequence.json", "Metadata/filament_sequence.json"),
-    ("{name}.cut_information.xml", "Metadata/cut_information.xml"),
     ("{name}.slice_info.config", "Metadata/slice_info.config"),
     ("{name}.3dmodel.model", "3D/3dmodel.model"),
-    # The extraction's own record, written after the sidecars land.
-    ("{name}" + MODEL_CACHE_ASSETS_SUFFIX, ""),
 ]
 
 

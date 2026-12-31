@@ -10,7 +10,7 @@ pytest.importorskip("homeassistant")
 
 from custom_components.bambu_lab import (
     EnsureCacheFileAPIView,
-    _resolve_cached_print_upload_paths,
+    _resolve_cached_print_upload_path,
 )
 from custom_components.bambu_lab.const import DOMAIN
 
@@ -21,11 +21,11 @@ def test_resolves_cache_paths_within_shared_root(tmp_path):
     cached_file.parent.mkdir(parents=True)
     cached_file.write_bytes(b"mock 3mf")
 
-    resolved = _resolve_cached_print_upload_paths(
+    resolved = _resolve_cached_print_upload_path(
         cache_root, "OTHER-SERIAL/prints/cache/job.3mf"
     )
 
-    assert resolved == (cached_file.resolve(), "/cache/job.3mf")
+    assert resolved == cached_file.resolve()
 
 
 @pytest.mark.parametrize(
@@ -40,7 +40,7 @@ def test_resolves_cache_paths_within_shared_root(tmp_path):
     ),
 )
 def test_rejects_unsafe_cache_paths(tmp_path, cache_path):
-    assert _resolve_cached_print_upload_paths(tmp_path, cache_path) is None
+    assert _resolve_cached_print_upload_path(tmp_path, cache_path) is None
 
 
 def test_rejects_symlink_that_resolves_outside_cache(tmp_path):
@@ -52,7 +52,7 @@ def test_rejects_symlink_that_resolves_outside_cache(tmp_path):
     (printer_prints / "job.3mf").symlink_to(outside_file)
 
     assert (
-        _resolve_cached_print_upload_paths(cache_root, "SERIAL/prints/job.3mf") is None
+        _resolve_cached_print_upload_path(cache_root, "SERIAL/prints/job.3mf") is None
     )
 
 
@@ -70,6 +70,7 @@ def test_api_rejects_traversal_before_ftp_access(tmp_path):
             return_value={
                 "serial": "SERIAL",
                 "cache_path": "SERIAL/prints/../../../../config/secrets.yaml.3mf",
+                "remote_path": "/cache/job.3mf",
                 "expected_size": 1,
             }
         )
