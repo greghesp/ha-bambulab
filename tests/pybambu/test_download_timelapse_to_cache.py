@@ -76,8 +76,9 @@ class DownloadTimelapseToCacheTest(unittest.TestCase):
         self.cache._download_timelapse_thumbnail.assert_called_once()
         self.cache._download_remote_file_atomic.assert_not_called()
         entry = CachedTimelapseFile(Path(result))
+        # A thumbnail-only fetch is not made newer for cache aging.
         manifest = json.loads(entry.manifest_path.read_text())
-        self.assertAlmostEqual(manifest["effective_time"], time.time(), delta=2)
+        self.assertNotIn("effective_time", manifest)
 
 
 if __name__ == "__main__":

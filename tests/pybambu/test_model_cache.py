@@ -1530,18 +1530,22 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         lands under the entry's own name."""
         remote = make_model("model.3mf", size=4096)
         reply = self.probe_reply(["1"])
-        reply["3d/3dmodel.model"] = b"<model><metadata name=\"Title\">T</metadata></model>"
+        reply["3d/3dmodel.model"] = (
+            b'<model><metadata name="Title">T</metadata></model>'
+        )
         self.tcp_source.fetch_metadata_entries.side_effect = [(reply, 1), ({}, 1)]
 
         self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
 
-        members, _known = self.tcp_source.fetch_metadata_entries.call_args_list[0].args[1:3]
+        members, _known = self.tcp_source.fetch_metadata_entries.call_args_list[0].args[
+            1:3
+        ]
         self.assertIn("3D/3dmodel.model", members)
         self.assertIn("3d/3dmodel.model", _known)
         cache_dir = self.cache_path / "prints" / "cache"
         self.assertEqual(
             (cache_dir / "4096-model.3dmodel.model").read_bytes(),
-            b"<model><metadata name=\"Title\">T</metadata></model>",
+            b'<model><metadata name="Title">T</metadata></model>',
         )
 
     def test_metadata_files_share_the_remote_modification_time(self):

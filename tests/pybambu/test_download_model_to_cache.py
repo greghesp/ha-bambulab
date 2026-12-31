@@ -176,8 +176,9 @@ class DownloadModelToCacheTest(unittest.TestCase):
         self.cache._tcp6000_metadata_pass.assert_called_once()
         self.cache._download_model_file_from_remote.assert_not_called()
         manifest = json.loads(entry.manifest_path.read_text())
-        self.assertEqual(manifest["state"], "full")
-        self.assertAlmostEqual(manifest["effective_time"], time.time(), delta=2)
+        # The metadata pass ran, but the entry is not made newer for cache
+        # aging - an on-demand metadata fetch changes nothing about it.
+        self.assertNotIn("effective_time", manifest)
         self.client.callback.assert_any_call("cache_new_file")
 
     def test_metadata_only_reports_a_pass_that_landed_nothing(self):
