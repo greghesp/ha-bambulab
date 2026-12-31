@@ -10,6 +10,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+def _section(value) -> dict:
+    """An object section of a response, or an empty one for any other shape."""
+    return value if isinstance(value, dict) else {}
+
+
 def as_int(value) -> int | None:
     """Coerce an API value to int, treating anything unexpected as missing."""
     if isinstance(value, bool) or value is None:
@@ -144,14 +149,14 @@ class MakerWorldProfile:
         account holder's legal name. It is read past on purpose: a name has no
         business in an entity state, an attribute, or the diagnostics download
         a user later attaches to an issue."""
-        counts = data.get("MWCount") or {}
-        personal = data.get("personal") or {}
-        user_level = personal.get("userLevel") or {}
-        points = points or {}
-        boosts = boosts or {}
-        cash = cash or {}
-        wallet = wallet or {}
-        income = income or {}
+        counts = _section(data.get("MWCount"))
+        personal = _section(data.get("personal"))
+        user_level = _section(personal.get("userLevel"))
+        points = _section(points)
+        boosts = _section(boosts)
+        cash = _section(cash)
+        wallet = _section(wallet)
+        income = _section(income)
         return cls(
             uid=as_int(data.get("uid")),
             name=data.get("name") or "",
