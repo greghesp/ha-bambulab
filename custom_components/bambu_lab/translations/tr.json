@@ -104,10 +104,9 @@
           "skip_local_mqtt": "Yerel MQTT bağlantı testini atla (önerilmez):",
           "host": "Yazıcının yerel IP adresi:",
           "access_code": "Erişim kodu:",
-          "print_cache_count": "Home Assistant'ta önbelleğe alınacak model sayısı (sınırsız için -1, önbelleğe almayı kapatmak için 0):",
-          "print_cache_max_mb": "Önbelleğe alınan modellerin azami toplam boyutu (MB, boyut sınırı olmaması için 0):",
-          "timelapse_cache_count": "Home Assistant'ta önbelleğe alınacak hızlandırılmış çekim videosu sayısı (sınırsız için -1):",
-          "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):"
+          "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):",
+          "enable_model_cache": "Yazdırma geçmişi ve yeniden yazdırma için model meta verilerini önbelleğe alın (yazıcı izin verdiğinde):",
+          "enable_timelapse_cache": "Zaman atlamalı küçük resimleri önbelleğe alın:"
         },
         "sections": {
           "advanced": {
@@ -128,10 +127,9 @@
           "serial": "Seri numarası:",
           "host": "Yazıcının yerel IP adresi:",
           "access_code": "Erişim kodu:",
-          "print_cache_count": "Home Assistant'ta önbelleğe alınacak model sayısı (sınırsız için -1, önbelleğe almayı kapatmak için 0):",
-          "print_cache_max_mb": "Önbelleğe alınan modellerin azami toplam boyutu (MB, boyut sınırı olmaması için 0):",
-          "timelapse_cache_count": "Home Assistant'ta önbelleğe alınacak hızlandırılmış çekim videosu sayısı (sınırsız için -1):",
-          "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):"
+          "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):",
+          "enable_model_cache": "Yazdırma geçmişi ve yeniden yazdırma için model meta verilerini önbelleğe alın (yazıcı izin verdiğinde):",
+          "enable_timelapse_cache": "Zaman atlamalı küçük resimleri önbelleğe alın:"
         },
         "sections": {
           "advanced": {
@@ -241,10 +239,9 @@
           "access_code": "Erişim kodu:",
           "local_mqtt": "Doğrudan yazıcının MQTT hizmetine bağlan:",
           "skip_local_mqtt": "Yerel MQTT bağlantı testini atla (önerilmez):",
-          "print_cache_count": "Home Assistant'ta önbelleğe alınacak model sayısı (sınırsız için -1, önbelleğe almayı kapatmak için 0):",
-          "print_cache_max_mb": "Önbelleğe alınan modellerin azami toplam boyutu (MB, boyut sınırı olmaması için 0):",
-          "timelapse_cache_count": "Home Assistant'ta önbelleğe alınacak hızlandırılmış çekim videosu sayısı (sınırsız için -1):",
-          "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):"
+          "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):",
+          "enable_model_cache": "Yazdırma geçmişi ve yeniden yazdırma için model meta verilerini önbelleğe alın (yazıcı izin verdiğinde):",
+          "enable_timelapse_cache": "Zaman atlamalı küçük resimleri önbelleğe alın:"
         },
         "sections": {
           "advanced": {
@@ -264,10 +261,9 @@
         "data": {
           "host": "Yazıcının yerel IP adresi:",
           "access_code": "Erişim kodu:",
-          "print_cache_count": "Home Assistant'ta önbelleğe alınacak model sayısı (sınırsız için -1, önbelleğe almayı kapatmak için 0):",
-          "print_cache_max_mb": "Önbelleğe alınan modellerin azami toplam boyutu (MB, boyut sınırı olmaması için 0):",
-          "timelapse_cache_count": "Home Assistant'ta önbelleğe alınacak hızlandırılmış çekim videosu sayısı (sınırsız için -1):",
-          "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):"
+          "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):",
+          "enable_model_cache": "Yazdırma geçmişi ve yeniden yazdırma için model meta verilerini önbelleğe alın (yazıcı izin verdiğinde):",
+          "enable_timelapse_cache": "Zaman atlamalı küçük resimleri önbelleğe alın:"
         },
         "sections": {
           "advanced": {

@@ -2442,28 +2442,12 @@ class PrintJob:
         LOGGER.debug(f"Found latest file {latest_path} with timestamp {timestamp}")
         return latest_path
 
-    # The cache machinery lives in ModelCache; these keep the public surface the
-    # integration calls (prune/clear from BambuClient and the coordinator).
-    async def async_prune_print_history_files(self):
-        loop = asyncio.get_event_loop()
-        await loop.run_in_executor(None, self.prune_print_history_files)
-
-    def prune_print_history_files(self):
-        self.model_cache.prune_print_history_files()
-
-    async def async_prune_timelapse_files(self):
-        loop = asyncio.get_event_loop()
-        await loop.run_in_executor(None, self.prune_timelapse_files)
-
-    def prune_timelapse_files(self):
-        self.model_cache.prune_timelapse_files()
-
     async def async_clear_print_history_files(self):
         loop = asyncio.get_event_loop()
         await loop.run_in_executor(None, self.clear_print_history_files)
 
     def clear_print_history_files(self):
-        """Delete every cached print model and its extracted sidecars, ignoring print_cache_count."""
+        """Delete every cached print model and its extracted sidecars."""
         self.model_cache.clear_print_history_files()
 
     async def async_clear_timelapse_files(self):
@@ -2471,7 +2455,7 @@ class PrintJob:
         await loop.run_in_executor(None, self.clear_timelapse_files)
 
     def clear_timelapse_files(self):
-        """Delete every cached timelapse video and thumbnail, ignoring timelapse_cache_count."""
+        """Delete every cached timelapse video and thumbnail."""
         self.model_cache.clear_timelapse_files()
 
     async def async_delete_cached_file(self, relative_path: str) -> tuple[int, bool]:
@@ -2519,8 +2503,6 @@ class PrintJob:
         the single media slot; this is then a no-op and the refresh-completed
         callbacks pick the timelapse up once that download ends."""
         if self._client._test_mode:
-            return
-        if not self.model_cache._timelapse_cache_short():
             return
         self.model_cache.download_timelapse_async()
 

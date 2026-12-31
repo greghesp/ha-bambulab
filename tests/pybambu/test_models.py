@@ -322,7 +322,6 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._subtask_name = "Current print"
         self.print_job.plate_idx = 2
         self.print_job.ams_mapping = []
-        self.print_job.prune_print_history_files = MagicMock()
         self.client.settings["download_gcode"] = True
 
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -445,7 +444,6 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._subtask_name = "Current print"
         self.print_job.plate_idx = 1
         self.print_job.ams_mapping = []
-        self.print_job.prune_print_history_files = MagicMock()
 
         with tempfile.TemporaryDirectory() as temp_dir:
             model_path = os.path.join(temp_dir, "current.3mf")
@@ -477,7 +475,6 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._subtask_name = "Current print"
         self.print_job.plate_idx = 1
         self.print_job.ams_mapping = []
-        self.print_job.prune_print_history_files = MagicMock()
 
         # identify_id 1 is drawn as the colour (r=1, g=0, b=0); identify_id 2 is hidden.
         pick = Image.new("RGBA", (2, 1), (0, 0, 0, 0))
@@ -526,7 +523,6 @@ class TestPrintJob(unittest.TestCase):
         self.print_job.gcode_file = ""
         self.print_job.plate_idx = plate_idx
         self.print_job.ams_mapping = [2]
-        self.print_job.prune_print_history_files = MagicMock()
         self.client.settings["download_gcode"] = True
 
         cache_dir = Path(self.client.cache_path) / "prints"
@@ -682,51 +678,6 @@ class TestPrintJob(unittest.TestCase):
         self.client._device.pick_image.set_image.assert_called_with(pick_bytes)
         self.assertEqual(self.print_job.get_printable_objects, {"1": "Cube"})
 
-    def test_prune_cleans_stale_part_files_even_when_pruning_disabled(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            stale_part = Path(temp_dir) / "stale.3mf.part"
-            recent_part = Path(temp_dir) / "recent.3mf.part"
-            stale_part.write_bytes(b"partial")
-            recent_part.write_bytes(b"partial")
-            old_time = time.time() - (25 * 60 * 60)
-            os.utime(stale_part, (old_time, old_time))
-
-            self.print_job.model_cache._prune_old_files(temp_dir, [".3mf"], keep=-1)
-
-            self.assertFalse(stale_part.exists())
-            self.assertTrue(recent_part.exists())
-
-    def test_prune_deletes_sidecars_matching_the_primed_base_name(self):
-        """A pruned model takes every file sharing its base name, including a
-        name-only sibling with no known sidecar suffix."""
-        with tempfile.TemporaryDirectory() as temp_dir:
-            old_model = Path(temp_dir) / "old.3mf"
-            new_model = Path(temp_dir) / "new.3mf"
-            old_model.write_bytes(b"old")
-            new_model.write_bytes(b"new")
-            sidecars = [
-                Path(temp_dir) / "old.jpg",
-                Path(temp_dir) / "old.jpeg",
-                Path(temp_dir) / "old.png",
-                Path(temp_dir) / "old.slice_info.config",
-                Path(temp_dir) / "old.gcode",
-                Path(temp_dir) / "old.plate.1.png",
-            ]
-            for sidecar in sidecars:
-                sidecar.write_bytes(b"sidecar")
-
-            old_time = time.time() - 60
-            new_time = time.time()
-            os.utime(old_model, (old_time, old_time))
-            os.utime(new_model, (new_time, new_time))
-
-            self.print_job.model_cache._prune_old_files(temp_dir, [".3mf"], keep=1)
-
-            self.assertFalse(old_model.exists())
-            for sidecar in sidecars:
-                self.assertFalse(sidecar.exists())
-            self.assertTrue(new_model.exists())
-
     def _make_cached_model(
         self, directory, name, model_bytes, gcode_bytes, age_seconds
     ):
@@ -739,90 +690,10 @@ class TestPrintJob(unittest.TestCase):
         os.utime(model, (mtime, mtime))
         return model, gcode
 
-    def test_prune_enforces_size_limit_including_sidecars(self):
-        """Old models are pruned once the total size, counting sidecars, passes max_bytes."""
-        with tempfile.TemporaryDirectory() as temp_dir:
-            newest = self._make_cached_model(temp_dir, "newest", 300, 300, 10)
-            middle = self._make_cached_model(temp_dir, "middle", 300, 300, 20)
-            oldest = self._make_cached_model(temp_dir, "oldest", 300, 300, 30)
-
-            self.print_job.model_cache._prune_old_files(
-                temp_dir,
-                [".3mf"],
-                keep=100,
-                max_bytes=1500,
-            )
-
-            for path in newest + middle:
-                self.assertTrue(path.exists(), path)
-            for path in oldest:
-                self.assertFalse(path.exists(), path)
-
-    def test_prune_size_limit_reverts_an_oversized_newest_model_to_placeholder(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            newest = self._make_cached_model(temp_dir, "newest", 2000, 2000, 10)
-            older = self._make_cached_model(temp_dir, "older", 10, 10, 20)
-
-            self.print_job.model_cache._prune_old_files(
-                temp_dir,
-                [".3mf"],
-                keep=100,
-                max_bytes=1000,
-            )
-
-            for path in newest:
-                self.assertFalse(path.exists(), path)
-            for path in older:
-                self.assertTrue(path.exists(), path)
-
-    def test_prune_size_limit_applies_when_count_is_unlimited(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            newest = self._make_cached_model(temp_dir, "newest", 600, 0, 10)
-            oldest = self._make_cached_model(temp_dir, "oldest", 600, 0, 20)
-
-            self.print_job.model_cache._prune_old_files(
-                temp_dir, [".3mf"], keep=-1, max_bytes=1000
-            )
-
-            self.assertTrue(newest[0].exists())
-            self.assertFalse(oldest[0].exists())
-
-    def test_prune_without_size_limit_is_count_only(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            models = [
-                self._make_cached_model(temp_dir, f"m{i}", 5000, 5000, 10 * (i + 1))
-                for i in range(3)
-            ]
-
-            self.print_job.model_cache._prune_old_files(temp_dir, [".3mf"], keep=2)
-
-            for model, gcode in models[:2]:
-                self.assertTrue(model.exists())
-                self.assertTrue(gcode.exists())
-            self.assertFalse(models[2][0].exists())
-            self.assertFalse(models[2][1].exists())
-
-    def test_prune_print_history_files_uses_client_size_limit(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            self.client.cache_path = temp_dir
-            self.client._test_mode = False
-            self.client._print_cache_count = 100
-            self.client._print_cache_max_mb = 1
-            cache_dir = Path(temp_dir) / "prints" / "cache"
-            cache_dir.mkdir(parents=True)
-            newest = self._make_cached_model(cache_dir, "newest", 700 * 1024, 0, 10)
-            oldest = self._make_cached_model(cache_dir, "oldest", 700 * 1024, 0, 20)
-
-            self.print_job.prune_print_history_files()
-
-            self.assertTrue(newest[0].exists())
-            self.assertFalse(oldest[0].exists())
-
     def test_clear_print_history_deletes_every_model_and_sidecar(self):
         """Clearing removes all cached prints, even when pruning is disabled (#1585)."""
         with tempfile.TemporaryDirectory() as temp_dir:
             self.client.cache_path = temp_dir
-            self.client._print_cache_count = -1
             self.client._test_mode = False
             cache_dir = Path(temp_dir) / "prints" / "cache"
             cache_dir.mkdir(parents=True)
@@ -847,7 +718,6 @@ class TestPrintJob(unittest.TestCase):
     def test_clear_timelapse_deletes_every_video_and_thumbnail(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             self.client.cache_path = temp_dir
-            self.client._timelapse_cache_count = -1
             timelapse_dir = Path(temp_dir) / "timelapse"
             timelapse_dir.mkdir(parents=True)
             video = timelapse_dir / "video_2026.mp4"
@@ -1173,7 +1043,6 @@ class TestPrintJob(unittest.TestCase):
     def test_worker_tries_the_cache_before_the_printer(self):
         """The print cache is searched first; only a miss goes to the printer."""
         self.client._device.supports_feature.return_value = True
-        self.print_job.prune_print_history_files = MagicMock()
         sources = MagicMock()
         self.print_job.model_cache._remote_media_source = MagicMock(
             return_value=sources

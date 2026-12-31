@@ -30,8 +30,6 @@ class DownloadModelToCacheTest(unittest.TestCase):
         client = MagicMock()
         client.cache_path = str(self.cache_path)
         client._test_mode = False
-        client._print_cache_count = 10
-        client._print_cache_max_mb = 0
         client.model_download_enabled = True
         client.callback = MagicMock()
         print_job = MagicMock()
@@ -46,7 +44,6 @@ class DownloadModelToCacheTest(unittest.TestCase):
         self.cache._close_remote_media_source = MagicMock()
         self.cache._list_remote_models = MagicMock(return_value=[])
         self.cache._download_model_file_from_remote = MagicMock(return_value=None)
-        self.cache.prune_print_history_files = MagicMock()
 
     def tearDown(self):
         self._temp_dir.cleanup()
@@ -95,7 +92,6 @@ class DownloadModelToCacheTest(unittest.TestCase):
         self.assertNotIn("deleted", manifest)
         # A landed file updates the cache silently; nothing announces it.
         self.client.callback.assert_not_called()
-        self.cache.prune_print_history_files.assert_not_called()
 
     def test_lifts_a_deleted_stand_in(self):
         model_path = self.land()
@@ -120,7 +116,7 @@ class DownloadModelToCacheTest(unittest.TestCase):
         self.assertIn("effective_time", manifest)
         self.assertNotIn("deleted", manifest)
 
-    def test_a_downloaded_entry_is_not_exempt_from_cache_limits(self):
+    def test_a_downloaded_entry_can_still_be_deleted(self):
         model_path = self.land()
         self.cache._list_remote_models = MagicMock(return_value=[make_model("job.3mf")])
         self.cache.download_model_to_cache("/job.3mf")
@@ -139,7 +135,6 @@ class DownloadModelToCacheTest(unittest.TestCase):
         self.assertIsNone(self.cache.download_model_to_cache("/other.3mf"))
 
         self.cache._download_model_file_from_remote.assert_not_called()
-        self.cache.prune_print_history_files.assert_not_called()
         self.client.callback.assert_not_called()
 
     def test_a_refused_download_fetches_nothing_further(self):
@@ -148,7 +143,6 @@ class DownloadModelToCacheTest(unittest.TestCase):
         self.assertIsNone(self.cache.download_model_to_cache("/job.3mf"))
 
         self.cache._download_model_file_from_remote.assert_called_once()
-        self.cache.prune_print_history_files.assert_not_called()
 
     def test_nothing_is_fetched_when_the_cache_is_off(self):
         self.land()

@@ -39,8 +39,6 @@ class EntryListTestBase(unittest.TestCase):
         self.client = MagicMock()
         self.client.cache_path = str(self.cache_path)
         self.client._test_mode = False
-        self.client._print_cache_count = 10
-        self.client._print_cache_max_mb = 0
         self.client.model_download_enabled = True
         self.client.callback = MagicMock()
         print_job = MagicMock()

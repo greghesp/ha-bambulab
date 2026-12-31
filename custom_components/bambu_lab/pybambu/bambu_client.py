@@ -511,12 +511,12 @@ class BambuClient:
             self._mock = True
         self._usage_hours = config.get("usage_hours", 0)
         self._username = config.get("username", "")
-        # 0 means no print models are downloaded from the printer at all; only cloud task data is used.
-        self._print_cache_count = max(-1, int(config.get("print_cache_count", 1)))
-        # Total size limit for the print cache in MB. 0 means no size limit (count limit only).
-        self._print_cache_max_mb = max(0, int(config.get("print_cache_max_mb", 0)))
-        self._timelapse_cache_count = max(
-            -1, int(config.get("timelapse_cache_count", 0))
+        self._enable_model_cache = config.get(
+            "enable_model_cache", int(config.get("print_cache_count", 1)) != 0
+        )
+        self._enable_timelapse_cache = config.get(
+            "enable_timelapse_cache",
+            int(config.get("timelapse_cache_count", 1)) != 0,
         )
         self._disable_ssl_verify = config.get("disable_ssl_verify", False)
         self._cache_path = config.get(
@@ -683,7 +683,12 @@ class BambuClient:
     @property
     def model_download_enabled(self):
         """Whether each print's 3mf (and the G-code in it) is downloaded from the printer."""
-        return self._enable_ftp and self._print_cache_count != 0
+        return self._enable_ftp and self._enable_model_cache
+
+    @property
+    def timelapse_download_enabled(self):
+        """Whether timelapse videos and thumbnails are downloaded from the printer."""
+        return self._enable_ftp and self._enable_timelapse_cache
 
     @property
     def local_tls_context(self):
@@ -728,8 +733,6 @@ class BambuClient:
             self.client.username_pw_set("bblp", password=self._access_code)
         else:
             self.client.username_pw_set(self._username, password=self._auth_token)
-
-        await self._device.print_job.async_prune_timelapse_files()
 
         LOGGER.debug("Starting MQTT listener thread")
         self._mqtt = MqttThread(self)

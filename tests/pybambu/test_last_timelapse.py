@@ -1,6 +1,4 @@
-import os
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -27,7 +25,6 @@ class TestLastTimelapse(unittest.TestCase):
         self.client = MagicMock()
         self.client.cache_path = str(self.cache)
         self.client._test_mode = False
-        self.client._timelapse_cache_count = 1
         self.print_job = PrintJob(self.client)
         self.client._device.print_job = self.print_job
 
@@ -185,29 +182,6 @@ class TestLastTimelapse(unittest.TestCase):
 
         self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
         self.assertNotIn("event_timelapse_downloaded", self._callbacks())
-
-    def test_prune_restores_newest_cached_timelapse(self):
-        older = self.cache / "timelapse" / "sdcard" / "old.mp4"
-        newer = self.cache / "timelapse" / "sdcard" / "new.mp4"
-        for path, age in ((older, 120), (newer, 10)):
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(b"data")
-            stamp = time.time() - age
-            os.utime(path, (stamp, stamp))
-        self.client._timelapse_cache_count = -1
-
-        self.print_job.prune_timelapse_files()
-
-        self.assertEqual(self.print_job.model_cache.last_timelapse_path, str(newer))
-
-    def test_prune_clears_path_when_file_is_gone(self):
-        self.print_job.model_cache.last_timelapse_path = str(
-            self.cache / "timelapse" / "missing.mp4"
-        )
-
-        self.print_job.prune_timelapse_files()
-
-        self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
 
 
 if __name__ == "__main__":

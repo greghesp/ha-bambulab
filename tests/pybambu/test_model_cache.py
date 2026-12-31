@@ -23,9 +23,6 @@ def make_client(cache_path, **overrides):
     client = MagicMock()
     client.cache_path = str(cache_path)
     client._test_mode = False
-    client._print_cache_count = 10
-    client._print_cache_max_mb = 0
-    client._timelapse_cache_count = 3
     client.model_download_enabled = True
     for key, value in overrides.items():
         setattr(client, key, value)
@@ -184,7 +181,6 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.assertFalse(self.cache.model_refresh_needed)
 
     def test_metadata_entries_do_not_trigger_a_followup_3mf_pass(self):
-        self.client._print_cache_count = 2
         oldest = self.touch_cached_model("old.3mf")
         os.utime(oldest, (1000, 1000))
         files = [
@@ -274,47 +270,6 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache.refresh_print_cache()
 
         self.assertFalse(self.cache.model_refresh_needed)
-
-    def test_skips_a_file_the_limits_would_prune(self):
-        """A file no newer than the oldest cached one is left alone: downloading it
-        would only be pruned again."""
-        self.client._print_cache_count = 2
-        stale = RemoteMediaFile(
-            name="stale.3mf",
-            path="/stale.3mf",
-            size=100,
-            media_type="model",
-            source="tcp6000",
-            storage="emmc",
-            modified=datetime.fromtimestamp(900, tz=UTC),
-        )
-        self.cache._list_remote_models.return_value = [
-            stale,
-            make_model("old.3mf", modified=datetime.fromtimestamp(1000, tz=UTC)),
-            make_model("new.3mf", modified=datetime.fromtimestamp(2000, tz=UTC)),
-        ]
-        for remote, modified in zip(
-            self.cache._list_remote_models.return_value[1:],
-            (1000, 2000),
-            strict=True,
-        ):
-            entry = CachedModelFile.from_remote(self.cache._print_cache_dir(), remote)
-            entry.model_path.parent.mkdir(parents=True, exist_ok=True)
-            entry.model_path.write_bytes(b"x" * remote.size)
-            os.utime(entry.model_path, (modified, modified))
-
-        found_new = self.cache.refresh_print_cache()
-
-        self.assertFalse(found_new)
-        self.cache._download_model_file_from_remote.assert_not_called()
-
-    def test_prunes_history_after_a_new_file(self):
-        self.cache._list_remote_models.return_value = [make_model("fresh.3mf")]
-        self.cache._download_model_file_from_remote.return_value = "/ok"
-        self.cache.prune_print_history_files = MagicMock()
-        self.cache.refresh_print_cache()
-
-        self.cache.prune_print_history_files.assert_not_called()
 
     def test_lands_a_new_file_without_announcing_or_matching_the_task(self):
         """A downloaded file updates the cache silently - nothing announces it;
@@ -817,75 +772,6 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             (model_path.parent / "2147-Cube.gcode.plate_small.1.png").exists()
         )
 
-    def test_prune_reverts_entry_with_fixed_name_sidecars_to_basic(self):
-        model_path = self._write_cached_3mf("Cube.gcode.3mf")
-        for name in (
-            "2147-Cube.gcode.project_settings.config",
-            "2147-Cube.gcode.slice_info.config",
-        ):
-            (model_path.parent / name).write_bytes(b"x")
-
-        self.cache._prune_print_history(keep=0)
-
-        self.assertFalse(model_path.exists())
-        self.assertFalse(
-            (model_path.parent / "2147-Cube.gcode.project_settings.config").exists()
-        )
-        self.assertFalse(
-            (model_path.parent / "2147-Cube.gcode.slice_info.config").exists()
-        )
-        self.assertEqual(
-            CachedModelFile(model_path).state,
-            "placeholder",
-        )
-
-    def test_prune_keeps_downloaded_files_that_have_a_manifest(self):
-        """A landed 3mf with a manifest is one entry, not two. Counting its manifest
-        as a sidecar-only entry too made the count limit delete landed files the
-        limit had room for."""
-        # Six downloads and a limit of ten: with the manifests double-counted as
-        # sidecar-only entries the limit is hit at four, and the newest four
-        # land as if there were twelve.
-        models = [self.touch_cached_model(f"model_{i}.3mf") for i in range(6)]
-        for model_path in models:
-            (model_path.parent / f"{model_path.stem}.manifest").write_text(
-                json.dumps(
-                    {
-                        "version": 1,
-                        "model_size": 100,
-                        "remote_path": f"/{model_path.stem}.3mf",
-                    }
-                )
-            )
-
-        self.client._print_cache_count = 10
-        self.cache.prune_print_history_files()
-
-        for model_path in models:
-            self.assertTrue(model_path.exists(), model_path)
-
-    def test_prune_reverts_a_pending_entry_beyond_the_limit_to_basic(self):
-        kept = self.touch_cached_model("kept.3mf")
-        pending = self.cache_path / "prints" / "cache" / "9000-pending.3mf"
-        manifest = pending.parent / "9000-pending.manifest"
-        manifest.write_text(
-            json.dumps(
-                {
-                    "version": 1,
-                    "model_size": 9000,
-                    "remote_path": "/pending.3mf",
-                }
-            )
-        )
-        # The kept 3mf is the newer entry; the pending one is beyond the limit.
-        os.utime(kept, (2000, 2000))
-        os.utime(manifest, (1000, 1000))
-
-        self.cache._prune_print_history(keep=1)
-
-        self.assertFalse(pending.exists())
-        self.assertEqual(CachedModelFile(manifest).state, "placeholder")
-
     def _write_cached_3mf(self, filename):
         """A cached 3mf with a slice info, a cover and a gcode entry, as the printer writes it."""
         from io import BytesIO
@@ -992,7 +878,6 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
             getattr(self.cache, "_download_remote_file_atomic", None), MagicMock
         ):
             self.cache._download_remote_file_atomic = MagicMock()
-        self.cache.prune_timelapse_files = MagicMock()
         self.cache._timelapse_refresh_needed = True
         while self.cache._timelapse_refresh_needed:
             self.cache._async_download_timelapse()
@@ -1017,8 +902,7 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         ]
         self.assertEqual(thumbnails, ["video_0.jpg", "video_1.jpg", "video_2.jpg"])
 
-    def test_unlimited_count_initializes_every_thumbnail_across_passes(self):
-        self.client._timelapse_cache_count = -1
+    def test_initializes_every_thumbnail_across_passes(self):
         videos = [make_video(f"video_{index}.mp4") for index in range(4)]
         self.cache._download_remote_file_atomic = MagicMock(
             side_effect=self.download_writes
@@ -1036,8 +920,7 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         )
         self.assertFalse(self.cache._timelapse_refresh_needed)
 
-    def test_count_five_initializes_only_five_thumbnails_across_passes(self):
-        self.client._timelapse_cache_count = 5
+    def test_initializes_all_thumbnails_across_passes(self):
         videos = [make_video(f"video_{index}.mp4") for index in range(8)]
         self.cache._download_remote_file_atomic = MagicMock(
             side_effect=self.download_writes
@@ -1052,12 +935,11 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         ]
         self.assertEqual(
             thumbnails,
-            [Path(video.name).with_suffix(".jpg").name for video in videos[:5]],
+            [Path(video.name).with_suffix(".jpg").name for video in videos],
         )
         self.assertFalse(self.cache._timelapse_refresh_needed)
 
     def test_cached_file_records_path_without_download(self):
-        self.client._timelapse_cache_count = 1
         video = make_video("cached.mp4")
         local = self.touch_cached_video("cached.mp4")
         os.utime(local, None)
@@ -1075,7 +957,6 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         self.client.callback.assert_any_call("event_timelapse_downloaded")
 
     def test_cached_path_not_overwritten_when_already_set(self):
-        self.client._timelapse_cache_count = 1
         video = make_video("cached.mp4")
         self.touch_cached_video("cached.mp4")
         other = self.cache_path / "other.mp4"
@@ -1087,7 +968,6 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         self.assertEqual(self.cache.last_timelapse_path, str(other))
 
     def test_size_mismatch_does_not_download_video_automatically(self):
-        self.client._timelapse_cache_count = 2
         video = make_video("growing.mp4", size=200)
         local = self.touch_cached_video("growing.mp4", size=100)
         self.cache._download_remote_file_atomic = MagicMock(
@@ -1106,8 +986,6 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         self.assertEqual(local.stat().st_size, 100)
 
     def test_size_mismatch_file_is_not_downloaded_over_the_count(self):
-        # Pruning evicts older videos, so a stale local copy is replaced, never left alone.
-        self.client._timelapse_cache_count = 1
         video = make_video("stale.mp4", size=200)
         local = self.touch_cached_video("stale.mp4", size=100)
         self.cache._download_remote_file_atomic = MagicMock(
@@ -1125,7 +1003,6 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         self.assertEqual(local.stat().st_size, 100)
 
     def test_video_download_is_not_attempted_when_unpinned(self):
-        self.client._timelapse_cache_count = 1
         video = make_video("broken.mp4")
         self.cache._download_remote_file_atomic = MagicMock(
             side_effect=RuntimeError("ftp")
@@ -1140,7 +1017,6 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         )
 
     def test_no_warning_when_a_later_candidate_lands(self):
-        self.client._timelapse_cache_count = 2
         broken = make_video("broken.mp4")
         good = make_video("good.mp4")
         attempts = 0
@@ -1157,12 +1033,6 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
 
         with self.assertNoLogs(LOGGER_NAME, level="WARNING"):
             self.run_download([broken, good])
-
-    def test_prunes_timelapses_after_download(self):
-        self.client._timelapse_cache_count = 1
-        self.run_download([])
-
-        self.cache.prune_timelapse_files.assert_not_called()
 
     def test_closes_source_even_without_candidates(self):
         self.cache._collect_remote_files = MagicMock(return_value=[])
@@ -1732,8 +1602,7 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         # The pass ends with nothing more to fetch: the 3mfs are never needed.
         self.assertFalse(self.cache.model_refresh_needed)
 
-    def test_refresh_limits_metadata_to_entries_that_fit_the_cache(self):
-        self.client._print_cache_count = 2
+    def test_refresh_fetches_metadata_for_every_listed_entry(self):
         files = [make_model(f"model_{index}.3mf", size=10) for index in range(4)]
         self.cache._list_remote_models.return_value = files
         self.tcp_source.fetch_metadata_entries.return_value = ({}, 1)
@@ -1746,15 +1615,23 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         ]
         self.assertEqual(
             fetched_names,
-            ["model_0.3mf"] * 2 + ["model_1.3mf"] * 2,
+            [
+                "model_0.3mf",
+                "model_0.3mf",
+                "model_1.3mf",
+                "model_1.3mf",
+                "model_2.3mf",
+                "model_2.3mf",
+                "model_3.3mf",
+                "model_3.3mf",
+            ],
         )
         self.assertEqual(
             [entry.state for entry in self.cache._model_entries],
-            ["full", "full", "placeholder", "placeholder"],
+            ["full", "full", "full", "full"],
         )
 
     def test_refresh_does_not_reserve_undownloaded_3mf_size(self):
-        self.client._print_cache_max_mb = 1
         files = [
             make_model(f"model_{index}.3mf", size=600 * 1024) for index in range(2)
         ]
@@ -1788,7 +1665,6 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
             )
             for index in range(6)
         ]
-        self.client._print_cache_count = 5
         self.cache._list_remote_models.return_value = files
         self.cache._tcp6000_metadata_pass = MagicMock(return_value=(True, 0))
 
@@ -1800,7 +1676,7 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
                 call.args[0].name
                 for call in self.cache._tcp6000_metadata_pass.call_args_list
             ],
-            [f"model_{index}.3mf" for index in range(5)],
+            [f"model_{index}.3mf" for index in range(6)],
         )
         self.assertEqual(
             sum(entry.model_path.is_file() for entry in self.cache._model_entries), 0
@@ -1813,11 +1689,7 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         entry.record_landed(remote_file)
         return str(entry.model_path)
 
-    def test_refresh_fetches_metadata_for_the_entries_the_limits_keep(self):
-        """A full cache: the newest entries that beat the oldest cached ones
-        receive their metadata pass, and the older missing ones stay plain
-        printer records."""
-        self.client._print_cache_count = 2
+    def test_refresh_fetches_metadata_for_every_existing_entry(self):
         oldest = self.touch_cached_model("old.3mf")
         os.utime(oldest, (1000, 1000))
         newer = self.touch_cached_model("new.3mf")
@@ -1851,13 +1723,13 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
             for call in self.tcp_source.fetch_metadata_entries.call_args_list
         ]
         self.assertIn("fresh.3mf", fetched)
-        self.assertNotIn("stale.3mf", fetched)
+        self.assertIn("stale.3mf", fetched)
         self.assertFalse(self.cache.model_refresh_needed)
         # The older entry remains as a basic printer record.
         cache_dir = self.cache_path / "prints" / "cache"
         self.assertEqual(
             CachedModelFile(cache_dir / "10-stale.3mf").state,
-            "placeholder",
+            "full",
         )
 
     def test_refresh_fetches_metadata_for_every_entry_of_a_not_full_cache(self):

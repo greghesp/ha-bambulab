@@ -278,7 +278,6 @@ class CloudTaskIdentityTest(unittest.TestCase):
             return_value=None
         )
         self.job.model_cache._apply_model_from_cache = MagicMock(return_value=False)
-        self.job.prune_print_history_files = MagicMock()
         self._start_print()
         self._set_tasks(CURRENT, PREVIOUS)
 

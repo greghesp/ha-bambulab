@@ -1,10 +1,4 @@
-"""Issue #2443: a print cache count of 0 stops downloading each print's model.
-
-Users who only want status entities (on eMMC-based hosts like the Home
-Assistant Green) asked for a way to stop the integration writing the 3mf and
-the G-code extracted from it to disk on every print. Setting "Number of models
-to cache" to 0 skips the printer download; cloud task data is still used.
-"""
+"""Cache switches control automatic model and timelapse downloads."""
 
 import tempfile
 import unittest
@@ -28,21 +22,36 @@ def _client(**config):
 class ModelDownloadFlagTest(unittest.TestCase):
     def test_on_by_default(self):
         self.assertTrue(_client().model_download_enabled)
+        self.assertTrue(_client().timelapse_download_enabled)
 
-    def test_on_for_any_nonzero_cache_count(self):
-        for count in (-1, 1, 100):
-            with self.subTest(count=count):
-                self.assertTrue(_client(print_cache_count=count).model_download_enabled)
+    def test_model_cache_can_be_disabled(self):
+        client = _client(enable_model_cache=False)
 
-    def test_cache_count_zero_turns_it_off(self):
-        client = _client(print_cache_count=0)
         self.assertFalse(client.model_download_enabled)
-        self.assertEqual(0, client._print_cache_count)
-        # Browsing the printer's files on request is unaffected.
         self.assertTrue(client.ftp_enabled)
 
-    def test_cache_count_zero_from_the_options_string(self):
-        self.assertFalse(_client(print_cache_count="0").model_download_enabled)
+    def test_timelapse_cache_can_be_disabled(self):
+        client = _client(enable_timelapse_cache=False)
+
+        self.assertFalse(client.timelapse_download_enabled)
+        self.assertTrue(client.ftp_enabled)
+
+    def test_legacy_zero_counts_disable_the_caches(self):
+        client = _client(print_cache_count=0, timelapse_cache_count="0")
+
+        self.assertFalse(client.model_download_enabled)
+        self.assertFalse(client.timelapse_download_enabled)
+
+    def test_new_switches_override_legacy_counts(self):
+        client = _client(
+            enable_model_cache=True,
+            print_cache_count=0,
+            enable_timelapse_cache=False,
+            timelapse_cache_count=10,
+        )
+
+        self.assertTrue(client.model_download_enabled)
+        self.assertFalse(client.timelapse_download_enabled)
 
     def test_never_on_without_a_host(self):
         client = _client(host="")

@@ -28,7 +28,6 @@ from .account_discovery import AUTO_ADD_OPTION, account_of, configured_serials
 from .const import (
     CONF_AMS_HEATERS,
     DEFAULT_FILAMENT_INVENTORY_INTERVAL,
-    DEFAULT_PRINT_CACHE_MAX_MB,
     DOMAIN,
     ENTRY_TYPE,
     ENTRY_TYPE_FILAMENT_INVENTORY,
@@ -61,6 +60,16 @@ ACCOUNT_PRINTERS_MODE = "account_printers"
 
 
 BOOLEAN_SELECTOR = BooleanSelector()
+
+
+def _cache_enabled(
+    config: dict[str, Any], enabled_key: str, legacy_count_key: str
+) -> bool:
+    if enabled_key in config:
+        return bool(config[enabled_key])
+    return int(config.get(legacy_count_key, 1)) != 0
+
+
 NUMBER_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.NUMBER))
 TEXT_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT))
 PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
@@ -747,15 +756,8 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                         "local_mqtt": user_input.get("local_mqtt", False),
                         "auth_token": self._bambu_cloud.auth_token,
                         "access_code": user_input["access_code"],
-                        "print_cache_count": max(
-                            -1, int(user_input["print_cache_count"])
-                        ),
-                        "print_cache_max_mb": max(
-                            0, int(user_input.get("print_cache_max_mb", 0))
-                        ),
-                        "timelapse_cache_count": max(
-                            -1, int(user_input["timelapse_cache_count"])
-                        ),
+                        "enable_model_cache": user_input["enable_model_cache"],
+                        "enable_timelapse_cache": user_input["enable_timelapse_cache"],
                         "usage_hours": float(user_input["usage_hours"]),
                         "disable_ssl_verify": user_input["advanced"][
                             "disable_ssl_verify"
@@ -780,11 +782,11 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             if user_input is None
             else user_input["access_code"]
         )
-        default_print_cache_count = (
-            "100" if user_input is None else user_input["print_cache_count"]
+        default_enable_model_cache = (
+            True if user_input is None else user_input["enable_model_cache"]
         )
-        default_timelapse_cache_count = (
-            "1" if user_input is None else user_input["timelapse_cache_count"]
+        default_enable_timelapse_cache = (
+            True if user_input is None else user_input["enable_timelapse_cache"]
         )
         default_usage_hours = "0" if user_input is None else user_input["usage_hours"]
         default_disable_ssl_verify = (
@@ -805,30 +807,18 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
 
         # Build form
         fields: OrderedDict[vol.Marker, Any] = OrderedDict()
-        fields[vol.Optional("local_mqtt", default=False)] = BOOLEAN_SELECTOR
-        fields[vol.Optional("skip_local_mqtt", default=False)] = BOOLEAN_SELECTOR
         fields[vol.Optional("host", default=default_host)] = TEXT_SELECTOR
         fields[vol.Optional("access_code", default=default_access_code)] = TEXT_SELECTOR
+        fields[vol.Optional("local_mqtt", default=False)] = BOOLEAN_SELECTOR
+        fields[vol.Optional("skip_local_mqtt", default=False)] = BOOLEAN_SELECTOR
         fields[
-            vol.Optional("print_cache_count", default=str(default_print_cache_count))
-        ] = NUMBER_SELECTOR
-        fields[
-            vol.Optional(
-                "print_cache_max_mb",
-                default=str(
-                    DEFAULT_PRINT_CACHE_MAX_MB
-                    if user_input is None
-                    else user_input.get(
-                        "print_cache_max_mb", DEFAULT_PRINT_CACHE_MAX_MB
-                    )
-                ),
-            )
-        ] = NUMBER_SELECTOR
+            vol.Optional("enable_model_cache", default=default_enable_model_cache)
+        ] = BOOLEAN_SELECTOR
         fields[
             vol.Optional(
-                "timelapse_cache_count", default=str(default_timelapse_cache_count)
+                "enable_timelapse_cache", default=default_enable_timelapse_cache
             )
-        ] = NUMBER_SELECTOR
+        ] = BOOLEAN_SELECTOR
         fields[vol.Optional("usage_hours", default=default_usage_hours)] = (
             NUMBER_SELECTOR
         )
@@ -921,13 +911,8 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                     "local_mqtt": True,
                     "auth_token": "",
                     "access_code": user_input["access_code"],
-                    "print_cache_count": max(-1, int(user_input["print_cache_count"])),
-                    "print_cache_max_mb": max(
-                        0, int(user_input.get("print_cache_max_mb", 0))
-                    ),
-                    "timelapse_cache_count": max(
-                        -1, int(user_input["timelapse_cache_count"])
-                    ),
+                    "enable_model_cache": user_input["enable_model_cache"],
+                    "enable_timelapse_cache": user_input["enable_timelapse_cache"],
                     "usage_hours": float(user_input["usage_hours"]),
                     "disable_ssl_verify": user_input["advanced"]["disable_ssl_verify"],
                     "enable_firmware_update": user_input["advanced"][
@@ -959,11 +944,11 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         default_access_code = (
             "" if user_input is None else user_input.get("access_code", "")
         )
-        default_print_cache_count = (
-            "100" if user_input is None else int(user_input["print_cache_count"])
+        default_enable_model_cache = (
+            True if user_input is None else user_input["enable_model_cache"]
         )
-        default_timelapse_cache_count = (
-            "1" if user_input is None else int(user_input["timelapse_cache_count"])
+        default_enable_timelapse_cache = (
+            True if user_input is None else user_input["enable_timelapse_cache"]
         )
         default_usage_hours = "0" if user_input is None else user_input["usage_hours"]
         default_disable_ssl_verify = (
@@ -988,25 +973,13 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         fields[vol.Required("serial", default=default_serial)] = TEXT_SELECTOR
         fields[vol.Required("access_code", default=default_access_code)] = TEXT_SELECTOR
         fields[
-            vol.Optional("print_cache_count", default=str(default_print_cache_count))
-        ] = NUMBER_SELECTOR
+            vol.Optional("enable_model_cache", default=default_enable_model_cache)
+        ] = BOOLEAN_SELECTOR
         fields[
             vol.Optional(
-                "print_cache_max_mb",
-                default=str(
-                    DEFAULT_PRINT_CACHE_MAX_MB
-                    if user_input is None
-                    else user_input.get(
-                        "print_cache_max_mb", DEFAULT_PRINT_CACHE_MAX_MB
-                    )
-                ),
+                "enable_timelapse_cache", default=default_enable_timelapse_cache
             )
-        ] = NUMBER_SELECTOR
-        fields[
-            vol.Optional(
-                "timelapse_cache_count", default=str(default_timelapse_cache_count)
-            )
-        ] = NUMBER_SELECTOR
+        ] = BOOLEAN_SELECTOR
         fields[vol.Optional("usage_hours", default=default_usage_hours)] = (
             NUMBER_SELECTOR
         )
@@ -1122,9 +1095,8 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                 "host": host,
                 "local_mqtt": False,
                 "access_code": discovery_info["access_code"],
-                "print_cache_count": 100,
-                "print_cache_max_mb": DEFAULT_PRINT_CACHE_MAX_MB,
-                "timelapse_cache_count": 1,
+                "enable_model_cache": True,
+                "enable_timelapse_cache": True,
                 "usage_hours": 0.0,
                 "disable_ssl_verify": False,
                 "enable_firmware_update": False,
@@ -1525,15 +1497,13 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                     options["enable_firmware_update"] = user_input["advanced"][
                         "enable_firmware_update"
                     ]
-                    options["print_cache_count"] = max(
-                        -1, int(user_input["print_cache_count"])
-                    )
-                    options["print_cache_max_mb"] = max(
-                        0, int(user_input.get("print_cache_max_mb", 0))
-                    )
-                    options["timelapse_cache_count"] = max(
-                        -1, int(user_input["timelapse_cache_count"])
-                    )
+                    options["enable_model_cache"] = user_input["enable_model_cache"]
+                    options["enable_timelapse_cache"] = user_input[
+                        "enable_timelapse_cache"
+                    ]
+                    options.pop("print_cache_count", None)
+                    options.pop("print_cache_max_mb", None)
+                    options.pop("timelapse_cache_count", None)
                     options["force_ip"] = force_ip
                     options["register_cards"] = user_input["advanced"].get(
                         "register_cards",
@@ -1574,15 +1544,23 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
             if user_input is None
             else user_input["access_code"]
         )
-        default_print_cache_count = (
-            self._config_entry.options.get("print_cache_count", "100")
+        default_enable_model_cache = (
+            _cache_enabled(
+                self._config_entry.options,
+                "enable_model_cache",
+                "print_cache_count",
+            )
             if user_input is None
-            else user_input["print_cache_count"]
+            else user_input["enable_model_cache"]
         )
-        default_timelapse_cache_count = (
-            self._config_entry.options.get("timelapse_cache_count", "1")
+        default_enable_timelapse_cache = (
+            _cache_enabled(
+                self._config_entry.options,
+                "enable_timelapse_cache",
+                "timelapse_cache_count",
+            )
             if user_input is None
-            else user_input["timelapse_cache_count"]
+            else user_input["enable_timelapse_cache"]
         )
         default_usage_hours = (
             str(self._config_entry.options.get("usage_hours", 0))
@@ -1615,31 +1593,21 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
 
         # Build form
         fields: OrderedDict[vol.Marker, Any] = OrderedDict()
-        fields[vol.Optional("host", default=default_host)] = TEXT_SELECTOR
         fields[vol.Required("serial", default=default_serial)] = printer_selector
+        fields[vol.Optional("host", default=default_host)] = TEXT_SELECTOR
+        fields[vol.Optional("access_code", default=default_access_code)] = TEXT_SELECTOR
         fields[vol.Optional("local_mqtt", default=default_local_mqtt)] = (
             BOOLEAN_SELECTOR
         )
         fields[vol.Optional("skip_local_mqtt", default=False)] = BOOLEAN_SELECTOR
-        fields[vol.Optional("access_code", default=default_access_code)] = TEXT_SELECTOR
         fields[
-            vol.Optional("print_cache_count", default=str(default_print_cache_count))
-        ] = NUMBER_SELECTOR
-        fields[
-            vol.Optional(
-                "print_cache_max_mb",
-                default=str(
-                    self._config_entry.options.get("print_cache_max_mb", 0)
-                    if user_input is None
-                    else user_input.get("print_cache_max_mb", 0)
-                ),
-            )
-        ] = NUMBER_SELECTOR
+            vol.Optional("enable_model_cache", default=default_enable_model_cache)
+        ] = BOOLEAN_SELECTOR
         fields[
             vol.Optional(
-                "timelapse_cache_count", default=str(default_timelapse_cache_count)
+                "enable_timelapse_cache", default=default_enable_timelapse_cache
             )
-        ] = NUMBER_SELECTOR
+        ] = BOOLEAN_SELECTOR
         fields[vol.Optional("usage_hours", default=default_usage_hours)] = (
             NUMBER_SELECTOR
         )
@@ -1703,15 +1671,11 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                 options["local_mqtt"] = True
                 options["auth_token"] = ""
                 options["access_code"] = user_input["access_code"]
-                options["print_cache_count"] = max(
-                    -1, int(user_input["print_cache_count"])
-                )
-                options["print_cache_max_mb"] = max(
-                    0, int(user_input.get("print_cache_max_mb", 0))
-                )
-                options["timelapse_cache_count"] = max(
-                    -1, int(user_input["timelapse_cache_count"])
-                )
+                options["enable_model_cache"] = user_input["enable_model_cache"]
+                options["enable_timelapse_cache"] = user_input["enable_timelapse_cache"]
+                options.pop("print_cache_count", None)
+                options.pop("print_cache_max_mb", None)
+                options.pop("timelapse_cache_count", None)
                 options["usage_hours"] = float(user_input["usage_hours"])
                 options["disable_ssl_verify"] = user_input["advanced"][
                     "disable_ssl_verify"
@@ -1760,15 +1724,23 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                 "access_code", self._config_entry.options.get("access_code", "")
             )
         )
-        default_print_cache_count = (
-            self._config_entry.options.get("print_cache_count", "100")
+        default_enable_model_cache = (
+            _cache_enabled(
+                self._config_entry.options,
+                "enable_model_cache",
+                "print_cache_count",
+            )
             if user_input is None
-            else user_input["print_cache_count"]
+            else user_input["enable_model_cache"]
         )
-        default_timelapse_cache_count = (
-            self._config_entry.options.get("timelapse_cache_count", "1")
+        default_enable_timelapse_cache = (
+            _cache_enabled(
+                self._config_entry.options,
+                "enable_timelapse_cache",
+                "timelapse_cache_count",
+            )
             if user_input is None
-            else user_input["timelapse_cache_count"]
+            else user_input["enable_timelapse_cache"]
         )
         default_usage_hours = (
             str(self._config_entry.options.get("usage_hours", 0))
@@ -1802,23 +1774,13 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         fields[vol.Required("host", default=default_host)] = TEXT_SELECTOR
         fields[vol.Required("access_code", default=default_access_code)] = TEXT_SELECTOR
         fields[
-            vol.Optional("print_cache_count", default=str(default_print_cache_count))
-        ] = NUMBER_SELECTOR
+            vol.Optional("enable_model_cache", default=default_enable_model_cache)
+        ] = BOOLEAN_SELECTOR
         fields[
             vol.Optional(
-                "print_cache_max_mb",
-                default=str(
-                    self._config_entry.options.get("print_cache_max_mb", 0)
-                    if user_input is None
-                    else user_input.get("print_cache_max_mb", 0)
-                ),
+                "enable_timelapse_cache", default=default_enable_timelapse_cache
             )
-        ] = NUMBER_SELECTOR
-        fields[
-            vol.Optional(
-                "timelapse_cache_count", default=str(default_timelapse_cache_count)
-            )
-        ] = NUMBER_SELECTOR
+        ] = BOOLEAN_SELECTOR
         fields[vol.Optional("usage_hours", default=default_usage_hours)] = (
             NUMBER_SELECTOR
         )

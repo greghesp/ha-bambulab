@@ -96,7 +96,6 @@ class TestTimelapseDownloadWarning(unittest.TestCase):
         self.client = MagicMock()
         self.client.cache_path = str(Path(self.tmp.name))
         self.client._test_mode = False
-        self.client._timelapse_cache_count = -1
         self.print_job = PrintJob(self.client)
         self.client._device.print_job = self.print_job
 

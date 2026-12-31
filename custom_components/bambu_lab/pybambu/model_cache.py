@@ -1544,39 +1544,11 @@ class ModelCache:
             self._refresh_model_entries_from_printer(remote_files)
             entries = self._model_entries_newest_first()
             total = len(entries)
-            limit_count = self._client._print_cache_count
-            limit_bytes = self._client._print_cache_max_mb * 1024 * 1024
-            retained_count = 0
-            retained_bytes = 0
 
             for index, entry in enumerate(entries, start=1):
                 remote_file = entry.remote_file()
                 if entry.state == "placeholder":
-                    if (
-                        limit_count >= 0
-                        and retained_count >= limit_count
-                        or limit_bytes > 0
-                        and retained_bytes + entry.cache_size_bytes() > limit_bytes
-                    ):
-                        continue
                     entry.promote_to_full()
-                entry_size = entry.cache_size_bytes()
-                consumes_slot = entry.state in ("full", "minimal")
-                exceeds_count = (
-                    consumes_slot and limit_count >= 0 and retained_count >= limit_count
-                )
-                exceeds_size = (
-                    consumes_slot
-                    and limit_bytes > 0
-                    and retained_bytes + entry_size > limit_bytes
-                )
-                if exceeds_count or exceeds_size:
-                    entry.revert_to_placeholder()
-                    retained_bytes += entry.cache_size_bytes()
-                    continue
-                retained_bytes += entry_size
-                if consumes_slot:
-                    retained_count += 1
                 if entry.metadata_download_needed():
                     include_gcode = index == 1 and bool(
                         self._client.settings.get("download_gcode")
@@ -1648,25 +1620,6 @@ class ModelCache:
         if not self._client.ftp_enabled:
             return False
         return True
-
-    def _timelapse_cache_short(self) -> bool:
-        """Whether the timelapse cache is due for a download: fewer cached videos
-        than the configured count, so another one is worth fetching."""
-        limit = self._client._timelapse_cache_count
-        if not isinstance(limit, int):
-            return True
-        if limit < 0:
-            return True
-        timelapse_dir = Path(self._client.cache_path) / "timelapse"
-        if not timelapse_dir.is_dir():
-            return True
-        count = sum(
-            1
-            for path in timelapse_dir.rglob("*")
-            if path.is_file()
-            and path.suffix.lower() in ModelCache.TIMELAPSE_CACHE_EXTENSIONS
-        )
-        return count < limit
 
     @property
     def model_refresh_needed(self) -> bool:
@@ -1881,20 +1834,6 @@ class ModelCache:
             return None
         finally:
             self._close_remote_media_source(source)
-
-    def prune_print_history_files(self):
-        if self._client._test_mode:
-            return
-        self._prune_print_history(
-            keep=self._client._print_cache_count,
-            max_bytes=self._client._print_cache_max_mb * 1024 * 1024,
-        )
-
-    def prune_timelapse_files(self):
-        if self._client._test_mode:
-            return
-        LOGGER.debug("Pruning timelapse history")
-        self._prune_timelapses(keep=self._client._timelapse_cache_count)
 
     def clear_print_history_files(self):
         """Delete every cached print model, as permanently as deleting each by hand."""
@@ -2180,30 +2119,8 @@ class ModelCache:
         deleted_count = self._delete_cache_entry(file_path)
         return deleted_count, True
 
-    def _prune_print_history(self, keep: int, max_bytes: int = 0):
-        cache_dir = os.path.join(self._client.cache_path, "prints")
-        self._prune_old_files(
-            directory=cache_dir,
-            extensions=self.PRINT_CACHE_EXTENSIONS,
-            keep=keep,
-            max_bytes=max_bytes,
-        )
-
-    def _prune_timelapses(self, keep: int):
-        cache_file_path = os.path.join(self._client.cache_path, "timelapse")
-        self._prune_old_files(
-            directory=cache_file_path,
-            extensions=self.TIMELAPSE_CACHE_EXTENSIONS,
-            keep=keep,
-        )
-        self._refresh_last_timelapse_path(Path(cache_file_path))
-
     def _refresh_last_timelapse_path(self, timelapse_dir: Path):
-        """Keep last_timelapse_path pointing at a file that exists.
-
-        Pruning can delete the file, and after a restart nothing has been downloaded yet, so
-        fall back to the newest timelapse already in the cache.
-        """
+        """Keep last_timelapse_path pointing at a file that exists."""
         if self.last_timelapse_path is not None and os.path.isfile(
             self.last_timelapse_path
         ):
@@ -2229,114 +2146,6 @@ class ModelCache:
         if not self.last_timelapse_path:
             return None
         return os.path.basename(self.last_timelapse_path)
-
-    def _cleanup_stale_part_files(
-        self, dir_path: Path, older_than_seconds: int = 24 * 60 * 60
-    ) -> int:
-        cutoff_time = time.time() - older_than_seconds
-        deleted_count = 0
-        for part_file in dir_path.rglob("*.part"):
-            if not part_file.is_file():
-                continue
-            try:
-                if os.path.getmtime(part_file) >= cutoff_time:
-                    continue
-                os.remove(part_file)
-                deleted_count += 1
-                LOGGER.debug(f"Deleted stale partial download: {part_file}")
-            except Exception as e:
-                LOGGER.error(
-                    f"Failed to delete stale partial download {part_file}: {e}"
-                )
-        return deleted_count
-
-    def _prune_old_files(
-        self,
-        directory: str,
-        extensions: list[str],
-        keep: int,
-        max_bytes: int = 0,
-    ):
-        dir_path = Path(directory)
-        if not dir_path.is_dir():
-            return
-
-        self._cleanup_stale_part_files(dir_path)
-
-        if keep == -1 and max_bytes <= 0:
-            # Cache pruning is disabled.
-            return
-
-        extension_set = {extension.lower() for extension in extensions}
-
-        if extension_set & {
-            extension.lower() for extension in self.TIMELAPSE_CACHE_EXTENSIONS
-        }:
-            candidates = CachedTimelapseFile.list_from_directory(dir_path)
-            candidates.sort(key=lambda entry: entry.effective_time, reverse=True)
-            retained_count = 0
-            for entry in candidates:
-                consumes_slot = entry.state in ("full", "minimal")
-                if consumes_slot and keep >= 0 and retained_count >= keep:
-                    entry.revert_to_placeholder()
-                    continue
-                if consumes_slot:
-                    retained_count += 1
-            return
-
-        # The print cache is enumerated off its entries whenever the caller
-        # asks to prune them.
-        if extension_set & {
-            extension.lower() for extension in self.PRINT_CACHE_EXTENSIONS
-        }:
-            candidates = CachedModelFile.list_from_directory(
-                dir_path, tuple(extensions)
-            )
-            candidates.sort(key=self._model_entry_sort_key, reverse=True)
-            retained_count = 0
-            retained_bytes = 0
-            for entry in candidates:
-                entry_size = entry.cache_size_bytes()
-                consumes_slot = entry.state in ("full", "minimal")
-                exceeds_count = consumes_slot and keep >= 0 and retained_count >= keep
-                exceeds_size = (
-                    consumes_slot
-                    and max_bytes > 0
-                    and retained_bytes + entry_size > max_bytes
-                )
-                if exceeds_count or exceeds_size:
-                    entry.revert_to_placeholder()
-                    retained_bytes += entry.cache_size_bytes()
-                    continue
-                retained_bytes += entry_size
-                if consumes_slot:
-                    retained_count += 1
-            return
-
-        # Timelapse: files matching the provided list of extensions, newest first.
-        matching_files = [
-            f
-            for f in dir_path.rglob("*")
-            if f.is_file() and f.suffix.lower() in extension_set
-        ]
-        matching_files.sort(key=lambda path: os.path.getmtime(path), reverse=True)
-
-        # Files to delete: those beyond the 'keep' most recent (-1 keeps any number)
-        if keep == -1:
-            old_files = []
-        else:
-            old_files = matching_files[keep:]
-
-        if len(old_files) != 0:
-            LOGGER.debug(
-                f"Keeping up to {keep} files. Deleting {len(old_files)} excess files."
-            )
-
-        for path in old_files:
-            try:
-                path.unlink(missing_ok=True)
-            except Exception as e:
-                LOGGER.error(f"Failed to delete {path}: {e}")
 
     def _download_timelapse_thumbnail(
         self,
@@ -2399,9 +2208,7 @@ class ModelCache:
         in flight is a no-op: PrintJob asks again from timelapse_refresh_completed
         once the download in flight ends."""
 
-        if not self._is_cache_enabled():
-            return False
-        if self._client._timelapse_cache_count == 0:
+        if not self._is_cache_enabled() or not self._client.timelapse_download_enabled:
             return False
 
         if self._ftpThread is not None:
@@ -2456,24 +2263,13 @@ class ModelCache:
 
             self._refresh_timelapse_entries_from_printer(candidates)
             entries = self._timelapse_entries_newest_first()
-            limit_count = self._client._timelapse_cache_count
-            retained_count = 0
             eligible: list[CachedTimelapseFile] = []
             refused: set[str] = set()
             download_errors: list[str] = []
 
             for entry in entries:
-                remote_file = entry.remote_file()
                 if entry.state == "placeholder":
-                    if limit_count >= 0 and retained_count >= limit_count:
-                        continue
                     entry.promote_to_minimal()
-                consumes_slot = entry.state in ("full", "minimal")
-                if consumes_slot and limit_count >= 0 and retained_count >= limit_count:
-                    entry.revert_to_placeholder()
-                    continue
-                if consumes_slot:
-                    retained_count += 1
                 eligible.append(entry)
 
             for index, entry in enumerate(eligible, start=1):

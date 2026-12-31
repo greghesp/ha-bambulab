@@ -53,8 +53,6 @@ class CacheStateTestBase(unittest.TestCase):
         self.client = MagicMock()
         self.client.cache_path = str(self.cache_path)
         self.client._test_mode = False
-        self.client._print_cache_count = 10
-        self.client._print_cache_max_mb = 0
         self.client.model_download_enabled = True
         self.client.callback = MagicMock()
         print_job = MagicMock()
@@ -284,109 +282,6 @@ class TestEntryEnumeration(CacheStateTestBase):
 
     def test_an_empty_cache_enumerates_nothing(self):
         self.assertEqual(CachedModelFile.list_from_directory(self.cache_dir), [])
-
-
-class TestPruneWithStates(CacheStateTestBase):
-    def test_revert_to_placeholder_removes_the_model_and_metadata(self):
-        model_path = self.write_model("job", size=100)
-        manifest = self.write_manifest("job", size=100)
-        thumbnail = self.cache_dir / "100-job.png"
-        thumbnail.write_bytes(b"metadata")
-
-        CachedModelFile(model_path).revert_to_placeholder()
-
-        self.assertFalse(model_path.exists())
-        self.assertTrue(manifest.exists())
-        self.assertFalse(thumbnail.exists())
-        self.assertEqual(CachedModelFile(manifest).state, PLACEHOLDER)
-        self.assertEqual(CachedModelFile(manifest).cache_size_bytes(), 0)
-
-    def test_pending_metadata_entries_beyond_count_become_placeholders(self):
-        landed = self.write_model("landed", size=100, mtime=2000)
-        self.write_manifest("landed", size=100)
-        pending = [
-            self.write_manifest(f"pending_{index}", size=100) for index in range(6)
-        ]
-        for index, path in enumerate(pending):
-            os.utime(path, (1000 + index, 1000 + index))
-
-        self.cache._prune_print_history(keep=1)
-
-        self.assertTrue(landed.exists())
-        self.assertTrue(all(path.exists() for path in pending))
-        self.assertTrue(
-            all(CachedModelFile(path).state == PLACEHOLDER for path in pending)
-        )
-
-    def test_effective_time_protects_a_recently_used_entry(self):
-        self.client._print_cache_count = 1
-        self.write_model("held", size=100, mtime=1000)
-        self.write_manifest("held", size=100, effective_time=3000)
-        self.write_model("newest", size=100, mtime=2000)
-        self.write_manifest("newest", size=100, effective_time=2000)
-
-        self.cache._prune_print_history(keep=1)
-
-        self.assertTrue((self.cache_dir / "100-held.3mf").exists())
-        self.assertFalse((self.cache_dir / "100-newest.3mf").exists())
-
-    def test_placeholder_entries_are_never_pruned_and_take_no_slot(self):
-        self.client._print_cache_count = 1
-        self.write_model("kept", size=100, mtime=2000)
-        self.write_manifest("kept", size=100)
-        gone = self.write_manifest("gone", size=100, state=PLACEHOLDER)
-        os.utime(gone, (1000, 1000))
-
-        self.cache._prune_print_history(keep=1)
-
-        self.assertTrue((self.cache_dir / "100-kept.3mf").exists())
-        self.assertTrue(gone.exists())
-
-    def test_an_unlanded_entry_beyond_count_becomes_placeholder(self):
-        self.write_model("kept", size=100, mtime=2000)
-        self.write_manifest("kept", size=100)
-        self.write_manifest("reserved", size=9000)
-        (self.cache_dir / "9000-reserved.png").write_bytes(b"x")
-        os.utime(self.cache_dir / "9000-reserved.manifest", (1000, 1000))
-        os.utime(self.cache_dir / "9000-reserved.png", (1000, 1000))
-
-        self.cache._prune_print_history(keep=1)
-
-        self.assertFalse((self.cache_dir / "9000-reserved.png").exists())
-        stand_in = self.cache_dir / "9000-reserved.manifest"
-        self.assertTrue(stand_in.exists())
-        self.assertEqual(CachedModelFile(stand_in).state, PLACEHOLDER)
-
-    def test_the_size_limit_ignores_an_unlanded_3mf(self):
-        self.client._print_cache_max_mb = 1
-        newest = self.write_model("newest", size=100, mtime=2000)
-        self.write_manifest("newest", size=100)
-        self.write_manifest("reserved", size=1024 * 1024)
-        os.utime(self.cache_dir / "1048576-reserved.manifest", (1500, 1500))
-
-        self.cache._prune_print_history(keep=10, max_bytes=1024 * 1024)
-
-        self.assertTrue(newest.exists(), "the newest entry is never removed")
-        self.assertEqual(
-            CachedModelFile(self.cache_dir / "1048576-reserved.manifest").state,
-            FULL,
-        )
-
-    def test_the_size_limit_can_remove_an_old_downloaded_entry(self):
-        self.client._print_cache_max_mb = 1
-        held = self.write_model("held", size=100, mtime=1000)
-        self.write_manifest("held", size=100, effective_time=3000)
-        self.write_model("newest", size=100, mtime=2000)
-        self.write_manifest("newest", size=100)
-
-        self.cache._prune_print_history(keep=10, max_bytes=100)
-
-        self.assertTrue(held.exists())
-        self.assertFalse((self.cache_dir / "100-newest.3mf").exists())
-        self.assertEqual(
-            CachedModelFile(self.cache_dir / "100-newest.manifest").state,
-            PLACEHOLDER,
-        )
 
 
 if __name__ == "__main__":

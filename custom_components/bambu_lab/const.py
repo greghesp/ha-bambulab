@@ -42,10 +42,6 @@ CLEAR_FILE_CACHE_TYPES = (
     CLEAR_FILE_CACHE_ALL,
 )
 
-# Default total size limit (MB) for the print cache offered when a printer is added.
-# Existing printers without the option keep a count-only limit (0 = no size limit).
-DEFAULT_PRINT_CACHE_MAX_MB = 2048
-
 # Options key mapping AMS serial -> switch entity_id of the smart plug powering an
 # external AMS heater or dryer (e.g. SUNLU AMS Heater, EIBOS Series X).
 CONF_AMS_HEATERS = "ams_heaters"

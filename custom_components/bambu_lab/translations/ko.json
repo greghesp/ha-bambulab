@@ -88,10 +88,9 @@
           "host": "로컬 프린터 IP 주소:",
           "access_code": "접근 코드:",
           "usage_hours": "현재 사용 시간 (선택 사항):",
-          "print_cache_count": "홈 어시스턴트로 캐시 할 모델 수 (무제한의 경우 -1) :",
-          "timelapse_cache_count": "홈 어시스턴트로 캐시 할 Timelapse 비디오 수 (무제한의 경우 -1) :",
           "skip_local_mqtt": "로컬 mqtt 연결 테스트 건너뛰기(권장되지 않음):",
-          "print_cache_max_mb": "캐시된 모델의 최대 총 크기(MB)(크기 제한이 없는 경우 0):"
+          "enable_model_cache": "인쇄 기록 및 재인쇄를 위한 캐시 모델 메타데이터(프린터가 허용하는 경우):",
+          "enable_timelapse_cache": "캐시 타임랩스 썸네일:"
         },
         "sections": {
           "advanced": {
@@ -113,9 +112,8 @@
           "host": "로컬 프린터 IP 주소:",
           "access_code": "접근 코드:",
           "usage_hours": "현재 사용 시간 (선택 사항):",
-          "print_cache_count": "홈 어시스턴트로 캐시 할 모델 수 (무제한의 경우 -1) :",
-          "timelapse_cache_count": "홈 어시스턴트로 캐시 할 Timelapse 비디오 수 (무제한의 경우 -1) :",
-          "print_cache_max_mb": "캐시된 모델의 최대 총 크기(MB)(크기 제한이 없는 경우 0):"
+          "enable_model_cache": "인쇄 기록 및 재인쇄를 위한 캐시 모델 메타데이터(프린터가 허용하는 경우):",
+          "enable_timelapse_cache": "캐시 타임랩스 썸네일:"
         },
         "sections": {
           "advanced": {
@@ -220,10 +218,9 @@
           "access_code": "접근 코드:",
           "local_mqtt": "프린터 mqtt에 직접 연결:",
           "usage_hours": "현재 사용 시간 (선택 사항):",
-          "print_cache_count": "홈 어시스턴트로 캐시 할 모델 수 (무제한의 경우 -1) :",
-          "timelapse_cache_count": "홈 어시스턴트로 캐시 할 Timelapse 비디오 수 (무제한의 경우 -1) :",
           "skip_local_mqtt": "로컬 mqtt 연결 테스트 건너뛰기(권장되지 않음):",
-          "print_cache_max_mb": "캐시된 모델의 최대 총 크기(MB)(크기 제한이 없는 경우 0):"
+          "enable_model_cache": "인쇄 기록 및 재인쇄를 위한 캐시 모델 메타데이터(프린터가 허용하는 경우):",
+          "enable_timelapse_cache": "캐시 타임랩스 썸네일:"
         },
         "sections": {
           "advanced": {
@@ -244,9 +241,8 @@
           "host": "로컬 프린터 IP 주소:",
           "access_code": "접근 코드:",
           "usage_hours": "현재 사용 시간 (선택 사항):",
-          "print_cache_count": "홈 어시스턴트로 캐시 할 모델 수 (무제한의 경우 -1) :",
-          "timelapse_cache_count": "홈 어시스턴트로 캐시 할 Timelapse 비디오 수 (무제한의 경우 -1) :",
-          "print_cache_max_mb": "캐시된 모델의 최대 총 크기(MB)(크기 제한이 없는 경우 0):"
+          "enable_model_cache": "인쇄 기록 및 재인쇄를 위한 캐시 모델 메타데이터(프린터가 허용하는 경우):",
+          "enable_timelapse_cache": "캐시 타임랩스 썸네일:"
         },
         "sections": {
           "advanced": {

@@ -15,9 +15,6 @@ def make_client(cache_path):
     client = MagicMock()
     client.cache_path = str(cache_path)
     client._test_mode = False
-    client._print_cache_count = 10
-    client._print_cache_max_mb = 0
-    client._timelapse_cache_count = 3
     client.model_download_enabled = True
     return client
 
@@ -211,9 +208,6 @@ class TestTimelapseDeletedSuppression(unittest.TestCase):
         self.cache_path = Path(self._temp_dir.name)
         print_job = MagicMock()
         client = make_client(self.cache_path)
-        # Unlimited count: never breaks on a single match, so a suppressed file
-        # and the one behind it are both exercised in one pass.
-        client._timelapse_cache_count = -1
         print_job._client = client
         self.cache = ModelCache(print_job)
         source = MagicMock()

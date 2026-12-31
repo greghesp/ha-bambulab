@@ -88,10 +88,9 @@
           "skip_local_mqtt": "Přeskočit test místního připojení MQTT (nedoporučuje se):",
           "host": "Lokální IP adresa tiskárny:",
           "access_code": "Přístupový kód:",
-          "print_cache_count": "Počet modelů k uložení do mezipaměti Home Assistant (-1 pro neomezeně):",
-          "timelapse_cache_count": "Počet časosběrných videí k uložení do mezipaměti Home Assistant (-1 pro neomezeně):",
           "usage_hours": "Aktuální počet provozních hodin (volitelné):",
-          "print_cache_max_mb": "Maximální celková velikost modelů uložených v mezipaměti v MB (0 bez omezení velikosti):"
+          "enable_model_cache": "Ukládat metadata modelu do mezipaměti pro historii tisku a opakovaný tisk (pokud to tiskárna umožňuje):",
+          "enable_timelapse_cache": "Mezipaměť časosběrných miniatur:"
         },
         "sections": {
           "advanced": {
@@ -112,10 +111,9 @@
           "serial": "Sériové číslo:",
           "host": "Lokální IP adresa tiskárny:",
           "access_code": "Přístupový kód:",
-          "print_cache_count": "Počet modelů k uložení do mezipaměti Home Assistant (-1 pro neomezeně):",
-          "timelapse_cache_count": "Počet časosběrných videí k uložení do mezipaměti Home Assistant (-1 pro neomezeně):",
           "usage_hours": "Aktuální počet provozních hodin (volitelné):",
-          "print_cache_max_mb": "Maximální celková velikost modelů uložených v mezipaměti v MB (0 bez omezení velikosti):"
+          "enable_model_cache": "Ukládat metadata modelu do mezipaměti pro historii tisku a opakovaný tisk (pokud to tiskárna umožňuje):",
+          "enable_timelapse_cache": "Mezipaměť časosběrných miniatur:"
         },
         "sections": {
           "advanced": {
@@ -220,10 +218,9 @@
           "access_code": "Přístupový kód:",
           "local_mqtt": "Připojit přímo k MQTT tiskárny:",
           "skip_local_mqtt": "Přeskočit test místního připojení MQTT (nedoporučuje se):",
-          "print_cache_count": "Počet modelů k uložení do mezipaměti Home Assistant (-1 pro neomezeně):",
-          "timelapse_cache_count": "Počet časosběrných videí k uložení do mezipaměti Home Assistant (-1 pro neomezeně):",
           "usage_hours": "Aktuální počet provozních hodin (volitelné):",
-          "print_cache_max_mb": "Maximální celková velikost modelů uložených v mezipaměti v MB (0 bez omezení velikosti):"
+          "enable_model_cache": "Ukládat metadata modelu do mezipaměti pro historii tisku a opakovaný tisk (pokud to tiskárna umožňuje):",
+          "enable_timelapse_cache": "Mezipaměť časosběrných miniatur:"
         },
         "sections": {
           "advanced": {
@@ -243,10 +240,9 @@
         "data": {
           "host": "Lokální IP adresa tiskárny:",
           "access_code": "Přístupový kód:",
-          "print_cache_count": "Počet modelů k uložení do mezipaměti Home Assistant (-1 pro neomezeně):",
-          "timelapse_cache_count": "Počet časosběrných videí k uložení do mezipaměti Home Assistant (-1 pro neomezeně):",
           "usage_hours": "Aktuální počet provozních hodin (volitelné):",
-          "print_cache_max_mb": "Maximální celková velikost modelů uložených v mezipaměti v MB (0 bez omezení velikosti):"
+          "enable_model_cache": "Ukládat metadata modelu do mezipaměti pro historii tisku a opakovaný tisk (pokud to tiskárna umožňuje):",
+          "enable_timelapse_cache": "Mezipaměť časosběrných miniatur:"
         },
         "sections": {
           "advanced": {
