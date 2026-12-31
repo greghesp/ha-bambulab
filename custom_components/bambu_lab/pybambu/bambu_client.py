@@ -729,7 +729,6 @@ class BambuClient:
         else:
             self.client.username_pw_set(self._username, password=self._auth_token)
 
-        await self._device.print_job.async_prune_print_history_files()
         await self._device.print_job.async_prune_timelapse_files()
 
         LOGGER.debug("Starting MQTT listener thread")
@@ -1230,7 +1229,7 @@ class BambuClient:
             self.client.connect(host, self._port)
             self.client.loop_start()
             LOGGER.debug("Waiting for reponse.")
-            return_result = result.get(timeout=10)
+            return_result = result.get(timeout=30)
             if return_result == 0:
                 LOGGER.debug("Connection test was successful")
             else:

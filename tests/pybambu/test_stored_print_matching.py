@@ -7,8 +7,12 @@ from unittest.mock import MagicMock
 from zipfile import ZipFile
 
 import pytest
-from pybambu.media_sources import RemoteMediaFile, Tcp6000MediaSource
-from pybambu.model_cache import ModelCache
+from pybambu.media_sources import (
+    Ftps990MediaSource,
+    RemoteMediaFile,
+    Tcp6000MediaSource,
+)
+from pybambu.model_cache_file import CachedModelFile
 from pybambu.models import PrintJob
 
 TITLE = "Bracket & Stand"
@@ -24,6 +28,7 @@ def job(tmp_path):
     client._print_cache_max_mb = 0
     client.model_download_enabled = True
     current = PrintJob(client)
+    client._device.print_job = current
     current._print_type = "local"
     current._subtask_name = REPORTED
     current.gcode_file = "/data/Metadata/plate_2.gcode"
@@ -78,35 +83,26 @@ def cached(
             name, "/" + name, path.stat().st_size, "model", "tcp6000", "emmc"
         )
     )
-    return path
+    remote = job.model_cache._list_remote_models.return_value[-1]
+    return path.rename(
+        CachedModelFile.model_paths_from_remote(directory.parent, remote)[0]
+    )
 
 
 def test_warm_cache_matches_title_after_unchanged_refresh(job):
     path = cached(job)
     cache = job.model_cache
-    cache._extract_model_sidecars(path)
+    cache._extract_model_sidecars(
+        CachedModelFile.from_remote(
+            path.parent.parent, cache._list_remote_models.return_value[0]
+        )
+    )
     assert not job._apply_model_from_cache()
     assert not refresh(job)
     assert job.print_weight == 60
-    assert job.gcode_file_downloaded == "unrelated.gcode"
+    assert job.gcode_file_downloaded == path.with_suffix(".gcode").name
     cache._download_model_file_from_remote.assert_not_called()
     cache._list_remote_models.assert_called_once()
-
-
-def test_first_download_resolves_stored_print(job):
-    path = cached(job)
-    content = path.read_bytes()
-    path.unlink()
-
-    def download(source, remote, index, total):
-        path.write_bytes(content)
-        return str(path)
-
-    cache = job.model_cache
-    cache._download_model_file_from_remote.side_effect = download
-    assert refresh(job)
-    assert job.print_weight == 60
-    cache._download_model_file_from_remote.assert_called_once()
 
 
 @pytest.mark.parametrize("reported", [0, 1, 2])
@@ -114,10 +110,6 @@ def test_path_selects_correct_program_and_usage_even_with_late_plate_idx(job, re
     job.plate_idx = reported
     path = cached(job, plates=((1, 100, b"G1 X1"), (2, 60, b"G1 X2")))
     refresh(job)
-    manifest = json.loads(ModelCache._model_assets_path(path).read_text())
-    assert manifest["title"] == TITLE
-    assert set(manifest["plates"]) == {"1", "2"}
-    assert manifest["plates"]["1"]["crc32"] != manifest["plates"]["2"]["crc32"]
     assert job.print_weight == 60
     assert (path.parent / job.gcode_file_downloaded).read_bytes() == b"G1 X2"
 
@@ -200,7 +192,7 @@ def test_filename_keeps_priority(job):
 
 def test_old_manifest_is_rebuilt_and_invalid_manifest_is_not_used(job):
     path = cached(job)
-    manifest = ModelCache._model_assets_path(path)
+    manifest = path.with_suffix(".manifest")
     manifest.write_text(json.dumps({"version": 1, "model_mtime": path.stat().st_mtime}))
     refresh(job)
     assert job.print_weight == 60
@@ -219,24 +211,6 @@ def test_refresh_from_previous_job_cannot_confirm_same_title_reprint(job):
     job.model_cache._list_remote_models.side_effect = listing
     refresh(job)
     assert not job.gcode_file_downloaded
-
-
-def test_unrelated_download_does_not_confirm_older_cached_slice(job):
-    cached(job)
-    fresh = cached(job, "unrelated-newer.3mf", title="Unrelated")
-    content = fresh.read_bytes()
-    fresh.unlink()
-    cached(job, "missing.3mf", ((2, 100, b"G1 X1"),)).unlink()
-
-    def download(source, remote, index, total):
-        fresh.write_bytes(content)
-        return str(fresh)
-
-    cache = job.model_cache
-    cache._download_model_file_from_remote.side_effect = download
-    assert refresh(job)
-    assert not job.gcode_file_downloaded
-    assert not job.print_weight
 
 
 def test_duplicate_listing_of_same_file_is_harmless(job):
@@ -279,35 +253,6 @@ def test_failed_listing_cannot_reuse_previous_results(job):
     source.list_files.side_effect = None
     refresh(job)
     assert job.print_weight == 60
-
-
-def test_continuous_population_matches_only_after_last_pass(job):
-    active = cached(job)
-    newer = cached(job, "newer.3mf", title="Another project")
-    data = {path.name: path.read_bytes() for path in [active, newer]}
-    active.unlink()
-    newer.unlink()
-    cache = job.model_cache
-    cache._list_remote_models.return_value.reverse()
-    source = MagicMock()
-    source.name = "tcp6000"
-    cache._remote_media_source.return_value = source
-
-    def download(source, remote, index, total):
-        target = active.parent / remote.name
-        target.write_bytes(data[remote.name])
-        return str(target)
-
-    cache._download_model_file_from_remote.side_effect = download
-    cache._refresh_on_thread()
-    cache.refresh_print_cache_async.assert_called_once()
-    assert not job.print_weight
-    assert not job._task_match_done
-    cache._refresh_on_thread()
-    assert job.print_weight == 60
-    assert job._task_match_done
-    assert cache._download_model_file_from_remote.call_count == 2
-    cache.refresh_print_cache_async.assert_called_once()
 
 
 def test_deleted_revision_cannot_confirm_an_older_title_match(job):
@@ -376,8 +321,8 @@ def test_refused_history_cannot_confirm_cached_usb_title(job):
     cached(job, "stored.3mf").unlink()
     cached(job, "copy.3mf")
     history_listing(job, True)
-    assert not refresh(job)
-    job.model_cache._download_model_file_from_remote.assert_called_once()
+    refresh(job)
+    job.model_cache._download_model_file_from_remote.assert_not_called()
     assert not job.model_cache.model_refresh_needed
     assert not job._task_match_done
     assert not job.print_weight
@@ -404,107 +349,233 @@ def test_different_filament_split_with_same_total_is_ambiguous(job):
     assert not job.print_weight
 
 
-def staged(job, checksum=b"1" * 32, download_gcode=False, missing_model=False):
-    """Serve only SUB_FILE metadata. The archive download returns no file."""
+def test_matching_checksum_sidecars_cannot_override_different_programs(job):
+    for path in (cached(job), cached(job, "copy.3mf", ((2, 60, b"G1 X3"),))):
+        path.with_suffix(".plate.2.gcode.md5").write_bytes(b"1" * 32)
+    refresh(job)
+    assert not job.print_weight
+
+
+def minimal(job, *paths, omit=(), checksum=b"1" * 32, download_gcode=False):
+    """Serve just the requested archive members in each SUB_FILE batch."""
     cache = job.model_cache
     job._client.settings["download_gcode"] = download_gcode
     job._client._device.supports_feature.return_value = True
     source = MagicMock(spec=Tcp6000MediaSource)
     source.name = "tcp6000"
     cache._remote_media_source.return_value = source
-    archive = cached(job, "waiting.3mf")
-    remote = cache._list_remote_models.return_value[-1]
-    with ZipFile(archive) as z:
-        entries = {
-            name.lower(): z.read(name)
-            for name in ("3D/3dmodel.model", "Metadata/slice_info.config")
-        }
-    content = archive.read_bytes()
-    archive.unlink()
-    if missing_model:
-        del entries["3d/3dmodel.model"]
-    source.fetch_metadata_entries.side_effect = [
-        (entries, 1),
-        (
-            {"metadata/plate_2.gcode.md5": checksum}
-            if checksum
-            else {"metadata/plate_2.json": b"{}"},
-            1,
-        ),
-    ]
-    return cache._model_cache_paths(remote)[0], content
+    files = {}
+    for path in paths:
+        with ZipFile(path) as archive:
+            items = {name.lower(): archive.read(name) for name in archive.namelist()}
+        path.unlink()
+        items["metadata/plate_2.gcode.md5"] = checksum
+        items["metadata/plate_1.png"] = b"preview"
+        files[path.name.split("-", 1)[1]] = items
+
+    def fetch(remote, patterns, known):
+        items = files[remote.basename]
+        return {
+            name.lower(): items[name.lower()]
+            for name in patterns
+            if name.lower() in items and (remote.basename, name.lower()) not in omit
+        }, 1
+
+    source.fetch_metadata_entries.side_effect = fetch
+    return source
 
 
-def test_metadata_only_title_and_history_before_download(job):
-    path, _ = staged(job)
-    assert not refresh(job)
-    assert not path.exists()
-    assert path in job.model_cache.list_cached_files("prints")
-    manifest = json.loads(ModelCache._model_assets_path(path).read_text())
-    assert manifest["title"] == TITLE
-    assert manifest["remote_path"] == "/waiting.3mf"
-    assert job.print_weight == 60
-    assert not job.gcode_file_downloaded
-    assert not path.with_suffix(".gcode").exists()
-
-
-@pytest.mark.parametrize("checksum", [None, b"broken"])
-def test_incomplete_metadata_cannot_confirm_a_cached_copy(job, checksum):
-    cached(job)
-    staged(job, checksum)
-    refresh(job)
-    assert not job.print_weight
-
-
-def test_requested_gcode_waits_for_archive(job):
-    path, content = staged(job, download_gcode=True)
-    refresh(job)
-    assert not job.gcode_file_downloaded
-    assert not job._task_match_done
-    path.write_bytes(content)
-    refresh(job)
-    assert job.print_weight == 60
-    assert job.gcode_file_downloaded == path.with_suffix(".gcode").name
-
-
-@pytest.mark.parametrize("change", ["remote_path", "model_size", "removed", "deleted"])
-def test_pending_title_requires_current_path_size_and_slice(job, change):
-    path, _ = staged(job)
-    job.refresh_print_cache()
-    manifest = ModelCache._model_assets_path(path)
-    if change == "removed":
-        path.with_suffix(".slice_info.config").unlink()
-    elif change == "deleted":
-        job.model_cache._cache_deleted_sentinel(path).touch()
-    else:
-        data = json.loads(manifest.read_text())
-        data[change] = "/other.3mf" if change == "remote_path" else 1
-        manifest.write_text(json.dumps(data))
-    assert job.model_cache.match_stored_title() is None
-
-
-@pytest.mark.parametrize("same_program", [True, False])
-def test_compare_full_and_pending_copies(job, same_program):
+def test_cold_and_warm_metadata_without_gcode(job):
     path = cached(job)
-    with ZipFile(path, "a") as z:
-        z.writestr("Metadata/plate_2.gcode.md5", b"1" * 32)
-    files = job.model_cache._list_remote_models.return_value
-    files[0] = replace(files[0], size=path.stat().st_size)
-    staged(job, b"1" * 32 if same_program else b"2" * 32, download_gcode=True)
+    source = minimal(job, path)
+    assert refresh(job)
+    assert job.print_weight == 60
+    assert not job.gcode_file_downloaded
+    assert not path.exists()
+    assert not path.with_suffix(".gcode").exists()
+    assert json.loads(path.with_suffix(".manifest").read_text())["title"] == TITLE
+    source.fetch_metadata_entries.reset_mock()
+    job._clear_model_data()
+    assert not refresh(job)
+    assert job.print_weight == 60
+    source.fetch_metadata_entries.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "missing",
+    ["3d/3dmodel.model", "metadata/slice_info.config", "metadata/plate_2.gcode.md5"],
+)
+def test_preview_cannot_exclude_a_competing_plate(job, missing):
+    other = cached(job, "other.3mf", ((1, 15, b"first"), (2, 90, b"other")))
+    minimal(job, other, cached(job), omit={("other.3mf", missing)})
     refresh(job)
-    assert job.print_weight == (60 if same_program else 0)
-    assert bool(job.gcode_file_downloaded) == same_program
+    assert other.with_suffix(".plate.1.png").exists()
+    assert not job.print_weight
+    assert not job._task_match_done
 
 
-def test_missing_project_member_does_not_confirm_an_older_copy(job):
-    cached(job)
-    staged(job, missing_model=True)
+@pytest.mark.parametrize(
+    "xml",
+    [
+        "<config/>",
+        "broken",
+        "<config><plate/></config>",
+        '<config><plate><metadata key="index" value="1"/></plate><plate/></config>',
+        '<config><plate><metadata key="index" value="1"/></plate><plate><metadata key="index" value="1"/></plate></config>',
+    ],
+)
+def test_incomplete_slice_list_cannot_exclude_a_competing_plate(job, xml):
+    other = cached(job, "other.3mf", ((1, 15, b"first"),))
+    source = minimal(job, other, cached(job))
+    fetch = source.fetch_metadata_entries.side_effect
+
+    def partial(remote, patterns, known):
+        entries, count = fetch(remote, patterns, known)
+        if remote.basename == "other.3mf" and "metadata/slice_info.config" in entries:
+            entries["metadata/slice_info.config"] = xml.encode()
+        return entries, count
+
+    source.fetch_metadata_entries.side_effect = partial
     refresh(job)
     assert not job.print_weight
 
 
-def test_matching_checksum_sidecars_cannot_override_different_programs(job):
-    for path in (cached(job), cached(job, "copy.3mf", ((2, 60, b"G1 X3"),))):
-        path.with_suffix(".plate.2.gcode.md5").write_bytes(b"1" * 32)
+def test_verified_other_plate_is_excluded(job):
+    minimal(job, cached(job), cached(job, "other.3mf", ((1, 15, b"first"),)))
+    refresh(job)
+    assert job.print_weight == 60
+
+
+def test_incomplete_unrelated_title_does_not_block(job):
+    minimal(
+        job,
+        cached(job, "other.3mf", title="Other"),
+        cached(job),
+        omit={("other.3mf", "metadata/slice_info.config")},
+    )
+    refresh(job)
+    assert job.print_weight == 60
+
+
+def test_selected_program_uses_its_own_sidecar(job):
+    path = cached(job, plates=((1, 15, b"first"), (2, 60, b"second")))
+    minimal(job, path, download_gcode=True)
+    refresh(job)
+    assert job.print_weight == 60
+    assert (path.parent / job.gcode_file_downloaded).read_bytes() == b"second"
+
+
+def test_missing_program_does_not_report_plate_one_gcode(job):
+    path = cached(job, plates=((1, 15, b"first"), (2, 60, b"second")))
+    minimal(
+        job,
+        path,
+        download_gcode=True,
+        omit={("unrelated.3mf", "metadata/plate_2.gcode")},
+    )
+    refresh(job)
+    assert job.print_weight == 60
+    assert not job.gcode_file_downloaded
+
+
+@pytest.mark.parametrize("change", ["remote_path", "model_size", "slice", "modified"])
+def test_changed_sidecars_or_source_invalidate_title(job, change):
+    path = cached(job)
+    minimal(job, path)
+    job.refresh_print_cache()
+    if change == "slice":
+        path.with_suffix(".slice_info.config").write_bytes(b"<config/>")
+    else:
+        manifest = path.with_suffix(".manifest")
+        record = json.loads(manifest.read_text())
+        if change == "modified":
+            record["title_source"][-1] = 123
+        else:
+            record[change] = 123
+        manifest.write_text(json.dumps(record))
+    assert not job.model_cache.match_stored_title()
+
+
+@pytest.mark.parametrize("same", [True, False])
+def test_compare_full_and_minimal_copies(job, same):
+    cached(job).with_suffix(".plate.2.gcode.md5").write_bytes(b"1" * 32)
+    minimal(job, cached(job, "copy.3mf"), checksum=(b"1" if same else b"2") * 32)
+    refresh(job)
+    assert job.print_weight == (60 if same else 0)
+
+
+@pytest.mark.parametrize("before_gcode", [True, False])
+def test_ftps_uses_only_metadata_available_before_gcode(job, before_gcode):
+    cache = job.model_cache
+    job._client.settings["download_gcode"] = False
+    source = MagicMock(spec=Ftps990MediaSource)
+    source.name = "ftps990"
+    cache._remote_media_source.return_value = source
+    path = cached(job)
+    with ZipFile(path) as archive:
+        header = archive.read("3D/3dmodel.model")
+        xml = archive.read("Metadata/slice_info.config")
+    with ZipFile(path, "w") as archive:
+        archive.writestr("3D/3dmodel.model", header + b" " * 70000)
+        archive.writestr("Metadata/plate_2.gcode.md5", b"1" * 32)
+        if before_gcode:
+            archive.writestr("Metadata/slice_info.config", xml)
+        archive.writestr("Metadata/plate_2.gcode", b"second")
+        if not before_gcode:
+            archive.writestr("Metadata/slice_info.config", xml)
+    content = path.read_bytes()
+    path.unlink()
+    files = cache._list_remote_models.return_value
+    files[0] = replace(files[0], source="ftps990", size=len(content))
+
+    def stream(remote, target, streaming_reader):
+        streaming_reader.feed(content)
+        assert streaming_reader.stopped
+        assert len(streaming_reader.header) == 65536
+
+    source.download_file.side_effect = stream
+    refresh(job)
+    assert job.print_weight == (60 if before_gcode else 0)
+    assert not job.gcode_file_downloaded
+    assert not list(Path(job._client.cache_path).rglob("*.model"))
+
+
+def test_reset_during_refresh_with_identical_job_fields(job):
+    cached(job)
+
+    def reset(_source):
+        job._clear_model_data()
+        return job.model_cache._list_remote_models.return_value
+
+    job.model_cache._list_remote_models.side_effect = reset
+    refresh(job)
+    assert not job.print_weight
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_older_stored_plate_with_a_newer_unrelated_file(job, complete):
+    old = cached(job, "old.3mf", ((1, 15, b"first"), (2, 90, b"other")))
+    recent = cached(job, "recent.3mf", title="Different")
+    minimal(
+        job,
+        old,
+        recent,
+        omit=set() if complete else {("old.3mf", "metadata/slice_info.config")},
+    )
+    refresh(job)
+    assert job.print_weight == (90 if complete else 0)
+    assert not job.gcode_file_downloaded
+
+
+def test_two_complete_minimal_revisions_disagree(job):
+    other = cached(job, "other.3mf", ((1, 15, b"first"), (2, 90, b"other")))
+    minimal(job, other, cached(job))
+    refresh(job)
+    assert not job.print_weight
+    assert not job._task_match_done
+
+
+def test_corrupt_checksum_cannot_confirm_program(job):
+    minimal(job, cached(job), checksum=b"bad")
     refresh(job)
     assert not job.print_weight

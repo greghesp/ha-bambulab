@@ -41,6 +41,7 @@ class TestCollectRemoteFilesWarnings(unittest.TestCase):
     def setUp(self):
         self.client = MagicMock()
         self.print_job = PrintJob(self.client)
+        self.client._device.print_job = self.print_job
 
     def test_warns_when_the_listing_fails(self):
         source = _source(
@@ -52,7 +53,7 @@ class TestCollectRemoteFilesWarnings(unittest.TestCase):
                 source, media_type="timelapse", extensions=[".mp4"]
             )
 
-        self.assertEqual(files, [])
+        self.assertIsNone(files)
         warnings = _warnings(logs)
         self.assertEqual(len(warnings), 1)
         message = warnings[0].getMessage()
@@ -97,6 +98,7 @@ class TestTimelapseDownloadWarning(unittest.TestCase):
         self.client._test_mode = False
         self.client._timelapse_cache_count = -1
         self.print_job = PrintJob(self.client)
+        self.client._device.print_job = self.print_job
 
         self.print_job.model_cache._remote_media_source = MagicMock(
             return_value=_source("ftps")
@@ -116,7 +118,9 @@ class TestTimelapseDownloadWarning(unittest.TestCase):
         )
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            self.print_job._async_download_timelapse()
+            self.print_job.model_cache.download_timelapse_to_cache(
+                "/timelapse/video_2025-09-25_10-00-00.mp4"
+            )
 
         warnings = _warnings(logs)
         self.assertEqual(len(warnings), 1)

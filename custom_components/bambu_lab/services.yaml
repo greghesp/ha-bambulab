@@ -425,8 +425,8 @@ clear_file_cache:
   description: >-
     Delete the 3MF models, cover images and timelapses this integration has cached
     in Home Assistant for a printer. This empties the print history and timelapse
-    lists and frees disk space. Nothing on the printer itself is deleted; a model is
-    downloaded again the next time it is printed.
+    lists and frees disk space. Nothing on the printer itself is deleted, and the
+    cleared files are not downloaded again, even if they are reprinted.
   fields:
     device_id:
       name: Printer
@@ -469,6 +469,51 @@ delete_cached_file:
       description: >-
         The file path relative to the printer cache, beginning with prints/ or
         timelapse/. Do not include the printer serial prefix from the file listing.
+      required: true
+      selector:
+        text:
+
+download_model_to_cache:
+  name: Download Model To Cache
+  description: >-
+    Download one of the printer's 3MF models into the Home Assistant cache,
+    bypassing the cache's count and size limits. The downloaded file is exempt
+    from pruning and stays in the cache. The path must be the model's path on the
+    printer, such as /cache/model.3mf or /model.3mf, as shown in the print
+    history listing.
+  fields:
+    device_id:
+      name: Printer
+      description: The printer holding the model to download.
+      required: true
+      selector:
+        device:
+          integration: bambu_lab
+    path:
+      name: Printer model path
+      description: >-
+        The model's path on the printer, beginning with /. Do not include the
+        printer serial prefix from the file listing.
+      required: true
+      selector:
+        text:
+
+download_timelapse_to_cache:
+  name: Download Timelapse To Cache
+  description: >-
+    Download one printer timelapse into the Home Assistant cache and pin it so
+    the configured timelapse count does not prune it.
+  fields:
+    device_id:
+      name: Printer
+      description: The printer holding the timelapse to download.
+      required: true
+      selector:
+        device:
+          integration: bambu_lab
+    path:
+      name: Printer timelapse path
+      description: The timelapse path on the printer, beginning with /.
       required: true
       selector:
         text:

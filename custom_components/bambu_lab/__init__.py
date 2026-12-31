@@ -629,6 +629,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "force_filament_sync": SupportsResponse.NONE,
         "clear_file_cache": SupportsResponse.NONE,
         "delete_cached_file": SupportsResponse.NONE,
+        "download_model_to_cache": SupportsResponse.NONE,
+        "download_timelapse_to_cache": SupportsResponse.NONE,
     }
     for command in services:
         hass.services.async_register(

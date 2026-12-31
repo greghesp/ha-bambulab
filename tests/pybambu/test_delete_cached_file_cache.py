@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 
 from pybambu.media_sources import RemoteMediaFile
 from pybambu.model_cache import ModelCache
+from pybambu.model_cache_file import CachedModelFile
 
 
 def make_client(cache_path):
@@ -61,15 +62,17 @@ class TestDeleteCachedFile(unittest.TestCase):
         deleted, ok = self.cache.delete_cached_file("prints/100-job.gcode.3mf")
 
         self.assertTrue(ok)
-        # The 3mf, five sidecars sharing its base name, and the .part of the download.
+        # The model, sidecars, partial download and old manifest are removed;
+        # the replacement deleted marker is the only file left behind.
         self.assertEqual(deleted, 7)
         self.assertFalse(model.exists())
         self.assertFalse((model.parent / "100-job.gcode.3mf.part").exists())
-        # Only the deleted sentinel remains, standing in for the removed entry.
+        # Only the stand-in manifest remains, flagged deleted.
         self.assertEqual(
             [path.name for path in model.parent.iterdir()],
-            ["100-job.gcode.3mf.deleted"],
+            ["100-job.gcode.manifest"],
         )
+        self.assertTrue(self.cache._cache_entry_deleted(model))
 
     def test_deletes_timelapse_with_sidecar(self):
         video = self.touch_cached_video("video.mp4", subdir="cache")
@@ -81,9 +84,11 @@ class TestDeleteCachedFile(unittest.TestCase):
         self.assertEqual(deleted, 2)
         self.assertFalse(video.exists())
         self.assertFalse((video.parent / "video.jpg").exists())
+        # The video's stand-in manifest carries the deleted flag.
         self.assertEqual(
-            [path.name for path in video.parent.iterdir()], ["video.mp4.deleted"]
+            [path.name for path in video.parent.iterdir()], ["video.manifest"]
         )
+        self.assertTrue(self.cache._cache_entry_deleted(video))
 
     def test_rejects_paths_outside_the_caches(self):
         self.cache.delete_cached_file("../secrets")
@@ -116,11 +121,18 @@ class TestDeleteCachedFile(unittest.TestCase):
 
         self.assertTrue(ok)
         self.assertEqual(deleted, 3)
-        self.assertFalse(prints_dir.joinpath("2048-pending.manifest").exists())
+        # The sidecars and the reservation manifest are gone with the entry,
+        # replaced by its stand-in manifest.
         self.assertFalse(prints_dir.joinpath("2048-pending.png").exists())
         self.assertFalse(prints_dir.joinpath("2048-pending.plate.1.png").exists())
-        # No sentinel: the entry is gone whole, with no local 3mf to stand in for.
-        self.assertEqual([path.name for path in prints_dir.iterdir()], [])
+        # Only the stand-in manifest stays, flagged deleted, so the next
+        # refresh doesn't bring the entry back.
+        self.assertEqual(
+            [path.name for path in prints_dir.iterdir()], ["2048-pending.manifest"]
+        )
+        self.assertTrue(
+            self.cache._cache_entry_deleted(prints_dir / "2048-pending.3mf")
+        )
 
     def test_rejects_a_sidecar_only_entry_that_records_no_size(self):
         # A manifest with no reservation is not a pending entry: the 3mf's path
@@ -153,7 +165,7 @@ class TestDeleteCachedFile(unittest.TestCase):
         self.assertEqual((deleted, ok), (0, False))
 
 
-class TestDeletedSentinelSuppression(unittest.TestCase):
+class TestDeletedManifestSuppression(unittest.TestCase):
     def setUp(self):
         self._temp_dir = tempfile.TemporaryDirectory()
         self.cache_path = Path(self._temp_dir.name)
@@ -164,7 +176,7 @@ class TestDeletedSentinelSuppression(unittest.TestCase):
     def tearDown(self):
         self._temp_dir.cleanup()
 
-    def test_sentinel_suppresses_redownload(self):
+    def test_deleted_manifest_suppresses_redownload(self):
         remote = RemoteMediaFile(
             name="job.gcode.3mf",
             path="/job.gcode.3mf",
@@ -173,7 +185,9 @@ class TestDeletedSentinelSuppression(unittest.TestCase):
             source="tcp6000",
             storage="emmc",
         )
-        primary, legacy = self.cache._model_cache_paths(remote)
+        primary, legacy = CachedModelFile.model_paths_from_remote(
+            self.cache._print_cache_dir(), remote
+        )
         primary.parent.mkdir(parents=True, exist_ok=True)
         # The cache holds the file at this size; the user deleted it.
         primary.write_bytes(b"x" * 100)
@@ -182,15 +196,15 @@ class TestDeletedSentinelSuppression(unittest.TestCase):
         )
         self.assertEqual((deleted, ok), (1, True))
 
-        # The refresh pass skips the file: the sentinel counts as cached.
-        self.assertEqual(self.cache._cached_model_file(remote), "deleted")
-        # Without the sentinel the pass would download the printer's copy again.
+        # The refresh pass skips the file: the stand-in manifest counts as deleted.
+        self.assertFalse(CachedModelFile(primary).model_download_needed())
+        # Without the stand-in the pass would download the printer's copy again.
         self.assertFalse(primary.exists())
         self.assertFalse(legacy.exists())
 
 
-class TestTimelapseSentinelSuppression(unittest.TestCase):
-    """The timelapse pass honours the deleted marker like the model pass: a
+class TestTimelapseDeletedSuppression(unittest.TestCase):
+    """The timelapse pass honours the deleted manifest like the model pass: a
     video deleted through the integration is not re-downloaded."""
 
     def setUp(self):
@@ -229,7 +243,7 @@ class TestTimelapseSentinelSuppression(unittest.TestCase):
             storage="emmc",
         )
 
-    def test_sentinel_suppresses_timelapse_redownload(self):
+    def test_deleted_manifest_suppresses_timelapse_redownload(self):
         deleted_remote = self._remote("deleted.mp4")
         other_remote = self._remote("other.mp4")
         local = self.cache._timelapse_cache_path(deleted_remote)
@@ -242,84 +256,41 @@ class TestTimelapseSentinelSuppression(unittest.TestCase):
         self.cache._collect_remote_files = MagicMock(
             return_value=[deleted_remote, other_remote]
         )
-        sweep = MagicMock(wraps=self.cache._sweep_delete_sentinels)
-        self.cache._sweep_delete_sentinels = sweep
 
         found_new = self.cache._async_download_timelapse()
 
-        # The deleted video is not re-downloaded; the marker is left in place.
+        # The deleted video is not re-downloaded; the stand-in manifest is
+        # left in place.
         downloaded_paths = [
             call.args[2]
             for call in self.cache._download_remote_file_atomic.call_args_list
         ]
         self.assertNotIn(local, downloaded_paths)
-        self.assertTrue(local.with_name(local.name + ".deleted").exists())
-        # The next candidate is still fetched.
-        self.assertTrue(self.cache._timelapse_cache_path(other_remote).exists())
-        self.assertTrue(found_new)
-        # The pass ran against the stale-marker sweep, not around it.
-        sweep.assert_called_once()
+        self.assertTrue(self.cache._cache_entry_deleted(local))
+        # The next candidate gets a thumbnail, but its video remains remote.
+        self.assertFalse(self.cache._timelapse_cache_path(other_remote).exists())
+        self.assertTrue(
+            self.cache._timelapse_cache_path(other_remote).with_suffix(".jpg").exists()
+        )
+        self.assertFalse(found_new)
 
-    def test_sentinel_is_swept_once_primary_is_back(self):
+    def test_cached_video_is_not_re_downloaded(self):
         remote = self._remote("back.mp4")
         local = self.cache._timelapse_cache_path(remote)
         local.parent.mkdir(parents=True, exist_ok=True)
-        # A leftover marker standing in for a primary that came back.
         local.write_bytes(b"x" * 100)
-        sentinel = local.with_name(local.name + ".deleted")
-        sentinel.touch()
         self.cache._collect_remote_files = MagicMock(return_value=[remote])
 
         found_new = self.cache._async_download_timelapse()
 
-        # The sweep removed the marker, so the cached video is honoured normally.
-        self.assertFalse(sentinel.exists())
-        self.cache._download_remote_file_atomic.assert_not_called()
+        # The cached video itself is honoured; a missing thumbnail may still land.
+        self.assertFalse(
+            any(
+                call.args[1].name.endswith(".mp4")
+                for call in self.cache._download_remote_file_atomic.call_args_list
+            )
+        )
         self.assertFalse(found_new)
-
-
-class TestDeleteSentinelSweep(unittest.TestCase):
-    def setUp(self):
-        self._temp_dir = tempfile.TemporaryDirectory()
-        self.cache_path = Path(self._temp_dir.name)
-        print_job = MagicMock()
-        print_job._client = make_client(self.cache_path)
-        self.cache = ModelCache(print_job)
-
-    def tearDown(self):
-        self._temp_dir.cleanup()
-
-    def _sentinel(self, relative):
-        path = self.cache_path / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"")
-        return path
-
-    def test_removes_sentinel_when_primary_returns(self):
-        primary = self._sentinel("prints/job.3mf")
-        sentinel = self._sentinel("prints/job.3mf.deleted")
-
-        self.cache._sweep_delete_sentinels()
-
-        self.assertTrue(primary.exists())
-        self.assertFalse(sentinel.exists())
-
-    def test_keeps_sentinel_without_primary(self):
-        sentinel = self._sentinel("prints/job.3mf.deleted")
-
-        # No primary file exists: the sentinel keeps the entry out of the cache.
-        self.cache._sweep_delete_sentinels()
-
-        self.assertTrue(sentinel.exists())
-
-    def test_sweep_runs_before_download_decisions(self):
-        sentinel = self._sentinel("prints/job.3mf.deleted")
-        # The sweep drops sentinels whose primary is back; here the primary is
-        # gone, so the sentinel stays and the pass skips the file.
-        self.cache._remote_media_source = MagicMock(return_value=None)
-        self.cache._list_remote_models = MagicMock(return_value=[])
-        self.cache.refresh_print_cache()
-        self.assertTrue(sentinel.exists())
 
 
 class TestListCachedFiles(unittest.TestCase):
@@ -365,7 +336,7 @@ class TestListCachedFiles(unittest.TestCase):
         (reserved.parent / "4096-pending.manifest").write_text(
             '{"version": 1, "model_size": 4096, "remote_path": "/pending.3mf"}'
         )
-        # A manifest without a recorded size reserves nothing.
+        # A manifest without a recorded size still lists its entry.
         (self.cache_path / "prints" / "cache" / "0-empty.manifest").write_text(
             '{"version": 1}'
         )
@@ -374,7 +345,8 @@ class TestListCachedFiles(unittest.TestCase):
 
         prints = self.cache.list_cached_files("prints")
 
-        self.assertEqual(prints, [reserved, landed])
+        empty = self.cache_path / "prints" / "cache" / "0-empty.3mf"
+        self.assertEqual(prints, [empty, reserved, landed])
 
     def test_a_reserved_entry_lands_once_the_3mf_arrives(self):
         # The 3mf exists: one entry, listed by the file's own time.
@@ -403,7 +375,19 @@ class TestListCachedFiles(unittest.TestCase):
 
         entries = self.cache.cached_files_metadata("prints")
 
-        self.assertEqual(entries, [{"path": model, "size": 7, "modified": 1000.0}])
+        self.assertEqual(
+            entries,
+            [
+                {
+                    "path": model,
+                    "size": 7,
+                    "placeholder": False,
+                    "deleted": False,
+                    "remote_path": "",
+                    "modified": 1000.0,
+                }
+            ],
+        )
 
     def test_metadata_time_of_a_sidecar_only_entry_is_its_manifest(self):
         # The 3mf is still on the printer; the manifest and a landed sidecar

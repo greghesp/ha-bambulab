@@ -1,6 +1,7 @@
 """The connection test's MQTT listener must drop payloads it cannot process."""
 
 import asyncio
+import json
 import logging
 from types import SimpleNamespace
 
@@ -35,6 +36,9 @@ class _FakeMqttClient:
 
     def disconnect(self):
         pass
+
+    def publish(self, *args, **kwargs):
+        return SimpleNamespace(rc=0)
 
 
 def _run_connection_test(monkeypatch, payload):
@@ -79,3 +83,35 @@ def test_connection_test_keeps_processing_valid_objects(monkeypatch, caplog):
         _run_connection_test(monkeypatch, b'{"info": {"command": "get_version"}}')
 
     assert "An exception occurred processing a message:" not in caplog.text
+
+
+def test_connection_test_does_not_start_media_downloads(monkeypatch):
+    payload = json.dumps(
+        {
+            "info": {"command": "get_version", "serial": "TESTSERIAL123"},
+            "print": {
+                "command": "push_status",
+                "msg": 0,
+                "gcode_state": "FINISH",
+                "subtask_name": "finished",
+            },
+        }
+    ).encode()
+    client = BambuClient(
+        {"host": "127.0.0.1", "local_mqtt": True, "serial": "TESTSERIAL123"}
+    )
+    client.setup_tls = lambda: None
+    client._device.print_job.model_cache.refresh_print_cache_async = lambda: (
+        _ for _ in ()
+    ).throw(AssertionError("model download started"))
+    client._device.print_job.model_cache.download_timelapse_async = lambda: (
+        _ for _ in ()
+    ).throw(AssertionError("timelapse download started"))
+    monkeypatch.setattr(
+        bambu_client_module.mqtt,
+        "Client",
+        lambda *args, **kwargs: _FakeMqttClient(payload),
+    )
+
+    with pytest.raises(_StopAfterMessage):
+        asyncio.run(client.try_connection())

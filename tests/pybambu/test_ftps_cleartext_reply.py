@@ -9,8 +9,6 @@ from unittest.mock import MagicMock, patch
 
 from pybambu import bambu_client
 from pybambu.bambu_client import BambuClient, read_cleartext_reply
-from pybambu.media_sources import RemoteMediaFile
-from pybambu.model_cache import ModelCache
 
 LOGGER_NAME = "pybambu"
 REFUSAL = b"421 There are too many connections from your internet address.\r\n"
@@ -130,82 +128,6 @@ class TestFtpConnectionCleartextRefusal(unittest.TestCase):
 
         warnings = [r for r in logs.records if r.levelno >= logging.WARNING]
         self.assertEqual(len(warnings), 1)
-
-
-class TestUnmatchedModelCandidatesLogged(unittest.TestCase):
-    def setUp(self):
-        self.print_job = MagicMock()
-        self.print_job.gcode_file = ""
-        self.print_job._subtask_name = "06_Stjerner_til_krans"
-        self.print_job.plate_idx = None
-        self.cache = ModelCache(self.print_job)
-        # File names the download may try, as the real PrintJob derives them from the task.
-        self.cache._model_filenames_to_try = MagicMock(
-            return_value=[
-                "06_Stjerner_til_krans.3mf",
-                "06_Stjerner_til_krans.gcode.3mf",
-            ]
-        )
-
-    def _file(self, name):
-        return RemoteMediaFile(
-            name=name,
-            path=f"/{name}",
-            size=10,
-            media_type="model",
-            source="tcp6000",
-            storage="udisk",
-        )
-
-    def test_logs_the_task_name_but_not_the_file_names(self):
-        files = [self._file("other.gcode.3mf"), self._file("unrelated.3mf")]
-        self.cache._list_remote_models = MagicMock(return_value=files)
-        self.cache._remote_model_matches = MagicMock(return_value=False)
-
-        with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            result = self.cache._attempt_remote_model_download(MagicMock())
-
-        self.assertIsNone(result)
-        message = next(
-            r.getMessage()
-            for r in logs.records
-            if "No model candidate matched" in r.getMessage()
-        )
-        self.assertIn("06_Stjerner_til_krans", message)
-        # The user's file names stay out of the log.
-        self.assertNotIn("other.gcode.3mf", message)
-        self.assertNotIn("unrelated.3mf", message)
-
-    def test_logs_nothing_about_the_remote_files(self):
-        files = [self._file(f"model_{i}.gcode.3mf") for i in range(45)]
-        self.cache._list_remote_models = MagicMock(return_value=files)
-        self.cache._remote_model_matches = MagicMock(return_value=False)
-
-        with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            self.cache._attempt_remote_model_download(MagicMock())
-
-        message = next(
-            r.getMessage()
-            for r in logs.records
-            if "No model candidate matched" in r.getMessage()
-        )
-        self.assertNotIn("model_0", message)
-        self.assertNotIn("more", message)
-
-    def test_no_log_when_a_candidate_matches(self):
-        files = [self._file("06_Stjerner_til_krans.gcode.3mf")]
-        source = MagicMock()
-        source.name = files[0].source
-        self.cache._list_remote_models = MagicMock(return_value=files)
-        self.cache._remote_model_matches = MagicMock(return_value=True)
-        self.cache._remote_file_is_stable = MagicMock(return_value=True)
-        self.cache._download_model_file_from_remote = MagicMock(
-            return_value="/cache/prints/06_Stjerner_til_krans.gcode.3mf"
-        )
-
-        result = self.cache._attempt_remote_model_download(source)
-
-        self.assertEqual("/cache/prints/06_Stjerner_til_krans.gcode.3mf", result)
 
 
 if __name__ == "__main__":

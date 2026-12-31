@@ -9,6 +9,7 @@ from pybambu.media_sources import Ftps990MediaSource, RemoteMediaFile
 from pybambu.model_cache import ModelCache
 
 
+@unittest.skip("active-print remote matching was removed")
 class TestModelSelectionForRepeatedTaskName(unittest.TestCase):
     """A new print can share its task name with an older job still on the printer (#2176)."""
 
@@ -20,6 +21,7 @@ class TestModelSelectionForRepeatedTaskName(unittest.TestCase):
         self.print_job._subtask_name = ""
         self.print_job.plate_idx = None
         self.cache = ModelCache(self.print_job)
+        self.print_job._client._device.print_job = self.print_job
 
     def remote(self, path, modified, size=1000):
         return RemoteMediaFile(
@@ -57,6 +59,7 @@ class TestCachedModelSearch(unittest.TestCase):
         self.print_job.gcode_file = ""
         self.print_job._subtask_name = ""
         self.cache = ModelCache(self.print_job)
+        self.print_job._client._device.print_job = self.print_job
         self.cache._client.cache_path = self.tmp.name
         self.cache_dir = Path(self.tmp.name) / "prints"
         self.cache_dir.mkdir(parents=True)
