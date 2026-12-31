@@ -28,6 +28,17 @@ def test_unknown_login_reply_is_not_logged(caplog, reply):
     assert SECRET not in caplog.text
 
 
+def test_non_object_login_reply_is_not_logged(caplog):
+    cloud = BambuCloud("", "", "", "")
+    cloud._password = "password"
+    response = MagicMock(status_code=200, text=SECRET)
+    response.json.return_value = [SECRET]
+    cloud._post = MagicMock(return_value=response)
+    with caplog.at_level(logging.DEBUG), pytest.raises(UnknownLoginResponseError):
+        cloud._get_authentication_token()
+    assert SECRET not in caplog.text
+
+
 def test_code_rejection_does_not_log_response(caplog):
     cloud = BambuCloud("", "", "", "")
     response = MagicMock(status_code=400)
