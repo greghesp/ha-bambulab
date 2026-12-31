@@ -1526,6 +1526,19 @@ def ams_slot_name(index: int) -> str | None:
     return None
 
 
+def filament_source_name(index: int | None) -> str | None:
+    """Name a job's source, including the virtual main/deputy external slots.
+
+    These are cloud/print.mapping source IDs, not legacy tray_now values:
+    tray_now 254 means the main external spool and 255 means no active tray.
+    """
+    if index == EXTERNAL_SPOOL_AMS_IDS[0]:
+        return "External Spool"
+    if index == EXTERNAL_SPOOL_AMS_IDS[1]:
+        return "External Spool 2"
+    return ams_slot_name(index) if index is not None else None
+
+
 def normalize_ams_slot(index: int) -> int:
     """A touchscreen-started print reports an AMS HT slot as 'unit * 4 + tray' (unit 129 -> 516).
     Map that to the flat slot index used everywhere else (16 + unit - 128)."""
@@ -1783,46 +1796,81 @@ class PrintJob:
         return models
 
     def _filament_slot_indexes(self) -> list:
-        """Flat AMS slot index per slicer filament, None where the filament isn't on an AMS slot.
+        """Flat source index per slicer filament, including known external spools.
 
         ams_mapping is only sent when a print starts. Newer firmware also reports print.mapping in
         every full status, so it still gives the trays when the integration restarted mid-print.
         """
-        if self.ams_mapping:
-            return list(self.ams_mapping)
         rack_models = self._rack_ams_models()
-        return [
-            tray_mapping_slot_index(value, rack_models)
-            for value in self._tray_mapping or []
-        ]
+        slots = (
+            list(self.ams_mapping)
+            if self.ams_mapping
+            else [
+                tray_mapping_slot_index(value, rack_models)
+                for value in self._tray_mapping or []
+            ]
+        )
+        # ams_mapping can contain -1 for an external filament. Recover just those
+        # sources from print.mapping without replacing known AMS tray assignments.
+        for i, value in enumerate(self._tray_mapping or []):
+            if i >= len(slots):
+                break
+            location = tray_mapping_location(value)
+            if (
+                filament_source_name(slots[i]) is None
+                and location is not None
+                and location["ams"] in EXTERNAL_SPOOL_AMS_IDS
+                and location["tray"] == 0
+            ):
+                slots[i] = location["ams"]
+        return slots
+
+    def _get_print_usage(self, amounts: dict[int, float], total: float) -> dict:
+        """Prefer job metadata; the active feeder does not identify a mixed job."""
+        task = self._task_data
+        if (
+            not self._model_metadata_loaded
+            and task is not None
+            and self._print_type == "cloud"
+            and self._is_printing()
+            and self._is_unconfirmed_cloud_task(task)
+        ):
+            return {}
+        if amounts:
+            return {
+                name: amount
+                for index, amount in sorted(amounts.items())
+                if (name := filament_source_name(index)) is not None and amount != 0
+            }
+        sources = {
+            index
+            for index in self._filament_slot_indexes()
+            if filament_source_name(index) is not None
+        }
+        if sources:
+            if len(sources) == 1:
+                index = next(iter(sources))
+                if index in EXTERNAL_SPOOL_AMS_IDS:
+                    return {filament_source_name(index): total}
+            # Missing per-filament data is not evidence that the whole job used
+            # whichever spool happens to be active now.
+            return {}
+        if task is not None and task.get("amsDetailMapping"):
+            return {}
+        # Older single-source jobs may have neither mapping nor per-source data.
+        if self._client._device.external_spool[0].active:
+            return {"External Spool": total}
+        if self._client._device.external_spool[1].active:
+            return {"External Spool 2": total}
+        return {}
 
     @property
     def get_print_weights(self) -> dict:
-        values = {}
-        if self._client._device.external_spool[0].active:
-            values["External Spool"] = self.print_weight
-        elif self._client._device.external_spool[1].active:
-            values["External Spool 2"] = self.print_weight
-        else:
-            for index, weight in sorted(self._ams_print_weights.items()):
-                name = ams_slot_name(index)
-                if weight != 0 and name is not None:
-                    values[name] = weight
-        return values
+        return self._get_print_usage(self._ams_print_weights, self.print_weight)
 
     @property
     def get_print_lengths(self) -> dict:
-        values = {}
-        if self._client._device.external_spool[0].active:
-            values["External Spool"] = self.print_length
-        elif self._client._device.external_spool[1].active:
-            values["External Spool 2"] = self.print_length
-        else:
-            for index, length in sorted(self._ams_print_lengths.items()):
-                name = ams_slot_name(index)
-                if length != 0 and name is not None:
-                    values[name] = length
-        return values
+        return self._get_print_usage(self._ams_print_lengths, self.print_length)
 
     @property
     def subtask_name(self) -> str:
@@ -3132,7 +3180,7 @@ class PrintJob:
                         if filament_count > filament_index:
                             ams_index = filament_slots[filament_index]
                             ams_name = (
-                                ams_slot_name(ams_index)
+                                filament_source_name(ams_index)
                                 if ams_index is not None
                                 else None
                             )
@@ -3682,6 +3730,9 @@ class PrintJob:
 
     def _apply_cloud_task(self, task: dict | None):
         self._task_data = task
+        # A late cloud response must not erase the local 3MF's per-source data.
+        if self._print_type == "local" and self._client.ftp_enabled:
+            return
         self._ams_print_weights = {}
         self._ams_print_lengths = {}
         if self._task_data is None:
@@ -3694,7 +3745,11 @@ class PrintJob:
             if not self._is_printing():
                 self.start_time = None
                 self.end_time = None
-        elif self._is_previous_cloud_task(task):
+        elif (
+            self._is_printing()
+            and self._print_type != "local"
+            and self._is_unconfirmed_cloud_task(task)
+        ):
             LOGGER.debug("Newest bambu cloud task belongs to an earlier print.")
             self.print_weight = 0
             self.print_length = 0
@@ -3724,24 +3779,38 @@ class PrintJob:
                     self._task_data.get("length", self.print_length * 100) / 100
                 )
                 self.print_weight = self._task_data.get("weight", self.print_weight)
-                ams_print_data = self._task_data.get("amsDetailMapping", [])
+                ams_print_data = self._task_data.get("amsDetailMapping") or []
+                if not isinstance(ams_print_data, list):
+                    ams_print_data = []
                 if self.print_weight != 0:
+                    seen = set()
                     for ams_data in ams_print_data:
-                        index = ams_data["ams"]
-                        weight = ams_data["weight"]
-                        if ams_slot_name(index) is not None:
+                        if not isinstance(ams_data, dict):
+                            continue
+                        index = ams_data.get("ams")
+                        weight = ams_data.get("weight")
+                        if (
+                            type(index) is not int
+                            or type(weight) not in (int, float)
+                            or not math.isfinite(weight)
+                            or weight < 0
+                        ):
+                            continue
+                        if index in seen:
+                            # Conflicting duplicate rows cannot identify this source's usage.
+                            self._ams_print_weights.pop(index, None)
+                            self._ams_print_lengths.pop(index, None)
+                            continue
+                        seen.add(index)
+                        if filament_source_name(index) is not None:
                             self._ams_print_weights[index] = weight
                             self._ams_print_lengths[index] = (
                                 self.print_length * weight / self.print_weight
                             )
                         else:
-                            # Common case is this is a machine without an AMS and we get index == 255 (not 254 as might be expected)
-                            # And probably also a machine with an AMS but you did a print from the external spool.
-                            # This could also hit if you have reconfigured your printer and removed an AMS.
                             LOGGER.debug(
-                                f"AMS tray {index} not found in _ams_print_weights"
+                                "Unknown filament source %s in cloud task", index
                             )
-                            LOGGER.debug(f"ams_print_data: {ams_print_data}")
 
             status = self._task_data["status"]
             LOGGER.debug(f"CLOUD PRINT STATUS: {status}")
