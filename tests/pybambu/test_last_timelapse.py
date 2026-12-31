@@ -104,6 +104,48 @@ class TestLastTimelapse(unittest.TestCase):
             messages,
         )
 
+    def test_on_demand_download_reports_percentage_to_print_job(self):
+        remote = _remote_file()
+        self.print_job.model_cache._collect_remote_files = MagicMock(
+            return_value=[remote]
+        )
+        seen_percentages = []
+
+        def download(source, remote_file, local_path, progress_callback=None):
+            for percentage in (0, 20, 60, 100):
+                progress_callback(percentage)
+                seen_percentages.append(self.print_job.video_download_percentage)
+            self._write_local(source, remote_file, local_path)
+
+        self.print_job.model_cache._download_remote_file_atomic = MagicMock(
+            side_effect=download
+        )
+        with patch("pybambu.model_cache.time.monotonic", return_value=100.0):
+            self.print_job.model_cache.download_timelapse_to_cache(remote.path)
+
+        # Every progress report is published, not only the throttled log lines.
+        self.assertEqual(seen_percentages, [0, 20, 60, 100])
+        self.assertIn("event_printer_data_update", self._callbacks())
+
+    def test_failed_on_demand_download_resets_percentage_to_100(self):
+        remote = _remote_file()
+        self.print_job.model_cache._collect_remote_files = MagicMock(
+            return_value=[remote]
+        )
+
+        def download(source, remote_file, local_path, progress_callback=None):
+            progress_callback(40)
+            raise OSError("boom")
+
+        self.print_job.model_cache._download_remote_file_atomic = MagicMock(
+            side_effect=download
+        )
+
+        self.print_job.model_cache.download_timelapse_to_cache(remote.path)
+
+        # A download that fails part way must not leave the percentage below 100.
+        self.assertEqual(self.print_job.video_download_percentage, 100)
+
     def test_cached_file_still_records_path(self):
         remote = _remote_file()
         local = self.print_job.model_cache._timelapse_cache_path(remote)

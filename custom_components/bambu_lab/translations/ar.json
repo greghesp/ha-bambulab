@@ -1512,6 +1512,9 @@
       },
       "laser_power_rating": {
         "name": "تصنيف قوة الليزر"
+      },
+      "video_download_percentage": {
+        "name": "تحميل الفاصل الزمني"
       }
     },
     "camera": {

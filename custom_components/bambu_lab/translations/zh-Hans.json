@@ -1512,6 +1512,9 @@
       },
       "laser_power_rating": {
         "name": "激光额定功率"
+      },
+      "video_download_percentage": {
+        "name": "延时拍摄下载"
       }
     },
     "camera": {

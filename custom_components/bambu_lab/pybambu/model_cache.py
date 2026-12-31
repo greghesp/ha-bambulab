@@ -1890,6 +1890,7 @@ class ModelCache:
                 nonlocal last_percentage, last_progress_time
                 if last_percentage == percentage:
                     return
+                self._job._report_video_download_percentage(int(percentage))
                 current_time = time.monotonic()
                 if (
                     percentage < 100
@@ -1923,6 +1924,7 @@ class ModelCache:
             LOGGER.warning(
                 f"Could not download timelapse '{remote_path}': {type(err).__name__}: {err}"
             )
+            self._job._report_video_download_percentage(100)
             return None
         finally:
             self._close_remote_media_source(source)
@@ -2542,6 +2544,7 @@ class ModelCache:
                     f"Downloading timelapse {index}/{len(eligible)} "
                     f"'{remote_file.path}' from {remote_file.source}/{remote_file.storage}"
                 )
+                self._job._report_video_download_percentage(0)
                 try:
                     last_percentage = -1
                     last_progress_time: float | None = None
@@ -2550,6 +2553,7 @@ class ModelCache:
                         nonlocal last_percentage, last_progress_time
                         if last_percentage == percentage:
                             return
+                        self._job._report_video_download_percentage(int(percentage))
                         current_time = time.monotonic()
                         if (
                             percentage < 100
@@ -2575,6 +2579,7 @@ class ModelCache:
                     self._client.callback("event_timelapse_downloaded")
                     break
                 except Exception as err:
+                    self._job._report_video_download_percentage(100)
                     refused.add(self._model_download_key(remote_file))
                     download_errors.append(
                         f"{remote_file.path} from {remote_file.source}/{remote_file.storage}: "
