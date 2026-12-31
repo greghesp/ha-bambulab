@@ -497,6 +497,14 @@ download_model_to_cache:
       required: true
       selector:
         text:
+    metadata_only:
+      name: Metadata only
+      description: >-
+        Fetch only the model's metadata and image files, not the 3MF itself.
+      required: false
+      default: false
+      selector:
+        boolean:
 
 download_timelapse_to_cache:
   name: Download Timelapse To Cache
@@ -517,3 +525,11 @@ download_timelapse_to_cache:
       required: true
       selector:
         text:
+    thumbnail_only:
+      name: Thumbnail only
+      description: >-
+        Fetch only the timelapse's cover image, not the video itself.
+      required: false
+      default: false
+      selector:
+        boolean:

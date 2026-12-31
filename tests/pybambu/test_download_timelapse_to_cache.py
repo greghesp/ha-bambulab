@@ -67,6 +67,18 @@ class DownloadTimelapseToCacheTest(unittest.TestCase):
         self.assertIsNone(self.cache.download_timelapse_to_cache("/missing.mp4"))
         self.cache._download_remote_file_atomic.assert_not_called()
 
+    def test_thumbnail_only_fetches_the_cover_and_no_video(self):
+        result = self.cache.download_timelapse_to_cache(
+            self.remote.path, thumbnail_only=True
+        )
+
+        self.assertIsNotNone(result)
+        self.cache._download_timelapse_thumbnail.assert_called_once()
+        self.cache._download_remote_file_atomic.assert_not_called()
+        entry = CachedTimelapseFile(Path(result))
+        manifest = json.loads(entry.manifest_path.read_text())
+        self.assertAlmostEqual(manifest["effective_time"], time.time(), delta=2)
+
 
 if __name__ == "__main__":
     unittest.main()

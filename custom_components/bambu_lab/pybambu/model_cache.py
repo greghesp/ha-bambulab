@@ -179,6 +179,7 @@ class ModelCache:
         ("{name}.plate.{plates}.gcode.md5", "Metadata/plate_{plates}.gcode.md5"),
         ("{name}.project_settings.config", "Metadata/project_settings.config"),
         ("{name}.slice_info.config", "Metadata/slice_info.config"),
+        ("{name}.3dmodel.model", "3D/3dmodel.model"),
     ]
 
     # FTP implementation differences between P1 and X1 printers:
@@ -855,12 +856,15 @@ class ModelCache:
         )
         model_path = entry.model_path
         # Discover what the archive holds: the relationship file names the cover
-        # image, the slice info names the plates. One batch, since both are
+        # image, the slice info names the plates, and the model file itself holds
+        # the Title the print reports its task under. One batch, since all are
         # members every sliced 3mf carries.
         entries, requests = source.fetch_metadata_entries(
             remote_file,
-            ["_rels/.rels", "Metadata/slice_info.config"],
-            frozenset({"_rels/.rels", "metadata/slice_info.config"}),
+            ["_rels/.rels", "Metadata/slice_info.config", "3D/3dmodel.model"],
+            frozenset(
+                {"_rels/.rels", "metadata/slice_info.config", "3d/3dmodel.model"}
+            ),
         )
         cover = self._rels_thumbnail_target(entries.get("_rels/.rels"))
         slice_info = entries.get("metadata/slice_info.config")
@@ -988,7 +992,8 @@ class ModelCache:
                 include_slice_info=include_slice_info,
                 include_gcode=include_gcode,
             ),
-            stop_at_gcode=not include_gcode,
+            # The slice info comes after the gcode, so wanting it means reading on.
+            stop_at_gcode=not (include_gcode or include_slice_info),
         )
         try:
             source.download_file(
@@ -1011,7 +1016,9 @@ class ModelCache:
             self._write_default_cover(model_path)
         # Mark a successful, possibly sparse, pass complete. This stamps any
         # sidecars and the cover that landed to the printer's time.
-        entry.record_metadata_complete()
+        # A transfer that was cut off or unreadable is tried again next refresh.
+        if reader.stop_reason in ("reached gcode header", "central directory reached"):
+            entry.record_metadata_complete()
         return landed
 
     def _ftps_stage_metadata(
@@ -1740,12 +1747,18 @@ class ModelCache:
         self._ftpThread = thread
         thread.start()
 
-    def download_model_to_cache(self, remote_path: str) -> str | None:
+    def download_model_to_cache(
+        self, remote_path: str, metadata_only: bool = False
+    ) -> str | None:
         """Fetch one of the printer's 3mfs on demand, by its printer path.
 
         The cache's own passes fetch what the limits would keep; this fetches
         what the caller asked for, whatever the limits say. Landing the file
         advances its effective time so normal cache aging sees it as recent.
+        With metadata_only, the 3mf itself is never downloaded: like the cache's
+        own metadata passes, the sidecars and cover image are pulled off the
+        printer instead - with SUB_FILE on a TCP6000 printer and a stop-at-gcode
+        stream on ftps990 - and the entry stays metadata-only.
         Returns the landed file's path, or None if the cache is off, no such
         file is on the printer, or the printer refused it.
         """
@@ -1772,6 +1785,8 @@ class ModelCache:
                 return None
             remote_file = matches[0]
             entry = CachedModelFile.from_remote(self._print_cache_dir(), remote_file)
+            if metadata_only:
+                return self._download_model_metadata_only(source, remote_file, entry)
             result = self._download_model_file_from_remote(
                 source, remote_file, 1, 1, entry=entry
             )
@@ -1789,8 +1804,48 @@ class ModelCache:
         finally:
             self._close_remote_media_source(source)
 
-    def download_timelapse_to_cache(self, remote_path: str) -> str | None:
-        """Fetch one printer timelapse on demand and pin it."""
+    def _download_model_metadata_only(
+        self,
+        source: RemoteMediaSource,
+        remote_file: RemoteMediaFile,
+        entry: CachedModelFile,
+    ) -> str | None:
+        """Pull one 3mf's metadata sidecars and cover for an on-demand request.
+
+        Uses the same passes the cache's own refresh makes - SUB_FILE on a
+        TCP6000 printer, a stop-at-gcode stream on ftps990 - so the 3mf itself
+        never comes off the printer. Returns the entry's path if anything landed.
+        """
+        use_tcp6000 = isinstance(source, Tcp6000MediaSource)
+        if use_tcp6000:
+            try:
+                landed, _requests = self._tcp6000_metadata_pass(
+                    remote_file, source, entry
+                )
+            except (RemoteMediaError, OSError) as err:
+                LOGGER.debug(
+                    f"Metadata pass for '{remote_file.path}' failed: {type(err).__name__}: {err}"
+                )
+                return None
+        else:
+            landed = self._ftps_metadata_pass(remote_file, source, entry)
+        if not landed:
+            return None
+        if all(
+            existing.model_path != entry.model_path for existing in self._model_entries
+        ):
+            self._model_entries = [*self._model_entries, entry]
+        self._client.callback("cache_new_file")
+        return str(entry.model_path)
+
+    def download_timelapse_to_cache(
+        self, remote_path: str, thumbnail_only: bool = False
+    ) -> str | None:
+        """Fetch one printer timelapse on demand and pin it.
+
+        With thumbnail_only, the video itself is not downloaded: only its cover
+        image is, and the entry is left without a video.
+        """
         source = self._remote_media_source()
         if source is None:
             return None
@@ -1818,6 +1873,15 @@ class ModelCache:
                 self._timelapse_cache_path(remote_file), remote_file
             )
             self._download_timelapse_thumbnail(source, remote_file, entry.model_path)
+            if thumbnail_only:
+                if all(
+                    existing.model_path != entry.model_path
+                    for existing in self._timelapse_entries
+                ):
+                    self._timelapse_entries = [*self._timelapse_entries, entry]
+                self.last_timelapse_path = str(entry.model_path)
+                self._client.callback("event_timelapse_downloaded")
+                return self.last_timelapse_path
             entry.model_path.parent.mkdir(parents=True, exist_ok=True)
             last_percentage = -1
             last_progress_time: float | None = None

@@ -88,6 +88,7 @@ MODEL_CACHE_SIDECARS = [
     ("{name}.filament_sequence.json", "Metadata/filament_sequence.json"),
     ("{name}.cut_information.xml", "Metadata/cut_information.xml"),
     ("{name}.slice_info.config", "Metadata/slice_info.config"),
+    ("{name}.3dmodel.model", "3D/3dmodel.model"),
     # The extraction's own record, written after the sidecars land.
     ("{name}" + MODEL_CACHE_ASSETS_SUFFIX, ""),
 ]

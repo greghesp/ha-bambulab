@@ -249,8 +249,14 @@ class Ftps990MediaSource(RemoteMediaSource):
                         else None
                     ),
                 )
-            except Exception as e:
-                LOGGER.debug(f"FTPS list failed for {path}: {type(e)} Args: {e}")
+            except ftplib.error_perm as e:
+                # The printer answered that it can't list this folder.
+                LOGGER.debug(f"FTPS list refused for {path}: {e}")
+            except Exception:
+                # No answer is not an empty folder: the caller must not take the
+                # missing files as deleted. The connection can't be trusted either.
+                self._drop_connection()
+                raise
         return files
 
     def download_file(
@@ -284,9 +290,10 @@ class Ftps990MediaSource(RemoteMediaSource):
                 ftp.retrbinary(f"RETR {remote_file.path}", read_with_stream)
             except _StreamAborted:
                 pass
+            finally:
+                # An aborted or failed transfer leaves the connection unusable.
+                self._drop_connection()
             streaming_reader.feed(None)
-            # The aborted connection breaks the ftp connection, so we must abandon it.
-            self._drop_connection()
             return total_downloaded
 
         expected_size = int(remote_file.size or ftp.size(remote_file.path))

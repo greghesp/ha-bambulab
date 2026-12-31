@@ -2473,16 +2473,26 @@ class PrintJob:
         alike, newest first. Blocking."""
         return self.model_cache.print_history_metadata()
 
-    async def async_download_model_to_cache(self, remote_path: str) -> str | None:
+    async def async_download_model_to_cache(
+        self, remote_path: str, metadata_only: bool = False
+    ) -> str | None:
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(
-            None, self.model_cache.download_model_to_cache, remote_path
+            None,
+            lambda: self.model_cache.download_model_to_cache(
+                remote_path, metadata_only=metadata_only
+            ),
         )
 
-    async def async_download_timelapse_to_cache(self, remote_path: str) -> str | None:
+    async def async_download_timelapse_to_cache(
+        self, remote_path: str, thumbnail_only: bool = False
+    ) -> str | None:
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(
-            None, self.model_cache.download_timelapse_to_cache, remote_path
+            None,
+            lambda: self.model_cache.download_timelapse_to_cache(
+                remote_path, thumbnail_only=thumbnail_only
+            ),
         )
 
     def _download_timelapse(self):

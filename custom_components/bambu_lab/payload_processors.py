@@ -333,11 +333,28 @@ class PayloadProcessor:
         if to_printer:
             return self.client.publish_to_printer(payload)
 
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            # Already off the loop (paho's thread). Deliver here, in arrival order:
+            # the loop-only call below would raise after queuing the delivery, and
+            # the client would then process the payload a second time.
+            self._deliver_to_client(payload)
+            return
+
         # The task is held until it runs: a delivery must not be dropped for lack of
         # a strong reference, the same way the chains themselves are, see _pending.
+        # Home Assistant needs a coroutine here, not the executor job's future. The
+        # lock keeps one delivery at a time, in the order they were requested.
+        if getattr(self, "_delivery_lock", None) is None:
+            self._delivery_lock = asyncio.Lock()
+
+        async def deliver() -> None:
+            async with self._delivery_lock:
+                await self.hass.async_add_executor_job(self._deliver_to_client, payload)
+
         task = self.hass.async_create_background_task(
-            self.hass.async_add_executor_job(self._deliver_to_client, payload),
-            "bambu_lab deliver payload to client",
+            deliver(), "bambu_lab deliver payload to client"
         )
         self._pending.add(task)
         task.add_done_callback(self._pending.discard)
