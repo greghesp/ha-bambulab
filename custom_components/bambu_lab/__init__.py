@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
+import voluptuous as vol
 from aiohttp import web
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.components.http import HomeAssistantView
@@ -20,11 +21,15 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.helpers import (
+    config_validation as cv,
+)
+from homeassistant.helpers import (
     entity_registry as er,
 )
 from homeassistant.helpers import (
     issue_registry,
 )
+from homeassistant.helpers.typing import ConfigType
 
 from .account_discovery import account_issue_id, start_account_discovery
 from .ams_heater_controller import async_setup_ams_heaters
@@ -59,6 +64,14 @@ from .payload_processors import create_processor_stores
 from .pybambu.bambu_cloud import BambuCloud
 from .pybambu.const import SWAPTEK_TOOL_COUNT
 from .pybambu.utils import normalize_service_target
+
+CONF_KEEP_CARDS = "keep_cards_registered"
+DATA_KEEP_CARDS = f"{DOMAIN}_keep_cards_registered"
+
+CONFIG_SCHEMA = vol.Schema(
+    {vol.Optional(DOMAIN): {vol.Optional(CONF_KEEP_CARDS): cv.boolean}},
+    extra=vol.ALLOW_EXTRA,
+)
 
 
 class PrintHistoryAPIView(HomeAssistantView):
@@ -505,6 +518,19 @@ def _slicer_settings_startup_delay(hass: HomeAssistant, entry: ConfigEntry) -> i
     return 0
 
 
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Serve dashboard cards even if no printer entry will be set up."""
+    if DOMAIN in config:
+        hass.data[DATA_KEEP_CARDS] = config[DOMAIN].get(CONF_KEEP_CARDS, False)
+        # An enabled printer already handles registration in async_setup_entry.
+        enabled = hass.config_entries.async_entries(
+            DOMAIN, include_ignore=False, include_disabled=False
+        )
+        if not any(_is_printer_entry(entry) for entry in enabled):
+            await _async_update_card_registration(hass)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the Bambu Lab integration."""
     for config_entry in hass.config_entries.async_entries(DOMAIN):
@@ -694,7 +720,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     del hass.data[DOMAIN][entry.entry_id]
 
     # The cards are shared by all printers and have to survive a reload.
-    if entry.disabled_by:
+    if entry.disabled_by and not _keep_disabled_cards(hass, entry):
         await _async_unregister_unused_cards(hass, entry)
 
     LOGGER.debug("async_unload_entry Done")
@@ -754,14 +780,21 @@ def _wants_cards(entry: ConfigEntry) -> bool:
     return _is_printer_entry(entry) and entry.options.get("register_cards", True)
 
 
+def _keep_disabled_cards(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """An explicit opt-out on the printer always wins."""
+    return hass.data.get(DATA_KEEP_CARDS, False) and _wants_cards(entry)
+
+
 async def _async_update_card_registration(hass: HomeAssistant) -> None:
-    """Register the cards while any enabled printer wants them, otherwise remove them.
+    """Register the cards while any participating printer wants them, otherwise remove them.
 
     Without the removal, turning the option off would leave the resource behind and
     every dashboard would keep downloading the cards (#2174).
     """
     entries = hass.config_entries.async_entries(
-        DOMAIN, include_ignore=False, include_disabled=False
+        DOMAIN,
+        include_ignore=False,
+        include_disabled=hass.data.get(DATA_KEEP_CARDS, False),
     )
     if any(_wants_cards(other) for other in entries):
         await BambuLabCardRegistration(hass).async_register()
@@ -776,9 +809,11 @@ async def _async_update_card_registration(hass: HomeAssistant) -> None:
 async def _async_unregister_unused_cards(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> None:
-    """Remove the cards unless another enabled printer still wants them."""
+    """Remove the cards unless another printer still wants them."""
     entries = hass.config_entries.async_entries(
-        DOMAIN, include_ignore=False, include_disabled=False
+        DOMAIN,
+        include_ignore=False,
+        include_disabled=hass.data.get(DATA_KEEP_CARDS, False),
     )
     if any(
         other.entry_id != entry.entry_id and _wants_cards(other) for other in entries

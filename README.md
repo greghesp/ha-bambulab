@@ -212,6 +212,27 @@ in the printer's options (**Settings → Devices & services → Bambu Lab →
 Configure**). Once no printer has it on, the resource is removed and dashboards
 stop downloading the cards.
 
+### Dashboards opened while the printer is disabled
+
+If an automation disables the printer entry when power is off, a dashboard opened
+during that time can show **Configuration error** when the printer comes back.
+The browser has already read the resource list. To keep the bundled cards
+available, add this to `configuration.yaml` and restart Home Assistant:
+
+```yaml
+bambu_lab:
+  keep_cards_registered: true
+```
+
+This also loads the card module when Home Assistant starts with every printer
+entry disabled. It does not connect to a disabled printer. At least one configured
+printer must still have **Add the Bambu Lab cards to the dashboard resources**
+turned on. Removing the last such printer removes the resource.
+For YAML-managed dashboards, keep your existing manual resource declaration.
+
+The default is off. To turn it off while all printers are disabled, set the
+option to `false` and restart once before removing the YAML block.
+
 ### Print Status card
 
 A picture of your printer with live values laid over it: progress and time
