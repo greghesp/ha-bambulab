@@ -167,21 +167,6 @@ class ModelCache:
     # the cache never reads or writes them directly.
     TIMELAPSE_CACHE_EXTENSIONS = [".mp4", ".avi", ".mov"]
 
-    # The sidecar templates whose archive entries the SUB_FILE pass can pull
-    # straight out of a 3mf on a TCP6000 printer, as a sidecar name template and
-    # the printer path pattern to request with. The plate-independent targets -
-    # {name}.png, the cover, which the extraction copies from plate 1's entry, and
-    # {name}.manifest - are not requested: SUB_FILE has no entry for them.
-    PRINT_CACHE_METADATA_SIDECARS = [
-        ("{name}.plate.{plates}.png", "Metadata/plate_{plates}.png"),
-        ("{name}.plate.{plates}.json", "Metadata/plate_{plates}.json"),
-        ("{name}.pick.{plates}.png", "Metadata/pick_{plates}.png"),
-        ("{name}.plate.{plates}.gcode.md5", "Metadata/plate_{plates}.gcode.md5"),
-        ("{name}.project_settings.config", "Metadata/project_settings.config"),
-        ("{name}.slice_info.config", "Metadata/slice_info.config"),
-        ("{name}.3dmodel.model", "3D/3dmodel.model"),
-    ]
-
     # FTP implementation differences between P1 and X1 printers:
     # - X1 includes the path in the returned filenames for the NLST command
     # - P1 just returns the bare filename
@@ -744,7 +729,7 @@ class ModelCache:
         among them: it is copied from plate 1's entry by the extraction."""
         targets: dict[str, Path] = {}
         base = model_path.name[: -len(".3mf")]
-        for template, entry_pattern in self.PRINT_CACHE_METADATA_SIDECARS:
+        for template, entry_pattern in MODEL_CACHE_SIDECARS:
             if not include_slice_info and entry_pattern == "Metadata/slice_info.config":
                 continue
             for plate in plates:
@@ -770,7 +755,7 @@ class ModelCache:
     ) -> list[str]:
         """The printer paths SUB_FILE should be asked for, for one model's plates."""
         patterns: list[str] = []
-        for _template, entry_pattern in self.PRINT_CACHE_METADATA_SIDECARS:
+        for _template, entry_pattern in MODEL_CACHE_SIDECARS:
             if not include_slice_info and entry_pattern == "Metadata/slice_info.config":
                 continue
             patterns.extend(entry_pattern.format(plates=plate) for plate in plates)
@@ -784,7 +769,7 @@ class ModelCache:
         """Regex for archive members the FTPS metadata pass may keep."""
         entry_patterns = [
             entry_pattern
-            for _template, entry_pattern in self.PRINT_CACHE_METADATA_SIDECARS
+            for _template, entry_pattern in MODEL_CACHE_SIDECARS
             if include_slice_info or entry_pattern != "Metadata/slice_info.config"
         ]
         if include_gcode:
@@ -803,7 +788,7 @@ class ModelCache:
         normalized = entry_name.replace("\\", "/")
         lowered = normalized.lower()
         base = model_path.name[: -len(".3mf")]
-        for template, entry_pattern in self.PRINT_CACHE_METADATA_SIDECARS:
+        for template, entry_pattern in MODEL_CACHE_SIDECARS:
             if "{plates}" not in entry_pattern:
                 if lowered == entry_pattern.lower():
                     return model_path.with_name(template.format(name=base))
@@ -1682,12 +1667,7 @@ class ModelCache:
         # by the next refresh trigger, not by an immediate completion-chain loop.
         self._model_refresh_needed = False
 
-        # Housekeeping only. When to run the task match against the cache is the
-        # model's call, made in model_refresh_completed, never the cache's.
         self._extract_missing_model_sidecars()
-        # A metadata-only entry can be the active print's own.
-        if found_new:
-            self._client.callback("cache_new_file")
         return found_new
 
     def _is_cache_enabled(self):
@@ -1762,6 +1742,7 @@ class ModelCache:
         Returns the landed file's path, or None if the cache is off, no such
         file is on the printer, or the printer refused it.
         """
+        LOGGER.debug(f"download_model_to_cache: {remote_path} {metadata_only}")
         if not self._client.model_download_enabled:
             # Nothing is downloaded when the print cache count is 0.
             return None
@@ -1794,12 +1775,12 @@ class ModelCache:
                 # The printer refused this one.
                 return None
             entry.mark_effective_now()
+            self._extract_missing_model_sidecars()
             if all(
                 existing.model_path != entry.model_path
                 for existing in self._model_entries
             ):
                 self._model_entries = [*self._model_entries, entry]
-            self._client.callback("cache_new_file")
             return result
         finally:
             self._close_remote_media_source(source)
@@ -1835,7 +1816,6 @@ class ModelCache:
             existing.model_path != entry.model_path for existing in self._model_entries
         ):
             self._model_entries = [*self._model_entries, entry]
-        self._client.callback("cache_new_file")
         return str(entry.model_path)
 
     def download_timelapse_to_cache(
@@ -1846,6 +1826,7 @@ class ModelCache:
         With thumbnail_only, the video itself is not downloaded: only its cover
         image is, and the entry is left without a video.
         """
+        LOGGER.debug(f"download_timelapse_to_cache: {remote_path} {thumbnail_only}")
         source = self._remote_media_source()
         if source is None:
             return None

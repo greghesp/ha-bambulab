@@ -398,8 +398,8 @@ class TestListCachedFiles(unittest.TestCase):
             '{"version": 1, "model_size": 4096, "remote_path": "/pending.3mf"}'
         )
         os.utime(cache_dir / "4096-pending.manifest", (2000, 2000))
-        (cache_dir / "4096-pending.png").write_bytes(b"x")
-        os.utime(cache_dir / "4096-pending.png", (3000, 3000))
+        (cache_dir / "4096-pending.plate.1.png").write_bytes(b"x")
+        os.utime(cache_dir / "4096-pending.plate.1.png", (3000, 3000))
 
         entries = self.cache.cached_files_metadata("prints")
 

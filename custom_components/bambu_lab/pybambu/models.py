@@ -7,6 +7,7 @@ import json
 import math
 import os
 import random
+import re
 import shutil
 import threading
 import time
@@ -3135,6 +3136,12 @@ class PrintJob:
         ftp = None
         try:
             ftp = self._client.ftp_connection()
+
+            # Strip the size prefix (e.g. "123456-")
+            remote_dir = os.path.dirname(remote_path)
+            remote_filename = os.path.basename(remote_path)
+            remote_filename = re.sub(r"^\d+-", "", remote_filename)
+            remote_path = os.path.join(remote_dir, remote_filename)
 
             # Ensure remote directory exists
             dirs = remote_path.strip("/").split("/")[:-1]

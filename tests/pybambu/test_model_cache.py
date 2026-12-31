@@ -316,16 +316,16 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
         self.cache.prune_print_history_files.assert_not_called()
 
-    def test_announces_a_new_file_but_never_matches_the_task(self):
-        """A downloaded file may be the active print's own, so the new file is
-        announced; running the task match against the cache is the model's call,
-        made in model_refresh_completed, never the cache's."""
+    def test_lands_a_new_file_without_announcing_or_matching_the_task(self):
+        """A downloaded file updates the cache silently - nothing announces it;
+        running the task match against the cache is the model's call, made in
+        model_refresh_completed, never the cache's."""
         self.cache._list_remote_models.return_value = [make_model("fresh.3mf")]
         self.cache._download_model_file_from_remote.return_value = "/ok"
 
         self.cache.refresh_print_cache()
 
-        self.client.callback.assert_any_call("cache_new_file")
+        self.client.callback.assert_not_called()
         self.assertFalse(hasattr(self.cache, "_apply_active_print_model"))
 
     def test_does_not_announce_when_nothing_new_landed(self):
@@ -694,8 +694,8 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         )
 
     def test_extracts_the_plate_image_family_and_fixed_metadata(self):
-        """The plate image family and the fixed-name Metadata/ entries land next
-        to the 3mf under their own names."""
+        """The plate image and the fixed-name Metadata/ entries land next to
+        the 3mf under their own names."""
         from io import BytesIO
         from zipfile import ZipFile
 
@@ -724,18 +724,23 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
         expected = {
             "2147-Cube.gcode.plate.1.png": b"cover",
-            "2147-Cube.gcode.plate_small.1.png": b"small",
-            "2147-Cube.gcode.plate_no_light.1.png": b"no_light",
-            "2147-Cube.gcode.top.1.png": b"top",
             "2147-Cube.gcode.plate.1.json": b"{}",
             "2147-Cube.gcode.plate.1.gcode.md5": b"checksum",
             "2147-Cube.gcode.project_settings.config": b"settings",
-            "2147-Cube.gcode.model_settings.config": b"model",
-            "2147-Cube.gcode.filament_sequence.json": b"[]",
-            "2147-Cube.gcode.cut_information.xml": b"<cut/>",
+            "2147-Cube.gcode.slice_info.config": b"<config/>",
         }
         for name, content in expected.items():
             self.assertEqual((model_path.parent / name).read_bytes(), content, name)
+        # Archive members with no sidecar template of their own are left alone.
+        for name in (
+            "2147-Cube.gcode.plate_small.1.png",
+            "2147-Cube.gcode.plate_no_light.1.png",
+            "2147-Cube.gcode.top.1.png",
+            "2147-Cube.gcode.model_settings.config",
+            "2147-Cube.gcode.filament_sequence.json",
+            "2147-Cube.gcode.cut_information.xml",
+        ):
+            self.assertFalse((model_path.parent / name).exists(), name)
 
     def test_project_settings_config_never_lands_in_the_slice_info_sidecar(self):
         """The slice info sidecar is matched by the whole entry name, not the
@@ -804,21 +809,19 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             (model_path.parent / "2147-Cube.gcode.plate.2.png").read_bytes(), b"two"
         )
         self.assertEqual(
-            (model_path.parent / "2147-Cube.gcode.plate_small.2.png").read_bytes(),
-            b"two-small",
-        )
-        self.assertEqual(
             (model_path.parent / "2147-Cube.gcode.plate.2.json").read_bytes(),
             b"two-json",
         )
         self.assertFalse((model_path.parent / "2147-Cube.gcode.plate.1.png").exists())
-        self.assertFalse((model_path.parent / "2147-Cube.gcode.top.1.png").exists())
+        self.assertFalse(
+            (model_path.parent / "2147-Cube.gcode.plate_small.1.png").exists()
+        )
 
     def test_prune_reverts_entry_with_fixed_name_sidecars_to_basic(self):
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         for name in (
             "2147-Cube.gcode.project_settings.config",
-            "2147-Cube.gcode.cut_information.xml",
+            "2147-Cube.gcode.slice_info.config",
         ):
             (model_path.parent / name).write_bytes(b"x")
 
@@ -829,7 +832,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             (model_path.parent / "2147-Cube.gcode.project_settings.config").exists()
         )
         self.assertFalse(
-            (model_path.parent / "2147-Cube.gcode.cut_information.xml").exists()
+            (model_path.parent / "2147-Cube.gcode.slice_info.config").exists()
         )
         self.assertEqual(
             CachedModelFile(model_path).state,
