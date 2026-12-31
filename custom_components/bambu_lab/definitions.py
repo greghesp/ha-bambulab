@@ -915,6 +915,17 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         ),
     ),
     BambuLabSensorEntityDescription(
+        key="print_height",
+        translation_key="print_height",
+        native_unit_of_measurement=UnitOfLength.MILLIMETERS,
+        suggested_unit_of_measurement=UnitOfLength.MILLIMETERS,
+        suggested_display_precision=2,
+        device_class=SensorDeviceClass.DISTANCE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:arrow-expand-vertical",
+        value_fn=lambda self: self.coordinator.get_model().print_job.print_height,
+    ),
+    BambuLabSensorEntityDescription(
         key="print_length",
         translation_key="print_length",
         native_unit_of_measurement=UnitOfLength.METERS,

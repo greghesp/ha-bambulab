@@ -1026,6 +1026,9 @@
           "supertack_plate": "Cool Plate SuperTack"
         }
       },
+      "print_height": {
+        "name": "Print height"
+      },
       "print_length": {
         "name": "Print length"
       },
