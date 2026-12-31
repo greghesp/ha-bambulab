@@ -16,6 +16,7 @@ from pybambu.model_cache import ModelCache
 from pybambu.model_cache_file import CachedModelFile
 
 LOGGER_NAME = "pybambu"
+DEFAULT_MODEL_MODIFIED = datetime.fromtimestamp(0, tz=UTC)
 
 
 def make_client(cache_path, **overrides):
@@ -32,7 +33,12 @@ def make_client(cache_path, **overrides):
 
 
 def make_model(
-    name, size=100, source="tcp6000", storage="emmc", path=None, modified=None
+    name,
+    size=100,
+    source="tcp6000",
+    storage="emmc",
+    path=None,
+    modified=DEFAULT_MODEL_MODIFIED,
 ):
     return RemoteMediaFile(
         name=name,
