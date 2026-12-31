@@ -2447,7 +2447,7 @@ class PrintJob:
         await loop.run_in_executor(None, self.clear_print_history_files)
 
     def clear_print_history_files(self):
-        """Delete every cached print model and its extracted sidecars."""
+        """Delete every cached print model (.3mf) file."""
         self.model_cache.clear_print_history_files()
 
     async def async_clear_timelapse_files(self):
@@ -2455,7 +2455,7 @@ class PrintJob:
         await loop.run_in_executor(None, self.clear_timelapse_files)
 
     def clear_timelapse_files(self):
-        """Delete every cached timelapse video and thumbnail."""
+        """Delete every cached timelapse video file."""
         self.model_cache.clear_timelapse_files()
 
     async def async_delete_cached_file(self, relative_path: str) -> tuple[int, bool]:
@@ -2464,15 +2464,15 @@ class PrintJob:
             None, self.model_cache.delete_cached_file, relative_path
         )
 
-    def cached_files_metadata(self, file_type: str) -> list[dict]:
+    def get_timelapse_history(self) -> list[dict]:
         """The file listing API's figures for each cached file of one type,
         newest first. Blocking."""
-        return self.model_cache.cached_files_metadata(file_type)
+        return self.model_cache.get_timelapse_history()
 
-    def print_history_metadata(self) -> list[dict]:
+    def get_print_history(self) -> list[dict]:
         """The print history's entries - cached 3mfs and printer-only entries
         alike, newest first. Blocking."""
-        return self.model_cache.print_history_metadata()
+        return self.model_cache.get_print_history()
 
     async def async_download_model_to_cache(
         self, remote_path: str, metadata_only: bool = False
@@ -2485,15 +2485,11 @@ class PrintJob:
             ),
         )
 
-    async def async_download_timelapse_to_cache(
-        self, remote_path: str, thumbnail_only: bool = False
-    ) -> str | None:
+    async def async_download_timelapse_to_cache(self, remote_path: str) -> str | None:
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(
             None,
-            lambda: self.model_cache.download_timelapse_to_cache(
-                remote_path, thumbnail_only=thumbnail_only
-            ),
+            lambda: self.model_cache.download_timelapse_to_cache(remote_path),
         )
 
     def _download_timelapse(self):

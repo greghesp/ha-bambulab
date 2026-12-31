@@ -206,7 +206,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             entry = CachedModelFile.from_remote(
                 self.cache._print_cache_dir(), remote_file
             )
-            self.assertTrue(entry.model_download_needed())
+            self.assertTrue(entry.metadata_download_needed())
 
     def test_fetches_metadata_for_the_one_missing_file(self):
         self.cache._client._device.supports_feature.return_value = False
@@ -230,6 +230,11 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         cached = CachedModelFile.from_remote(self.cache._print_cache_dir(), remote)
         cached.model_path.parent.mkdir(parents=True, exist_ok=True)
         cached.model_path.write_bytes(b"x" * remote.size)
+        # Its metadata pass already completed, with the slice info and the
+        # cover of its set on disk: there is nothing left to fetch.
+        (cached.model_path.with_name("cached.slice_info.config")).write_bytes(b"x")
+        cached.cover_path().write_bytes(b"x")
+        cached.record_metadata_complete()
 
         found_new = self.cache.refresh_print_cache()
 
@@ -1627,8 +1632,8 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
             ],
         )
         self.assertEqual(
-            [entry.state for entry in self.cache._model_entries],
-            ["full", "full", "full", "full"],
+            [entry.model_path.is_file() for entry in self.cache._model_entries],
+            [False, False, False, False],
         )
 
     def test_refresh_does_not_reserve_undownloaded_3mf_size(self):
@@ -1646,8 +1651,8 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         ]
         self.assertEqual(fetched_names, ["model_0.3mf"] * 2 + ["model_1.3mf"] * 2)
         self.assertEqual(
-            [entry.state for entry in self.cache._model_entries],
-            ["full", "full"],
+            [entry.model_path.is_file() for entry in self.cache._model_entries],
+            [False, False],
         )
 
     def test_refresh_covers_every_entry_in_one_pass(self):
@@ -1727,10 +1732,7 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         self.assertFalse(self.cache.model_refresh_needed)
         # The older entry remains as a basic printer record.
         cache_dir = self.cache_path / "prints" / "cache"
-        self.assertEqual(
-            CachedModelFile(cache_dir / "10-stale.3mf").state,
-            "full",
-        )
+        self.assertFalse((cache_dir / "10-stale.3mf").is_file())
 
     def test_refresh_fetches_metadata_for_every_entry_of_a_not_full_cache(self):
         """A not-yet-full cache: every missing entry receives its metadata

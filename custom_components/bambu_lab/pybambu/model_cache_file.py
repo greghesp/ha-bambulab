@@ -1,10 +1,11 @@
 """One print cache entry: the 3mf, its sidecars and the {name}.manifest that
-records the entry's state and the printer's copy.
+records the entry's files and the printer's copy.
 
-CachedModelFile owns everything about a single entry's manifest - its state,
-the printer's size, name and time, the sidecars that come with the 3mf, what
-the entry takes up on disk, what time it orders by - and every state change
-goes through it, so the manifest and the files on disk stay consistent.
+CachedModelFile owns everything about a single entry's manifest - the
+printer's size, name and time, the sidecars that come with the 3mf, what
+the entry takes up on disk, what time it orders by - and every change of
+the entry goes through it, so the manifest and the files on disk stay
+consistent.
 ModelCache decides which of its passes and limits run around an entry; this
 module holds the entry itself."""
 
@@ -25,36 +26,12 @@ MODEL_CACHE_ASSETS_SUFFIX = ".manifest"
 # The version of the extraction scheme the manifest records: a missing manifest
 # or a mismatched version means the full asset extraction runs again.
 MODEL_CACHE_ASSETS_VERSION = 1
-# The manifest field recording the printer's time of the 3mf, a POSIX timestamp.
+# The manifest field recording the entry's age for cache ordering. It starts
+# at the printer's modification time and advances when the user explicitly
+# downloads or otherwise reuses it.
 CACHE_MODEL_MODIFIED_FIELD = "model_modified"
-# The entry's age for cache ordering. It starts at the printer's modification
-# time and advances when the user explicitly downloads or otherwise reuses it.
 CACHE_EFFECTIVE_TIME_FIELD = "effective_time"
 CACHE_METADATA_COMPLETE_FIELD = "metadata_complete"
-
-# The manifest field recording the entry's state. The states are:
-# - deleted: the manifest alone remains after explicit deletion. It prevents
-#   automatic downloads until the entry is explicitly requested again.
-# - placeholder: the manifest alone stands in for the printer's copy, with
-#   no metadata or 3mf retained. It occupies no cache size and blocks
-#   automatic metadata/model downloads until capacity becomes available.
-# - minimal: the metadata sidecars are cached and the 3mf or timelapse is
-#   never downloaded automatically.
-#   A configuration for a later version: nothing writes the state yet, and
-#   the accounting already reads it as an entry whose 3mf takes no size.
-# - full: the entry participates in cache limits. Its 3mf may be absent when
-#   only metadata has been cached, or present after an explicit download.
-CACHE_STATE_FIELD = "state"
-CACHE_STATE_DELETED = "deleted"
-CACHE_STATE_PLACEHOLDER = "placeholder"
-CACHE_STATE_MINIMAL = "minimal"
-CACHE_STATE_FULL = "full"
-CACHE_STATES = (
-    CACHE_STATE_DELETED,
-    CACHE_STATE_PLACEHOLDER,
-    CACHE_STATE_MINIMAL,
-    CACHE_STATE_FULL,
-)
 # Every sidecar a cached 3mf carries next to it, by name template: {name} is
 # the cached 3mf's base name, {plates} a plate the archive sliced. The
 # archive entry patterns are looked up case-insensitively; a pattern with no
@@ -86,14 +63,13 @@ def _remote_modified_timestamp(modified: datetime) -> float:
 
 class CachedModelFile:
     """One print cache entry: the 3mf, its sidecars, and the {name}.manifest
-    that records the entry's state and the printer's copy.
+    that records the entry's files and the printer's copy.
 
     The manifest is the entry's record and the cache's enumeration point:
-    every question about what an entry is - its state, the printer's size
-    and name and time, what it takes up on disk, what time it orders by -
-    is answered here, and every change of state goes through this class so
-    the manifest and the files on disk stay consistent. Deleting an entry
-    takes its sidecars with it and leaves the manifest as the stand-in."""
+    every question about what an entry is - the printer's size and name
+    and time, what it takes up on disk, what time it orders by - is
+    answered here, and every change of the entry goes through this class so
+    the manifest and the files on disk stay consistent."""
 
     def __init__(
         self,
@@ -175,14 +151,17 @@ class CachedModelFile:
 
     @property
     def manifest_path(self) -> Path:
-        """The entry's {name}.manifest: the one file an entry keeps once it has
-        been deleted, and the cache's enumeration point."""
+        """The entry's {name}.manifest: the cache's enumeration point."""
         return self.primary_file.with_name(f"{self.base_name}.manifest")
 
     @property
     def model_path(self) -> Path:
         """The entry's 3mf, landed or not."""
         return self.primary_file.with_name(f"{self.base_name}.3mf")
+
+    @property
+    def thumbnail_path(self) -> Path:
+        return self.model_path.with_suffix(".jpg")
 
     # -- the manifest's content ------------------------------------------------
 
@@ -208,44 +187,8 @@ class CachedModelFile:
         except OSError as err:
             LOGGER.error(f"Could not write the manifest of {self.base_name}: {err}")
 
-    @property
-    def state(self) -> str:
-        """The entry's state, read off its manifest: one of the CACHE_STATE_*
-        values.
-
-        A manifest recording no state at all is a full entry."""
-        state = self._recorded.get(CACHE_STATE_FIELD)
-        if state in CACHE_STATES:
-            return state
-        return CACHE_STATE_FULL
-
-    @property
-    def is_full(self) -> bool:
-        return self.state == CACHE_STATE_FULL
-
-    @property
-    def is_stand_in(self) -> bool:
-        """Whether the entry's own files are gone and the manifest alone
-        stands in for the printer's copy."""
-        return self.state in (CACHE_STATE_DELETED, CACHE_STATE_PLACEHOLDER)
-
-    @property
-    def is_placeholder(self) -> bool:
-        return self.state == CACHE_STATE_PLACEHOLDER
-
-    @property
-    def is_deleted(self) -> bool:
-        return self.state == CACHE_STATE_DELETED
-
-    @property
-    def blocks_auto_download(self) -> bool:
-        """Whether the placeholder keeps automatic downloads out."""
-        return self.state == CACHE_STATE_DELETED
-
     def cached_model_path(self) -> Path | None:
         """The correctly sized local 3mf for a printer file, if one exists."""
-        if self.is_stand_in or self.state == CACHE_STATE_MINIMAL:
-            return None
         expected_size = self.model_size
         try:
             if self.model_path.is_file() and (
@@ -256,22 +199,35 @@ class CachedModelFile:
             pass
         return None
 
-    def model_download_needed(self) -> bool:
-        """Whether the automatic cache pass should fetch the entry's 3mf.
-
-        Placeholder and minimal entries do not request a 3mf. Full entries
-        follow the file on disk.
-        """
-        if self.blocks_auto_download or self.state == CACHE_STATE_MINIMAL:
-            return False
-        return self.cached_model_path() is None
-
     def metadata_download_needed(self) -> bool:
-        """Whether a TCP6000 entry still needs its metadata SUB_FILE pass."""
+        """Whether an entry still needs its metadata files downloaded."""
+        return self._recorded.get(CACHE_METADATA_COMPLETE_FIELD) is not True
+
+    def sidecar_paths_slice_info_exists(self) -> bool:
+        """Whether the archive's slice info sidecar is next to the 3mf."""
         return (
-            self.model_download_needed()
-            and self._recorded.get(CACHE_METADATA_COMPLETE_FIELD) is not True
+            self.primary_file.parent / f"{self.base_name}.slice_info.config"
+        ).is_file()
+
+    def model_download_needed(self) -> bool:
+        """Whether the entry's 3mf still has to come off the printer.
+
+        On an ftps990 printer the metadata-only pass aborts the transfer at
+        the archive's gcode and cannot keep the slice info - it streams in
+        after it - so a cached 3mf without its slice info still needs a
+        download. On a TCP6000 printer the slice info is part of the SUB_FILE
+        metadata set, so only a missing 3mf counts."""
+        if not self.model_path.is_file():
+            return True
+        return (
+            self.remote_source == Ftps990MediaSource.name
+            and not self.sidecar_paths_slice_info_exists()
         )
+
+    @property
+    def remote_source(self) -> str:
+        """The media source the entry's printer file came from."""
+        return str(self._recorded.get("remote_source") or "")
 
     def record_metadata_complete(self) -> None:
         """Record that the entry's metadata pass has completed."""
@@ -320,7 +276,7 @@ class CachedModelFile:
     def record_remote(self, remote_file: RemoteMediaFile) -> None:
         """Record the printer's size, name, path and time of the 3mf in the
         manifest, keeping whatever else it records - the version of the
-        extraction scheme, the extraction's own fields, the entry's state.
+        extraction scheme and the extraction's own fields.
 
         The record overwrites what the manifest knows of the printer's copy:
         it is the authoritative record of a file the printer still holds,
@@ -369,40 +325,7 @@ class CachedModelFile:
         """Make an explicitly downloaded or reused entry newest for cache aging."""
         recorded = self._recorded
         recorded[CACHE_EFFECTIVE_TIME_FIELD] = datetime.now(UTC).timestamp()
-        recorded[CACHE_STATE_FIELD] = CACHE_STATE_FULL
         self._write_recorded(recorded)
-
-    def revert_to_placeholder(self) -> int:
-        """Remove the 3mf and metadata, leaving only the manifest."""
-        recorded = self._recorded
-        deleted_count = 0
-        paths = [path for path in self.entry_paths if path != self.manifest_path]
-        paths.append(self.model_path.with_name(f"{self.model_path.name}.part"))
-        for path in dict.fromkeys(paths):
-            try:
-                if path.is_file():
-                    path.unlink()
-                    deleted_count += 1
-            except OSError as err:
-                LOGGER.error(f"Failed to remove cache file {path}: {err}")
-        recorded.pop(CACHE_METADATA_COMPLETE_FIELD, None)
-        self._write_recorded({**recorded, CACHE_STATE_FIELD: CACHE_STATE_PLACEHOLDER})
-        self._stamp_files()
-        return deleted_count
-
-    def promote_to_full(self) -> None:
-        """Make a placeholder eligible for metadata and 3mf download."""
-        recorded = self._recorded
-        recorded[CACHE_STATE_FIELD] = CACHE_STATE_FULL
-        self._write_recorded(recorded)
-        self._stamp_files()
-
-    def promote_to_minimal(self) -> None:
-        """Make a placeholder eligible for metadata-only caching."""
-        recorded = self._recorded
-        recorded[CACHE_STATE_FIELD] = CACHE_STATE_MINIMAL
-        self._write_recorded(recorded)
-        self._stamp_files()
 
     def record_extraction(self, sidecars_on_disk: list[Path]) -> None:
         """Record what a full asset extraction wrote, as the extraction's own
@@ -413,7 +336,6 @@ class CachedModelFile:
         recorded are carried over: they describe the 3mf this extraction ran
         on."""
         recorded = self._recorded
-        state = self.state
         self._write_recorded(
             {
                 "version": MODEL_CACHE_ASSETS_VERSION,
@@ -430,18 +352,9 @@ class CachedModelFile:
                 "remote_path": recorded.get("remote_path", ""),
                 "remote_source": recorded.get("remote_source", ""),
                 "remote_storage": recorded.get("remote_storage", ""),
-                "state": state,
             }
         )
         self._stamp_files()
-
-    def delete(self) -> int:
-        """Remove the entry's files and leave a deleted manifest marker."""
-        recorded = self._recorded
-        deleted_count = self.remove()
-        self._write_recorded({**recorded, CACHE_STATE_FIELD: CACHE_STATE_DELETED})
-        self._stamp_files()
-        return deleted_count
 
     def remove(self) -> int:
         """Permanently remove every file belonging to this cache entry."""
@@ -642,39 +555,26 @@ class CachedTimelapseFile(CachedModelFile):
 
     def record_remote(self, remote_file: RemoteMediaFile) -> None:
         """Record printer data without reserving an on-demand video."""
-        had_record = self.manifest_path.is_file()
         super().record_remote(remote_file)
-        if had_record:
-            return
-        recorded = self._recorded
-        recorded[CACHE_STATE_FIELD] = (
-            CACHE_STATE_FULL if self.model_path.is_file() else CACHE_STATE_MINIMAL
-        )
-        self._write_recorded(recorded)
-        self._stamp_files()
 
     def record_landed(self, remote_file: RemoteMediaFile) -> None:
         """Record a video that has now been downloaded."""
         super().record_landed(remote_file)
-        if self.state != CACHE_STATE_DELETED:
-            self.promote_to_full()
+
+    @property
+    def video_name(self) -> str:
+        """The printer's name of the 3mf, as the manifest recorded it."""
+        return str(self._recorded.get("model_name") or "")
 
     @property
     def thumbnail_path(self) -> Path:
         return self.model_path.with_suffix(".jpg")
 
     def thumbnail_download_needed(self) -> bool:
-        return (
-            self.state
-            in (
-                CACHE_STATE_FULL,
-                CACHE_STATE_MINIMAL,
-            )
-            and not self.thumbnail_path.is_file()
-        )
+        return not self.thumbnail_path.is_file()
 
     def video_download_needed(self) -> bool:
-        return False
+        return not self.model_path.is_file()
 
     @property
     def model_path(self) -> Path:

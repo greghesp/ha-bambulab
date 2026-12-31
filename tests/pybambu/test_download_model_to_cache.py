@@ -87,36 +87,13 @@ class DownloadModelToCacheTest(unittest.TestCase):
 
         self.assertEqual(result, str(model_path))
         manifest = json.loads(CachedModelFile(model_path).manifest_path.read_text())
-        self.assertEqual(manifest["state"], "full")
         self.assertAlmostEqual(manifest["effective_time"], time.time(), delta=2)
-        self.assertNotIn("deleted", manifest)
+        # The file's presence on disk is the whole "is it cached" story now.
+        self.assertTrue(model_path.is_file())
         # A landed file updates the cache silently; nothing announces it.
         self.client.callback.assert_not_called()
 
-    def test_lifts_a_deleted_stand_in(self):
-        model_path = self.land()
-        stand_in = model_path.with_suffix("").with_suffix(".manifest")
-        stand_in.write_text(
-            json.dumps(
-                {
-                    "version": 1,
-                    "model_size": 100,
-                    "model_name": "job.3mf",
-                    "state": "placeholder",
-                }
-            )
-        )
-        self.cache._list_remote_models = MagicMock(return_value=[make_model("job.3mf")])
-
-        result = self.cache.download_model_to_cache("/job.3mf")
-
-        self.assertEqual(result, str(model_path))
-        manifest = json.loads(stand_in.read_text())
-        self.assertEqual(manifest["state"], "full")
-        self.assertIn("effective_time", manifest)
-        self.assertNotIn("deleted", manifest)
-
-    def test_a_downloaded_entry_can_still_be_deleted(self):
+    def test_removes_every_file_of_the_entry(self):
         model_path = self.land()
         self.cache._list_remote_models = MagicMock(return_value=[make_model("job.3mf")])
         self.cache.download_model_to_cache("/job.3mf")
@@ -124,10 +101,10 @@ class DownloadModelToCacheTest(unittest.TestCase):
         entry = CachedModelFile.from_remote(self.cache._print_cache_dir(), remote)
 
         entry.record_remote(remote)
-        entry.delete()
+        entry.remove()
 
-        manifest = json.loads(CachedModelFile(model_path).manifest_path.read_text())
-        self.assertEqual(manifest["state"], "deleted")
+        self.assertFalse(model_path.exists())
+        self.assertFalse(entry.manifest_path.exists())
 
     def test_an_unknown_path_fetches_nothing(self):
         self.cache._list_remote_models = MagicMock(return_value=[make_model("job.3mf")])

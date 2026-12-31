@@ -89,6 +89,7 @@ class TestFtpsMetadataPass(unittest.TestCase):
                 "Metadata/plate_2.png": b"two",
                 "Metadata/plate_1_small.png": b"small",
                 "Metadata/plate_1.gcode": b"gcode",
+                "Metadata/slice_info.config": b"<config />",
             }
         )
 

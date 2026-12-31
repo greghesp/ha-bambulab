@@ -88,7 +88,7 @@ class TestInitialPopulation(EntryListTestBase):
         entries = self.cache._model_entries
 
         self.assertEqual([entry.base_name for entry in entries], ["300-legacy"])
-        self.assertEqual(entries[0].state, "full")
+        self.assertEqual(entries[0].model_size, 300)
 
     def test_the_list_is_ordered_newest_first(self):
         self.write_model("old", size=100, mtime=1000)
@@ -156,7 +156,7 @@ class TestReconciliationWithPrinter(EntryListTestBase):
 
     def test_an_entry_whose_printer_file_is_gone_is_deleted_completely(self):
         """The rest of the cache's copy goes with the entry - the manifest
-        removed with it - and no deleted stand-in is left behind."""
+        removed with it - and nothing is left behind."""
         kept_manifest = self.write_manifest("kept", size=100)
         self.write_manifest("dropped", size=200)
         self.write_model("dropped", size=200)

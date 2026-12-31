@@ -2019,41 +2019,15 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         cache_root = Path(self.get_file_cache_directory())
         print_job = self.get_model().print_job
         if file_type == "prints":
-            entries = print_job.print_history_metadata()
+            entries = print_job.get_print_history()
         else:
-            entries = print_job.cached_files_metadata(file_type)
+            entries = print_job.get_timelapse_history()
         if not entries:
             return []
 
         files = []
         for entry in entries:
             file_path = entry["path"]
-            if not entry.get("cached", True) or file_path is None:
-                # A printer-only entry: the manifest records the printer's name
-                # and time of the 3mf that was never cached or is no longer.
-                # Nothing local to point at or to draw a thumbnail from.
-                name = str(entry.get("name") or "")
-                if not name:
-                    continue
-                files.append(
-                    {
-                        "filename": name,
-                        "path": None,
-                        "type": file_type,
-                        "size": 0,
-                        "size_human": "0 B",
-                        "modified": datetime.fromtimestamp(
-                            entry["modified"]
-                        ).isoformat(),
-                        "thumbnail_path": None,
-                        "cached": False,
-                        "placeholder": bool(entry.get("placeholder")),
-                        "deleted": bool(entry.get("deleted")),
-                        "remote_path": entry.get("remote_path"),
-                    }
-                )
-                continue
-            size_bytes = entry["size"]
 
             # Look for thumbnail
             thumbnail_path = None
@@ -2062,6 +2036,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 if thumb_path.exists():
                     thumbnail_path = thumb_path
                     break
+            size_bytes = entry["size"]
             if size_bytes < 1024:
                 size_human = f"{size_bytes} B"
             elif size_bytes < 1024 * 1024:
@@ -2082,15 +2057,13 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             file_info = {
                 "filename": file_path.name,
                 "path": api_path,
+                "remote_path": entry.get("remote_path"),
                 "type": file_type,
                 "size": size_bytes,
                 "size_human": size_human,
                 "modified": datetime.fromtimestamp(entry["modified"]).isoformat(),
                 "thumbnail_path": api_thumbnail_path,
                 "cached": True,
-                "placeholder": bool(entry.get("placeholder")),
-                "deleted": bool(entry.get("deleted")),
-                "remote_path": entry.get("remote_path"),
             }
 
             files.append(file_info)
@@ -2120,7 +2093,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         self, remote_path: str, thumbnail_only: bool = False
     ) -> str | None:
         return await self.get_model().print_job.async_download_timelapse_to_cache(
-            remote_path, thumbnail_only=thumbnail_only
+            remote_path
         )
 
 

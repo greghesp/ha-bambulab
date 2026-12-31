@@ -158,12 +158,11 @@ class ModelCache:
     # that extraction scheme. The SUB_FILE pass writes it for a 3mf whose metadata
     # sidecars landed while the 3mf is still off the printer, so the cache's size
     # accounting counts the 3mf before it lands. It is the only extra file of an
-    # entry: deleting an entry leaves its manifest carrying the placeholder state
-    # instead, and that manifest alone - no 3mf, no other sidecars - stands in
-    # for the entry: the refresh passes don't re-download what the printer still
-    # holds, and the print history lists the entry from the record. A missing
-    # manifest or a mismatched version means the full extraction runs again.
-    # The manifest's content, fields and states are CachedModelFile's own;
+    # entry: deleting an entry takes its sidecars with it, and the manifest
+    # that records the printer's copy - and whose name enumerates the entry -
+    # stays behind. A missing manifest or a mismatched version means the full
+    # extraction runs again.
+    # The manifest's content and fields are CachedModelFile's own;
     # the cache never reads or writes them directly.
     TIMELAPSE_CACHE_EXTENSIONS = [".mp4", ".avi", ".mov"]
 
@@ -910,10 +909,15 @@ class ModelCache:
             # when it names one; otherwise the first plate image is copied over
             # as the print history's thumbnail, so the entry always has one.
             self._write_default_cover(model_path)
-        # A successful pass may legitimately find no sidecars. Still record it
-        # as complete so one sparse archive is not re-fetched on every refresh.
-        # This also stamps every file that did land.
-        entry.record_metadata_complete()
+        # The pass is only complete once its whole metadata set is on disk:
+        # the slice info and the cover image among it. A sparse archive leaves
+        # the entry to be retried on the next refresh rather than stamped..
+        if (
+            entry.sidecar_paths_slice_info_exists()
+            and self._cover_path(model_path).is_file()
+        ):
+            # This also stamps every file that did land.
+            entry.record_metadata_complete()
         return landed, request_count
 
     def _ftps_metadata_pass(
@@ -926,15 +930,17 @@ class ModelCache:
         include_gcode: bool = False,
     ) -> bool:
         """Pull the metadata entries of a 3mf off an ftps990 printer without
-        downloading the 3mf.
+        downloading the full 3mf.
 
-        The archive's metadata entries come first and its sliced gcode last, so
-        the transfer is stopped at the first gcode header and only the plate
-        files and the project settings config are kept. They land next to the
-        entry's manifest, under the 3mf's own name, and the manifest records
-        the printer's size, path and time of the 3mf while it is still off the
-        printer, so the cache's size accounting counts it before it lands.
-        Returns whether anything landed."""
+        Most of the metadata files come before the gcode file that dominates the 3mf
+        content. So we can get those much more cheaply this way. However slice_info.config
+        comes after it - we've downloaded practically the entire 3mf by the time we
+        reach that. So we only do that for the most recent print because it's required
+        to be able to look up the filament usage. From a clean printer that would make
+        it available for every entry. But for a long used one we currently defer downloading
+        until a reprint occurs. A better prepopulation strategy for these files will be
+        revisted later once the dust settles from the big caching rework. It's difficult
+        because back to back model downloads cause performance issues on the printer."""
         if not isinstance(source, Ftps990MediaSource):
             return False
         model_path = entry.model_path
@@ -1011,6 +1017,12 @@ class ModelCache:
             except OSError as err:
                 LOGGER.debug(f"Could not move metadata entry {entry_name}: {err}")
         return landed
+
+    @staticmethod
+    def _cover_path(model_path: Path) -> Path:
+        """The entry's plate-independent cover - {name}.png, the print history's
+        thumbnail - next to the 3mf."""
+        return model_path.with_name(f"{model_path.name[: -len('.3mf')]}.png")
 
     @staticmethod
     def _write_default_cover(model_path: Path) -> None:
@@ -1520,9 +1532,7 @@ class ModelCache:
         On ftps990 printers the metadata arrives through a streaming zip pass
         that stops at the archive's gcode unless the newest gcode is enabled.
         The newest archive carries slice information; older archives retain all
-        other metadata but omit it.
-        Ineligible metadata-only entries become deleted markers, so the history
-        still describes the printer file without retaining its sidecars."""
+        other metadata but omit it."""
         if not self._client.model_download_enabled:
             # Nothing is downloaded when the print cache count is 0.
             return False
@@ -1547,8 +1557,6 @@ class ModelCache:
 
             for index, entry in enumerate(entries, start=1):
                 remote_file = entry.remote_file()
-                if entry.state == "placeholder":
-                    entry.promote_to_full()
                 if entry.metadata_download_needed():
                     include_gcode = index == 1 and bool(
                         self._client.settings.get("download_gcode")
@@ -1743,15 +1751,13 @@ class ModelCache:
             self._model_entries = [*self._model_entries, entry]
         return str(entry.model_path)
 
-    def download_timelapse_to_cache(
-        self, remote_path: str, thumbnail_only: bool = False
-    ) -> str | None:
+    def download_timelapse_to_cache(self, remote_path: str) -> str | None:
         """Fetch one printer timelapse on demand and pin it.
 
         With thumbnail_only, the video itself is not downloaded: only its cover
         image is, and the entry is left without a video.
         """
-        LOGGER.debug(f"download_timelapse_to_cache: {remote_path} {thumbnail_only}")
+        LOGGER.debug(f"download_timelapse_to_cache: {remote_path}")
         source = self._remote_media_source()
         if source is None:
             return None
@@ -1778,16 +1784,7 @@ class ModelCache:
             entry = CachedTimelapseFile(
                 self._timelapse_cache_path(remote_file), remote_file
             )
-            self._download_timelapse_thumbnail(source, remote_file, entry.model_path)
-            if thumbnail_only:
-                if all(
-                    existing.model_path != entry.model_path
-                    for existing in self._timelapse_entries
-                ):
-                    self._timelapse_entries = [*self._timelapse_entries, entry]
-                self.last_timelapse_path = str(entry.model_path)
-                self._client.callback("event_timelapse_downloaded")
-                return self.last_timelapse_path
+
             entry.model_path.parent.mkdir(parents=True, exist_ok=True)
             last_percentage = -1
             last_progress_time: float | None = None
@@ -1836,12 +1833,14 @@ class ModelCache:
             self._close_remote_media_source(source)
 
     def clear_print_history_files(self):
-        """Delete every cached print model, as permanently as deleting each by hand."""
+        """Delete only the cached .3mf model files. The entries' sidecars and
+        manifests stay, so the print history still shows the entries."""
         LOGGER.info("Clearing cached print history")
         self._delete_all_cached_files("prints")
 
     def clear_timelapse_files(self):
-        """Delete every cached timelapse, as permanently as deleting each by hand."""
+        """Delete only the cached timelapse video files. Thumbnails and
+        manifests stay, so the timelapse list still shows the entries."""
         LOGGER.info("Clearing cached timelapses")
         self._delete_all_cached_files("timelapse")
 
@@ -1858,208 +1857,67 @@ class ModelCache:
         else:
             return
         for entry in entries:
-            entry.delete()
+            for path in (
+                entry.model_path,
+                entry.model_path.with_name(f"{entry.model_path.name}.part"),
+            ):
+                try:
+                    path.unlink()
+                except OSError as err:
+                    LOGGER.error(f"Failed to delete {path}: {err}")
         if file_type == "timelapse":
             self.last_timelapse_path = None
 
-    def list_cached_files(self, file_type: str) -> list[Path]:
-        """Every primary cached file of one type, newest first.
-
-        file_type is "prints" (cached models) or "timelapse" (cached videos);
-        anything else yields nothing. The cache's own layout knowledge lives
-        here: the extension that identifies the type, the directories that hold
-        it, and the size the cache's naming schemes give a file. Sidecars are
-        not listed; their sizes come from the entry itself. Deleted entries
-        are absent - the file is gone; the deleted manifest only stops
-        re-downloads. Prints whose metadata sidecars have landed but whose 3mf
-        is still on the printer are listed too, through their manifest's size
-        reservation. For maintenance only (clearing, deleting): for what the
-        file listing API shows, use print_history_metadata."""
-        type_dirs = {
-            "prints": ("prints", self.PRINT_CACHE_EXTENSIONS),
-            "timelapse": ("timelapse", self.TIMELAPSE_CACHE_EXTENSIONS),
-        }.get(file_type)
-        if type_dirs is None:
-            return []
-        cache_dir = Path(self._client.cache_path) / type_dirs[0]
-        if not cache_dir.is_dir():
-            return []
-        extensions = tuple(extension.lower() for extension in type_dirs[1])
-        files = [
-            (path, path.stat().st_mtime)
-            for path in cache_dir.rglob("*")
-            if path.is_file() and path.suffix.lower() in extensions
-        ]
-        if type_dirs[0] == "prints":
-            # A 3mf whose sidecars landed but which is still on the printer has
-            # no file to stat, so its order comes from the entry's stamp - the
-            # newest of its manifest and sidecars. Once the 3mf lands, the
-            # file above stands for the entry: skip the manifest that would
-            # list the same path a second time. A stand-in entry's
-            # manifest lists nothing either.
-            files.extend(
-                (entry.model_path, entry.stamp)
-                for entry in self._model_entries_newest_first()
-                if not entry.is_stand_in
-                and not entry.model_path.is_file()
-                and entry.manifest_path.is_file()
-            )
-        # One entry per file: a landed 3mf can also be named by a manifest,
-        # and the two would otherwise list the same path twice.
-        listed: set[Path] = set()
-        unique = []
-        for path, stamp in files:
-            if path not in listed:
-                listed.add(path)
-                unique.append((path, stamp))
-        files = unique
-        files.sort(key=lambda entry: entry[1], reverse=True)
-        return [path for path, _stamp in files]
-
-    def print_history_metadata(self) -> list[dict[str, Any]]:
+    def get_print_history(self) -> list[dict[str, Any]]:
         """What the print history listing shows about the cache's print entries,
-        newest first. Like cached_files_metadata, plus the printer-only entries:
-        a placeholder manifest stands in for a 3mf that was
-        deleted or pruned for the limits, and records the printer's name and
-        time of the 3mf that stays on the printer. Those entries have no local
-        file, so they come with cached=False and no thumbnail - the name and
-        date only. The cache's layout knowledge stays here; the caller only
-        formats these figures."""
+        newest first."""
         cache_dir = Path(self._client.cache_path) / "prints"
         if not cache_dir.is_dir():
             return []
-        entries: list[tuple[float, dict[str, Any]]] = []
+        result: list[tuple[float, dict[str, Any]]] = []
         for entry in self._model_entries_newest_first():
-            if not entry.is_stand_in:
-                continue
             name = entry.model_name
             if not name:
                 # Nothing ever recorded the printer's copy: the entry has no
                 # name or date to show, so there is nothing to list.
                 continue
-            modified = entry.printer_modified
-            entries.append(
-                (
-                    modified,
-                    {
-                        "name": name,
-                        "path": None,
-                        "size": 0,
-                        "modified": modified,
-                        "cached": False,
-                        "placeholder": entry.is_placeholder,
-                        "deleted": entry.is_deleted,
-                        "remote_path": entry.remote_file().path,
-                    },
-                )
-            )
-        for _path, name, entry in self._print_entry_metadata():
-            entries.append(
-                (
-                    entry["modified"],
-                    {**entry, "name": name, "cached": True},
-                )
-            )
-        entries.sort(key=lambda item: item[0], reverse=True)
-        return [entry for _stamp, entry in entries]
-
-    def _print_entry_metadata(
-        self,
-    ) -> list[tuple[Path, str, dict[str, Any]]]:
-        """The locally cached print entries with their figures: each 3mf on
-        disk, plus each 3mf whose sidecars landed but which is still on the
-        printer, newest first, each with the printer's name of its 3mf.
-        Stand-in entries are absent."""
-        candidates = [
-            entry
-            for entry in self._model_entries
-            if not entry.is_stand_in
-            and (entry.model_path.is_file() or entry.manifest_path.is_file())
-        ]
-        candidates.sort(key=self._model_entry_sort_key, reverse=True)
-        result = []
-        for entry in candidates:
-            result.append(
-                (
-                    entry.model_path,
-                    entry.model_name,
-                    {
-                        "path": entry.model_path,
-                        "size": entry.local_size_bytes(),
-                        "placeholder": False,
-                        "deleted": False,
-                        "remote_path": entry.remote_file().path,
-                        "modified": entry.stamp,
-                    },
-                )
-            )
-        return result
-
-    def cached_files_metadata(self, file_type: str) -> list[dict[str, Any]]:
-        """Everything the file listing API reports about each cached file of one
-        type, newest first: the path, the size in bytes of the file and its
-        sidecars, and the entry's modification time. The cache's layout
-        knowledge - the sidecars that come with a file, the manifest standing
-        in for one that hasn't landed - stays here; the caller only formats
-        these figures. Only the locally cached files: the printer-only entries
-        the print history shows come from print_history_metadata."""
-        if file_type == "prints":
-            return [entry for _path, _name, entry in self._print_entry_metadata()]
-        if file_type != "timelapse":
-            return []
-        result = []
-        for entry in self._timelapse_entries_newest_first():
-            remote_path = entry.remote_file().path
-            if entry.is_stand_in:
-                result.append(
-                    {
-                        "name": entry.model_name,
-                        "path": None,
-                        "size": 0,
-                        "placeholder": entry.is_placeholder,
-                        "deleted": entry.is_deleted,
-                        "remote_path": remote_path,
-                        "modified": entry.printer_modified,
-                        "cached": False,
-                    }
-                )
-                continue
             result.append(
                 {
+                    "name": entry.model_name,
+                    "thumbnail_path": entry.thumbnail_path,
                     "path": entry.model_path,
+                    "remote_path": entry.remote_file().path,
                     "size": entry.local_size_bytes(),
-                    "placeholder": False,
-                    "deleted": False,
-                    "remote_path": remote_path,
                     "modified": entry.stamp,
+                    "cached": not entry.model_download_needed(),
                 }
             )
         return result
 
-    def _cache_entry_deleted(self, primary_file: Path) -> bool:
-        """Whether the entry's stand-in manifest is deleted: the file and
-        its sidecars are gone, the manifest alone stands in for the printer's
-        copy, and the entry is not downloaded again - even a copy that would
-        fit the cache's rules. A placeholder manifest records no entry behind
-        it and does not block."""
-        entry_type = (
-            CachedTimelapseFile
-            if "timelapse" in primary_file.parts
-            else CachedModelFile
-        )
-        return entry_type(primary_file).blocks_auto_download
+    def get_timelapse_history(self) -> list[dict[str, Any]]:
+        """List of the cached timelapse entries together with whether they video is cached."""
+        result = []
+        for entry in self._timelapse_entries_newest_first():
+            result.append(
+                {
+                    "name": entry.video_name,
+                    "thumbnail_path": entry.thumbnail_path,
+                    "path": entry.model_path,
+                    "remote_path": entry.remote_file().path,
+                    "size": entry.local_size_bytes(),
+                    "modified": entry.stamp,
+                    "cached": not entry.video_download_needed(),
+                }
+            )
+        return result
 
     def _delete_cache_entry(self, file_path: Path) -> int:
-        """Delete one cached file with its sidecars and partial download, then
-        keep its stand-in manifest - flagged deleted and holding the printer's
-        record - as the entry's stand-in, so the refresh passes don't
-        immediately re-download the printer's copy and the print history can
-        still show the entry - name and date, no image. Returns how many files
-        were removed."""
+        """Delete one cached file with its sidecars and partial download.
+        Returns how many files were removed."""
         entry_type = (
             CachedTimelapseFile if "timelapse" in file_path.parts else CachedModelFile
         )
-        return entry_type(file_path).delete()
+        return entry_type(file_path).remove()
 
     def _resolve_cached_file_path(self, relative_path: str) -> Path | None:
         """A cached file inside the cache root, or None if the path isn't one.
@@ -2086,12 +1944,8 @@ class ModelCache:
         """Delete one cached model or timelapse and its sidecars.
 
         relative_path is relative to the cache root, e.g. "prints/cache/name.3mf" or
-        "timelapse/name.mp4". The entry's stand-in manifest is kept - flagged
-        deleted and holding the printer's record - as the entry's stand-in, so
-        the refresh passes don't immediately re-download the file and the print
-        history can still show it - name and date, no image. Returns
-        (deleted_count, True) on success; the path is rejected with (0, False)
-        unless it names a cached file pybambu itself wrote.
+        "timelapse/name.mp4". Returns (deleted_count, True) on success; the path is
+        rejected with (0, False) unless it names a cached file pybambu itself wrote.
         """
         file_path = self._resolve_cached_file_path(relative_path)
         if file_path is None:
@@ -2106,12 +1960,10 @@ class ModelCache:
             )
             entry = entry_type(file_path)
             if self._manifest_model_size(entry) > 0:
-                # The sidecars - the manifest included - are deleted; a manifest
-                # rewritten from the record stands in their place, flagged
-                # deleted: the 3mf is still on the printer, the refresh doesn't
-                # fetch it again, and the print history lists the entry from the
-                # record - name and date, no image.
-                deleted_count = entry.delete()
+                # The sidecars - the manifest included - are deleted with the
+                # entry: its 3mf is still on the printer and its name is
+                # recorded by the printer's listing.
+                deleted_count = entry.remove()
                 self._client.callback("event_printer_data_update")
                 return deleted_count, True
             return 0, False
@@ -2225,7 +2077,7 @@ class ModelCache:
         )
         found_new = False
         try:
-            found_new = self._async_download_timelapse()
+            found_new = self._async_download_timelapse_metadata()
         except Exception as e:
             # Like the model pass: log it, and clear the flag so the callback
             # below does not chain another pass - a persistent failure would
@@ -2238,7 +2090,7 @@ class ModelCache:
             self._ftpThread = None
         self._job.timelapse_refresh_completed(found_new)
 
-    def _async_download_timelapse(self) -> bool:
+    def _async_download_timelapse_metadata(self) -> bool:
         start_time = datetime.now()
         LOGGER.debug("Downloading latest timelapse from remote media sources")
 
@@ -2263,89 +2115,17 @@ class ModelCache:
 
             self._refresh_timelapse_entries_from_printer(candidates)
             entries = self._timelapse_entries_newest_first()
-            eligible: list[CachedTimelapseFile] = []
-            refused: set[str] = set()
-            download_errors: list[str] = []
-
-            for entry in entries:
-                if entry.state == "placeholder":
-                    entry.promote_to_minimal()
-                eligible.append(entry)
-
-            for index, entry in enumerate(eligible, start=1):
+            for index, entry in enumerate(entries, start=1):
                 if entry.thumbnail_download_needed():
                     self._download_timelapse_thumbnail(
                         source,
                         entry.remote_file(),
                         entry.model_path,
                         index,
-                        len(eligible),
+                        len(entries),
                     )
 
-            for index, entry in enumerate(eligible, start=1):
-                if not entry.video_download_needed():
-                    if self.last_timelapse_path is None and entry.model_path.is_file():
-                        self.last_timelapse_path = str(entry.model_path)
-                        self._client.callback("event_timelapse_downloaded")
-                    continue
-                remote_file = entry.remote_file()
-                LOGGER.debug(
-                    f"Downloading timelapse {index}/{len(eligible)} "
-                    f"'{remote_file.path}' from {remote_file.source}/{remote_file.storage}"
-                )
-                self._job._report_video_download_percentage(0)
-                try:
-                    last_percentage = -1
-                    last_progress_time: float | None = None
-
-                    def download_progress_callback(percentage: int) -> None:
-                        nonlocal last_percentage, last_progress_time
-                        if last_percentage == percentage:
-                            return
-                        self._job._report_video_download_percentage(int(percentage))
-                        current_time = time.monotonic()
-                        if (
-                            percentage < 100
-                            and last_progress_time is not None
-                            and current_time - last_progress_time
-                            < self.MODEL_DOWNLOAD_PROGRESS_INTERVAL
-                        ):
-                            return
-                        LOGGER.debug(f"Timelapse download progress: {percentage:.0f}%")
-                        last_percentage = percentage
-                        last_progress_time = current_time
-
-                    self._download_remote_file_atomic(
-                        source,
-                        remote_file,
-                        entry.model_path,
-                        progress_callback=download_progress_callback,
-                    )
-                    download_progress_callback(100)
-                    entry.record_landed(remote_file)
-                    self.last_timelapse_path = str(entry.model_path)
-                    found_new = True
-                    self._client.callback("event_timelapse_downloaded")
-                    break
-                except Exception as err:
-                    self._job._report_video_download_percentage(100)
-                    refused.add(self._model_download_key(remote_file))
-                    download_errors.append(
-                        f"{remote_file.path} from {remote_file.source}/{remote_file.storage}: "
-                        f"{type(err).__name__}: {err}"
-                    )
-                    continue
-
-            if download_errors and not found_new:
-                LOGGER.warning(
-                    f"Could not download a timelapse from the printer "
-                    f"({'; '.join(download_errors)})."
-                )
-            self._timelapse_refresh_needed = any(
-                entry.video_download_needed()
-                and self._model_download_key(entry.remote_file()) not in refused
-                for entry in self._timelapse_entries
-            )
+            self._timelapse_refresh_needed = False
         finally:
             self._close_remote_media_source(source)
 

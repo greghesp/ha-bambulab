@@ -69,6 +69,9 @@ class FtpsFailureTest(unittest.TestCase):
     def test_without_slice_info_the_pass_still_stops_at_the_gcode(self):
         self.run_pass(archive(), include_slice_info=False)
         self.assertFalse(self.slice_info().exists())
+        # This pass never asked for the slice info - on ftps990 only the
+        # newest entry's pass does - so its metadata set is complete without
+        # it and the entry is stamped.
         self.assertTrue(self.complete())
 
     def test_a_cut_off_or_unreadable_transfer_is_not_complete(self):

@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,7 +8,7 @@ from pybambu.model_cache import ModelCache
 
 
 class ClearCacheMarkersTest(unittest.TestCase):
-    """A cleared entry must stay cleared, like one deleted by hand."""
+    """Clearing removes the media files and keeps the manifest stamps."""
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -27,10 +28,10 @@ class ClearCacheMarkersTest(unittest.TestCase):
         path.write_bytes(content)
         return path
 
-    def test_clearing_print_history_marks_every_entry_deleted(self):
+    def test_clearing_print_history_deletes_only_the_3mf_files(self):
+        sidecar = self.write("prints/10-cube.plate.1.png")
         downloaded = self.write("prints/10-cube.gcode.3mf")
-        pending = self.root / "prints/2048-pending.3mf"
-        self.write(
+        manifest = self.write(
             "prints/2048-pending.manifest",
             b'{"version": 1, "model_size": 2048, "remote_path": "/pending.3mf"}',
         )
@@ -38,13 +39,15 @@ class ClearCacheMarkersTest(unittest.TestCase):
 
         self.cache.clear_print_history_files()
 
-        self.assertEqual(self.cache.list_cached_files("prints"), [])
-        # The markers are what stop the next refresh fetching these again.
-        for path in (downloaded, pending):
-            self.assertFalse(path.exists())
-            self.assertTrue(self.cache._cache_entry_deleted(path), path.name)
+        # Only the .3mf files go; sidecars and manifests stay behind.
+        self.assertFalse(downloaded.exists())
+        self.assertTrue(sidecar.exists())
+        self.assertTrue(manifest.exists())
+        # No state marker marks the entry; the missing .3mf is the whole
+        # story now, and the entry is enumerated off the manifest alone.
+        self.assertNotIn("state", json.loads(manifest.read_text()))
 
-    def test_clearing_timelapses_marks_every_video_deleted(self):
+    def test_clearing_timelapses_deletes_only_the_videos(self):
         video = self.write("timelapse/video.mp4")
         thumbnail = self.write("timelapse/video.jpg")
         self.assertEqual(self.cache.list_cached_files("timelapse"), [video])
@@ -52,10 +55,10 @@ class ClearCacheMarkersTest(unittest.TestCase):
         self.cache.clear_timelapse_files()
 
         self.assertFalse(video.exists())
-        self.assertFalse(thumbnail.exists())
-        self.assertTrue(self.cache._cache_entry_deleted(video))
+        self.assertTrue(thumbnail.exists())
+        self.assertFalse(video.with_suffix(".mp4").exists())
 
-    def test_clearing_timelapses_marks_thumbnail_only_entries_deleted(self):
+    def test_clearing_timelapses_keeps_thumbnail_only_entries(self):
         thumbnail = self.write("timelapse/video.jpg")
         manifest = self.write(
             "timelapse/video.manifest",
@@ -64,11 +67,9 @@ class ClearCacheMarkersTest(unittest.TestCase):
 
         self.cache.clear_timelapse_files()
 
-        self.assertFalse(thumbnail.exists())
+        self.assertTrue(thumbnail.exists())
         self.assertTrue(manifest.exists())
-        self.assertTrue(
-            self.cache._cache_entry_deleted(Path(manifest).with_suffix(".mp4"))
-        )
+        self.assertFalse(Path(manifest).with_suffix(".mp4").exists())
 
 
 if __name__ == "__main__":

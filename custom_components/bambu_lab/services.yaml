@@ -423,10 +423,12 @@ force_filament_sync:
 clear_file_cache:
   name: Clear File Cache
   description: >-
-    Delete the 3MF models, cover images and timelapses this integration has cached
-    in Home Assistant for a printer. This empties the print history and timelapse
-    lists and frees disk space. Nothing on the printer itself is deleted, and the
-    cleared files are not downloaded again, even if they are reprinted.
+    Delete the 3MF models or the timelapse videos this integration has cached
+    in Home Assistant for a printer, freeing disk space. Cover images, other
+    sidecar files and the entries themselves are kept, so the print history and
+    timelapse lists keep showing their entries. Nothing on the printer itself is
+    deleted, and the cleared files are not downloaded again, even if they are
+    reprinted.
   fields:
     device_id:
       name: Printer

@@ -49,17 +49,14 @@ class DownloadTimelapseToCacheTest(unittest.TestCase):
         entry = CachedTimelapseFile(Path(result))
         self.assertTrue(entry.model_path.is_file())
         manifest = json.loads(entry.manifest_path.read_text())
-        self.assertEqual(manifest["state"], "full")
         self.assertAlmostEqual(manifest["effective_time"], time.time(), delta=2)
 
-    def test_new_remote_entry_is_minimal_and_counts_only_cached_files(self):
+    def test_a_new_remote_entry_counts_only_cached_files(self):
         entry = CachedTimelapseFile.from_remote(
             Path(self.temp_dir.name) / "timelapse", self.remote
         )
         entry.thumbnail_path.write_bytes(b"thumbnail")
 
-        manifest = json.loads(entry.manifest_path.read_text())
-        self.assertEqual(manifest["state"], "minimal")
         self.assertEqual(entry.cache_size_bytes(), len(b"thumbnail"))
         self.assertEqual(self.remote.size, 10)
 

@@ -690,32 +690,38 @@ class TestPrintJob(unittest.TestCase):
         os.utime(model, (mtime, mtime))
         return model, gcode
 
-    def test_clear_print_history_deletes_every_model_and_sidecar(self):
-        """Clearing removes all cached prints, even when pruning is disabled (#1585)."""
+    def test_clear_print_history_deletes_every_model_but_keeps_sidecars(self):
+        """Clearing removes all cached 3mf files, even when pruning is disabled (#1585)."""
         with tempfile.TemporaryDirectory() as temp_dir:
             self.client.cache_path = temp_dir
             self.client._test_mode = False
             cache_dir = Path(temp_dir) / "prints" / "cache"
             cache_dir.mkdir(parents=True)
-            files = []
+            models = []
+            sidecars = []
             for name in ("123-model.3mf", "456-other.gcode.3mf"):
                 stem = name.removesuffix(".3mf")
+                for suffix in (".3mf",):
+                    path = cache_dir / f"{stem}{suffix}"
+                    path.write_bytes(b"data")
+                    models.append(path)
                 for suffix in (
-                    ".3mf",
                     ".plate.1.png",
                     ".slice_info.config",
                     ".gcode",
                 ):
                     path = cache_dir / f"{stem}{suffix}"
                     path.write_bytes(b"data")
-                    files.append(path)
+                    sidecars.append(path)
 
             self.print_job.clear_print_history_files()
 
-            for path in files:
+            for path in models:
                 self.assertFalse(path.exists(), path)
+            for path in sidecars:
+                self.assertTrue(path.exists(), path)
 
-    def test_clear_timelapse_deletes_every_video_and_thumbnail(self):
+    def test_clear_timelapse_deletes_every_video_but_keeps_thumbnails(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             self.client.cache_path = temp_dir
             timelapse_dir = Path(temp_dir) / "timelapse"
@@ -728,7 +734,7 @@ class TestPrintJob(unittest.TestCase):
             self.print_job.clear_timelapse_files()
 
             self.assertFalse(video.exists())
-            self.assertFalse(thumbnail.exists())
+            self.assertTrue(thumbnail.exists())
 
     def test_clear_print_history_leaves_timelapses_alone(self):
         with tempfile.TemporaryDirectory() as temp_dir:

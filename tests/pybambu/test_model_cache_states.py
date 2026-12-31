@@ -1,16 +1,8 @@
-"""Tests for the print cache entry states and the cache usage calculation.
+"""Tests for the print cache usage calculation.
 
-A print cache entry is enumerated off its {name}.manifest, which carries the
-entry's state:
-
-- placeholder: the manifest alone stands in for the printer's copy, with no
-  record of the entry behind it. It occupies no size, and a file that would
-  fit the cache rules is still downloaded.
-- minimal: the metadata sidecars are cached; the 3mf is never downloaded
-  automatically.
-- full: metadata is eligible for caching and any downloaded 3mf is on disk.
-  A manifest recording no state is a full entry, whether or not its 3mf has
-  landed.
+A print cache entry is enumerated off its {name}.manifest. The manifest
+records the entry's metadata, and whether the 3mf has landed is read off the
+file's presence on disk.
 """
 
 import json
@@ -23,10 +15,6 @@ from unittest.mock import MagicMock
 
 from pybambu.media_sources import RemoteMediaFile
 from pybambu.model_cache import ModelCache
-from pybambu.model_cache_file import CACHE_STATE_FIELD as STATE
-from pybambu.model_cache_file import CACHE_STATE_FULL as FULL
-from pybambu.model_cache_file import CACHE_STATE_MINIMAL as MINIMAL
-from pybambu.model_cache_file import CACHE_STATE_PLACEHOLDER as PLACEHOLDER
 from pybambu.model_cache_file import CachedModelFile
 
 
@@ -46,7 +34,7 @@ def make_model(name, size=100, modified_epoch=None):
     )
 
 
-class CacheStateTestBase(unittest.TestCase):
+class CacheUsageTestBase(unittest.TestCase):
     def setUp(self):
         self._temp_dir = tempfile.TemporaryDirectory()
         self.cache_path = Path(self._temp_dir.name)
@@ -65,15 +53,11 @@ class CacheStateTestBase(unittest.TestCase):
     def tearDown(self):
         self._temp_dir.cleanup()
 
-    def write_manifest(
-        self, stem, size=100, state=None, model_name=None, effective_time=None
-    ):
+    def write_manifest(self, stem, size=100, model_name=None, effective_time=None):
         """One {stem}.manifest: the cache's enumeration point for one entry."""
         recorded = {"version": 1, "model_size": size}
         if model_name is not None:
             recorded["model_name"] = model_name
-        if state is not None:
-            recorded[STATE] = state
         if effective_time is not None:
             recorded["effective_time"] = effective_time
         path = self.cache_dir / f"{size}-{stem}.manifest"
@@ -95,7 +79,7 @@ class CacheStateTestBase(unittest.TestCase):
         )
 
 
-class TestManifestState(CacheStateTestBase):
+class TestManifestMetadata(CacheUsageTestBase):
     def test_remote_modified_time_initializes_effective_time_once(self):
         manifest = self.write_manifest("job", size=100)
         entry = CachedModelFile(manifest)
@@ -113,26 +97,9 @@ class TestManifestState(CacheStateTestBase):
         entry.mark_effective_now()
 
         self.assertGreater(entry.effective_time, before)
-        self.assertEqual(entry.state, FULL)
-
-    def test_a_manifest_with_no_state_is_full(self):
-        manifest = self.write_manifest("job", size=500)
-
-        self.assertEqual(CachedModelFile(manifest).state, FULL)
-
-    def test_each_recorded_state_is_read_back(self):
-        for state in (PLACEHOLDER, MINIMAL, FULL):
-            manifest = self.write_manifest(f"job_{state}", state=state)
-
-            self.assertEqual(CachedModelFile(manifest).state, state)
-
-    def test_an_unknown_state_reads_as_full(self):
-        manifest = self.write_manifest("job", size=500, state="mysterious")
-
-        self.assertEqual(CachedModelFile(manifest).state, FULL)
 
 
-class TestCacheUsage(CacheStateTestBase):
+class TestCacheUsage(CacheUsageTestBase):
     def test_a_full_entry_counts_its_files_on_disk(self):
         """A landed 3mf is counted at its recorded size plus its sidecars, the
         manifest itself included."""
@@ -154,23 +121,13 @@ class TestCacheUsage(CacheStateTestBase):
 
         self.assertEqual(self.usage(), 100)
 
-    def test_a_minimal_entry_counts_only_what_is_on_disk(self):
-        """A minimal entry keeps its metadata but its 3mf is never downloaded,
-        so its recorded size takes no part: only its sidecars on disk count."""
-        self.write_manifest("job", size=5000, state=MINIMAL)
+    def test_an_entry_with_only_a_manifest_counts_nothing(self):
+        """The recorded 3mf size takes no part until the file lands: only
+        what is on disk counts."""
+        self.write_manifest("job", size=5000)
         (self.cache_dir / "5000-job.png").write_bytes(b"y" * 100)
 
         self.assertEqual(self.usage(), 100)
-
-    def test_a_placeholder_manifest_contributes_nothing(self):
-        self.write_manifest("job", size=5000, state=PLACEHOLDER)
-
-        self.assertEqual(self.usage(), 0)
-
-    def test_a_placeholder_contributes_nothing(self):
-        self.write_manifest("job", size=5000, state=PLACEHOLDER)
-
-        self.assertEqual(self.usage(), 0)
 
     def test_a_downloaded_entry_counts_its_3mf_and_sidecars(self):
         model_path = self.write_model("held", size=400)
@@ -190,83 +147,39 @@ class TestCacheUsage(CacheStateTestBase):
 
         self.assertEqual(self.usage(), 300)
 
-    def test_states_are_summed_across_entries(self):
+    def test_usage_is_summed_across_entries(self):
         self.write_model("landed", size=100)
         self.write_manifest("landed", size=100)
         self.write_manifest("reserved", size=200)
-        self.write_manifest("minimal", size=5000, state=MINIMAL)
-        self.write_manifest("gone", size=7000, state=PLACEHOLDER)
-        self.write_manifest("placeholder", size=7500, state=PLACEHOLDER)
+        self.write_manifest("metadata_only", size=5000)
+        self.write_manifest("gone", size=7000)
         self.write_manifest("held", size=8000, effective_time=3000)
 
         expected = 100
         self.assertEqual(self.usage(), expected)
 
 
-class TestAutomaticModelDownloadState(CacheStateTestBase):
-    def model(self):
-        return make_model("job.3mf", size=100)
-
-    def test_placeholder_and_minimal_download_work_differs(self):
-        model = self.model()
-        for state, needed in ((PLACEHOLDER, True), (MINIMAL, False)):
-            with self.subTest(state=state):
-                manifest = self.write_manifest(f"job_{state}", size=100, state=state)
-                entry = CachedModelFile(manifest)
-                entry.record_remote(model)
-
-                self.assertEqual(entry.model_download_needed(), needed)
-
-    def test_a_full_missing_entry_needs_a_download(self):
-        model = self.model()
-        manifest = self.write_manifest("job_full", size=100)
-        entry = CachedModelFile(manifest)
-        entry.record_remote(model)
-
-        self.assertTrue(entry.model_download_needed())
-
-    def test_a_correctly_sized_model_does_not_need_a_download(self):
-        model = self.model()
-        model_path = self.write_model("job", size=100)
-        manifest = self.write_manifest("job", size=100)
-
-        entry = CachedModelFile(manifest)
-        entry.record_remote(model)
-
-        self.assertEqual(entry.cached_model_path(), model_path)
-        self.assertFalse(entry.model_download_needed())
-
-    def test_a_wrongly_sized_model_needs_replacement(self):
-        manifest = self.write_manifest("job", size=100)
-        (self.cache_dir / "100-job.3mf").write_bytes(b"x" * 50)
-        entry = CachedModelFile(manifest)
-        entry.record_remote(self.model())
-
-        self.assertTrue(entry.model_download_needed())
-
-
-class TestEntryEnumeration(CacheStateTestBase):
+class TestEntryEnumeration(CacheUsageTestBase):
     def test_manifests_and_orphan_3mfs_are_all_enumerated(self):
         self.write_manifest("reserved", size=100)
         self.write_model("landed", size=100)
         self.write_manifest("landed", size=100)
 
-        states = dict(
-            (entry.manifest_path.name, entry.state)
+        names = [
+            entry.manifest_path.name
             for entry in CachedModelFile.list_from_directory(self.cache_dir)
-        )
+        ]
 
         self.assertEqual(
-            states, {"100-reserved.manifest": FULL, "100-landed.manifest": FULL}
+            sorted(names), ["100-landed.manifest", "100-reserved.manifest"]
         )
 
-    def test_a_3mf_without_a_manifest_is_a_full_entry(self):
+    def test_a_3mf_without_a_manifest_is_one_entry(self):
         self.write_model("legacy", size=100)
 
         entries = CachedModelFile.list_from_directory(self.cache_dir)
 
         self.assertEqual(len(entries), 1)
-        self.assertEqual(entries[0].state, FULL)
 
     def test_a_landed_3mf_is_not_double_counted_as_an_orphan(self):
         """The landed 3mf and its manifest share the same size-prefixed base

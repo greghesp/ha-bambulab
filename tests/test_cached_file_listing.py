@@ -69,7 +69,6 @@ def test_get_cached_files_scans_in_executor_and_preserves_metadata(tmp_path):
     # The size counts the thumbnail sidecar pruned with the file.
     assert files[0]["size"] == len(b"mock 3mf") + len(b"mock thumbnail")
     assert files[0]["thumbnail_path"] == "SERIAL/prints/cache/job.jpg"
-    assert files[0]["placeholder"] is False
     assert Path(cache_root / files[0]["path"].removeprefix("SERIAL/")).is_file()
 
 
@@ -116,7 +115,6 @@ def test_get_cached_files_lists_a_sidecar_only_entry(tmp_path):
     assert files[0]["filename"] == "4096-pending.3mf"
     assert files[0]["path"] == "SERIAL/prints/cache/4096-pending.3mf"
     assert files[0]["size"] == (print_dir / "4096-pending.png").stat().st_size
-    assert files[0]["placeholder"] is False
     assert files[0]["thumbnail_path"] == "SERIAL/prints/cache/4096-pending.png"
     # The entry has no 3mf to stat, so its time comes from its manifest.
     assert files[0]["modified"] == datetime.fromtimestamp(2000).isoformat()
@@ -133,7 +131,6 @@ def test_get_cached_files_lists_only_downloaded_timelapse_bytes(tmp_path):
             {
                 "model_size": 4096,
                 "model_name": "video.mp4",
-                "state": "minimal",
                 "model_modified": 2000,
                 "effective_time": 2000,
             }
@@ -161,7 +158,7 @@ def test_get_cached_files_lists_only_downloaded_timelapse_bytes(tmp_path):
 
 
 def test_print_history_lists_a_printer_only_entry(tmp_path):
-    """A deleted entry - the manifest stands in for the 3mf that stays on the
+    """A manifest with no 3mf behind it - the entry's copy stays on the
     printer - shows in the print history with its name and date, no file path
     and no thumbnail."""
     cache_root = tmp_path / "SERIAL"
@@ -179,7 +176,6 @@ def test_print_history_lists_a_printer_only_entry(tmp_path):
                 "model_size": 4096,
                 "model_name": "gone.3mf",
                 "model_modified": recent,
-                "state": "placeholder",
             }
         )
     )
@@ -214,9 +210,7 @@ def test_print_history_lists_a_printer_only_entry(tmp_path):
     assert files[0]["path"] is None
     assert files[0]["thumbnail_path"] is None
     assert files[0]["cached"] is False
-    assert files[0]["placeholder"] is True
     assert files[0]["size"] == 0
     assert files[0]["modified"] == datetime.fromtimestamp(recent).isoformat()
-    assert files[1]["filename"] == "job.3mf"
-    assert files[1]["cached"] is True
-    assert files[1]["placeholder"] is False
+    cached = [entry for entry in files if entry["filename"] == "job.3mf"]
+    assert cached and cached[0]["cached"] is True

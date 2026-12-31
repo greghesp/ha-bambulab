@@ -8,7 +8,6 @@ from unittest.mock import MagicMock
 
 from pybambu.media_sources import RemoteMediaFile
 from pybambu.model_cache import ModelCache
-from pybambu.model_cache_file import CachedModelFile
 
 
 def make_client(cache_path):
@@ -59,17 +58,11 @@ class TestDeleteCachedFile(unittest.TestCase):
         deleted, ok = self.cache.delete_cached_file("prints/100-job.gcode.3mf")
 
         self.assertTrue(ok)
-        # The model, sidecars, partial download and old manifest are removed;
-        # the replacement deleted marker is the only file left behind.
+        # The model, its sidecars, the partial download and the manifest all go.
         self.assertEqual(deleted, 7)
         self.assertFalse(model.exists())
         self.assertFalse((model.parent / "100-job.gcode.3mf.part").exists())
-        # Only the stand-in manifest remains, flagged deleted.
-        self.assertEqual(
-            [path.name for path in model.parent.iterdir()],
-            ["100-job.gcode.manifest"],
-        )
-        self.assertTrue(self.cache._cache_entry_deleted(model))
+        self.assertEqual(list(model.parent.iterdir()), [])
 
     def test_deletes_timelapse_with_sidecar(self):
         video = self.touch_cached_video("video.mp4", subdir="cache")
@@ -81,11 +74,8 @@ class TestDeleteCachedFile(unittest.TestCase):
         self.assertEqual(deleted, 2)
         self.assertFalse(video.exists())
         self.assertFalse((video.parent / "video.jpg").exists())
-        # The video's stand-in manifest carries the deleted flag.
-        self.assertEqual(
-            [path.name for path in video.parent.iterdir()], ["video.manifest"]
-        )
-        self.assertTrue(self.cache._cache_entry_deleted(video))
+        # The video entry has no manifest of its own to leave behind.
+        self.assertEqual(list(video.parent.iterdir()), [])
 
     def test_rejects_paths_outside_the_caches(self):
         self.cache.delete_cached_file("../secrets")
@@ -118,18 +108,11 @@ class TestDeleteCachedFile(unittest.TestCase):
 
         self.assertTrue(ok)
         self.assertEqual(deleted, 3)
-        # The sidecars and the reservation manifest are gone with the entry,
-        # replaced by its stand-in manifest.
+        # The sidecars and the reservation manifest are gone with the entry:
+        # its 3mf is still on the printer, and the printer's listing names it.
         self.assertFalse(prints_dir.joinpath("2048-pending.png").exists())
         self.assertFalse(prints_dir.joinpath("2048-pending.plate.1.png").exists())
-        # Only the stand-in manifest stays, flagged deleted, so the next
-        # refresh doesn't bring the entry back.
-        self.assertEqual(
-            [path.name for path in prints_dir.iterdir()], ["2048-pending.manifest"]
-        )
-        self.assertTrue(
-            self.cache._cache_entry_deleted(prints_dir / "2048-pending.3mf")
-        )
+        self.assertEqual(list(prints_dir.iterdir()), [])
 
     def test_rejects_a_sidecar_only_entry_that_records_no_size(self):
         # A manifest with no reservation is not a pending entry: the 3mf's path
@@ -162,46 +145,10 @@ class TestDeleteCachedFile(unittest.TestCase):
         self.assertEqual((deleted, ok), (0, False))
 
 
-class TestDeletedManifestSuppression(unittest.TestCase):
-    def setUp(self):
-        self._temp_dir = tempfile.TemporaryDirectory()
-        self.cache_path = Path(self._temp_dir.name)
-        print_job = MagicMock()
-        print_job._client = make_client(self.cache_path)
-        self.cache = ModelCache(print_job)
-
-    def tearDown(self):
-        self._temp_dir.cleanup()
-
-    def test_deleted_manifest_suppresses_redownload(self):
-        remote = RemoteMediaFile(
-            name="job.gcode.3mf",
-            path="/job.gcode.3mf",
-            size=100,
-            media_type="model",
-            source="tcp6000",
-            storage="emmc",
-        )
-        primary = CachedModelFile.model_path_from_remote(
-            self.cache._print_cache_dir(), remote
-        )
-        primary.parent.mkdir(parents=True, exist_ok=True)
-        # The cache holds the file at this size; the user deleted it.
-        primary.write_bytes(b"x" * 100)
-        deleted, ok = self.cache.delete_cached_file(
-            str(primary.relative_to(self.cache_path))
-        )
-        self.assertEqual((deleted, ok), (1, True))
-
-        # The refresh pass skips the file: the stand-in manifest counts as deleted.
-        self.assertFalse(CachedModelFile(primary).model_download_needed())
-        # Without the stand-in the pass would download the printer's copy again.
-        self.assertFalse(primary.exists())
-
-
-class TestTimelapseDeletedSuppression(unittest.TestCase):
-    """The timelapse pass honours the deleted manifest like the model pass: a
-    video deleted through the integration is not re-downloaded."""
+class TestDeletedEntryRefetch(unittest.TestCase):
+    """Deleting an entry leaves no state behind, and the refresh pass never
+    downloads 3mf or video files on its own - so a deleted model simply
+    becomes a printer-only entry, and nothing lands again by itself."""
 
     def setUp(self):
         self._temp_dir = tempfile.TemporaryDirectory()
@@ -236,7 +183,7 @@ class TestTimelapseDeletedSuppression(unittest.TestCase):
             storage="emmc",
         )
 
-    def test_deleted_manifest_suppresses_timelapse_redownload(self):
+    def test_videos_are_never_downloaded_by_the_refresh_pass(self):
         deleted_remote = self._remote("deleted.mp4")
         other_remote = self._remote("other.mp4")
         local = self.cache._timelapse_cache_path(deleted_remote)
@@ -252,15 +199,15 @@ class TestTimelapseDeletedSuppression(unittest.TestCase):
 
         found_new = self.cache._async_download_timelapse()
 
-        # The deleted video is not re-downloaded; the stand-in manifest is
-        # left in place.
+        # Nothing lands on its own: the pass only fetches the missing
+        # thumbnails. The deleted video is gone and stays gone.
         downloaded_paths = [
             call.args[2]
             for call in self.cache._download_remote_file_atomic.call_args_list
         ]
         self.assertNotIn(local, downloaded_paths)
-        self.assertTrue(self.cache._cache_entry_deleted(local))
-        # The next candidate gets a thumbnail, but its video remains remote.
+        self.assertFalse(local.exists())
+        # Both candidates get a thumbnail, but their videos remain remote.
         self.assertFalse(self.cache._timelapse_cache_path(other_remote).exists())
         self.assertTrue(
             self.cache._timelapse_cache_path(other_remote).with_suffix(".jpg").exists()
@@ -374,8 +321,6 @@ class TestListCachedFiles(unittest.TestCase):
                 {
                     "path": model,
                     "size": 7,
-                    "placeholder": False,
-                    "deleted": False,
                     "remote_path": "",
                     "modified": 1000.0,
                 }
