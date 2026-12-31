@@ -98,7 +98,6 @@ class CachedModelFile:
     def __init__(
         self,
         primary_file: Path,
-        legacy_model_path: Path | None = None,
         remote_file: RemoteMediaFile | None = None,
     ):
         # The entry, named off whichever path it has been handed: its 3mf, a
@@ -116,7 +115,6 @@ class CachedModelFile:
         else:
             base_name = os.path.splitext(name)[0]
         self.base_name = base_name
-        self.legacy_model_path = legacy_model_path or self.model_path
         if remote_file is not None:
             self.record_remote(remote_file)
 
@@ -125,16 +123,14 @@ class CachedModelFile:
         cls, cache_directory: Path, remote_file: RemoteMediaFile
     ) -> CachedModelFile:
         """Build a new cache entry for a printer file."""
-        model_path, legacy_path = cls.model_paths_from_remote(
-            cache_directory, remote_file
-        )
-        return cls(model_path, legacy_path, remote_file)
+        model_path = cls.model_path_from_remote(cache_directory, remote_file)
+        return cls(model_path, remote_file)
 
     @staticmethod
-    def model_paths_from_remote(
+    def model_path_from_remote(
         cache_directory: Path, remote_file: RemoteMediaFile
-    ) -> tuple[Path, Path]:
-        """Derive the current and legacy cache paths for a printer file."""
+    ) -> Path:
+        """Derive the cache path for a printer file."""
         cache_directory = Path(cache_directory)
         size = max(0, int(remote_file.size))
         filename = remote_file.basename
@@ -142,18 +138,22 @@ class CachedModelFile:
         if remote_file.source == Ftps990MediaSource.name:
             subdirectory = Path(remote_file.path.replace("\\", "/").lstrip("/")).parent
         else:
-            subdirectory = Path("cache")
+            if remote_file.path.startswith("/media/usb0/cache"):
+                subdirectory = Path("cache")
+            elif remote_file.path.startswith("/media/usb0"):
+                subdirectory = Path("")
+            elif remote_file.path.startswith("/mnt/sdcard/cache"):
+                subdirectory = Path("cache")
+            elif remote_file.path.startswith("/mnt/sdcard"):
+                subdirectory = Path("")
+            else:
+                subdirectory = Path("cache")
 
         if size == 0:
-            model_path = cache_directory / subdirectory / filename
-            legacy_path = model_path
-        elif filename.startswith(f"{size}-"):
-            model_path = cache_directory / subdirectory / filename
-            legacy_path = model_path.with_name(filename.removeprefix(f"{size}-"))
-        else:
-            model_path = cache_directory / subdirectory / f"{size}-{filename}"
-            legacy_path = model_path.with_name(filename)
-        return model_path, legacy_path
+            return cache_directory / subdirectory / filename
+        if filename.startswith(f"{size}-"):
+            return cache_directory / subdirectory / filename
+        return cache_directory / subdirectory / f"{size}-{filename}"
 
     def _stamp_files(self) -> bool:
         """Set existing entry files to the printer's recorded modification time."""
@@ -247,14 +247,13 @@ class CachedModelFile:
         if self.is_stand_in or self.state == CACHE_STATE_MINIMAL:
             return None
         expected_size = self.model_size
-        for path in dict.fromkeys((self.model_path, self.legacy_model_path)):
-            try:
-                if path.is_file() and (
-                    expected_size == 0 or path.stat().st_size == expected_size
-                ):
-                    return path
-            except OSError:
-                continue
+        try:
+            if self.model_path.is_file() and (
+                expected_size == 0 or self.model_path.stat().st_size == expected_size
+            ):
+                return self.model_path
+        except OSError:
+            pass
         return None
 
     def model_download_needed(self) -> bool:
@@ -638,7 +637,6 @@ class CachedTimelapseFile(CachedModelFile):
                 primary_file = primary_file.with_suffix(".mp4")
         self.primary_file = primary_file
         self.base_name = primary_file.stem
-        self.legacy_model_path = primary_file
         if remote_file is not None:
             self.record_remote(remote_file)
 

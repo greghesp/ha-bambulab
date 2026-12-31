@@ -1152,6 +1152,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         command = build_print_project_file_command(
             self.config_entry.data["device_type"], data
         )
+        LOGGER.debug(f"_service_call_print_project_file: {command}")
         self.client.publish(command)
 
     async def _async_update_data(self):

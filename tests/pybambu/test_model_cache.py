@@ -2000,7 +2000,12 @@ class TestManifestReservation(ModelCacheTestBase):
         )
 
         result = ModelCache._download_model_file_from_remote(
-            self.cache, source, remote, 1, 1
+            self.cache,
+            source,
+            remote,
+            1,
+            1,
+            CachedModelFile.from_remote(self.cache._print_cache_dir(), remote),
         )
 
         self.assertIsNotNone(result)
@@ -2036,7 +2041,12 @@ class TestManifestReservation(ModelCacheTestBase):
         )
 
         result = ModelCache._download_model_file_from_remote(
-            self.cache, source, remote, 1, 1
+            self.cache,
+            source,
+            remote,
+            1,
+            1,
+            CachedModelFile.from_remote(self.cache._print_cache_dir(), remote),
         )
 
         self.assertIsNotNone(result)

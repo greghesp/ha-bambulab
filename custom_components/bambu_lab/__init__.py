@@ -364,6 +364,13 @@ class EnsureCacheFileAPIView(HomeAssistantView):
                     },
                     status=400,
                 )
+            if (
+                not isinstance(remote_path, str)
+                or not remote_path.startswith("/")
+                or ".." in PurePosixPath(remote_path).parts
+                or not remote_path.lower().endswith(".3mf")
+            ):
+                return web.json_response({"error": "Invalid remote path"}, status=400)
 
             # Find the coordinator for this serial
             coordinator = None

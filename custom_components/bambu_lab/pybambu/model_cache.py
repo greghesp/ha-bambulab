@@ -339,12 +339,12 @@ class ModelCache:
         kept: list[CachedModelFile] = []
         listed: set[Path] = set()
         for remote_file in remote_files:
-            model_path, legacy_path = CachedModelFile.model_paths_from_remote(
+            model_path = CachedModelFile.model_path_from_remote(
                 self._print_cache_dir(), remote_file
             )
             entry = by_model.get(model_path)
             if entry is None:
-                entry = CachedModelFile(model_path, legacy_path, remote_file)
+                entry = CachedModelFile(model_path, remote_file)
             else:
                 entry.record_remote(remote_file)
             listed.add(entry.model_path)
@@ -605,14 +605,10 @@ class ModelCache:
         remote_file: RemoteMediaFile,
         index: int,
         total: int,
+        entry: CachedModelFile,
         progress_callback=None,
-        entry: CachedModelFile | None = None,
     ) -> str | None:
-        entry = entry or CachedModelFile.from_remote(
-            self._print_cache_dir(), remote_file
-        )
         cache_file_path = entry.model_path
-        cache_file_path_legacy = entry.legacy_model_path
         size = int(remote_file.size)
         cache_file_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -622,30 +618,6 @@ class ModelCache:
             and cache_file_path.stat().st_size == size
         ):
             # File already in cache
-            os.utime(cache_file_path, None)
-            return str(cache_file_path)
-
-        if (
-            size > 0
-            and cache_file_path_legacy.exists()
-            and cache_file_path_legacy.stat().st_size == size
-        ):
-            # File already in legacy cache
-            extensions = [
-                ".3mf",
-                ".gcode",
-                ".png",
-                ".slice_info.config",
-            ]
-            for extension in extensions:
-                src = cache_file_path_legacy.with_suffix("").with_suffix(extension)
-                dst = cache_file_path.with_suffix("").with_suffix(extension)
-                if src.exists():
-                    LOGGER.debug(f"Moving {src} -> {dst}")
-                    try:
-                        shutil.move(str(src), str(dst))
-                    except Exception as e:
-                        LOGGER.debug(f"Failed moving {src} -> {dst}: {e}")
             os.utime(cache_file_path, None)
             return str(cache_file_path)
 

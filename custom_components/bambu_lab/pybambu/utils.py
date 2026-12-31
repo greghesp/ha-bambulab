@@ -111,9 +111,9 @@ def build_print_project_file_command(device_type: Printers | str, data: dict) ->
     if "//" in filepath:
         url = filepath
     elif device_type in LEGACY_SDCARD_PRINTERS:
-        url = f"file:///sdcard/{filepath}"
+        url = f"file:///sdcard/{filepath.lstrip('/')}"
     else:
-        url = f"ftp:///{filepath}"
+        url = f"ftp:///{filepath.lstrip('/')}"
 
     command["print"]["param"] = f"Metadata/plate_{plate}.gcode"
     command["print"]["url"] = url

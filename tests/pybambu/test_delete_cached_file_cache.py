@@ -185,7 +185,7 @@ class TestDeletedManifestSuppression(unittest.TestCase):
             source="tcp6000",
             storage="emmc",
         )
-        primary, legacy = CachedModelFile.model_paths_from_remote(
+        primary = CachedModelFile.model_path_from_remote(
             self.cache._print_cache_dir(), remote
         )
         primary.parent.mkdir(parents=True, exist_ok=True)
@@ -200,7 +200,6 @@ class TestDeletedManifestSuppression(unittest.TestCase):
         self.assertFalse(CachedModelFile(primary).model_download_needed())
         # Without the stand-in the pass would download the printer's copy again.
         self.assertFalse(primary.exists())
-        self.assertFalse(legacy.exists())
 
 
 class TestTimelapseDeletedSuppression(unittest.TestCase):
