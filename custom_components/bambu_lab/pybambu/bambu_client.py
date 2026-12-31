@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import ftplib
 import functools
 import json
@@ -368,8 +369,16 @@ class MqttThread(threading.Thread):
             except OSError as e:
                 self._client.on_connect_fail()
                 if exceptionSeen != f"OSError{e.errno}":
-                    LOGGER.error("A listener loop thread exception occurred:")
-                    LOGGER.error(f"Exception. Type: {type(e)} Args: {e}")
+                    if e.errno in (
+                        errno.EHOSTUNREACH,
+                        errno.ENETUNREACH,
+                        errno.EHOSTDOWN,
+                        errno.ENETDOWN,
+                    ):
+                        LOGGER.debug(f"Could not connect to printer '{host}': {e}.")
+                    else:
+                        LOGGER.error("A listener loop thread exception occurred:")
+                        LOGGER.error(f"Exception. Type: {type(e)} Args: {e}")
                 exceptionSeen = f"OSError{e.errno}"
                 if self._stop_event.wait(5):
                     break
