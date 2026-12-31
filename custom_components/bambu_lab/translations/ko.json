@@ -1512,6 +1512,9 @@
       },
       "laser_power_rating": {
         "name": "레이저 출력 등급"
+      },
+      "video_download_percentage": {
+        "name": "타임랩스 다운로드"
       }
     },
     "camera": {

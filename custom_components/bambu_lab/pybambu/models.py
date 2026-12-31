@@ -1623,6 +1623,7 @@ class PrintJob:
     _task_match_done: bool
     _cloudTaskThread: threading.Thread
     _ftp_download_percentage: int
+    _video_download_percentage: int
 
     def __init__(self, client):
         self._client = client
@@ -1667,6 +1668,9 @@ class PrintJob:
         self._activeRecordLock = threading.Lock()
         self._cloudTaskThread = None
         self._ftp_download_percentage = 100
+        # 100 means "nothing in progress", like the model download percentage: the cards
+        # treat anything under 100 as a download in flight.
+        self._video_download_percentage = 100
         # A print started from the printer's screen can start without a task name, and the
         # printer may never send it again unprompted. See _request_missing_task_name.
         self._task_name_requests = 0
@@ -1751,11 +1755,24 @@ class PrintJob:
     def model_download_percentage(self) -> int:
         return self._ftp_download_percentage
 
+    @property
+    def video_download_percentage(self) -> int:
+        return self._video_download_percentage
+
     def _end_failed_model_download(self) -> None:
         # A download that fails part way must not leave the percentage below 100: the cards
         # treat anything under 100 as a download in progress and show it over the cover image.
         if self._ftp_download_percentage != 100:
             self._ftp_download_percentage = 100
+            self._client.callback("event_printer_data_update")
+
+    def _report_video_download_percentage(self, percentage: int) -> None:
+        """Publish the timelapse video download progress, like the model download
+        percentage does. The cards treat anything under 100 as a download in
+        progress; a download that fails part way must not leave the percentage
+        below 100, so failures report 100 too."""
+        if self._video_download_percentage != percentage:
+            self._video_download_percentage = percentage
             self._client.callback("event_printer_data_update")
 
     @property
@@ -2473,16 +2490,26 @@ class PrintJob:
         alike, newest first. Blocking."""
         return self.model_cache.print_history_metadata()
 
-    async def async_download_model_to_cache(self, remote_path: str) -> str | None:
+    async def async_download_model_to_cache(
+        self, remote_path: str, metadata_only: bool = False
+    ) -> str | None:
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(
-            None, self.model_cache.download_model_to_cache, remote_path
+            None,
+            lambda: self.model_cache.download_model_to_cache(
+                remote_path, metadata_only=metadata_only
+            ),
         )
 
-    async def async_download_timelapse_to_cache(self, remote_path: str) -> str | None:
+    async def async_download_timelapse_to_cache(
+        self, remote_path: str, thumbnail_only: bool = False
+    ) -> str | None:
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(
-            None, self.model_cache.download_timelapse_to_cache, remote_path
+            None,
+            lambda: self.model_cache.download_timelapse_to_cache(
+                remote_path, thumbnail_only=thumbnail_only
+            ),
         )
 
     def _download_timelapse(self):

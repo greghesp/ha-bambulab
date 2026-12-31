@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from pybambu.media_sources import RemoteMediaFile
+from pybambu.media_sources import RemoteMediaFile, Tcp6000MediaSource
 from pybambu.model_cache import ModelCache
 from pybambu.model_cache_file import CachedModelFile
 
@@ -38,7 +38,9 @@ class DownloadModelToCacheTest(unittest.TestCase):
         print_job._client = client
         self.client = client
         self.cache = ModelCache(print_job)
-        self.source = MagicMock()
+        # Spec'd as a Tcp6000MediaSource so the metadata-only fetch's isinstance
+        # check dispatches to the SUB_FILE pass, like a real TCP6000 printer.
+        self.source = MagicMock(spec=Tcp6000MediaSource)
         self.source.name = "tcp6000"
         self.cache._remote_media_source = MagicMock(return_value=self.source)
         self.cache._close_remote_media_source = MagicMock()
@@ -161,6 +163,34 @@ class DownloadModelToCacheTest(unittest.TestCase):
         self.assertIsNone(self.cache.download_model_to_cache("/job.3mf"))
 
         self.cache._download_model_file_from_remote.assert_not_called()
+
+    def test_metadata_only_runs_the_metadata_pass_instead_of_a_download(self):
+        remote = make_model("job.3mf")
+        self.cache._list_remote_models = MagicMock(return_value=[remote])
+        entry = CachedModelFile.from_remote(self.cache._print_cache_dir(), remote)
+        self.cache._tcp6000_metadata_pass = MagicMock(return_value=(True, 2))
+
+        result = self.cache.download_model_to_cache("/job.3mf", metadata_only=True)
+
+        self.assertEqual(result, str(entry.model_path))
+        self.cache._tcp6000_metadata_pass.assert_called_once()
+        self.cache._download_model_file_from_remote.assert_not_called()
+        manifest = json.loads(entry.manifest_path.read_text())
+        # The metadata pass ran, but the entry is not made newer for cache
+        # aging - an on-demand metadata fetch changes nothing about it.
+        self.assertNotIn("effective_time", manifest)
+        self.client.callback.assert_any_call("cache_new_file")
+
+    def test_metadata_only_reports_a_pass_that_landed_nothing(self):
+        remote = make_model("job.3mf")
+        self.cache._list_remote_models = MagicMock(return_value=[remote])
+        self.cache._tcp6000_metadata_pass = MagicMock(return_value=(False, 1))
+
+        self.assertIsNone(
+            self.cache.download_model_to_cache("/job.3mf", metadata_only=True)
+        )
+
+        self.client.callback.assert_not_called()
 
 
 if __name__ == "__main__":

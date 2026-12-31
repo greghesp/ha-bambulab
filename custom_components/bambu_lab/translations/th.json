@@ -1512,6 +1512,9 @@
       },
       "laser_power_rating": {
         "name": "ระดับพลังงานเลเซอร์"
+      },
+      "video_download_percentage": {
+        "name": "ดาวน์โหลดไทม์แลปส์"
       }
     },
     "camera": {

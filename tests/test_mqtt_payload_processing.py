@@ -13,6 +13,7 @@ import logging
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -39,6 +40,11 @@ def _run_in_thread(func, *args):
     """
     loop = asyncio.get_event_loop()
     return loop.run_in_executor(_executor, func, *args)
+
+
+def _create_background_task(target, name):
+    """Stands in for Home Assistant's: it takes a name, and only a coroutine."""
+    return asyncio.get_running_loop().create_task(target, name=name)
 
 
 class _ProcessorServices:
@@ -83,7 +89,7 @@ def _make_coordinator(services, client=None, domains=None, local_mqtt=True):
         # Feeding a payload back into the client hops onto an executor thread, the
         # way it does in Home Assistant; the tests wait for that hop in _drain_chains.
         async_add_executor_job=_run_in_thread,
-        async_create_background_task=asyncio.ensure_future,
+        async_create_background_task=_create_background_task,
     )
     processor._last_rewrite_error = None
     processor.local_mqtt = local_mqtt
@@ -741,3 +747,24 @@ def test_a_trusted_domain_gets_no_repair_issue(monkeypatch):
     processor.discover()
 
     # No issue was created; discover() ran clean.
+
+
+def test_a_printer_message_from_off_the_loop_is_delivered_once_and_directly():
+    """paho calls the proxy from a thread with no event loop. Queuing a worker and then
+    calling a loop-only method raised there, so the client processed each message twice.
+    """
+    handled = []
+    processor = object.__new__(PayloadProcessor)
+    processor.hass = MagicMock()
+    processor.domains = []
+    processor.local_mqtt = True
+    processor._pending = set()
+    processor.client = SimpleNamespace(
+        _serial="TESTSERIAL", handle_received=handled.append
+    )
+
+    processor('{"print": {"layer": 1}}', False)
+
+    assert len(handled) == 1
+    processor.hass.async_add_executor_job.assert_not_called()
+    processor.hass.async_create_background_task.assert_not_called()

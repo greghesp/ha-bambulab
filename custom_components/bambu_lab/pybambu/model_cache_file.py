@@ -16,6 +16,7 @@ import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from zlib import crc32
 
 from .const import LOGGER
 from .media_sources import Ftps990MediaSource, RemoteMediaFile
@@ -88,6 +89,7 @@ MODEL_CACHE_SIDECARS = [
     ("{name}.filament_sequence.json", "Metadata/filament_sequence.json"),
     ("{name}.cut_information.xml", "Metadata/cut_information.xml"),
     ("{name}.slice_info.config", "Metadata/slice_info.config"),
+    ("{name}.3dmodel.model", "3D/3dmodel.model"),
     # The extraction's own record, written after the sidecars land.
     ("{name}" + MODEL_CACHE_ASSETS_SUFFIX, ""),
 ]
@@ -286,9 +288,9 @@ class CachedModelFile:
 
     def metadata_download_needed(self) -> bool:
         """Whether a TCP6000 entry still needs its metadata SUB_FILE pass."""
-        return self.model_download_needed() and (
-            self._recorded.get(CACHE_METADATA_COMPLETE_FIELD) is not True
-            or "title" not in self._recorded
+        return (
+            self.model_download_needed()
+            and self._recorded.get(CACHE_METADATA_COMPLETE_FIELD) is not True
         )
 
     @staticmethod
@@ -309,13 +311,10 @@ class CachedModelFile:
     def matches_recorded_source(cls, record: dict) -> bool:
         return record.get("title_source") == cls._title_source(record)
 
-    def record_metadata_complete(
-        self, title: str = "", slice_crc: int | None = None
-    ) -> None:
+    def record_metadata_complete(self, slice_crc: int | None = None) -> None:
         """Record that the entry's metadata pass has completed."""
         recorded = self._recorded
         recorded[CACHE_METADATA_COMPLETE_FIELD] = True
-        recorded["title"] = title
         recorded["title_source"] = self._title_source(recorded)
         recorded["slice_crc"] = slice_crc
         recorded.pop("programs", None)
@@ -368,6 +367,19 @@ class CachedModelFile:
         it is the authoritative record of a file the printer still holds,
         whether the SUB_FILE pass reserved it or a download just landed."""
         recorded = self._recorded
+        # Preserve the original printer identity of a warm metadata-only
+        # cache from before title matching, before updating the listing.
+        if (
+            recorded.get(CACHE_METADATA_COMPLETE_FIELD)
+            and "title_source" not in recorded
+        ):
+            recorded["title_source"] = self._title_source(recorded)
+            try:
+                recorded["slice_crc"] = crc32(
+                    self.model_path.with_suffix(".slice_info.config").read_bytes()
+                )
+            except OSError:
+                recorded["slice_crc"] = None
         recorded.setdefault("version", MODEL_CACHE_ASSETS_VERSION)
         recorded["model_size"] = int(remote_file.size)
         recorded["model_name"] = remote_file.basename
@@ -449,7 +461,6 @@ class CachedModelFile:
     def record_extraction(
         self,
         sidecars_on_disk: list[Path],
-        title: str = "",
         slice_crc: int | None = None,
         programs: dict | None = None,
     ) -> None:
@@ -465,7 +476,6 @@ class CachedModelFile:
         self._write_recorded(
             {
                 "version": MODEL_CACHE_ASSETS_VERSION,
-                "title": title,
                 "title_source": self._title_source(recorded),
                 "slice_crc": slice_crc,
                 "programs": programs,

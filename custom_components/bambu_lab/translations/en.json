@@ -782,6 +782,9 @@
       "model_download_percentage": {
         "name": "Model download"
       },
+      "video_download_percentage": {
+        "name": "Timelapse download"
+      },
       "speed_profile": {
         "name": "Speed profile",
         "state": {

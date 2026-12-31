@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 from zipfile import ZipFile
@@ -393,7 +394,8 @@ def test_cold_and_warm_metadata_without_gcode(job):
     assert not job.gcode_file_downloaded
     assert not path.exists()
     assert not path.with_suffix(".gcode").exists()
-    assert json.loads(path.with_suffix(".manifest").read_text())["title"] == TITLE
+    assert path.with_suffix(".3dmodel.model").is_file()
+    assert "title" not in json.loads(path.with_suffix(".manifest").read_text())
     source.fetch_metadata_entries.reset_mock()
     job._clear_model_data()
     assert not refresh(job)
@@ -504,40 +506,71 @@ def test_compare_full_and_minimal_copies(job, same):
     assert job.print_weight == (60 if same else 0)
 
 
-@pytest.mark.parametrize("before_gcode", [True, False])
-def test_ftps_uses_only_metadata_available_before_gcode(job, before_gcode):
+def ftps(job, *paths, before_gcode=False):
+    """Prepare FTPS responses with the last fixture as the newest file."""
     cache = job.model_cache
     job._client.settings["download_gcode"] = False
     source = MagicMock(spec=Ftps990MediaSource)
     source.name = "ftps990"
     cache._remote_media_source.return_value = source
-    path = cached(job)
-    with ZipFile(path) as archive:
-        header = archive.read("3D/3dmodel.model")
-        xml = archive.read("Metadata/slice_info.config")
-    with ZipFile(path, "w") as archive:
-        archive.writestr("3D/3dmodel.model", header + b" " * 70000)
-        archive.writestr("Metadata/plate_2.gcode.md5", b"1" * 32)
-        if before_gcode:
-            archive.writestr("Metadata/slice_info.config", xml)
-        archive.writestr("Metadata/plate_2.gcode", b"second")
-        if not before_gcode:
-            archive.writestr("Metadata/slice_info.config", xml)
-    content = path.read_bytes()
-    path.unlink()
     files = cache._list_remote_models.return_value
-    files[0] = replace(files[0], source="ftps990", size=len(content))
+    content = {}
+    for index, path in enumerate(paths):
+        with ZipFile(path) as archive:
+            header = archive.read("3D/3dmodel.model")
+            xml = archive.read("Metadata/slice_info.config")
+        with ZipFile(path, "w") as archive:
+            archive.writestr("3D/3dmodel.model", header + b" " * 70000)
+            archive.writestr("Metadata/plate_2.gcode.md5", b"1" * 32)
+            if before_gcode:
+                archive.writestr("Metadata/slice_info.config", xml)
+            archive.writestr("Metadata/plate_2.gcode", b"second")
+            if not before_gcode:
+                archive.writestr("Metadata/slice_info.config", xml)
+        data = path.read_bytes()
+        content[files[index].basename] = data
+        path.unlink()
+        files[index] = replace(
+            files[index],
+            source="ftps990",
+            size=len(data),
+            modified=datetime(2026, 1, index + 1, tzinfo=UTC),
+        )
 
     def stream(remote, target, streaming_reader):
-        streaming_reader.feed(content)
-        assert streaming_reader.stopped
-        assert len(streaming_reader.header) == 65536
+        streaming_reader.feed(content[remote.basename])
 
     source.download_file.side_effect = stream
+    return source
+
+
+@pytest.mark.parametrize("before_gcode", [True, False])
+def test_ftps_matches_slice_before_or_after_gcode(job, before_gcode):
+    source = ftps(job, cached(job), before_gcode=before_gcode)
     refresh(job)
-    assert job.print_weight == (60 if before_gcode else 0)
+    assert job.print_weight == 60
     assert not job.gcode_file_downloaded
-    assert not list(Path(job._client.cache_path).rglob("*.model"))
+    assert len(list(Path(job._client.cache_path).rglob("*.3dmodel.model"))) == 1
+    source.download_file.assert_called_once()
+    reader = source.download_file.call_args.kwargs["streaming_reader"]
+    assert reader.stop_reason == "central directory reached"
+
+
+@pytest.mark.parametrize("older_title, expected", [(REPORTED, 0), ("Other", 60)])
+def test_ftps_older_preview_does_not_trigger_more_transfers(job, older_title, expected):
+    older = cached(job, "older.3mf", ((2, 90, b"older"),), title=older_title)
+    source = ftps(job, older, cached(job))
+    refresh(job)
+    assert job.print_weight == expected
+    assert source.download_file.call_count == 2
+    older_pass = source.download_file.call_args_list[1]
+    assert older_pass.args[0].basename == "older.3mf"
+    assert older_pass.kwargs["streaming_reader"].stop_reason == "reached gcode header"
+    source.download_file.reset_mock()
+    job._clear_model_data()
+    refresh(job)
+    assert job.print_weight == expected
+    source.download_file.assert_not_called()
 
 
 def test_reset_during_refresh_with_identical_job_fields(job):
@@ -579,3 +612,45 @@ def test_corrupt_checksum_cannot_confirm_program(job):
     minimal(job, cached(job), checksum=b"bad")
     refresh(job)
     assert not job.print_weight
+
+
+def test_existing_metadata_without_title_manifest_matches_offline(job):
+    path = cached(job)
+    source = minimal(job, path)
+    job.refresh_print_cache()
+    manifest = path.with_suffix(".manifest")
+    record = json.loads(manifest.read_text())
+    del record["title_source"], record["slice_crc"]
+    manifest.write_text(json.dumps(record))
+    source.fetch_metadata_entries.reset_mock()
+    assert not refresh(job)
+    assert job.print_weight == 60
+    source.fetch_metadata_entries.assert_not_called()
+
+
+@pytest.mark.parametrize("header", [None, b"broken", b"<model/>", b" " * 65536])
+def test_missing_or_unreadable_cached_title_cannot_rule_out_another_file(job, header):
+    other = cached(job, "other.3mf", ((2, 90, b"other"),))
+    source = minimal(job, other, cached(job))
+    job.refresh_print_cache()
+    sidecar = other.with_suffix(".3dmodel.model")
+    if header is None:
+        sidecar.unlink()
+    else:
+        sidecar.write_bytes(header)
+    source.fetch_metadata_entries.reset_mock()
+    assert not refresh(job)
+    assert not job.print_weight
+    source.fetch_metadata_entries.assert_not_called()
+
+
+def test_warm_metadata_rejects_same_size_replacement(job):
+    path = cached(job)
+    source = minimal(job, path)
+    job.refresh_print_cache()
+    files = job.model_cache._list_remote_models.return_value
+    files[0] = replace(files[0], modified=datetime(2026, 2, 1, tzinfo=UTC))
+    source.fetch_metadata_entries.reset_mock()
+    refresh(job)
+    assert not job.print_weight
+    source.fetch_metadata_entries.assert_not_called()

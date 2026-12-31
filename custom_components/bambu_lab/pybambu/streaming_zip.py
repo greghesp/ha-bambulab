@@ -17,7 +17,6 @@ class StreamingZipReader:
         stop_at_gcode=True,
         max_entry_size=128 * 1024 * 1024,
         max_total_size=256 * 1024 * 1024,
-        header_entry=None,
     ):
         self.output_dir = output_dir
         self.max_entry_size = max_entry_size
@@ -28,10 +27,6 @@ class StreamingZipReader:
         # Stop at the first gcode entry instead of saving it.
         self.stop_at_gcode = stop_at_gcode
 
-        # Capture just the prefix of an otherwise discarded member. Publish
-        # it only after the complete entry passes size and CRC validation.
-        self.header_entry = header_entry.lower() if header_entry else None
-        self.header = b""
         self.buffer = bytearray()
         self.current = None
 
@@ -252,8 +247,6 @@ class StreamingZipReader:
                 return False
 
             e["output"].extend(data)
-        elif self.header_entry and e["name"].lower() == self.header_entry:
-            e["output"].extend(data[: max(0, 65536 - len(e["output"]))])
 
         e["size"] = new_size
         e["crc"] = binascii.crc32(data, e["crc"])
@@ -378,9 +371,6 @@ class StreamingZipReader:
         if e["keep"]:
             if not self._save_file(e["name"], e["output"]):
                 return False
-
-        elif self.header_entry and e["name"].lower() == self.header_entry:
-            self.header = bytes(e["output"])
 
         self.current = None
 

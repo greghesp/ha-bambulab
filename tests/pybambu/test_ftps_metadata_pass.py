@@ -131,6 +131,7 @@ class TestFtpsMetadataPass(unittest.TestCase):
             "Metadata/plate_1.gcode.md5": b"md5",
             "Metadata/project_settings.config": b"settings",
             "Metadata/slice_info.config": b"<config />",
+            "3D/3dmodel.model": b"<model />",
         }
 
         self.run_pass(entries)
@@ -142,8 +143,12 @@ class TestFtpsMetadataPass(unittest.TestCase):
             "1000-job.plate.1.gcode.md5",
             "1000-job.project_settings.config",
             "1000-job.slice_info.config",
+            "1000-job.3dmodel.model",
         ):
             self.assertTrue((self.cache_dir / name).is_file(), name)
+        self.assertEqual(
+            (self.cache_dir / "1000-job.3dmodel.model").read_bytes(), b"<model />"
+        )
 
     def test_older_archive_does_not_keep_slice_info(self):
         self.run_pass(

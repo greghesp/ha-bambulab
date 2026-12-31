@@ -69,8 +69,27 @@ def test_download_fetches_the_printer_model_locally():
         is True
     )
 
-    print_job.async_download_model_to_cache.assert_awaited_once_with("/cache/model.3mf")
+    print_job.async_download_model_to_cache.assert_awaited_once_with(
+        "/cache/model.3mf", metadata_only=False
+    )
     coordinator._run_service_call.assert_not_called()
+
+
+def test_download_can_fetch_metadata_only():
+    coordinator, print_job = _coordinator()
+
+    assert (
+        _call(
+            coordinator,
+            {"path": "/cache/model.3mf", "metadata_only": True},
+            service="download_model_to_cache",
+        )
+        is True
+    )
+
+    print_job.async_download_model_to_cache.assert_awaited_once_with(
+        "/cache/model.3mf", metadata_only=True
+    )
 
 
 def test_download_reports_a_refused_fetch():
@@ -105,9 +124,25 @@ def test_download_fetches_the_printer_timelapse_locally():
         is True
     )
     print_job.async_download_timelapse_to_cache.assert_awaited_once_with(
-        "/timelapse/video.mp4"
+        "/timelapse/video.mp4", thumbnail_only=False
     )
     coordinator._run_service_call.assert_not_called()
+
+
+def test_timelapse_download_can_fetch_the_thumbnail_only():
+    coordinator, print_job = _coordinator()
+
+    assert (
+        _call(
+            coordinator,
+            {"path": "/timelapse/video.mp4", "thumbnail_only": True},
+            service="download_timelapse_to_cache",
+        )
+        is True
+    )
+    print_job.async_download_timelapse_to_cache.assert_awaited_once_with(
+        "/timelapse/video.mp4", thumbnail_only=True
+    )
 
 
 def test_timelapse_download_requires_a_path():

@@ -622,7 +622,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             LOGGER.error("download_model_to_cache: missing required path")
             return False
 
-        local_path = await self.download_model_to_cache(remote_path)
+        local_path = await self.download_model_to_cache(
+            remote_path, metadata_only=bool(data.get("metadata_only", False))
+        )
         if local_path is None:
             LOGGER.warning("download_model_to_cache: could not fetch '%s'", remote_path)
             return False
@@ -634,7 +636,9 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         if not isinstance(remote_path, str) or not remote_path:
             LOGGER.error("download_timelapse_to_cache: missing required path")
             return False
-        local_path = await self.download_timelapse_to_cache(remote_path)
+        local_path = await self.download_timelapse_to_cache(
+            remote_path, thumbnail_only=bool(data.get("thumbnail_only", False))
+        )
         if local_path is None:
             LOGGER.warning(
                 "download_timelapse_to_cache: could not fetch '%s'", remote_path
@@ -2103,15 +2107,19 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         LOGGER.info("Deleted cached file %s (%d files)", relative_path, deleted_count)
         return {"success": True, "deleted_count": deleted_count}
 
-    async def download_model_to_cache(self, remote_path: str) -> str | None:
+    async def download_model_to_cache(
+        self, remote_path: str, metadata_only: bool = False
+    ) -> str | None:
         """Fetch one of the printer's 3mfs into the local cache."""
         return await self.get_model().print_job.async_download_model_to_cache(
-            remote_path
+            remote_path, metadata_only=metadata_only
         )
 
-    async def download_timelapse_to_cache(self, remote_path: str) -> str | None:
+    async def download_timelapse_to_cache(
+        self, remote_path: str, thumbnail_only: bool = False
+    ) -> str | None:
         return await self.get_model().print_job.async_download_timelapse_to_cache(
-            remote_path
+            remote_path, thumbnail_only=thumbnail_only
         )
 
 

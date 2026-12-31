@@ -1524,6 +1524,30 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         self.assertEqual(manifest["remote_path"], "/model.3mf")
         self.assertFalse((cache_dir / "4096-model.3mf").exists())
 
+    def test_the_model_file_is_requested_in_the_first_batch_and_lands(self):
+        """3D/3dmodel.model holds the Title the print reports its task under,
+        so it goes in the first batch - every sliced archive carries it - and
+        lands under the entry's own name."""
+        remote = make_model("model.3mf", size=4096)
+        reply = self.probe_reply(["1"])
+        reply["3d/3dmodel.model"] = (
+            b'<model><metadata name="Title">T</metadata></model>'
+        )
+        self.tcp_source.fetch_metadata_entries.side_effect = [(reply, 1), ({}, 1)]
+
+        self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
+
+        members, _known = self.tcp_source.fetch_metadata_entries.call_args_list[0].args[
+            1:3
+        ]
+        self.assertIn("3D/3dmodel.model", members)
+        self.assertIn("3d/3dmodel.model", _known)
+        cache_dir = self.cache_path / "prints" / "cache"
+        self.assertEqual(
+            (cache_dir / "4096-model.3dmodel.model").read_bytes(),
+            b'<model><metadata name="Title">T</metadata></model>',
+        )
+
     def test_metadata_files_share_the_remote_modification_time(self):
         modified = datetime.fromtimestamp(1700000000, tz=UTC)
         remote = RemoteMediaFile(
@@ -1624,8 +1648,9 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         ].args
         self.assertNotIn("Metadata/slice_info.config", patterns)
 
-    def test_discovery_batches_model_relationships_and_slice_info(self):
-        """Discover title, cover and plate indexes in a single batch."""
+    def test_the_discovery_request_is_one_batch_of_every_member(self):
+        """The relationship file, the slice info and the model file are all
+        members every sliced 3mf carries: one batch, not three requests."""
         remote = make_model("model.3mf", size=2048)
         self.tcp_source.fetch_metadata_entries.side_effect = [
             (self.probe_reply(["1"]), 1),
@@ -1638,7 +1663,8 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
             0
         ].args
         self.assertEqual(
-            patterns, ["_rels/.rels", "Metadata/slice_info.config", "3D/3dmodel.model"]
+            patterns,
+            ["_rels/.rels", "Metadata/slice_info.config", "3D/3dmodel.model"],
         )
         self.assertEqual(
             known,

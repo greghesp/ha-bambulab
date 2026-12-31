@@ -28,7 +28,7 @@ from io import BytesIO
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 from xml.etree import ElementTree
-from zipfile import BadZipFile, ZipFile
+from zipfile import ZipFile
 from zlib import crc32
 
 from .const import LOGGER, Features
@@ -138,26 +138,17 @@ def strip_model_extension(filename: str) -> str:
     return filename
 
 
-def _model_title(header: bytes) -> str:
-    """Parse only the project header, never the following mesh."""
-    try:
-        for _, element in ElementTree.iterparse(BytesIO(header[:65536])):
-            if (
-                element.tag.rsplit("}", 1)[-1] == "metadata"
-                and element.get("name") == "Title"
-            ):
-                return (element.text or "").strip()
-    except ElementTree.ParseError, LookupError, ValueError:
-        pass
+def _model_title(path: Path) -> str:
+    """Read only the header of the project sidecar already in the cache."""
+    with path.with_suffix(".3dmodel.model").open("rb") as model:
+        header = model.read(65536)
+    for _, element in ElementTree.iterparse(BytesIO(header)):
+        if (
+            element.tag.rsplit("}", 1)[-1] == "metadata"
+            and element.get("name") == "Title"
+        ):
+            return (element.text or "").strip()
     return ""
-
-
-def _archive_title(archive: ZipFile) -> str:
-    try:
-        with archive.open("3D/3dmodel.model") as model:
-            return _model_title(model.read(65536))
-    except KeyError, OSError, RuntimeError, BadZipFile:
-        return ""
 
 
 def _slice_plates(data: bytes) -> dict[str, ElementTree.Element]:
@@ -253,6 +244,7 @@ class ModelCache:
         ("{name}.plate.{plates}.gcode.md5", "Metadata/plate_{plates}.gcode.md5"),
         ("{name}.project_settings.config", "Metadata/project_settings.config"),
         ("{name}.slice_info.config", "Metadata/slice_info.config"),
+        ("{name}.3dmodel.model", "3D/3dmodel.model"),
     ]
 
     # FTP implementation differences between P1 and X1 printers:
@@ -910,10 +902,11 @@ class ModelCache:
         """Pull a 3mf's metadata sidecars off the printer with SUB_FILE, without
         downloading the 3mf.
 
-        The first request asks for the project, relationships and slice info
-        as one batch: the relationship file names the thumbnail the printer
+        The first request asks for the archive's relationship file and the slice
+        info as one batch: the relationship file names the thumbnail the printer
         itself considers the model's cover - not necessarily plate 1's image,
-        and the slice info says which plates the archive sliced. An
+        and the slice info says which plates the archive sliced. Both are
+        members every sliced 3mf carries, so they go as one known batch; an
         archive that somehow lacks one is refused as a whole and re-probed one
         at a time, so the other still lands. The sidecar members are then
         requested as one batch of the ones proven to be in the archive - the
@@ -929,8 +922,10 @@ class ModelCache:
             self._print_cache_dir(), remote_file
         )
         model_path = entry.model_path
-        # Discover title, cover and plates together. SUB_FILE returns the
-        # whole project member, but only the title goes into the manifest.
+        # Discover what the archive holds: the relationship file names the cover
+        # image, the slice info names the plates, and the model file itself holds
+        # the Title the print reports its task under. One batch, since all are
+        # members every sliced 3mf carries.
         entries, requests = source.fetch_metadata_entries(
             remote_file,
             ["_rels/.rels", "Metadata/slice_info.config", "3D/3dmodel.model"],
@@ -938,7 +933,6 @@ class ModelCache:
                 {"_rels/.rels", "metadata/slice_info.config", "3d/3dmodel.model"}
             ),
         )
-        title = _model_title(entries.pop("3d/3dmodel.model", b""))
         cover = self._rels_thumbnail_target(entries.get("_rels/.rels"))
         slice_info = entries.get("metadata/slice_info.config")
         plates = (
@@ -1030,7 +1024,7 @@ class ModelCache:
         # as complete so one sparse archive is not re-fetched on every refresh.
         # This also stamps every file that did land.
         entry.record_metadata_complete(
-            title, crc32(slice_info) if include_slice_info and slice_info else None
+            crc32(slice_info) if include_slice_info and slice_info else None
         )
         return landed, request_count
 
@@ -1067,8 +1061,8 @@ class ModelCache:
                 include_slice_info=include_slice_info,
                 include_gcode=include_gcode,
             ),
-            stop_at_gcode=not include_gcode,
-            header_entry="3D/3dmodel.model",
+            # The slice info comes after the gcode, so wanting it means reading on.
+            stop_at_gcode=not (include_gcode or include_slice_info),
         )
         try:
             source.download_file(
@@ -1098,7 +1092,9 @@ class ModelCache:
             self._write_default_cover(model_path)
         # Mark a successful, possibly sparse, pass complete. This stamps any
         # sidecars and the cover that landed to the printer's time.
-        entry.record_metadata_complete(_model_title(reader.header), slice_crc)
+        # A transfer that was cut off or unreadable is tried again next refresh.
+        if reader.stop_reason in ("reached gcode header", "central directory reached"):
+            entry.record_metadata_complete(slice_crc)
         return landed
 
     def _ftps_stage_metadata(
@@ -1295,7 +1291,6 @@ class ModelCache:
         try:
             with ZipFile(model_path) as archive:
                 by_lower = {name.lower(): name for name in archive.namelist()}
-                title = _archive_title(archive)
                 programs = {}
                 for member in archive.infolist():
                     match = re.fullmatch(
@@ -1351,7 +1346,7 @@ class ModelCache:
         # printer's size and path the SUB_FILE pass recorded are carried over:
         # they describe the 3mf this extraction ran on.
         try:
-            entry.record_extraction(entry.sidecar_paths, title, slice_crc, programs)
+            entry.record_extraction(entry.sidecar_paths, slice_crc, programs)
             entry.sync_sidecar_times([entry.manifest_path])
         except OSError as err:
             LOGGER.debug(
@@ -1503,14 +1498,15 @@ class ModelCache:
             manifest = entry.recorded
             if (
                 entry.is_stand_in
-                or not isinstance(manifest.get("title"), str)
-                or not manifest["title"]
                 or manifest.get("remote_path") != remote.path
                 or manifest.get("model_size") != remote.size
                 or not entry.matches_recorded_source(manifest)
             ):
                 return None
-            if manifest["title"] != title:
+            candidate_title = _model_title(path)
+            if not candidate_title:
+                return None
+            if candidate_title != title:
                 continue
             data = path.with_suffix(".slice_info.config").read_bytes()
             if crc32(data) != manifest.get("slice_crc"):
@@ -1959,12 +1955,18 @@ class ModelCache:
         self._ftpThread = thread
         thread.start()
 
-    def download_model_to_cache(self, remote_path: str) -> str | None:
+    def download_model_to_cache(
+        self, remote_path: str, metadata_only: bool = False
+    ) -> str | None:
         """Fetch one of the printer's 3mfs on demand, by its printer path.
 
         The cache's own passes fetch what the limits would keep; this fetches
         what the caller asked for, whatever the limits say. Landing the file
         advances its effective time so normal cache aging sees it as recent.
+        With metadata_only, the 3mf itself is never downloaded: like the cache's
+        own metadata passes, the sidecars and cover image are pulled off the
+        printer instead - with SUB_FILE on a TCP6000 printer and a stop-at-gcode
+        stream on ftps990 - and the entry stays metadata-only.
         Returns the landed file's path, or None if the cache is off, no such
         file is on the printer, or the printer refused it.
         """
@@ -1991,6 +1993,8 @@ class ModelCache:
                 return None
             remote_file = matches[0]
             entry = CachedModelFile.from_remote(self._print_cache_dir(), remote_file)
+            if metadata_only:
+                return self._download_model_metadata_only(source, remote_file, entry)
             result = self._download_model_file_from_remote(
                 source, remote_file, 1, 1, entry=entry
             )
@@ -2008,8 +2012,48 @@ class ModelCache:
         finally:
             self._close_remote_media_source(source)
 
-    def download_timelapse_to_cache(self, remote_path: str) -> str | None:
-        """Fetch one printer timelapse on demand and pin it."""
+    def _download_model_metadata_only(
+        self,
+        source: RemoteMediaSource,
+        remote_file: RemoteMediaFile,
+        entry: CachedModelFile,
+    ) -> str | None:
+        """Pull one 3mf's metadata sidecars and cover for an on-demand request.
+
+        Uses the same passes the cache's own refresh makes - SUB_FILE on a
+        TCP6000 printer, a stop-at-gcode stream on ftps990 - so the 3mf itself
+        never comes off the printer. Returns the entry's path if anything landed.
+        """
+        use_tcp6000 = isinstance(source, Tcp6000MediaSource)
+        if use_tcp6000:
+            try:
+                landed, _requests = self._tcp6000_metadata_pass(
+                    remote_file, source, entry
+                )
+            except (RemoteMediaError, OSError) as err:
+                LOGGER.debug(
+                    f"Metadata pass for '{remote_file.path}' failed: {type(err).__name__}: {err}"
+                )
+                return None
+        else:
+            landed = self._ftps_metadata_pass(remote_file, source, entry)
+        if not landed:
+            return None
+        if all(
+            existing.model_path != entry.model_path for existing in self._model_entries
+        ):
+            self._model_entries = [*self._model_entries, entry]
+        self._client.callback("cache_new_file")
+        return str(entry.model_path)
+
+    def download_timelapse_to_cache(
+        self, remote_path: str, thumbnail_only: bool = False
+    ) -> str | None:
+        """Fetch one printer timelapse on demand and pin it.
+
+        With thumbnail_only, the video itself is not downloaded: only its cover
+        image is, and the entry is left without a video.
+        """
         source = self._remote_media_source()
         if source is None:
             return None
@@ -2037,6 +2081,15 @@ class ModelCache:
                 self._timelapse_cache_path(remote_file), remote_file
             )
             self._download_timelapse_thumbnail(source, remote_file, entry.model_path)
+            if thumbnail_only:
+                if all(
+                    existing.model_path != entry.model_path
+                    for existing in self._timelapse_entries
+                ):
+                    self._timelapse_entries = [*self._timelapse_entries, entry]
+                self.last_timelapse_path = str(entry.model_path)
+                self._client.callback("event_timelapse_downloaded")
+                return self.last_timelapse_path
             entry.model_path.parent.mkdir(parents=True, exist_ok=True)
             last_percentage = -1
             last_progress_time: float | None = None
@@ -2045,6 +2098,7 @@ class ModelCache:
                 nonlocal last_percentage, last_progress_time
                 if last_percentage == percentage:
                     return
+                self._job._report_video_download_percentage(int(percentage))
                 current_time = time.monotonic()
                 if (
                     percentage < 100
@@ -2078,6 +2132,7 @@ class ModelCache:
             LOGGER.warning(
                 f"Could not download timelapse '{remote_path}': {type(err).__name__}: {err}"
             )
+            self._job._report_video_download_percentage(100)
             return None
         finally:
             self._close_remote_media_source(source)
@@ -2697,6 +2752,7 @@ class ModelCache:
                     f"Downloading timelapse {index}/{len(eligible)} "
                     f"'{remote_file.path}' from {remote_file.source}/{remote_file.storage}"
                 )
+                self._job._report_video_download_percentage(0)
                 try:
                     last_percentage = -1
                     last_progress_time: float | None = None
@@ -2705,6 +2761,7 @@ class ModelCache:
                         nonlocal last_percentage, last_progress_time
                         if last_percentage == percentage:
                             return
+                        self._job._report_video_download_percentage(int(percentage))
                         current_time = time.monotonic()
                         if (
                             percentage < 100
@@ -2730,6 +2787,7 @@ class ModelCache:
                     self._client.callback("event_timelapse_downloaded")
                     break
                 except Exception as err:
+                    self._job._report_video_download_percentage(100)
                     refused.add(self._model_download_key(remote_file))
                     download_errors.append(
                         f"{remote_file.path} from {remote_file.source}/{remote_file.storage}: "

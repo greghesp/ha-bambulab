@@ -667,6 +667,16 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         ),
     ),
     BambuLabSensorEntityDescription(
+        key="video_download_percentage",
+        translation_key="video_download_percentage",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:percent",
+        value_fn=lambda self: (
+            self.coordinator.get_model().print_job.video_download_percentage
+        ),
+    ),
+    BambuLabSensorEntityDescription(
         key="speed_profile",
         translation_key="speed_profile",
         icon="mdi:speedometer",
