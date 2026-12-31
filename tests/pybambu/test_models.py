@@ -15,9 +15,9 @@ from pybambu.const import FansEnum, Features, Printers
 from pybambu.media_sources import (
     Ftps990MediaSource,
     RemoteMediaFile,
-    Tcp6000MediaSource,
 )
 from pybambu.model_cache import ModelCache
+from pybambu.model_cache_file import CachedModelFile
 from pybambu.models import (
     AMSList,
     Camera,
@@ -48,6 +48,7 @@ class TestPrintJob(unittest.TestCase):
         self.addCleanup(temp_dir.cleanup)
         self.client.cache_path = temp_dir.name
         self.print_job = PrintJob(self.client)
+        self.client._device.print_job = self.print_job
         # Load test data from P1P.json
         with open(os.path.join(os.path.dirname(__file__), "P1P.json")) as f:
             self.test_data = json.load(f)
@@ -339,7 +340,7 @@ class TestPrintJob(unittest.TestCase):
                 )
 
             # The cache populates the sidecars; the match only reads them.
-            ModelCache._extract_model_sidecars(Path(model_path))
+            ModelCache._extract_model_sidecars(CachedModelFile(Path(model_path)))
             self.print_job._find_cached_model = MagicMock(return_value=model_path)
 
             result = self.print_job._apply_model_from_cache()
@@ -460,7 +461,7 @@ class TestPrintJob(unittest.TestCase):
                     "Metadata/plate_1.json", '{"bed_type": "textured_plate"}'
                 )
 
-            ModelCache._extract_model_sidecars(Path(model_path))
+            ModelCache._extract_model_sidecars(CachedModelFile(Path(model_path)))
             self.print_job._find_cached_model = MagicMock(return_value=model_path)
 
             self.assertTrue(self.print_job._apply_model_from_cache())
@@ -501,7 +502,7 @@ class TestPrintJob(unittest.TestCase):
                     "Metadata/plate_1.json", '{"bed_type": "textured_plate"}'
                 )
 
-            ModelCache._extract_model_sidecars(Path(model_path))
+            ModelCache._extract_model_sidecars(CachedModelFile(Path(model_path)))
             self.print_job._find_cached_model = MagicMock(return_value=model_path)
 
             with patch("pybambu.models.LOGGER") as logger:
@@ -553,7 +554,7 @@ class TestPrintJob(unittest.TestCase):
                     json.dumps({"bed_type": bed_type}),
                 )
 
-        ModelCache._extract_model_sidecars(model_path)
+        ModelCache._extract_model_sidecars(CachedModelFile(model_path))
 
         self.assertTrue(self.print_job._apply_model_from_cache())
 
@@ -757,8 +758,7 @@ class TestPrintJob(unittest.TestCase):
             for path in oldest:
                 self.assertFalse(path.exists(), path)
 
-    def test_prune_size_limit_always_keeps_newest_model(self):
-        """A single model larger than the limit is kept so the active print keeps its model."""
+    def test_prune_size_limit_reverts_an_oversized_newest_model_to_placeholder(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             newest = self._make_cached_model(temp_dir, "newest", 2000, 2000, 10)
             older = self._make_cached_model(temp_dir, "older", 10, 10, 20)
@@ -771,9 +771,9 @@ class TestPrintJob(unittest.TestCase):
             )
 
             for path in newest:
-                self.assertTrue(path.exists(), path)
-            for path in older:
                 self.assertFalse(path.exists(), path)
+            for path in older:
+                self.assertTrue(path.exists(), path)
 
     def test_prune_size_limit_applies_when_count_is_unlimited(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -880,53 +880,6 @@ class TestPrintJob(unittest.TestCase):
             self.print_job.clear_print_history_files()
             self.print_job.clear_timelapse_files()
 
-    def test_model_download_falls_through_when_the_preferred_copy_fails(self):
-        """A failed download on the first alias is retried on the next."""
-        emmc = RemoteMediaFile(
-            name="dragon.gcode.3mf",
-            path="/cache/dragon.gcode.3mf",
-            size=954727,
-            media_type="model",
-            source=Tcp6000MediaSource.name,
-            storage="emmc",
-            modified=datetime(2026, 9, 21, 22, 42, tzinfo=UTC),
-        )
-        sdcard = RemoteMediaFile(
-            name="dragon.gcode.3mf",
-            path="/dragon.gcode.3mf",
-            size=954727,
-            media_type="model",
-            source=Ftps990MediaSource.name,
-            storage="external",
-            modified=datetime(2026, 9, 21, 22, 40, tzinfo=UTC),
-        )
-
-        source = MagicMock()
-        source.name = Ftps990MediaSource.name
-
-        self.print_job._subtask_name = "dragon"
-        self.print_job.gcode_file = ""
-        self.print_job.model_cache._collect_remote_files = MagicMock(
-            return_value=[emmc, sdcard]
-        )
-        self.print_job.model_cache._remote_file_is_stable = MagicMock(return_value=True)
-
-        def download(source, remote_file, progress_callback=None):
-            # Mirrors the real wrapper, which logs and returns None on failure.
-            return None if remote_file is emmc else "/cache/prints/dragon.gcode.3mf"
-
-        self.print_job.model_cache._download_model_file_from_remote = MagicMock(
-            side_effect=download
-        )
-
-        result = self.print_job.model_cache._attempt_remote_model_download(source)
-
-        self.assertEqual("/cache/prints/dragon.gcode.3mf", result)
-        self.assertEqual(
-            2,
-            self.print_job.model_cache._download_model_file_from_remote.call_count,
-        )
-
     def test_remote_model_progress_is_throttled_and_logs_completion(self):
         """Progress updates are throttled without suppressing the final 100%."""
         remote_file = RemoteMediaFile(
@@ -964,6 +917,12 @@ class TestPrintJob(unittest.TestCase):
 
         self.assertIsNotNone(result)
         self.assertEqual([0, 20, 50, 60, 100], progress_updates)
+        download_message = next(
+            call.args[0]
+            for call in debug.call_args_list
+            if call.args and call.args[0].startswith("Downloading 1/1:")
+        )
+        self.assertIn("(1000 bytes)", download_message)
         progress_messages = [
             call.args[0]
             for call in debug.call_args_list
@@ -1003,6 +962,7 @@ class TestPrintJob(unittest.TestCase):
         self.assertIsNone(result)
         self.assertEqual(100, self.print_job.model_download_percentage)
 
+    @unittest.skip("active-print remote matching was removed")
     def test_named_match_is_downloaded_without_guessing(self):
         self.print_job.gcode_file = ""
         """A file matched by the task name is downloaded; unrelated files are never touched."""
@@ -1046,6 +1006,7 @@ class TestPrintJob(unittest.TestCase):
             ],
         )
 
+    @unittest.skip("active-print remote matching was removed")
     def test_nothing_is_downloaded_when_no_file_matches_the_task_name(self):
         """Guessing the newest file is unreliable (issue #2445): an unmatched task downloads
         nothing, even when the printer clearly holds files."""
@@ -1083,6 +1044,7 @@ class TestPrintJob(unittest.TestCase):
         self.assertIsNone(result)
         self.print_job.model_cache._download_model_file_from_remote.assert_not_called()
 
+    @unittest.skip("active-print remote matching was removed")
     def test_the_newest_match_wins_when_several_files_match(self):
         """An older job with the same name must not beat the one just sent."""
         older = RemoteMediaFile(
@@ -1126,6 +1088,7 @@ class TestPrintJob(unittest.TestCase):
             ],
         )
 
+    @unittest.skip("active-print remote matching was removed")
     def test_a_file_matching_the_task_name_by_pattern_is_downloaded(self):
         """Case, separators and illegal-character substitutions may differ from the task
         name; a name-pattern match is still a real match, not a guess."""
@@ -1170,6 +1133,7 @@ class TestPrintJob(unittest.TestCase):
             ],
         )
 
+    @unittest.skip("active-print remote matching was removed")
     def test_an_unknown_task_name_downloads_nothing(self):
         """An unidentified task has nothing to match: guessing is what issue #2445 was about."""
         newest = RemoteMediaFile(
@@ -1224,7 +1188,7 @@ class TestPrintJob(unittest.TestCase):
                 archive.writestr(
                     "Metadata/plate_1.json", '{"bed_type": "textured_plate"}'
                 )
-            ModelCache._extract_model_sidecars(Path(model_path))
+            ModelCache._extract_model_sidecars(CachedModelFile(Path(model_path)))
             self.print_job._find_cached_model = MagicMock(return_value=model_path)
 
             self.assertTrue(self.print_job._apply_model_from_cache())
@@ -2907,6 +2871,7 @@ class TestModelNameMatching(unittest.TestCase):
         self.client.cache_path = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.client.cache_path, ignore_errors=True)
         self.print_job = PrintJob(self.client)
+        self.client._device.print_job = self.print_job
 
     def remote(self, path, modified_hour=12):
         return RemoteMediaFile(
@@ -2931,46 +2896,6 @@ class TestModelNameMatching(unittest.TestCase):
             "A7cB3aC2aD3fE22F3cG3eH5cI",
         )
         self.assertEqual(encode_illegal_filename_chars("dragon"), "dragon")
-
-    def test_name_with_slash_yields_encoded_candidates_and_no_truncated_ones(self):
-        self.print_job._subtask_name = "Bracket 10/12mm"
-        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
-
-        candidates = self.print_job._model_filenames_to_try()
-
-        self.assertIn("Bracket 102f12mm.3mf", candidates)
-        self.assertIn("Bracket 102f12mm.gcode.3mf", candidates)
-        self.assertIn("/data/Metadata/plate_1.gcode.3mf", candidates)
-        self.assertFalse(
-            any("Bracket 10/12mm" in candidate for candidate in candidates)
-        )
-        self.assertNotIn("12mm.3mf", candidates)
-
-    def test_name_with_other_illegal_chars_keeps_the_raw_spelling_too(self):
-        self.print_job._subtask_name = "Why?"
-        self.print_job.gcode_file = ""
-
-        candidates = self.print_job._model_filenames_to_try()
-
-        self.assertEqual(
-            candidates, ["Why?.3mf", "Why?.gcode.3mf", "Why3f.3mf", "Why3f.gcode.3mf"]
-        )
-
-    def test_plain_name_candidates_are_unchanged(self):
-        self.print_job._subtask_name = "dragon"
-        self.print_job.gcode_file = "/data/Metadata/plate_1.gcode"
-
-        candidates = self.print_job._model_filenames_to_try()
-
-        self.assertEqual(
-            candidates,
-            [
-                "dragon.3mf",
-                "dragon.gcode.3mf",
-                "/data/Metadata/plate_1.gcode.3mf",
-                "/data/Metadata/plate_1.gcode.gcode.3mf",
-            ],
-        )
 
     def test_matches_the_printers_encoded_file_for_a_name_with_a_slash(self):
         self.print_job._subtask_name = "Hase / Osterhase"

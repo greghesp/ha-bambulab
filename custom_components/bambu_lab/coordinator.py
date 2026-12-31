@@ -489,12 +489,21 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             return
 
         try:
-            if data.get("service") in ("clear_file_cache", "delete_cached_file"):
-                # Cache deletion is local and is not blocked by MQTT encryption.
+            if data.get("service") in (
+                "clear_file_cache",
+                "delete_cached_file",
+                "download_model_to_cache",
+                "download_timelapse_to_cache",
+            ):
+                # Cache maintenance is local and is not blocked by MQTT encryption.
                 if data.get("service") == "clear_file_cache":
                     result = await self._service_call_clear_file_cache(data)
-                else:
+                elif data.get("service") == "delete_cached_file":
                     result = await self._service_call_delete_cached_file(data)
+                elif data.get("service") == "download_model_to_cache":
+                    result = await self._service_call_download_model_to_cache(data)
+                else:
+                    result = await self._service_call_download_timelapse_to_cache(data)
             else:
                 result = self._run_service_call(data)
         except HomeAssistantError as err:
@@ -606,6 +615,33 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 result["error"],
             )
         return result["success"]
+
+    async def _service_call_download_model_to_cache(self, data: dict) -> bool:
+        remote_path = data.get("path")
+        if not isinstance(remote_path, str) or not remote_path:
+            LOGGER.error("download_model_to_cache: missing required path")
+            return False
+
+        local_path = await self.download_model_to_cache(remote_path)
+        if local_path is None:
+            LOGGER.warning("download_model_to_cache: could not fetch '%s'", remote_path)
+            return False
+        LOGGER.info("Downloaded %s to the cache", remote_path)
+        return True
+
+    async def _service_call_download_timelapse_to_cache(self, data: dict) -> bool:
+        remote_path = data.get("path")
+        if not isinstance(remote_path, str) or not remote_path:
+            LOGGER.error("download_timelapse_to_cache: missing required path")
+            return False
+        local_path = await self.download_timelapse_to_cache(remote_path)
+        if local_path is None:
+            LOGGER.warning(
+                "download_timelapse_to_cache: could not fetch '%s'", remote_path
+            )
+            return False
+        LOGGER.info("Downloaded timelapse %s to the cache", remote_path)
+        return True
 
     def _service_call_skip_objects(self, data: dict):
         # All command templates are deep-copied before mutation - filling in the shared
@@ -1972,16 +2008,46 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         """Turn what pybambu reports about one cache type into the API's file
         entries. Which files the cache holds, and their sidecars' sizes and
         times, is pybambu's knowledge; this only adds the thumbnail lookup and
-        the API's path and size formatting."""
+        the API's path and size formatting. The print history also lists the
+        printer-only entries - a manifest standing in for a 3mf that stays on
+        the printer - with its name and date, no thumbnail and no file path."""
         cache_root = Path(self.get_file_cache_directory())
         print_job = self.get_model().print_job
-        entries = print_job.cached_files_metadata(file_type)
+        if file_type == "prints":
+            entries = print_job.print_history_metadata()
+        else:
+            entries = print_job.cached_files_metadata(file_type)
         if not entries:
             return []
 
         files = []
         for entry in entries:
             file_path = entry["path"]
+            if not entry.get("cached", True) or file_path is None:
+                # A printer-only entry: the manifest records the printer's name
+                # and time of the 3mf that was never cached or is no longer.
+                # Nothing local to point at or to draw a thumbnail from.
+                name = str(entry.get("name") or "")
+                if not name:
+                    continue
+                files.append(
+                    {
+                        "filename": name,
+                        "path": None,
+                        "type": file_type,
+                        "size": 0,
+                        "size_human": "0 B",
+                        "modified": datetime.fromtimestamp(
+                            entry["modified"]
+                        ).isoformat(),
+                        "thumbnail_path": None,
+                        "cached": False,
+                        "placeholder": bool(entry.get("placeholder")),
+                        "deleted": bool(entry.get("deleted")),
+                        "remote_path": entry.get("remote_path"),
+                    }
+                )
+                continue
             size_bytes = entry["size"]
 
             # Look for thumbnail
@@ -2016,6 +2082,10 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 "size_human": size_human,
                 "modified": datetime.fromtimestamp(entry["modified"]).isoformat(),
                 "thumbnail_path": api_thumbnail_path,
+                "cached": True,
+                "placeholder": bool(entry.get("placeholder")),
+                "deleted": bool(entry.get("deleted")),
+                "remote_path": entry.get("remote_path"),
             }
 
             files.append(file_info)
@@ -2032,6 +2102,17 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             return {"success": False, "error": "Invalid file cache path"}
         LOGGER.info("Deleted cached file %s (%d files)", relative_path, deleted_count)
         return {"success": True, "deleted_count": deleted_count}
+
+    async def download_model_to_cache(self, remote_path: str) -> str | None:
+        """Fetch one of the printer's 3mfs into the local cache."""
+        return await self.get_model().print_job.async_download_model_to_cache(
+            remote_path
+        )
+
+    async def download_timelapse_to_cache(self, remote_path: str) -> str | None:
+        return await self.get_model().print_job.async_download_timelapse_to_cache(
+            remote_path
+        )
 
 
 def remove_legacy_filament_inventory_entity(

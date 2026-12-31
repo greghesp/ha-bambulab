@@ -43,6 +43,7 @@ def _status(**overrides):
     return status
 
 
+@unittest.skip("active-print remote filename candidates were removed")
 class TaskNameTest(unittest.TestCase):
     def setUp(self):
         self.client = MagicMock()

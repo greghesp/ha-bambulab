@@ -17,8 +17,10 @@ def listed(allow_reply: dict) -> list[str]:
     )
     source.media_ability()
 
-    cache = ModelCache.__new__(ModelCache)
-    cache._job = MagicMock()
+    print_job = MagicMock()
+    print_job._client = MagicMock()
+    print_job._client._device.print_job = print_job
+    cache = ModelCache(print_job)
     cache._collect_remote_files = MagicMock(
         return_value=[
             RemoteMediaFile(

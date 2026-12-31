@@ -29,6 +29,10 @@ class RemoteMediaError(Exception):
     """Raised when a remote media source cannot complete an operation."""
 
 
+class _StreamAborted(Exception):
+    """Internal: the streaming reader stopped the transfer."""
+
+
 @dataclass(frozen=True)
 class RemoteMediaFile:
     name: str
@@ -193,6 +197,23 @@ class Ftps990MediaSource(RemoteMediaSource):
             self._ftp = self._client.ftp_connection()
         return self._ftp
 
+    def _drop_connection(self) -> None:
+        """Abandon the cached FTPS connection and let the next _connection()
+        reconnect.
+
+        A RETR stopped early - a streamed transfer the reader cut short -
+        leaves the control channel out of step: ftplib never drains the rest
+        of the data connection, so the printer's transfer-complete reply is
+        missed and the next command on that connection fails. A fresh
+        connection per streamed file is the safe reset."""
+        ftp = self._ftp
+        self._ftp = None
+        if ftp is not None:
+            try:
+                ftp.close()
+            except Exception:
+                pass
+
     def list_files(
         self,
         media_type: str,
@@ -237,8 +258,37 @@ class Ftps990MediaSource(RemoteMediaSource):
         remote_file: RemoteMediaFile,
         local_path: str | Path,
         progress_callback: ProgressCallback | None = None,
+        streaming_reader=None,
     ) -> int:
+        """Download a remote file over FTPS.
+
+        With a ``streaming_reader`` (a StreamingZipReader) the transfer is
+        fed through the reader instead of written to disk: the reader keeps
+        the entries it is told to and stops the transfer as soon as it says
+        so - which is how the metadata pass stops at the archive's gcode
+        without moving the rest of it. No size check applies to a streamed
+        transfer: the reader only saw a prefix of the archive.
+        """
         ftp = self._connection()
+        if streaming_reader is not None:
+            total_downloaded = 0
+
+            def read_with_stream(data: bytes) -> None:
+                nonlocal total_downloaded, streaming_reader
+                total_downloaded += len(data)
+                if not streaming_reader.feed(data):
+                    # The reader stopped: abort the FTP transfer.
+                    raise _StreamAborted()
+
+            try:
+                ftp.retrbinary(f"RETR {remote_file.path}", read_with_stream)
+            except _StreamAborted:
+                pass
+            streaming_reader.feed(None)
+            # The aborted connection breaks the ftp connection, so we must abandon it.
+            self._drop_connection()
+            return total_downloaded
+
         expected_size = int(remote_file.size or ftp.size(remote_file.path))
         target = Path(local_path)
         target.parent.mkdir(parents=True, exist_ok=True)

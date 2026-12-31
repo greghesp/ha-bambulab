@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 
 from pybambu.media_sources import RemoteMediaError, RemoteMediaFile, Tcp6000MediaSource
 from pybambu.model_cache import ModelCache
+from pybambu.model_cache_file import CachedModelFile
 
 LOGGER_NAME = "pybambu"
 
@@ -30,7 +31,9 @@ def make_client(cache_path, **overrides):
     return client
 
 
-def make_model(name, size=100, source="tcp6000", storage="emmc", path=None):
+def make_model(
+    name, size=100, source="tcp6000", storage="emmc", path=None, modified=None
+):
     return RemoteMediaFile(
         name=name,
         path=path or f"/{name}",
@@ -38,6 +41,7 @@ def make_model(name, size=100, source="tcp6000", storage="emmc", path=None):
         media_type="model",
         source=source,
         storage=storage,
+        modified=modified,
     )
 
 
@@ -63,6 +67,7 @@ class ModelCacheTestBase(unittest.TestCase):
         self.print_job._client = self.client
         self.print_job._is_printing.return_value = False
         self.cache = ModelCache(self.print_job)
+        self.client._device.print_job = self.print_job
         # Everything printer-facing is mocked on the cache: the listing, the download
         # and the media sources all live on the cache now. The task match never does:
         # it is PrintJob's call, made from model_refresh_completed.
@@ -108,168 +113,157 @@ class ModelCacheTestBase(unittest.TestCase):
         return path
 
 
-class TestFileWouldBeKept(ModelCacheTestBase):
-    def test_zero_count_keeps_nothing(self):
-        self.client._print_cache_count = 0
-        self.assertFalse(self.cache._file_would_be_kept(make_model("a.3mf")))
-
-    def test_unlimited_count_keeps_anything(self):
-        self.client._print_cache_count = -1
-        for i in range(5):
-            self.touch_cached_model(f"model_{i}.3mf")
-        self.assertTrue(self.cache._file_would_be_kept(make_model("new.3mf")))
-
-    def test_empty_cache_keeps_anything(self):
-        self.assertTrue(self.cache._file_would_be_kept(make_model("a.3mf")))
-
-    def test_ignores_files_that_are_not_models(self):
-        self.client._print_cache_count = 0
-        timelapse_dir = self.cache_path / "timelapse" / "internal"
-        timelapse_dir.mkdir(parents=True)
-        (timelapse_dir / "video.mp4").write_bytes(b"v")
-        # Still False: the count limit of 0 keeps nothing regardless.
-        self.assertFalse(self.cache._file_would_be_kept(make_model("a.3mf")))
-
-    def test_older_than_the_oldest_cached_file_is_skipped(self):
-        self.client._print_cache_count = 1
-        oldest = self.touch_cached_model("old.3mf")
-        os.utime(oldest, (1000, 1000))
-        # Older than the oldest cached file: pruning would only delete it again.
-        remote = RemoteMediaFile(
-            name="older.3mf",
-            path="/older.3mf",
-            size=100,
-            media_type="model",
-            source="tcp6000",
-            storage="emmc",
-            modified=datetime.fromtimestamp(900, tz=UTC),
-        )
-        self.assertFalse(self.cache._file_would_be_kept(remote))
-
-    def test_newer_than_the_oldest_cached_file_is_always_kept(self):
-        self.client._print_cache_count = 1
-        oldest = self.touch_cached_model("old.3mf")
-        os.utime(oldest, (1000, 1000))
-        newer = RemoteMediaFile(
-            name="new.3mf",
-            path="/new.3mf",
-            size=100,
-            media_type="model",
-            source="tcp6000",
-            storage="emmc",
-            modified=datetime.fromtimestamp(2000, tz=UTC),
-        )
-        self.assertTrue(self.cache._file_would_be_kept(newer))
-
-    def test_older_file_over_the_size_limit_is_skipped(self):
-        self.client._print_cache_count = 100
-        self.client._print_cache_max_mb = 1
-        oldest = self.touch_cached_model("old.3mf", size=1024 * 1024)
-        os.utime(oldest, (1000, 1000))
-        remote = RemoteMediaFile(
-            name="old_size.3mf",
-            path="/old_size.3mf",
-            size=600 * 1024,
-            media_type="model",
-            source="tcp6000",
-            storage="emmc",
-            modified=datetime.fromtimestamp(1000),
-        )
-        self.assertFalse(self.cache._file_would_be_kept(remote))
-
-    def test_newer_file_over_the_size_limit_is_kept(self):
-        self.client._print_cache_count = 100
-        self.client._print_cache_max_mb = 1
-        oldest = self.touch_cached_model("old.3mf", size=1024 * 1024)
-        os.utime(oldest, (1000, 1000))
-        newer = RemoteMediaFile(
-            name="new.3mf",
-            path="/new.3mf",
-            size=600 * 1024,
-            media_type="model",
-            source="tcp6000",
-            storage="emmc",
-            modified=datetime.fromtimestamp(2000),
-        )
-        self.assertTrue(self.cache._file_would_be_kept(newer))
-
-
 class TestRefreshPrintCache(ModelCacheTestBase):
-    def test_downloads_only_the_first_missing_file(self):
-        """One refresh downloads at most one file; further ones come from later refreshes."""
-        files = [make_model(f"model_{i}.3mf", size=10) for i in range(4)]
+    def test_ftps_only_keeps_slice_info_for_newest_model(self):
+        self.cache._client._device.supports_feature.return_value = False
+        self.cache._list_remote_models.return_value = [
+            make_model(
+                "new.3mf",
+                source="ftps990",
+                modified=datetime.fromtimestamp(2000, tz=UTC),
+            ),
+            make_model(
+                "old.3mf",
+                source="ftps990",
+                modified=datetime.fromtimestamp(1000, tz=UTC),
+            ),
+        ]
+        self.cache._ftps_metadata_pass = MagicMock(return_value=True)
+
+        self.cache.refresh_print_cache()
+
+        self.assertEqual(
+            [
+                (
+                    call.kwargs["include_slice_info"],
+                    call.kwargs["include_gcode"],
+                )
+                for call in self.cache._ftps_metadata_pass.call_args_list
+            ],
+            [(True, False), (False, False)],
+        )
+
+    def test_only_newest_ftps_model_gets_gcode_when_enabled(self):
+        self.cache._client._device.supports_feature.return_value = False
+        self.client.settings["download_gcode"] = True
+        self.cache._list_remote_models.return_value = [
+            make_model("new.3mf", source="ftps990"),
+            make_model("old.3mf", source="ftps990"),
+        ]
+        self.cache._ftps_metadata_pass = MagicMock(return_value=True)
+
+        self.cache.refresh_print_cache()
+
+        self.assertEqual(
+            [
+                call.kwargs["include_gcode"]
+                for call in self.cache._ftps_metadata_pass.call_args_list
+            ],
+            [True, False],
+        )
+        self.cache._download_model_file_from_remote.assert_not_called()
+
+    def test_never_downloads_ftps_3mf_files(self):
+        self.cache._client._device.supports_feature.return_value = False
+        files = [
+            make_model(f"model_{i}.3mf", size=10, source="ftps990") for i in range(4)
+        ]
         self.cache._list_remote_models.return_value = files
         self.cache._download_model_file_from_remote.return_value = "/ok"
 
         found_new = self.cache.refresh_print_cache()
 
         self.assertTrue(found_new)
-        self.assertEqual(self.cache._download_model_file_from_remote.call_count, 1)
-        self.assertEqual(
-            self.cache._download_model_file_from_remote.call_args.args[1].name,
-            "model_0.3mf",
-        )
+        self.cache._download_model_file_from_remote.assert_not_called()
+        self.assertFalse(self.cache.model_refresh_needed)
 
-    def test_downloads_the_one_missing_file(self):
-        files = [make_model("cached.3mf"), make_model("cached2.3mf")]
+    def test_metadata_entries_do_not_trigger_a_followup_3mf_pass(self):
+        self.client._print_cache_count = 2
+        oldest = self.touch_cached_model("old.3mf")
+        os.utime(oldest, (1000, 1000))
+        files = [
+            RemoteMediaFile(
+                name=f"model_{index}.3mf",
+                path=f"/model_{index}.3mf",
+                size=100,
+                media_type="model",
+                source="tcp6000",
+                storage="emmc",
+                modified=datetime.fromtimestamp(modified, tz=UTC),
+            )
+            for index, modified in enumerate((3000, 2500, 2000))
+        ]
         self.cache._list_remote_models.return_value = files
-        self.cache._cached_model_file.side_effect = lambda remote_file: (
-            "/cache/prints/x" if remote_file.name == "cached.3mf" else None
-        )
-        # Only cached2.3mf is missing.
         self.cache._download_model_file_from_remote.return_value = "/ok"
+
+        self.cache.refresh_print_cache()
+
+        self.assertFalse(self.cache.model_refresh_needed)
+        self.cache._download_model_file_from_remote.assert_not_called()
+        for remote_file in files[1:]:
+            entry = CachedModelFile.from_remote(
+                self.cache._print_cache_dir(), remote_file
+            )
+            self.assertTrue(entry.model_download_needed())
+
+    def test_fetches_metadata_for_the_one_missing_file(self):
+        self.cache._client._device.supports_feature.return_value = False
+        files = [
+            make_model("cached.3mf", source="ftps990"),
+            make_model("cached2.3mf", source="ftps990"),
+        ]
+        self.cache._list_remote_models.return_value = files
+        cached = CachedModelFile.from_remote(self.cache._print_cache_dir(), files[0])
+        cached.model_path.parent.mkdir(parents=True, exist_ok=True)
+        cached.model_path.write_bytes(b"x" * files[0].size)
+        # Only cached2.3mf needs metadata.
 
         self.assertTrue(self.cache.refresh_print_cache())
 
-        names = [
-            call.args[1].name
-            for call in self.cache._download_model_file_from_remote.call_args_list
-        ]
-        self.assertEqual(names, ["cached2.3mf"])
+        self.cache._download_model_file_from_remote.assert_not_called()
 
     def test_all_cached_downloads_nothing(self):
-        files = [make_model("cached.3mf")]
-        self.cache._list_remote_models.return_value = files
-        self.cache._cached_model_file.return_value = "/cache/prints/cached.3mf"
+        remote = make_model("cached.3mf")
+        self.cache._list_remote_models.return_value = [remote]
+        cached = CachedModelFile.from_remote(self.cache._print_cache_dir(), remote)
+        cached.model_path.parent.mkdir(parents=True, exist_ok=True)
+        cached.model_path.write_bytes(b"x" * remote.size)
 
         found_new = self.cache.refresh_print_cache()
 
         self.assertFalse(found_new)
         self.cache._download_model_file_from_remote.assert_not_called()
 
-    def test_stops_when_a_download_fails(self):
-        files = [make_model(f"model_{i}.3mf") for i in range(3)]
+    def test_retries_when_metadata_download_fails(self):
+        self.cache._client._device.supports_feature.return_value = False
+        files = [make_model(f"model_{i}.3mf", source="ftps990") for i in range(3)]
         self.cache._list_remote_models.return_value = files
-        self.cache._download_model_file_from_remote.return_value = None
+        self.cache._ftps_metadata_pass = MagicMock(side_effect=OSError("no"))
 
         found_new = self.cache.refresh_print_cache()
 
-        # Nothing downloaded and every file is refused: no more candidates.
         self.assertFalse(found_new)
         self.assertFalse(self.cache.model_refresh_needed)
+        self.cache._download_model_file_from_remote.assert_not_called()
 
-    def test_skips_a_refused_file_and_downloads_the_next_one(self):
-        """A file the printer refuses is skipped in the pass; the next missing file
-        is tried instead."""
-        files = [make_model("refused.3mf"), make_model("ok.3mf")]
+    def test_fetches_metadata_for_every_file_without_downloading_one(self):
+        self.cache._client._device.supports_feature.return_value = False
+        files = [
+            make_model("refused.3mf", source="ftps990"),
+            make_model("ok.3mf", source="ftps990"),
+        ]
         self.cache._list_remote_models.return_value = files
-        self.cache._download_model_file_from_remote.side_effect = [None, "/ok"]
 
         found_new = self.cache.refresh_print_cache()
 
         self.assertTrue(found_new)
-        names = [
-            call.args[1].name
-            for call in self.cache._download_model_file_from_remote.call_args_list
-        ]
-        self.assertEqual(names, ["refused.3mf", "ok.3mf"])
+        self.cache._download_model_file_from_remote.assert_not_called()
 
-    def test_refused_file_does_not_keep_the_pass_loop_running(self):
-        """A pass that fails on the only candidate reports nothing available, so the
-        completion callback doesn't start another pass that would only fail again."""
-        files = [make_model("refused.3mf")]
+    def test_failed_metadata_remains_pending(self):
+        self.cache._client._device.supports_feature.return_value = False
+        files = [make_model("refused.3mf", source="ftps990")]
         self.cache._list_remote_models.return_value = files
-        self.cache._download_model_file_from_remote.return_value = None
+        self.cache._ftps_metadata_pass = MagicMock(side_effect=OSError("no"))
 
         self.cache.refresh_print_cache()
 
@@ -279,10 +273,6 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         """A file no newer than the oldest cached one is left alone: downloading it
         would only be pruned again."""
         self.client._print_cache_count = 2
-        oldest = self.touch_cached_model("old.3mf")
-        os.utime(oldest, (1000, 1000))
-        newer = self.touch_cached_model("new.3mf")
-        os.utime(newer, (2000, 2000))
         stale = RemoteMediaFile(
             name="stale.3mf",
             path="/stale.3mf",
@@ -290,9 +280,22 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             media_type="model",
             source="tcp6000",
             storage="emmc",
-            modified=datetime.fromtimestamp(1000, tz=UTC),
+            modified=datetime.fromtimestamp(900, tz=UTC),
         )
-        self.cache._list_remote_models.return_value = [stale]
+        self.cache._list_remote_models.return_value = [
+            stale,
+            make_model("old.3mf", modified=datetime.fromtimestamp(1000, tz=UTC)),
+            make_model("new.3mf", modified=datetime.fromtimestamp(2000, tz=UTC)),
+        ]
+        for remote, modified in zip(
+            self.cache._list_remote_models.return_value[1:],
+            (1000, 2000),
+            strict=True,
+        ):
+            entry = CachedModelFile.from_remote(self.cache._print_cache_dir(), remote)
+            entry.model_path.parent.mkdir(parents=True, exist_ok=True)
+            entry.model_path.write_bytes(b"x" * remote.size)
+            os.utime(entry.model_path, (modified, modified))
 
         found_new = self.cache.refresh_print_cache()
 
@@ -303,10 +306,9 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache._list_remote_models.return_value = [make_model("fresh.3mf")]
         self.cache._download_model_file_from_remote.return_value = "/ok"
         self.cache.prune_print_history_files = MagicMock()
-
         self.cache.refresh_print_cache()
 
-        self.cache.prune_print_history_files.assert_called_once_with()
+        self.cache.prune_print_history_files.assert_not_called()
 
     def test_announces_a_new_file_but_never_matches_the_task(self):
         """A downloaded file may be the active print's own, so the new file is
@@ -321,8 +323,11 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.assertFalse(hasattr(self.cache, "_apply_active_print_model"))
 
     def test_does_not_announce_when_nothing_new_landed(self):
-        self.cache._list_remote_models.return_value = [make_model("cached.3mf")]
-        self.cache._cached_model_file.return_value = "/cache/prints/cached.3mf"
+        remote = make_model("cached.3mf")
+        self.cache._list_remote_models.return_value = [remote]
+        cached = CachedModelFile.from_remote(self.cache._print_cache_dir(), remote)
+        cached.model_path.parent.mkdir(parents=True, exist_ok=True)
+        cached.model_path.write_bytes(b"x" * remote.size)
 
         self.cache.refresh_print_cache()
 
@@ -803,9 +808,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.assertFalse((model_path.parent / "2147-Cube.gcode.plate.1.png").exists())
         self.assertFalse((model_path.parent / "2147-Cube.gcode.top.1.png").exists())
 
-    def test_prune_removes_the_fixed_name_sidecars(self):
-        """The fixed-name Metadata sidecars are pruned with their 3mf, like the
-        extension-based ones."""
+    def test_prune_reverts_entry_with_fixed_name_sidecars_to_basic(self):
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         for name in (
             "2147-Cube.gcode.project_settings.config",
@@ -821,6 +824,10 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         )
         self.assertFalse(
             (model_path.parent / "2147-Cube.gcode.cut_information.xml").exists()
+        )
+        self.assertEqual(
+            CachedModelFile(model_path).state,
+            "placeholder",
         )
 
     def test_prune_keeps_downloaded_files_that_have_a_manifest(self):
@@ -848,12 +855,11 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         for model_path in models:
             self.assertTrue(model_path.exists(), model_path)
 
-    def test_prune_still_deletes_a_genuinely_pending_entry_beyond_the_limit(self):
-        """The count limit counts a sidecar-only entry like any cached file: one
-        beyond the limit is deleted, manifest and sidecars and all."""
-        self.touch_cached_model("kept.3mf")
+    def test_prune_reverts_a_pending_entry_beyond_the_limit_to_basic(self):
+        kept = self.touch_cached_model("kept.3mf")
         pending = self.cache_path / "prints" / "cache" / "9000-pending.3mf"
-        (pending.parent / "9000-pending.manifest").write_text(
+        manifest = pending.parent / "9000-pending.manifest"
+        manifest.write_text(
             json.dumps(
                 {
                     "version": 1,
@@ -862,11 +868,14 @@ class TestRefreshPrintCache(ModelCacheTestBase):
                 }
             )
         )
+        # The kept 3mf is the newer entry; the pending one is beyond the limit.
+        os.utime(kept, (2000, 2000))
+        os.utime(manifest, (1000, 1000))
 
         self.cache._prune_print_history(keep=1)
 
         self.assertFalse(pending.exists())
-        self.assertFalse((pending.parent / "9000-pending.manifest").exists())
+        self.assertEqual(CachedModelFile(manifest).state, "placeholder")
 
     def _write_cached_3mf(self, filename):
         """A cached 3mf with a slice info, a cover and a gcode entry, as the printer writes it."""
@@ -880,9 +889,9 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             archive.writestr("Metadata/plate_1.gcode", b"gcode")
         model_path = self.cache_path / "prints" / "cache" / f"2147-{filename}"
         model_path.parent.mkdir(parents=True, exist_ok=True)
-        model_path.write_bytes(buffer.getvalue())
+        archive_bytes = buffer.getvalue()
+        model_path.write_bytes(archive_bytes.ljust(2147, b"\0"))
         self.cache._list_remote_models.return_value = [make_model(filename, size=2147)]
-        self.cache._cached_model_file.return_value = str(model_path)
         return model_path
 
     def test_closes_source_even_when_listing_fails(self):
@@ -975,14 +984,16 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         ):
             self.cache._download_remote_file_atomic = MagicMock()
         self.cache.prune_timelapse_files = MagicMock()
-        self.cache._async_download_timelapse()
+        self.cache._timelapse_refresh_needed = True
+        while self.cache._timelapse_refresh_needed:
+            self.cache._async_download_timelapse()
 
     def download_writes(self, source, remote_file, local_path, **kwargs):
         local_path.parent.mkdir(parents=True, exist_ok=True)
         local_path.write_bytes(b"v" * remote_file.size)
         return remote_file.size
 
-    def test_downloads_every_uncached_video_in_listed_order(self):
+    def test_downloads_every_uncached_thumbnail_in_listed_order(self):
         videos = [make_video(f"video_{i}.mp4") for i in range(3)]
         self.cache._download_remote_file_atomic = MagicMock(
             side_effect=self.download_writes
@@ -990,12 +1001,51 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
 
         self.run_download(videos)
 
-        downloaded = [
+        thumbnails = [
             call.args[1].name
             for call in self.cache._download_remote_file_atomic.call_args_list
-            if call.args[1].name.endswith(".mp4")
+            if call.args[1].name.endswith(".jpg")
         ]
-        self.assertEqual(downloaded, ["video_0.mp4", "video_1.mp4", "video_2.mp4"])
+        self.assertEqual(thumbnails, ["video_0.jpg", "video_1.jpg", "video_2.jpg"])
+
+    def test_unlimited_count_initializes_every_thumbnail_across_passes(self):
+        self.client._timelapse_cache_count = -1
+        videos = [make_video(f"video_{index}.mp4") for index in range(4)]
+        self.cache._download_remote_file_atomic = MagicMock(
+            side_effect=self.download_writes
+        )
+
+        self.run_download(videos)
+
+        thumbnails = [
+            call.args[1].name
+            for call in self.cache._download_remote_file_atomic.call_args_list
+            if call.args[1].name.endswith(".jpg")
+        ]
+        self.assertEqual(
+            thumbnails, [Path(video.name).with_suffix(".jpg").name for video in videos]
+        )
+        self.assertFalse(self.cache._timelapse_refresh_needed)
+
+    def test_count_five_initializes_only_five_thumbnails_across_passes(self):
+        self.client._timelapse_cache_count = 5
+        videos = [make_video(f"video_{index}.mp4") for index in range(8)]
+        self.cache._download_remote_file_atomic = MagicMock(
+            side_effect=self.download_writes
+        )
+
+        self.run_download(videos)
+
+        thumbnails = [
+            call.args[1].name
+            for call in self.cache._download_remote_file_atomic.call_args_list
+            if call.args[1].name.endswith(".jpg")
+        ]
+        self.assertEqual(
+            thumbnails,
+            [Path(video.name).with_suffix(".jpg").name for video in videos[:5]],
+        )
+        self.assertFalse(self.cache._timelapse_refresh_needed)
 
     def test_cached_file_records_path_without_download(self):
         self.client._timelapse_cache_count = 1
@@ -1006,7 +1056,12 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
 
         self.run_download([video])
 
-        self.cache._download_remote_file_atomic.assert_not_called()
+        video_downloads = [
+            call
+            for call in self.cache._download_remote_file_atomic.call_args_list
+            if call.args[1].name.endswith(".mp4")
+        ]
+        self.assertEqual(video_downloads, [])
         self.assertEqual(self.cache.last_timelapse_path, str(local))
         self.client.callback.assert_any_call("event_timelapse_downloaded")
 
@@ -1022,7 +1077,7 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
 
         self.assertEqual(self.cache.last_timelapse_path, str(other))
 
-    def test_size_mismatch_re_downloads(self):
+    def test_size_mismatch_does_not_download_video_automatically(self):
         self.client._timelapse_cache_count = 2
         video = make_video("growing.mp4", size=200)
         local = self.touch_cached_video("growing.mp4", size=100)
@@ -1038,10 +1093,10 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
             for call in self.cache._download_remote_file_atomic.call_args_list
             if call.args[1].name.endswith(".mp4")
         ]
-        self.assertEqual(1, len(video_calls))
-        self.assertEqual(local.stat().st_size, 200)
+        self.assertEqual(0, len(video_calls))
+        self.assertEqual(local.stat().st_size, 100)
 
-    def test_size_mismatch_file_is_re_downloaded_even_over_the_count(self):
+    def test_size_mismatch_file_is_not_downloaded_over_the_count(self):
         # Pruning evicts older videos, so a stale local copy is replaced, never left alone.
         self.client._timelapse_cache_count = 1
         video = make_video("stale.mp4", size=200)
@@ -1057,33 +1112,39 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
             for call in self.cache._download_remote_file_atomic.call_args_list
             if call.args[1].name.endswith(".mp4")
         ]
-        self.assertEqual(1, len(video_calls))
-        self.assertEqual(local.stat().st_size, 200)
+        self.assertEqual(0, len(video_calls))
+        self.assertEqual(local.stat().st_size, 100)
 
-    def test_warns_when_nothing_downloaded(self):
+    def test_video_download_is_not_attempted_when_unpinned(self):
         self.client._timelapse_cache_count = 1
         video = make_video("broken.mp4")
         self.cache._download_remote_file_atomic = MagicMock(
             side_effect=RuntimeError("ftp")
         )
 
-        with self.assertLogs(LOGGER_NAME, level="WARNING") as logs:
-            self.run_download([video])
-
-        self.assertIn("broken.mp4", logs.records[0].getMessage())
+        self.run_download([video])
+        self.assertFalse(
+            any(
+                call.args[1].name.endswith(".mp4")
+                for call in self.cache._download_remote_file_atomic.call_args_list
+            )
+        )
 
     def test_no_warning_when_a_later_candidate_lands(self):
         self.client._timelapse_cache_count = 2
         broken = make_video("broken.mp4")
         good = make_video("good.mp4")
-        self.cache._download_remote_file_atomic = MagicMock(
-            side_effect=[
-                RuntimeError("ftp"),
-                lambda source, remote_file, local_path, **kwargs: (
-                    local_path.write_bytes(b"v")
-                ),
-            ]
-        )
+        attempts = 0
+
+        def download(source, remote_file, local_path, **kwargs):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise RuntimeError("ftp")
+            self.download_writes(source, remote_file, local_path, **kwargs)
+
+        self.cache._download_remote_file_atomic = MagicMock(side_effect=download)
+        self.cache._download_timelapse_thumbnail = MagicMock()
 
         with self.assertNoLogs(LOGGER_NAME, level="WARNING"):
             self.run_download([broken, good])
@@ -1092,7 +1153,7 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         self.client._timelapse_cache_count = 1
         self.run_download([])
 
-        self.cache.prune_timelapse_files.assert_called_once()
+        self.cache.prune_timelapse_files.assert_not_called()
 
     def test_closes_source_even_without_candidates(self):
         self.cache._collect_remote_files = MagicMock(return_value=[])
@@ -1243,6 +1304,42 @@ class TestFindCachedModel(ModelCacheTestBase):
 
 
 class TestListRemoteModels(ModelCacheTestBase):
+    def test_size_prefixed_printer_duplicates_are_filtered_out(self):
+        self.cache._list_remote_models = ModelCache._list_remote_models.__get__(
+            self.cache
+        )
+        self.cache._collect_remote_files = MagicMock(
+            return_value=[
+                make_model(
+                    "/cache/100-Cube.gcode.3mf",
+                    size=100,
+                    path="/cache/100-Cube.gcode.3mf",
+                    source="ftps990",
+                ),
+                make_model(
+                    "Cube.gcode.3mf",
+                    size=100,
+                    path="/cache/Cube.gcode.3mf",
+                    source="ftps990",
+                ),
+                # A model whose name naturally starts with a number is still
+                # valid unless the number is its actual file size.
+                make_model(
+                    "100-Cube.gcode.3mf",
+                    size=200,
+                    path="/100-Cube.gcode.3mf",
+                    source="ftps990",
+                ),
+            ]
+        )
+
+        result = self.cache._list_remote_models(self.source)
+
+        self.assertEqual(
+            ["/cache/Cube.gcode.3mf", "/100-Cube.gcode.3mf"],
+            [file.path for file in result],
+        )
+
     def test_internal_model_paths_are_filtered_out(self):
         """The firmware's own model directories are never offered to the cache."""
         self.cache._list_remote_models = ModelCache._list_remote_models.__get__(
@@ -1262,6 +1359,29 @@ class TestListRemoteModels(ModelCacheTestBase):
         result = self.cache._list_remote_models(self.source)
 
         self.assertEqual(["/Cube.gcode.3mf"], [file.path for file in result])
+
+    def test_listing_log_distinguishes_raw_and_retained_candidates(self):
+        self.cache._list_remote_models = ModelCache._list_remote_models.__get__(
+            self.cache
+        )
+        self.cache._collect_remote_files = MagicMock(
+            return_value=[
+                make_model("100-duplicate.3mf", size=100),
+                make_model("original.3mf", size=200),
+            ]
+        )
+
+        with self.assertLogs(LOGGER_NAME, level=logging.DEBUG) as logs:
+            result = self.cache._list_remote_models(self.source)
+
+        self.assertEqual(["original.3mf"], [file.basename for file in result])
+        self.assertTrue(
+            any(
+                "retained 1/2 model candidate(s) after filtering 1" in message
+                for message in logs.output
+            ),
+            logs.output,
+        )
 
 
 class TestDownloadTimestamp(ModelCacheTestBase):
@@ -1310,11 +1430,6 @@ class TestDownloadTimestamp(ModelCacheTestBase):
         self.assertGreater(local_path.stat().st_mtime, time.time() - 60)
 
     def cached_model_path(self):
-        # The base class mocks _cached_model_file; these tests need the real lookup.
-        self.cache._cached_model_file = ModelCache._cached_model_file.__get__(
-            self.cache
-        )
-        # make_model() uses the tcp6000 source, whose cache lives under prints/cache.
         path = self.cache_path / "prints" / "cache" / "100-Cube.gcode.3mf"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"x" * 100)
@@ -1326,9 +1441,10 @@ class TestDownloadTimestamp(ModelCacheTestBase):
         cached = self.cached_model_path()
         os.utime(cached, (1000, 1000))
 
-        result = self.cache._cached_model_file(remote)
+        entry = CachedModelFile.from_remote(self.cache._print_cache_dir(), remote)
+        result = entry.cached_model_path()
 
-        self.assertEqual(result, str(cached))
+        self.assertEqual(result, cached)
         self.assertAlmostEqual(cached.stat().st_mtime, modified.timestamp(), delta=2)
 
     def test_matching_cached_file_with_the_right_time_is_not_re_stamped(self):
@@ -1338,9 +1454,10 @@ class TestDownloadTimestamp(ModelCacheTestBase):
         os.utime(cached, (modified.timestamp(), modified.timestamp()))
         before = cached.stat().st_mtime_ns
 
-        result = self.cache._cached_model_file(remote)
+        entry = CachedModelFile.from_remote(self.cache._print_cache_dir(), remote)
+        result = entry.cached_model_path()
 
-        self.assertEqual(result, str(cached))
+        self.assertEqual(result, cached)
         self.assertEqual(cached.stat().st_mtime_ns, before)
 
 
@@ -1390,7 +1507,7 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
             ({"metadata/plate_1.png": b"cover", "metadata/plate_1.json": b"{}"}, 1),
         ]
 
-        landed = self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
+        landed, _requests = self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
 
         self.assertTrue(landed)
         cache_dir = self.cache_path / "prints" / "cache"
@@ -1400,6 +1517,34 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         self.assertEqual(manifest["model_size"], 4096)
         self.assertEqual(manifest["remote_path"], "/model.3mf")
         self.assertFalse((cache_dir / "4096-model.3mf").exists())
+
+    def test_metadata_files_share_the_remote_modification_time(self):
+        modified = datetime.fromtimestamp(1700000000, tz=UTC)
+        remote = RemoteMediaFile(
+            name="model.3mf",
+            path="/model.3mf",
+            size=4096,
+            media_type="model",
+            source="tcp6000",
+            storage="emmc",
+            modified=modified,
+        )
+        self.tcp_source.fetch_metadata_entries.side_effect = [
+            (self.probe_reply(["1"]), 1),
+            ({"metadata/plate_1.png": b"cover"}, 1),
+        ]
+
+        self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
+
+        cache_dir = self.cache_path / "prints" / "cache"
+        entry = CachedModelFile.from_remote(self.cache_path / "prints", remote)
+        paths = [
+            entry.manifest_path,
+            cache_dir / "4096-model.plate.1.png",
+        ]
+        for path in paths:
+            self.assertTrue(path.is_file(), path)
+            self.assertAlmostEqual(path.stat().st_mtime, modified.timestamp(), delta=1)
 
     def test_two_plates_request_every_plate_entry(self):
         remote = make_model("model.3mf", size=2048)
@@ -1416,6 +1561,30 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         self.assertIn("Metadata/plate_2.png", patterns)
         self.assertIn("Metadata/pick_2.png", patterns)
         self.assertIn("Metadata/plate_1.png", patterns)
+
+    def test_gcode_entries_are_requested_only_when_enabled(self):
+        remote = make_model("model.3mf", size=2048)
+        self.tcp_source.fetch_metadata_entries.side_effect = [
+            (self.probe_reply(["1", "2"]), 1),
+            (
+                {
+                    "metadata/plate_1.gcode": b"one",
+                    "metadata/plate_2.gcode": b"two",
+                },
+                1,
+            ),
+        ]
+
+        self.cache._tcp6000_metadata_pass(remote, self.tcp_source, include_gcode=True)
+
+        _file, patterns, _known = self.tcp_source.fetch_metadata_entries.call_args_list[
+            1
+        ].args
+        self.assertIn("Metadata/plate_1.gcode", patterns)
+        self.assertIn("Metadata/plate_2.gcode", patterns)
+        cache_dir = self.cache_path / "prints" / "cache"
+        self.assertEqual((cache_dir / "2048-model.gcode").read_bytes(), b"one")
+        self.assertEqual((cache_dir / "2048-model.plate.2.gcode").read_bytes(), b"two")
 
     def test_no_slice_info_falls_back_to_plate_one(self):
         remote = make_model("model.3mf", size=2048)
@@ -1488,9 +1657,10 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         plain_source = MagicMock()
         plain_source.name = "ftps990"
 
-        landed = self.cache._tcp6000_metadata_pass(remote, plain_source)
+        landed, requests = self.cache._tcp6000_metadata_pass(remote, plain_source)
 
         self.assertFalse(landed)
+        self.assertEqual(requests, 0)
         self.tcp_source.fetch_metadata_entries.assert_not_called()
 
     def test_a_refused_request_is_not_fatal(self):
@@ -1500,7 +1670,9 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         with self.assertRaises(RemoteMediaError):
             self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
 
-    def test_refresh_runs_the_pass_for_every_model_then_downloads_one(self):
+    def test_refresh_runs_the_pass_for_every_model_and_never_downloads(self):
+        """The SUB_FILE pass serves the whole entry on a TCP6000 printer: every
+        model gets its metadata and no 3mf is ever downloaded."""
         files = [make_model(f"model_{i}.3mf", size=10) for i in range(3)]
         self.cache._list_remote_models.return_value = files
         self.cache._download_model_file_from_remote.return_value = "/ok"
@@ -1517,7 +1689,190 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
             ][:6],
             ["model_0.3mf"] * 2 + ["model_1.3mf"] * 2 + ["model_2.3mf"] * 2,
         )
-        self.assertEqual(self.cache._download_model_file_from_remote.call_count, 1)
+        self.cache._download_model_file_from_remote.assert_not_called()
+        # The pass ends with nothing more to fetch: the 3mfs are never needed.
+        self.assertFalse(self.cache.model_refresh_needed)
+
+    def test_refresh_limits_metadata_to_entries_that_fit_the_cache(self):
+        self.client._print_cache_count = 2
+        files = [make_model(f"model_{index}.3mf", size=10) for index in range(4)]
+        self.cache._list_remote_models.return_value = files
+        self.tcp_source.fetch_metadata_entries.return_value = ({}, 1)
+
+        self.cache.refresh_print_cache()
+
+        fetched_names = [
+            call.args[0].name
+            for call in self.tcp_source.fetch_metadata_entries.call_args_list
+        ]
+        self.assertEqual(
+            fetched_names,
+            ["model_0.3mf"] * 2 + ["model_1.3mf"] * 2,
+        )
+        self.assertEqual(
+            [entry.state for entry in self.cache._model_entries],
+            ["full", "full", "placeholder", "placeholder"],
+        )
+
+    def test_refresh_does_not_reserve_undownloaded_3mf_size(self):
+        self.client._print_cache_max_mb = 1
+        files = [
+            make_model(f"model_{index}.3mf", size=600 * 1024) for index in range(2)
+        ]
+        self.cache._list_remote_models.return_value = files
+        self.tcp_source.fetch_metadata_entries.return_value = ({}, 1)
+
+        self.cache.refresh_print_cache()
+
+        fetched_names = [
+            call.args[0].name
+            for call in self.tcp_source.fetch_metadata_entries.call_args_list
+        ]
+        self.assertEqual(fetched_names, ["model_0.3mf"] * 2 + ["model_1.3mf"] * 2)
+        self.assertEqual(
+            [entry.state for entry in self.cache._model_entries],
+            ["full", "full"],
+        )
+
+    def test_refresh_covers_every_entry_in_one_pass(self):
+        """A count of 5: one pass runs the SUB_FILE pass for all five entries
+        and none of their 3mfs is ever downloaded."""
+        files = [
+            RemoteMediaFile(
+                name=f"model_{index}.3mf",
+                path=f"/model_{index}.3mf",
+                size=10,
+                media_type="model",
+                source="tcp6000",
+                storage="emmc",
+                modified=datetime.fromtimestamp(3000 - index, tz=UTC),
+            )
+            for index in range(6)
+        ]
+        self.client._print_cache_count = 5
+        self.cache._list_remote_models.return_value = files
+        self.cache._tcp6000_metadata_pass = MagicMock(return_value=(True, 0))
+
+        self.assertTrue(self.cache.refresh_print_cache())
+
+        self.assertFalse(self.cache.model_refresh_needed)
+        self.assertEqual(
+            [
+                call.args[0].name
+                for call in self.cache._tcp6000_metadata_pass.call_args_list
+            ],
+            [f"model_{index}.3mf" for index in range(5)],
+        )
+        self.assertEqual(
+            sum(entry.model_path.is_file() for entry in self.cache._model_entries), 0
+        )
+
+    def _land_remote_model(self, remote_file):
+        entry = CachedModelFile.from_remote(self.cache._print_cache_dir(), remote_file)
+        entry.model_path.parent.mkdir(parents=True, exist_ok=True)
+        entry.model_path.write_bytes(b"x" * remote_file.size)
+        entry.record_landed(remote_file)
+        return str(entry.model_path)
+
+    def test_refresh_fetches_metadata_for_the_entries_the_limits_keep(self):
+        """A full cache: the newest entries that beat the oldest cached ones
+        receive their metadata pass, and the older missing ones stay plain
+        printer records."""
+        self.client._print_cache_count = 2
+        oldest = self.touch_cached_model("old.3mf")
+        os.utime(oldest, (1000, 1000))
+        newer = self.touch_cached_model("new.3mf")
+        os.utime(newer, (2000, 2000))
+
+        def missing(name, epoch):
+            return RemoteMediaFile(
+                name=name,
+                path=f"/{name}",
+                size=10,
+                media_type="model",
+                source="tcp6000",
+                storage="emmc",
+                modified=datetime.fromtimestamp(epoch, tz=UTC),
+            )
+
+        self.cache._list_remote_models.return_value = [
+            missing("stale.3mf", 1000),
+            missing("fresh.3mf", 2500),
+            missing("mid.3mf", 1500),
+        ]
+        self.cache._download_model_file_from_remote.return_value = "/ok"
+        self.tcp_source.fetch_metadata_entries.return_value = ({}, 1)
+
+        found_new = self.cache.refresh_print_cache()
+
+        self.assertTrue(found_new)
+        self.cache._download_model_file_from_remote.assert_not_called()
+        fetched = [
+            call.args[0].name
+            for call in self.tcp_source.fetch_metadata_entries.call_args_list
+        ]
+        self.assertIn("fresh.3mf", fetched)
+        self.assertNotIn("stale.3mf", fetched)
+        self.assertFalse(self.cache.model_refresh_needed)
+        # The older entry remains as a basic printer record.
+        cache_dir = self.cache_path / "prints" / "cache"
+        self.assertEqual(
+            CachedModelFile(cache_dir / "10-stale.3mf").state,
+            "placeholder",
+        )
+
+    def test_refresh_fetches_metadata_for_every_entry_of_a_not_full_cache(self):
+        """A not-yet-full cache: every missing entry receives its metadata
+        pass; no 3mf is downloaded on a TCP6000 printer."""
+        files = [
+            make_model("new.3mf", size=10),
+            RemoteMediaFile(
+                name="stale.3mf",
+                path="/stale.3mf",
+                size=10,
+                media_type="model",
+                source="tcp6000",
+                storage="emmc",
+                modified=datetime.fromtimestamp(900, tz=UTC),
+            ),
+        ]
+        self.cache._list_remote_models.return_value = files
+        self.cache._download_model_file_from_remote.return_value = "/ok"
+        self.tcp_source.fetch_metadata_entries.return_value = ({}, 1)
+
+        found_new = self.cache.refresh_print_cache()
+
+        self.assertTrue(found_new)
+        self.cache._download_model_file_from_remote.assert_not_called()
+        fetched = [
+            call.args[0].name
+            for call in self.tcp_source.fetch_metadata_entries.call_args_list
+        ]
+        self.assertIn("new.3mf", fetched)
+        self.assertIn("stale.3mf", fetched)
+        self.assertFalse(self.cache.model_refresh_needed)
+
+    def test_the_sidecar_becomes_the_default_cover_when_the_rels_names_none(self):
+        """A TCP6000 entry always ends up with the plate-independent cover:
+        when the relationship file names no thumbnail, the first plate image
+        is copied over to {name}.png, like the FTPS pass."""
+        remote = make_model("model.3mf", size=4096)
+        rels = b"<Relationships />"
+        self.tcp_source.fetch_metadata_entries.side_effect = [
+            (
+                {
+                    "_rels/.rels": rels,
+                    "metadata/slice_info.config": make_slice_info(["1"]),
+                },
+                1,
+            ),
+            ({"metadata/plate_1.png": b"one"}, 1),
+        ]
+
+        self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
+
+        cache_dir = self.cache_path / "prints" / "cache"
+        self.assertEqual((cache_dir / "4096-model.png").read_bytes(), b"one")
 
     def test_refresh_never_runs_the_pass_on_a_printer_without_tcp6000(self):
         """A P1S over ftps990 has no way to read one member out of a 3mf: the
@@ -1545,9 +1900,8 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
             logger.removeHandler(handler)
 
         self.tcp_source.fetch_metadata_entries.assert_not_called()
-        self.assertFalse(any("metadata" in message.lower() for message in messages))
-        # The download still happens, over the FTPS source as always.
-        self.assertEqual(self.cache._download_model_file_from_remote.call_count, 1)
+        self.assertFalse(any("SUB_FILE" in message for message in messages))
+        self.cache._download_model_file_from_remote.assert_not_called()
 
 
 class TestManifestReservation(ModelCacheTestBase):
@@ -1568,50 +1922,18 @@ class TestManifestReservation(ModelCacheTestBase):
         )
         return model_path, manifest
 
-    def older_remote(self, name, size, modified_epoch):
-        return RemoteMediaFile(
-            name=name,
-            path=f"/{name}",
-            size=size,
-            media_type="model",
-            source="tcp6000",
-            storage="emmc",
-            modified=datetime.fromtimestamp(modified_epoch, tz=UTC),
-        )
-
-    def test_reserved_size_counts_against_the_size_limit(self):
-        self.client._print_cache_count = 100
-        self.client._print_cache_max_mb = 1
-        oldest = self.touch_cached_model("old.3mf", size=1024 * 1024)
-        os.utime(oldest, (1000, 1000))
-        self.touch_reservation(512 * 1024, name="res")
-        remote = self.older_remote("new.3mf", 600 * 1024, 1000)
-
-        self.assertFalse(self.cache._file_would_be_kept(remote))
-
-    def test_the_judged_files_own_reservation_is_not_double_counted(self):
-        self.client._print_cache_count = 100
-        self.client._print_cache_max_mb = 1
-        oldest = self.touch_cached_model("old.3mf", size=512 * 1024)
-        os.utime(oldest, (1000, 1000))
-        # The SUB_FILE pass writes the sidecars and the reservation under the
-        # size-prefixed name the landed 3mf will keep.
-        self.touch_reservation(200 * 1024, name="new", entry_size=400 * 1024)
-        remote = self.older_remote("new.3mf", 400 * 1024, 1000)
-
-        # 512 KiB cached + the file's own 400 KiB fits the 1 MiB limit; the 200 KiB
-        # reservation only breaks it if it is counted for the file being judged as
-        # well as skipped there - counted twice, the file would exceed the limit.
-        self.assertTrue(self.cache._file_would_be_kept(remote))
-
     def test_the_manifest_size_stands_whether_or_not_the_3mf_landed(self):
         model_path, _manifest = self.touch_reservation(4096)
 
-        self.assertEqual(self.cache._manifest_model_size(model_path), 4096)
+        self.assertEqual(
+            self.cache._manifest_model_size(CachedModelFile(model_path)), 4096
+        )
 
         model_path.write_bytes(b"x" * 4096)
 
-        self.assertEqual(self.cache._manifest_model_size(model_path), 4096)
+        self.assertEqual(
+            self.cache._manifest_model_size(CachedModelFile(model_path)), 4096
+        )
 
     def test_the_download_records_the_remote_path_of_a_subdirectory_file(self):
         """A file the download lands under the printer's own directory layout -

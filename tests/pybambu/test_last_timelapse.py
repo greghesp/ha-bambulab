@@ -29,6 +29,7 @@ class TestLastTimelapse(unittest.TestCase):
         self.client._test_mode = False
         self.client._timelapse_cache_count = 1
         self.print_job = PrintJob(self.client)
+        self.client._device.print_job = self.print_job
 
         source = MagicMock()
         source.name = "ftps"
@@ -52,7 +53,7 @@ class TestLastTimelapse(unittest.TestCase):
     def test_last_timelapse_is_none_before_any_download(self):
         self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
 
-    def test_download_records_path_and_fires_event(self):
+    def test_initial_refresh_downloads_thumbnail_only(self):
         remote = _remote_file()
         self.print_job.model_cache._collect_remote_files = MagicMock(
             return_value=[remote]
@@ -61,11 +62,12 @@ class TestLastTimelapse(unittest.TestCase):
         self.print_job._async_download_timelapse()
 
         expected = self.print_job.model_cache._timelapse_cache_path(remote)
-        self.assertEqual(self.print_job.model_cache.last_timelapse_path, str(expected))
-        self.assertTrue(expected.exists())
-        self.assertIn("event_timelapse_downloaded", self._callbacks())
+        self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
+        self.assertFalse(expected.exists())
+        self.assertTrue(expected.with_suffix(".jpg").exists())
+        self.assertNotIn("event_timelapse_downloaded", self._callbacks())
 
-    def test_download_progress_is_throttled_and_logs_completion(self):
+    def test_on_demand_download_progress_is_throttled_and_logs_completion(self):
         remote = _remote_file()
         self.print_job.model_cache._collect_remote_files = MagicMock(
             return_value=[remote]
@@ -86,7 +88,7 @@ class TestLastTimelapse(unittest.TestCase):
             ),
             patch("pybambu.model_cache.LOGGER.debug") as debug,
         ):
-            self.print_job._async_download_timelapse()
+            self.print_job.model_cache.download_timelapse_to_cache(remote.path)
 
         messages = [
             call.args[0]
@@ -112,7 +114,12 @@ class TestLastTimelapse(unittest.TestCase):
 
         self.print_job._async_download_timelapse()
 
-        self.print_job.model_cache._download_remote_file_atomic.assert_not_called()
+        video_downloads = [
+            call
+            for call in self.print_job.model_cache._download_remote_file_atomic.call_args_list
+            if call.args[1].name.endswith(".mp4")
+        ]
+        self.assertEqual(video_downloads, [])
         self.assertEqual(self.print_job.model_cache.last_timelapse_path, str(local))
         self.assertIn("event_timelapse_downloaded", self._callbacks())
 
@@ -124,7 +131,7 @@ class TestLastTimelapse(unittest.TestCase):
         self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
         self.assertNotIn("event_timelapse_downloaded", self._callbacks())
 
-    def test_failed_download_fires_no_event(self):
+    def test_failed_on_demand_download_fires_no_event(self):
         self.print_job.model_cache._collect_remote_files = MagicMock(
             return_value=[_remote_file()]
         )
@@ -132,7 +139,7 @@ class TestLastTimelapse(unittest.TestCase):
             side_effect=OSError("boom")
         )
 
-        self.print_job._async_download_timelapse()
+        self.print_job.model_cache.download_timelapse_to_cache(_remote_file().path)
 
         self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
         self.assertNotIn("event_timelapse_downloaded", self._callbacks())

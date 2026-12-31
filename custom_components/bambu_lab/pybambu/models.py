@@ -2374,11 +2374,6 @@ class PrintJob:
             f"Restored AMS mapping {self.ams_mapping} for '{self._subtask_name}' after restart"
         )
 
-    # Cache lookups only. Everything that pulls files off the printer lives in
-    # ModelCache; these keep the match-by-name surface the coordinator reaches.
-    def _model_filenames_to_try(self) -> list[str]:
-        return self.model_cache._model_filenames_to_try()
-
     def _find_cached_model(self) -> str | None:
         """The cached file the active print was made from, by file name alone."""
         return self.model_cache._find_cached_model(str(self.plate_idx or 1))
@@ -2473,12 +2468,31 @@ class PrintJob:
         newest first. Blocking."""
         return self.model_cache.cached_files_metadata(file_type)
 
+    def print_history_metadata(self) -> list[dict]:
+        """The print history's entries - cached 3mfs and printer-only entries
+        alike, newest first. Blocking."""
+        return self.model_cache.print_history_metadata()
+
+    async def async_download_model_to_cache(self, remote_path: str) -> str | None:
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(
+            None, self.model_cache.download_model_to_cache, remote_path
+        )
+
+    async def async_download_timelapse_to_cache(self, remote_path: str) -> str | None:
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(
+            None, self.model_cache.download_timelapse_to_cache, remote_path
+        )
+
     def _download_timelapse(self):
         """Fetch the finished print's timelapse, if the cache is due for one.
 
         A download already in flight - the model pass, or a timelapse itself - holds
         the single media slot; this is then a no-op and the refresh-completed
         callbacks pick the timelapse up once that download ends."""
+        if self._client._test_mode:
+            return
         if not self.model_cache._timelapse_cache_short():
             return
         self.model_cache.download_timelapse_async()
@@ -2700,14 +2714,11 @@ class PrintJob:
         if model_file_path is None:
             LOGGER.debug("No cached model for the active print.")
             self._log_cloud_task_hint()
-            self.prune_print_history_files()
             return False
 
         result = False
 
         try:
-            # LOGGER.debug(f"File size is {os.path.getsize(model_file_path)} bytes")
-
             model_path = Path(model_file_path)
             model_dir = model_path.parent
             model_base_name = model_path.name[: -len(".3mf")]
@@ -2763,10 +2774,22 @@ class PrintJob:
                 if pick_image_bytes is not None:
                     break
 
-            self.gcode_file_downloaded = (
-                self.model_cache._extract_active_gcode(model_path, active_plate_number)
-                or ""
-            )
+            if model_path.is_file():
+                self.gcode_file_downloaded = (
+                    self.model_cache._extract_active_gcode(
+                        model_path, active_plate_number
+                    )
+                    or ""
+                )
+            elif active_plate_number:
+                gcode_names = [
+                    f"{model_base_name}.gcode",
+                    f"{model_base_name}.plate.{active_plate_number}.gcode",
+                ]
+                self.gcode_file_downloaded = next(
+                    (name for name in gcode_names if (model_dir / name).is_file()),
+                    "",
+                )
 
             result = self._parse_and_apply_model_metadata(
                 slice_info_bytes=slice_info_bytes,
@@ -2777,8 +2800,6 @@ class PrintJob:
 
         except Exception as e:
             LOGGER.error(f"Unexpected error parsing model data: {e}")
-
-        self.prune_print_history_files()
 
         return result
 
