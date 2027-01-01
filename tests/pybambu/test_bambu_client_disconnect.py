@@ -419,7 +419,7 @@ class TestMqttUnreachableError(_MqttThreadRetryTestCase):
     """A powered-off printer on the LAN commonly raises EHOSTUNREACH; that is expected
     and must not spam ERROR logs while retrying."""
 
-    def test_unreachable_host_logs_at_debug_once_without_error(self):
+    def test_unreachable_host_logs_at_info_once_without_error(self):
         err = OSError(errno.EHOSTUNREACH, "Host is unreachable")
         with self.assertLogs(LOGGER, level="DEBUG") as logs:
             self._run([err] * 20)
@@ -428,12 +428,12 @@ class TestMqttUnreachableError(_MqttThreadRetryTestCase):
         self.assertFalse(
             [line for line in logs.output if line.startswith(("ERROR", "WARNING"))]
         )
-        debug_lines = [
+        info_lines = [
             line
             for line in logs.output
-            if line.startswith("DEBUG") and "Could not connect to printer" in line
+            if line.startswith("INFO") and "Could not connect to printer" in line
         ]
-        self.assertEqual(len(debug_lines), 1)
+        self.assertEqual(len(info_lines), 1)
 
     def test_unexpected_oserror_still_logs_at_error_once(self):
         err = OSError(errno.EACCES, "Permission denied")
@@ -441,5 +441,5 @@ class TestMqttUnreachableError(_MqttThreadRetryTestCase):
             self._run([err] * 20)
 
         errors = [line for line in logs.output if line.startswith("ERROR")]
-        self.assertEqual(len(errors), 2)
-        self.assertIn("Permission denied", errors[1])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("Permission denied", errors[0])

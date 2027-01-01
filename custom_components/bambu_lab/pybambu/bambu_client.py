@@ -375,10 +375,11 @@ class MqttThread(threading.Thread):
                         errno.EHOSTDOWN,
                         errno.ENETDOWN,
                     ):
-                        LOGGER.debug(f"Could not connect to printer '{host}': {e}.")
+                        LOGGER.info(f"Could not connect to printer '{host}': {e}.")
                     else:
-                        LOGGER.error("A listener loop thread exception occurred:")
-                        LOGGER.error(f"Exception. Type: {type(e)} Args: {e}")
+                        LOGGER.error(
+                            f"A listener loop thread exception occurred. Type: {type(e)} Args: {e}"
+                        )
                 exceptionSeen = f"OSError{e.errno}"
                 if self._stop_event.wait(5):
                     break
