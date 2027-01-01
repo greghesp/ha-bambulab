@@ -1792,7 +1792,7 @@ class ModelCache:
                 entry.model_path.with_name(f"{entry.model_path.name}.part"),
             ):
                 try:
-                    path.unlink()
+                    path.unlink(missing_ok=True)
                 except OSError as err:
                     LOGGER.error(f"Failed to delete {path}: {err}")
         if file_type == "timelapse":

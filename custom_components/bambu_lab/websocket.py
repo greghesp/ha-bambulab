@@ -27,7 +27,6 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
 
 
 @callback
-@websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WEBSOCKET_DOWNLOAD_MODEL,
@@ -104,7 +103,6 @@ def websocket_download_model_to_cache(
 
 
 @callback
-@websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WEBSOCKET_DOWNLOAD_TIMELAPSE,
