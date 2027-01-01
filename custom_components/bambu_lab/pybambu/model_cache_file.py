@@ -22,7 +22,9 @@ from .const import LOGGER
 from .media_sources import Ftps990MediaSource, RemoteMediaFile
 
 # The manifest's file suffix: an entry is enumerated off its {name}.manifest.
-MODEL_CACHE_ASSETS_SUFFIX = ".manifest"
+MODEL_CACHE_MANIFEST_EXTENSION = ".manifest"
+PRINT_CACHE_EXTENSIONS = (".3mf",)
+TIMELAPSE_CACHE_EXTENSIONS = (".mp4", ".avi", ".mov")
 # The version of the extraction scheme the manifest records: a missing manifest
 # or a mismatched version means the full asset extraction runs again.
 MODEL_CACHE_ASSETS_VERSION = 1
@@ -71,26 +73,22 @@ class CachedModelFile:
 
     def __init__(
         self,
-        primary_file: Path,
+        entry_path: Path,
         remote_file: RemoteMediaFile | None = None,
     ):
-        # The entry, named off whichever path it has been handed: its 3mf, a
-        # name with no 3mf behind it, or the manifest itself, as the
-        # enumeration hands it. The base name both derive from strips the
-        # manifest suffix off a manifest, and the 3mf suffix off a 3mf - a
-        # "name.gcode.3mf" keeps its .gcode, a timelapse "name.mp4" splits to
-        # "name".
-        self.primary_file = Path(primary_file)
-        name = self.primary_file.name
-        if name.endswith(MODEL_CACHE_ASSETS_SUFFIX):
-            base_name = name[: -len(MODEL_CACHE_ASSETS_SUFFIX)]
-        elif name.lower().endswith(".3mf"):
-            base_name = name[: -len(".3mf")]
+        entry_path = Path(entry_path)
+        if entry_path.suffix == MODEL_CACHE_MANIFEST_EXTENSION:
+            model_path = entry_path.with_suffix(".3mf")
+        elif entry_path.suffix.lower() == ".3mf":
+            model_path = entry_path
         else:
-            base_name = os.path.splitext(name)[0]
-        self.base_name = base_name
+            raise ValueError(f"Not a 3mf cache entry: {entry_path}")
+        self._model_path = model_path
+        self.base_name = model_path.name[: -len(".3mf")]
         if remote_file is not None:
             self.record_remote(remote_file)
+        else:
+            self._initialize_manifest()
 
     @classmethod
     def from_remote(
@@ -150,24 +148,24 @@ class CachedModelFile:
     @property
     def manifest_path(self) -> Path:
         """The entry's {name}.manifest: the cache's enumeration point."""
-        return self.primary_file.with_name(f"{self.base_name}.manifest")
+        return self._model_path.with_name(f"{self.base_name}.manifest")
 
     @property
     def model_path(self) -> Path:
         """The entry's 3mf, landed or not."""
-        return self.primary_file.with_name(f"{self.base_name}.3mf")
+        return self._model_path
 
     @property
     def thumbnail_path(self) -> Path:
         recorded = self._recorded.get(CACHE_THUMBNAIL_PATH_FIELD)
         if isinstance(recorded, str) and recorded:
-            return self.primary_file.parent / Path(recorded).name
+            return self._model_path.parent / Path(recorded).name
         return self.model_path.with_suffix(".png")
 
     @property
     def slice_info_path(self) -> Path:
         """The path of the cached slice info sidecar."""
-        return self.primary_file.parent / f"{self.base_name}.slice_info.config"
+        return self._model_path.parent / f"{self.base_name}.slice_info.config"
 
     # -- the manifest's content ------------------------------------------------
 
@@ -344,6 +342,34 @@ class CachedModelFile:
         beats no record at all."""
         self.record_remote(remote_file)
 
+    def _initialize_manifest(self) -> None:
+        """Ensure an entry read from disk has a manifest."""
+        recorded = self._recorded
+        changed = not self.manifest_path.is_file()
+        try:
+            stamp = self.model_path.stat().st_mtime
+            size = self.model_path.stat().st_size
+        except OSError:
+            pass
+        else:
+            for key, value in (
+                ("model_size", size),
+                ("model_name", self.model_path.name),
+                (CACHE_MODEL_MODIFIED_FIELD, stamp),
+                (CACHE_EFFECTIVE_TIME_FIELD, stamp),
+            ):
+                if key not in recorded:
+                    recorded[key] = value
+                    changed = True
+        if changed:
+            self._write_recorded(recorded)
+            if self.model_path.is_file():
+                self._stamp_files()
+
+    def remote_modified_changed(self, remote_file: RemoteMediaFile) -> bool:
+        """Whether the printer timestamp differs from the manifest."""
+        return _remote_modified_timestamp(remote_file.modified) != self.printer_modified
+
     def mark_effective_now(self) -> None:
         """Make an explicitly downloaded or reused entry newest for cache aging."""
         recorded = self._recorded
@@ -423,13 +449,13 @@ class CachedModelFile:
         for template, _ in MODEL_CACHE_SIDECARS:
             if "{plates}" in template:
                 paths.extend(
-                    self.primary_file.parent.glob(
+                    self._model_path.parent.glob(
                         template.format(name=glob.escape(self.base_name), plates="*")
                     )
                 )
             else:
                 paths.append(
-                    self.primary_file.parent / template.format(name=self.base_name)
+                    self._model_path.parent / template.format(name=self.base_name)
                 )
         return paths
 
@@ -441,7 +467,7 @@ class CachedModelFile:
         paths = [
             self.model_path,
             self.manifest_path,
-            *self.primary_file.parent.glob(f"{glob.escape(self.base_name)}.*"),
+            *self._model_path.parent.glob(f"{glob.escape(self.base_name)}.*"),
         ]
         return list(dict.fromkeys(paths))
 
@@ -485,9 +511,7 @@ class CachedModelFile:
         return stamp
 
     @staticmethod
-    def list_from_directory(
-        directory: Path, model_extensions: tuple[str, ...] = (".3mf",)
-    ) -> list[CachedModelFile]:
+    def list_from_directory(directory: Path) -> list[CachedModelFile]:
         """The entries one directory holds, populated from what is on disk:
         one entry per {name}.manifest, plus one per primary file whose
         manifest is gone - an older cache the integration has not written
@@ -495,12 +519,16 @@ class CachedModelFile:
         names. Newest first by each entry's stamp."""
         entries: list[CachedModelFile] = []
         seen: set[Path] = set()
-        for manifest_path in directory.rglob(f"*{MODEL_CACHE_ASSETS_SUFFIX}"):
+        for manifest_path in directory.rglob(f"*{MODEL_CACHE_MANIFEST_EXTENSION}"):
             if not manifest_path.is_file():
+                LOGGER.error(
+                    "Ignoring cache manifest that is not a file: %s", manifest_path
+                )
                 continue
-            entries.append(CachedModelFile(manifest_path))
-            seen.add(manifest_path)
-        for extension in model_extensions:
+            entry = CachedModelFile(manifest_path)
+            entries.append(entry)
+            seen.add(entry.manifest_path)
+        for extension in PRINT_CACHE_EXTENSIONS:
             for model_path in directory.rglob(f"*{extension}"):
                 if not model_path.is_file():
                     continue
@@ -568,26 +596,39 @@ class CachedTimelapseFile(CachedModelFile):
 
     def __init__(
         self,
-        primary_file: Path,
+        entry_path: Path,
         remote_file: RemoteMediaFile | None = None,
     ):
-        primary_file = Path(primary_file)
-        if primary_file.suffix == MODEL_CACHE_ASSETS_SUFFIX:
+        entry_path = Path(entry_path)
+        if entry_path.suffix == MODEL_CACHE_MANIFEST_EXTENSION:
             recorded_name = ""
             try:
-                recorded = json.loads(primary_file.read_text())
+                recorded = json.loads(entry_path.read_text())
                 if isinstance(recorded, dict):
                     recorded_name = str(recorded.get("model_name") or "")
             except OSError, ValueError:
                 pass
             if recorded_name:
-                primary_file = primary_file.with_name(recorded_name)
+                media_path = entry_path.with_name(recorded_name)
             else:
-                primary_file = primary_file.with_suffix(".mp4")
-        self.primary_file = primary_file
-        self.base_name = primary_file.stem
+                candidates = [
+                    entry_path.with_suffix(extension)
+                    for extension in TIMELAPSE_CACHE_EXTENSIONS
+                    if entry_path.with_suffix(extension).is_file()
+                ]
+                if len(candidates) != 1:
+                    raise ValueError(f"Cannot resolve timelapse manifest: {entry_path}")
+                media_path = candidates[0]
+        elif entry_path.suffix.lower() in TIMELAPSE_CACHE_EXTENSIONS:
+            media_path = entry_path
+        else:
+            raise ValueError(f"Not a timelapse cache entry: {entry_path}")
+        self._model_path = media_path
+        self.base_name = media_path.stem
         if remote_file is not None:
             self.record_remote(remote_file)
+        else:
+            self._initialize_manifest()
 
     def record_remote(self, remote_file: RemoteMediaFile) -> None:
         """Record printer data without reserving an on-demand video."""
@@ -613,12 +654,8 @@ class CachedTimelapseFile(CachedModelFile):
         return not self.model_path.is_file()
 
     @property
-    def model_path(self) -> Path:
-        return self.primary_file
-
-    @property
     def sidecar_paths(self) -> list[Path]:
-        return [self.primary_file.with_suffix(".jpg")]
+        return [self._model_path.with_suffix(".jpg")]
 
     def cache_size_bytes(self) -> int:
         """The actual local footprint of the video and thumbnail."""
@@ -628,13 +665,16 @@ class CachedTimelapseFile(CachedModelFile):
     def list_from_directory(directory: Path) -> list[CachedTimelapseFile]:
         entries: list[CachedTimelapseFile] = []
         seen: set[Path] = set()
-        for manifest_path in directory.rglob(f"*{MODEL_CACHE_ASSETS_SUFFIX}"):
+        for manifest_path in directory.rglob(f"*{MODEL_CACHE_MANIFEST_EXTENSION}"):
             if not manifest_path.is_file():
+                LOGGER.error(
+                    "Ignoring cache manifest that is not a file: %s", manifest_path
+                )
                 continue
             entry = CachedTimelapseFile(manifest_path)
             entries.append(entry)
             seen.add(entry.manifest_path)
-        for extension in (".mp4", ".avi", ".mov"):
+        for extension in TIMELAPSE_CACHE_EXTENSIONS:
             for media_path in directory.rglob(f"*{extension}"):
                 if not media_path.is_file():
                     continue
