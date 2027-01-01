@@ -13,7 +13,10 @@ from unittest.mock import MagicMock
 
 from pybambu.media_sources import RemoteMediaError, RemoteMediaFile, Tcp6000MediaSource
 from pybambu.model_cache import ModelCache
-from pybambu.model_cache_file import CachedModelFile
+from pybambu.model_cache_file import (
+    MODEL_CACHE_ASSETS_VERSION,
+    CachedModelFile,
+)
 
 LOGGER_NAME = "pybambu"
 DEFAULT_MODEL_MODIFIED = datetime.fromtimestamp(0, tz=UTC)
@@ -174,9 +177,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache._list_remote_models.return_value = files
         self.cache._download_model_file_from_remote.return_value = "/ok"
 
-        found_new = self.cache.refresh_print_cache()
-
-        self.assertTrue(found_new)
+        self.cache.refresh_print_cache()
         self.cache._download_model_file_from_remote.assert_not_called()
         self.assertFalse(self.cache.model_refresh_needed)
 
@@ -220,7 +221,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         cached.model_path.write_bytes(b"x" * files[0].size)
         # Only cached2.3mf needs metadata.
 
-        self.assertTrue(self.cache.refresh_print_cache())
+        self.cache.refresh_print_cache()
 
         self.cache._download_model_file_from_remote.assert_not_called()
 
@@ -237,9 +238,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         cached.record_thumbnail(cached.thumbnail_path)
         cached.record_metadata_complete()
 
-        found_new = self.cache.refresh_print_cache()
-
-        self.assertFalse(found_new)
+        self.cache.refresh_print_cache()
         self.cache._download_model_file_from_remote.assert_not_called()
 
     def test_retries_when_metadata_download_fails(self):
@@ -248,9 +247,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.cache._list_remote_models.return_value = files
         self.cache._ftps_metadata_pass = MagicMock(side_effect=OSError("no"))
 
-        found_new = self.cache.refresh_print_cache()
-
-        self.assertFalse(found_new)
+        self.cache.refresh_print_cache()
         self.assertFalse(self.cache.model_refresh_needed)
         self.cache._download_model_file_from_remote.assert_not_called()
 
@@ -262,9 +259,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         ]
         self.cache._list_remote_models.return_value = files
 
-        found_new = self.cache.refresh_print_cache()
-
-        self.assertTrue(found_new)
+        self.cache.refresh_print_cache()
         self.cache._download_model_file_from_remote.assert_not_called()
 
     def test_failed_metadata_remains_pending(self):
@@ -316,6 +311,18 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         )
         self.cache._download_model_file_from_remote.assert_not_called()
 
+    def test_active_gcode_keeps_the_plate_index_in_its_filename(self):
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+        self.client.settings["download_gcode"] = True
+
+        extracted = self.cache._extract_active_gcode(model_path, "1")
+
+        self.assertEqual(extracted, "2147-Cube.gcode.plate.1.gcode")
+        self.assertEqual(
+            (model_path.parent / extracted).read_bytes(),
+            b"gcode",
+        )
+
     def test_recreation_only_writes_the_sidecars_that_are_missing(self):
         """An extraction fills in the sidecars that are missing and leaves the ones
         already on disk alone."""
@@ -339,6 +346,13 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         left as it is."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         os.utime(model_path, (1500, 1500))
+        self.cache._list_remote_models.return_value = [
+            make_model(
+                "Cube.gcode.3mf",
+                size=2147,
+                modified=datetime.fromtimestamp(1500, tz=UTC),
+            )
+        ]
         sidecar = model_path.parent / "2147-Cube.gcode.plate.1.png"
         sidecar.write_bytes(b"existing")
         os.utime(sidecar, (1000, 1000))
@@ -354,13 +368,11 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         """A full extraction records what it wrote in {name}.manifest."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
 
-        found_new = self.cache.refresh_print_cache()
-
-        self.assertTrue(found_new)
+        self.cache.refresh_print_cache()
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
-        self.assertEqual(manifest["version"], 1)
+        self.assertEqual(manifest["version"], MODEL_CACHE_ASSETS_VERSION)
         self.assertIn("2147-Cube.gcode.plate.1.png", manifest["assets"])
         self.assertIn("2147-Cube.gcode.slice_info.config", manifest["assets"])
         self.assertEqual(manifest["thumbnail_path"], "2147-Cube.gcode.plate.1.png")
@@ -380,14 +392,13 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         """A listed cached 3mf initializes its sidecars without a metadata fetch."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         modified = datetime.fromtimestamp(1500, tz=UTC)
+        os.utime(model_path, (1500, 1500))
         self.cache._list_remote_models.return_value = [
             make_model("Cube.gcode.3mf", size=2147, modified=modified)
         ]
         self.cache._tcp6000_metadata_pass = MagicMock()
 
-        found_new = self.cache.refresh_print_cache()
-
-        self.assertTrue(found_new)
+        self.cache.refresh_print_cache()
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
@@ -421,9 +432,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             )
         )
 
-        found_new = self.cache.refresh_print_cache()
-
-        self.assertTrue(found_new)
+        self.cache.refresh_print_cache()
         for path in gcode_paths:
             self.assertFalse(path.exists(), path)
 
@@ -460,7 +469,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         lands on the 3mf's time."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         (model_path.parent / "2147-Cube.gcode.manifest").write_text(
-            json.dumps({"version": 1, "assets": []})
+            json.dumps({"version": MODEL_CACHE_ASSETS_VERSION, "assets": []})
         )
         for name in (
             "2147-Cube.gcode.plate.1.png",
@@ -497,6 +506,13 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         the extraction's own write time."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         os.utime(model_path, (1500, 1500))
+        self.cache._list_remote_models.return_value = [
+            make_model(
+                "Cube.gcode.3mf",
+                size=2147,
+                modified=datetime.fromtimestamp(1500, tz=UTC),
+            )
+        ]
 
         self.cache.refresh_print_cache()
 
@@ -541,7 +557,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
-        self.assertEqual(manifest["version"], 1)
+        self.assertEqual(manifest["version"], MODEL_CACHE_ASSETS_VERSION)
 
     def test_a_stale_version_extracts_the_missing_sidecars_without_rewriting(self):
         """A cache written by another version is re-extracted, but an extraction
@@ -558,6 +574,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
         model_path.parent.mkdir(parents=True, exist_ok=True)
         model_path.write_bytes(buffer.getvalue())
+        os.utime(model_path, (0, 0))
         # What an older version left behind: the pick image written over the
         # plate sidecar.
         (model_path.parent / "2147-Cube.gcode.plate.1.png").write_bytes(b"pick")
@@ -587,7 +604,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
-        self.assertEqual(manifest["version"], 1)
+        self.assertEqual(manifest["version"], MODEL_CACHE_ASSETS_VERSION)
 
     def test_an_up_to_date_assets_manifest_skips_the_extraction(self):
         """With a manifest at the current version, no sidecar is scanned or written."""
@@ -595,7 +612,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         (model_path.parent / "2147-Cube.gcode.manifest").write_text(
             json.dumps(
                 {
-                    "version": 1,
+                    "version": MODEL_CACHE_ASSETS_VERSION,
                     "assets": [],
                     "model_mtime": model_path.stat().st_mtime,
                 }
@@ -623,6 +640,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
         model_path.parent.mkdir(parents=True, exist_ok=True)
         model_path.write_bytes(buffer.getvalue())
+        os.utime(model_path, (0, 0))
         self.cache._list_remote_models.return_value = [
             make_model("Cube.gcode.3mf", size=2147)
         ]
@@ -651,6 +669,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
         model_path.parent.mkdir(parents=True, exist_ok=True)
         model_path.write_bytes(buffer.getvalue())
+        os.utime(model_path, (0, 0))
         self.cache._list_remote_models.return_value = [
             make_model("Cube.gcode.3mf", size=2147)
         ]
@@ -676,6 +695,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
         model_path.parent.mkdir(parents=True, exist_ok=True)
         model_path.write_bytes(buffer.getvalue())
+        os.utime(model_path, (0, 0))
         self.cache._list_remote_models.return_value = [
             make_model("Cube.gcode.3mf", size=2147)
         ]
@@ -703,6 +723,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
         model_path.parent.mkdir(parents=True, exist_ok=True)
         model_path.write_bytes(buffer.getvalue())
+        os.utime(model_path, (0, 0))
         self.cache._list_remote_models.return_value = [
             make_model("Cube.gcode.3mf", size=2147)
         ]
@@ -739,6 +760,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
         model_path.parent.mkdir(parents=True, exist_ok=True)
         model_path.write_bytes(buffer.getvalue())
+        os.utime(model_path, (0, 0))
         self.cache._list_remote_models.return_value = [
             make_model("Cube.gcode.3mf", size=2147)
         ]
@@ -783,6 +805,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
         model_path.parent.mkdir(parents=True, exist_ok=True)
         model_path.write_bytes(buffer.getvalue())
+        os.utime(model_path, (0, 0))
         self.cache._list_remote_models.return_value = [
             make_model("Cube.gcode.3mf", size=2147)
         ]
@@ -822,6 +845,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         model_path = self.cache_path / "prints" / "cache" / "2147-Cube.gcode.3mf"
         model_path.parent.mkdir(parents=True, exist_ok=True)
         model_path.write_bytes(buffer.getvalue())
+        os.utime(model_path, (0, 0))
         self.cache._list_remote_models.return_value = [
             make_model("Cube.gcode.3mf", size=2147)
         ]
@@ -855,6 +879,10 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         model_path.parent.mkdir(parents=True, exist_ok=True)
         archive_bytes = buffer.getvalue()
         model_path.write_bytes(archive_bytes.ljust(2147, b"\0"))
+        os.utime(
+            model_path,
+            (DEFAULT_MODEL_MODIFIED.timestamp(), DEFAULT_MODEL_MODIFIED.timestamp()),
+        )
         self.cache._list_remote_models.return_value = [make_model(filename, size=2147)]
         return model_path
 
@@ -1166,7 +1194,7 @@ class TestRefreshPrintCacheAsync(ModelCacheTestBase):
             self.cache.refresh_print_cache_async()
             captured["thread"].join(5)
 
-        self.print_job.model_refresh_completed.assert_called_once_with(False)
+        self.print_job.model_refresh_completed.assert_called_once_with()
 
     def test_exception_clears_refresh_needed_so_the_chain_stops(self):
         """A failed pass must not leave model_refresh_needed set: the callback
@@ -1198,12 +1226,12 @@ class TestRefreshCallbackChain(ModelCacheTestBase):
         with unittest.mock.patch.object(
             ModelCache,
             "refresh_print_cache",
-            side_effect=lambda *args: (capture(), True)[1],
+            side_effect=capture,
         ):
             self.cache.refresh_print_cache_async()
         captured["thread"].join(5)
 
-        self.print_job.model_refresh_completed.assert_called_once_with(True)
+        self.print_job.model_refresh_completed.assert_called_once_with()
 
 
 class TestFindCachedModel(ModelCacheTestBase):
@@ -1559,7 +1587,7 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         self.assertIn("Metadata/plate_1.gcode", patterns)
         self.assertIn("Metadata/plate_2.gcode", patterns)
         cache_dir = self.cache_path / "prints" / "cache"
-        self.assertEqual((cache_dir / "2048-model.gcode").read_bytes(), b"one")
+        self.assertEqual((cache_dir / "2048-model.plate.1.gcode").read_bytes(), b"one")
         self.assertEqual((cache_dir / "2048-model.plate.2.gcode").read_bytes(), b"two")
 
     def test_no_slice_info_falls_back_to_plate_one(self):
@@ -1660,9 +1688,7 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         self.cache._download_model_file_from_remote.return_value = "/ok"
         self.tcp_source.fetch_metadata_entries.return_value = ({}, 1)
 
-        found_new = self.cache.refresh_print_cache()
-
-        self.assertTrue(found_new)
+        self.cache.refresh_print_cache()
         # Every model got its metadata pass, not just the one downloaded.
         self.assertEqual(
             [
@@ -1741,7 +1767,7 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         self.cache._list_remote_models.return_value = files
         self.cache._tcp6000_metadata_pass = MagicMock(return_value=(True, 0))
 
-        self.assertTrue(self.cache.refresh_print_cache())
+        self.cache.refresh_print_cache()
 
         self.assertFalse(self.cache.model_refresh_needed)
         self.assertEqual(
@@ -1787,9 +1813,7 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         self.cache._download_model_file_from_remote.return_value = "/ok"
         self.tcp_source.fetch_metadata_entries.return_value = ({}, 1)
 
-        found_new = self.cache.refresh_print_cache()
-
-        self.assertTrue(found_new)
+        self.cache.refresh_print_cache()
         self.cache._download_model_file_from_remote.assert_not_called()
         fetched = [
             call.args[0].name
@@ -1821,9 +1845,7 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         self.cache._download_model_file_from_remote.return_value = "/ok"
         self.tcp_source.fetch_metadata_entries.return_value = ({}, 1)
 
-        found_new = self.cache.refresh_print_cache()
-
-        self.assertTrue(found_new)
+        self.cache.refresh_print_cache()
         self.cache._download_model_file_from_remote.assert_not_called()
         fetched = [
             call.args[0].name

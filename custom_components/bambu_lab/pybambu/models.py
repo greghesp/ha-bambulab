@@ -1698,7 +1698,7 @@ class PrintJob:
         self._active_print_record = None
         self.model_cache = ModelCache(self)
 
-    def model_refresh_completed(self, file_downloaded: bool) -> None:
+    def model_refresh_completed(self) -> None:
         """Decide what to fetch next now that a model download has ended, and
         whether the task match runs.
 
@@ -2395,10 +2395,6 @@ class PrintJob:
         """The cached file the active print was made from, by file name alone."""
         return self.model_cache._find_cached_model(str(self.plate_idx or 1))
 
-    def refresh_print_cache(self) -> bool:
-        """Fill the print cache with one missing file, if there is one."""
-        return self.model_cache.refresh_print_cache()
-
     def refresh_print_cache_async(self) -> None:
         """Run a cache refresh on the media thread."""
         self.model_cache.refresh_print_cache_async()
@@ -2795,13 +2791,9 @@ class PrintJob:
                     or ""
                 )
             elif active_plate_number:
-                gcode_names = [
-                    f"{model_base_name}.gcode",
-                    f"{model_base_name}.plate.{active_plate_number}.gcode",
-                ]
-                self.gcode_file_downloaded = next(
-                    (name for name in gcode_names if (model_dir / name).is_file()),
-                    "",
+                gcode_name = f"{model_base_name}.plate.{active_plate_number}.gcode"
+                self.gcode_file_downloaded = (
+                    gcode_name if (model_dir / gcode_name).is_file() else ""
                 )
 
             result = self._parse_and_apply_model_metadata(

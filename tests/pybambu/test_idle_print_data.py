@@ -64,14 +64,14 @@ class IdlePrintDataTest(unittest.TestCase):
         self.job.model_cache._timelapse_refresh_needed = True
         self.job.model_cache.refresh_print_cache_async = MagicMock()
 
-        self.job.model_refresh_completed(True)
+        self.job.model_refresh_completed()
 
         self.job.model_cache.refresh_print_cache_async.assert_called_once_with()
 
         self.job.model_cache._model_refresh_needed = False
         self.job.model_cache.refresh_print_cache_async = MagicMock()
 
-        self.job.model_refresh_completed(True)
+        self.job.model_refresh_completed()
 
         self.job.model_cache.refresh_print_cache_async.assert_not_called()
         self.job._download_timelapse.assert_called_once_with()
@@ -83,7 +83,7 @@ class IdlePrintDataTest(unittest.TestCase):
         self.job.model_cache._timelapse_refresh_needed = False
         self.job.model_cache.refresh_print_cache_async = MagicMock()
 
-        self.job.model_refresh_completed(False)
+        self.job.model_refresh_completed()
 
         self.job.model_cache.refresh_print_cache_async.assert_not_called()
         self.job._download_timelapse.assert_not_called()
@@ -98,9 +98,9 @@ class IdlePrintDataTest(unittest.TestCase):
         # the cache is re-matched by later refreshes until it does.
         self.job._apply_model_from_cache = MagicMock(return_value=True)
 
-        self.job.model_refresh_completed(False)
-        self.job.model_refresh_completed(False)
-        self.job.model_refresh_completed(True)
+        self.job.model_refresh_completed()
+        self.job.model_refresh_completed()
+        self.job.model_refresh_completed()
 
         self.job._apply_model_from_cache.assert_called_once_with()
 
@@ -112,8 +112,8 @@ class IdlePrintDataTest(unittest.TestCase):
         self.job.model_cache.refresh_print_cache_async = MagicMock()
         self.job._apply_model_from_cache = MagicMock(return_value=False)
 
-        self.job.model_refresh_completed(False)
-        self.job.model_refresh_completed(False)
+        self.job.model_refresh_completed()
+        self.job.model_refresh_completed()
 
         self.assertEqual(self.job._apply_model_from_cache.call_count, 2)
 
@@ -125,12 +125,12 @@ class IdlePrintDataTest(unittest.TestCase):
         self.job.model_cache.refresh_print_cache_async = MagicMock()
         self.job._apply_model_from_cache = MagicMock(return_value=True)
 
-        self.job.model_refresh_completed(False)
+        self.job.model_refresh_completed()
         self.job._clear_model_data()
         # The clear re-arms the flag for the new print's model pass; the fresh
         # listing it starts settled the second match.
         self.job.model_cache._model_refresh_needed = False
-        self.job.model_refresh_completed(False)
+        self.job.model_refresh_completed()
 
         self.assertEqual(self.job._apply_model_from_cache.call_count, 2)
 

@@ -167,7 +167,7 @@ class TestFtpsMetadataPass(unittest.TestCase):
 
         self.assertTrue((self.cache_dir / "1000-job.plate.1.png").is_file())
         self.assertFalse((self.cache_dir / "1000-job.slice_info.config").exists())
-        self.assertFalse((self.cache_dir / "1000-job.gcode").exists())
+        self.assertFalse((self.cache_dir / "1000-job.plate.1.gcode").exists())
         self.assertTrue(self.reader.stop_at_gcode)
 
     def test_gcode_is_kept_only_when_requested(self):
@@ -180,7 +180,9 @@ class TestFtpsMetadataPass(unittest.TestCase):
             include_gcode=True,
         )
 
-        self.assertEqual((self.cache_dir / "1000-job.gcode").read_bytes(), b"gcode")
+        self.assertEqual(
+            (self.cache_dir / "1000-job.plate.1.gcode").read_bytes(), b"gcode"
+        )
         self.assertEqual(
             (self.cache_dir / "1000-job.plate.2.gcode").read_bytes(),
             b"other",

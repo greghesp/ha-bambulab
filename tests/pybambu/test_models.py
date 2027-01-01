@@ -402,12 +402,12 @@ class TestPrintJob(unittest.TestCase):
 
         # The match now runs when the cache pass ends with nothing more available.
         self.print_job.model_cache._model_refresh_needed = False
-        self.print_job.model_refresh_completed(False)
+        self.print_job.model_refresh_completed()
         self.print_job._clear_model_data()
         # The clear re-arms the flag for the new print's model pass; the fresh
         # listing it starts settled the second match.
         self.print_job.model_cache._model_refresh_needed = False
-        self.print_job.model_refresh_completed(False)
+        self.print_job.model_refresh_completed()
 
         self.assertEqual(self.print_job._apply_model_from_cache.call_count, 2)
 
@@ -432,7 +432,7 @@ class TestPrintJob(unittest.TestCase):
         self.print_job._apply_model_from_cache.assert_not_called()
         # Once the pass ends with nothing more available, the match runs.
         self.print_job.model_cache._model_refresh_needed = False
-        self.print_job.model_refresh_completed(False)
+        self.print_job.model_refresh_completed()
         self.print_job._apply_model_from_cache.assert_called_once_with()
 
     def test_slice_info_weight_is_a_float(self):

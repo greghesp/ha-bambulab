@@ -324,7 +324,7 @@ class TestCacheHistory(unittest.TestCase):
 
     def test_cached_model_is_reprint_ready_from_any_remote_path(self):
         entry = CachedModelFile(self.cache_path / "prints" / "job.3mf")
-        entry.model_path.parent.mkdir(parents=True)
+        entry.model_path.parent.mkdir(parents=True, exist_ok=True)
         entry.model_path.write_bytes(b"model")
         self.assertTrue(entry.reprint_ready())
 
