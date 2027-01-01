@@ -121,9 +121,9 @@ class TestCachedModelSearch(unittest.TestCase):
         self.print_job._subtask_name = "Kostka"
         self.cached("Kostka.gcode.3mf")
         self.cached("Older.gcode.3mf")
-        keep = self.cache_dir / "Kostka.gcode.3mf.gcode"
+        keep = self.cache_dir / "Kostka.gcode.plate.1.gcode"
         keep.write_bytes(b"new")
-        stale = self.cache_dir / "Older.gcode.3mf.gcode"
+        stale = self.cache_dir / "Older.gcode.plate.1.gcode"
         stale.write_bytes(b"old")
 
         self.cache._find_cached_model("1")

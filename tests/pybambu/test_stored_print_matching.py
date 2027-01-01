@@ -1,6 +1,7 @@
 """Stored prints can report the project's embedded title instead of its filename."""
 
 import json
+import os
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -44,9 +45,8 @@ def job(tmp_path):
 
 
 def refresh(job):
-    downloaded = job.refresh_print_cache()
-    job.model_refresh_completed(downloaded)
-    return downloaded
+    job.model_cache.refresh_print_cache()
+    job.model_refresh_completed()
 
 
 def cached(
@@ -78,9 +78,11 @@ def cached(
             "Metadata/slice_info.config",
             "<config>" + "".join(elements) + "</config>" + suffix,
         )
+    modified = datetime(2026, 1, 1, tzinfo=UTC)
+    os.utime(path, (modified.timestamp(), modified.timestamp()))
     job.model_cache._list_remote_models.return_value.append(
         RemoteMediaFile(
-            name, "/" + name, path.stat().st_size, "model", "tcp6000", "emmc"
+            name, "/" + name, path.stat().st_size, "model", "tcp6000", "emmc", modified
         )
     )
     remote = job.model_cache._list_remote_models.return_value[-1]
@@ -96,9 +98,9 @@ def test_warm_cache_matches_title_after_unchanged_refresh(job):
         )
     )
     assert not job._apply_model_from_cache()
-    assert not refresh(job)
+    refresh(job)
     assert job.print_weight == 60
-    assert job.gcode_file_downloaded == path.with_suffix(".gcode").name
+    assert job.gcode_file_downloaded == path.with_suffix(".plate.2.gcode").name
     cache._download_model_file_from_remote.assert_not_called()
     cache._list_remote_models.assert_called_once()
 
@@ -169,7 +171,7 @@ def test_incomplete_cache_cannot_confirm_only_local_match(job):
 def test_disabled_downloads_do_not_initiate_title_lookup(job):
     cached(job)
     job._client.model_download_enabled = False
-    assert not refresh(job)
+    refresh(job)
     assert not job.gcode_file_downloaded
     job.model_cache._list_remote_models.assert_not_called()
 
@@ -244,7 +246,7 @@ def test_failed_listing_cannot_reuse_previous_results(job):
     source = cache._remote_media_source.return_value
     source.list_files.return_value = cache._list_remote_models.return_value
     del cache._list_remote_models
-    job.refresh_print_cache()
+    job.model_cache.refresh_print_cache()
     source.list_files.side_effect = OSError("listing unavailable")
     refresh(job)
     assert not job.print_weight
@@ -390,16 +392,16 @@ def minimal(job, *paths, omit=(), checksum=b"1" * 32, download_gcode=False):
 def test_cold_and_warm_metadata_without_gcode(job):
     path = cached(job)
     source = minimal(job, path)
-    assert refresh(job)
+    refresh(job)
     assert job.print_weight == 60
     assert not job.gcode_file_downloaded
     assert not path.exists()
-    assert not path.with_suffix(".gcode").exists()
+    assert not path.with_suffix(".plate.2.gcode").exists()
     assert path.with_suffix(".3dmodel.model").is_file()
     assert "title" not in json.loads(path.with_suffix(".manifest").read_text())
     source.fetch_metadata_entries.reset_mock()
     job._clear_model_data()
-    assert not refresh(job)
+    refresh(job)
     assert job.print_weight == 60
     source.fetch_metadata_entries.assert_not_called()
 
@@ -488,14 +490,14 @@ def test_missing_program_does_not_report_plate_one_gcode(job):
 def test_changed_sidecars_or_source_invalidate_title(job, change):
     path = cached(job)
     minimal(job, path)
-    job.refresh_print_cache()
+    job.model_cache.refresh_print_cache()
     if change == "slice":
         path.with_suffix(".slice_info.config").write_bytes(b"<config/>")
     else:
         manifest = path.with_suffix(".manifest")
         record = json.loads(manifest.read_text())
         if change == "modified":
-            record["title_source"][-1] = 123
+            record["model_modified"] = 123
         else:
             record[change] = 123
         manifest.write_text(json.dumps(record))
@@ -619,7 +621,7 @@ def test_corrupt_checksum_cannot_confirm_program(job):
     assert not job.print_weight
 
 
-@pytest.mark.parametrize("cache", ["tcp", "ftps", "full", "warm"])
+@pytest.mark.parametrize("cache", ["tcp", "ftps", "full"])
 def test_valid_but_stale_slice_weight_cannot_match(job, cache):
     path = cached(job)
     with ZipFile(path) as archive:
@@ -632,16 +634,14 @@ def test_valid_but_stale_slice_weight_cannot_match(job, cache):
         )
     elif cache != "full":
         minimal(job, path)
-        if cache == "warm":
-            job.refresh_print_cache()
 
     # Both files describe plate 2 and have the same size and valid XML.
     stale = current.replace(b'value="60"', b'value="90"')
     assert stale != current
     path.with_suffix(".slice_info.config").write_bytes(stale)
     refresh(job)
-    assert not job._task_match_done
-    assert not job.print_weight
+    assert path.with_suffix(".slice_info.config").read_bytes() == current
+    assert job.print_weight == 60
 
 
 def test_stale_slice_cannot_hide_a_competing_plate(job):
@@ -664,19 +664,18 @@ def test_legacy_metadata_cannot_verify_its_own_slice(job, legacy):
     if legacy == "unrelated":
         paths.append(cached(job, "current.3mf"))
     source = minimal(job, *paths)
-    job.refresh_print_cache()
+    job.model_cache.refresh_print_cache()
     manifest = path.with_suffix(".manifest")
     record = json.loads(manifest.read_text())
-    del record["title_source"], record["slice_crc"]
     record["version"] = 1
     manifest.write_text(json.dumps(record))
     if legacy == "stale":
         xml = path.with_suffix(".slice_info.config")
         xml.write_bytes(xml.read_bytes().replace(b'value="60"', b'value="90"'))
     source.fetch_metadata_entries.reset_mock()
-    assert not refresh(job)
+    refresh(job)
     assert job.print_weight == (60 if legacy == "unrelated" else 0)
-    assert json.loads(manifest.read_text()).get("slice_crc") is None
+    assert json.loads(manifest.read_text())["version"] == 1
     source.fetch_metadata_entries.assert_not_called()
 
 
@@ -684,39 +683,79 @@ def test_legacy_metadata_cannot_verify_its_own_slice(job, legacy):
 def test_missing_or_unreadable_cached_title_cannot_rule_out_another_file(job, header):
     other = cached(job, "other.3mf", ((2, 90, b"other"),))
     source = minimal(job, other, cached(job))
-    job.refresh_print_cache()
+    job.model_cache.refresh_print_cache()
     sidecar = other.with_suffix(".3dmodel.model")
     if header is None:
         sidecar.unlink()
     else:
         sidecar.write_bytes(header)
     source.fetch_metadata_entries.reset_mock()
-    assert not refresh(job)
-    assert not job.print_weight
-    source.fetch_metadata_entries.assert_not_called()
-
-
-def test_warm_metadata_rejects_same_size_replacement(job):
-    path = cached(job)
-    source = minimal(job, path)
-    job.refresh_print_cache()
-    files = job.model_cache._list_remote_models.return_value
-    files[0] = replace(files[0], modified=datetime(2026, 2, 1, tzinfo=UTC))
-    source.fetch_metadata_entries.reset_mock()
     refresh(job)
     assert not job.print_weight
     source.fetch_metadata_entries.assert_not_called()
 
 
-def test_sparse_title_still_retries_and_cannot_follow_a_replaced_file(job):
+@pytest.mark.parametrize("sparse", [False, True])
+def test_timestamp_change_refreshes_same_size_replacement(job, sparse):
     path = cached(job)
-    source = minimal(job, path, omit={("unrelated.3mf", "metadata/plate_2.png")})
+    source = minimal(
+        job, path, omit={("unrelated.3mf", "metadata/plate_2.png")} if sparse else ()
+    )
+    files = job.model_cache._list_remote_models.return_value
+    files[0] = replace(files[0], modified=datetime(2026, 1, 1, tzinfo=UTC))
     refresh(job)
     assert job.print_weight == 60
     job._clear_model_data()
-    files = job.model_cache._list_remote_models.return_value
     files[0] = replace(files[0], modified=datetime(2026, 2, 1, tzinfo=UTC))
-    source.fetch_metadata_entries.reset_mock()
+    fetch = source.fetch_metadata_entries.side_effect
+
+    def replacement(*args):
+        entries, count = fetch(*args)
+        key = "metadata/slice_info.config"
+        if key in entries:
+            entries[key] = entries[key].replace(b'value="60"', b'value="90"')
+        return entries, count
+
+    source.fetch_metadata_entries.side_effect = replacement
     refresh(job)
-    assert source.fetch_metadata_entries.called
+    assert job.print_weight == 90
+
+
+@pytest.mark.parametrize("retry", [False, True])
+def test_undated_listing_cannot_confirm_a_reused_title(job, retry):
+    path = cached(job)
+    missing = {("unrelated.3mf", "metadata/plate_2.png")} if retry else ()
+    minimal(job, path, omit=missing)
+    files = job.model_cache._list_remote_models.return_value
+    files[0] = replace(files[0], modified=None)
+    job.model_cache.refresh_print_cache()
+    xml = path.with_suffix(".slice_info.config")
+    xml.write_bytes(xml.read_bytes().replace(b'value="60"', b'value="90"'))
+    refresh(job)
     assert not job.print_weight
+    assert not job._task_match_done
+
+
+def test_on_demand_download_before_refresh_replaces_stale_metadata(job):
+    # Two revisions with the same name, archive size, title and plate.
+    first = cached(job)
+    source = minimal(job, first)
+    cache = job.model_cache
+    cache.refresh_print_cache()
+    files = cache._list_remote_models.return_value
+    original = files.pop()
+    second = cached(job, plates=((2, 90, b"G1 X3"),))
+    assert files[0].size == original.size
+    data = second.read_bytes()
+    second.unlink()
+    files[0] = replace(files[0], modified=datetime(2026, 2, 1, tzinfo=UTC))
+
+    def download(remote, target, progress_callback):
+        return target.write_bytes(data)
+
+    source.download_file.side_effect = download
+    del cache._download_model_file_from_remote
+    assert cache.download_model_to_cache(original.path) == str(first)
+    refresh(job)
+    assert job.print_weight == 90
+    source.download_file.assert_called_once()

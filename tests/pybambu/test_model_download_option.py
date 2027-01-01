@@ -109,7 +109,7 @@ class PrintStartDownloadTest(unittest.TestCase):
         job = self._job(model_download_enabled=False)
         job.model_cache._remote_media_source = MagicMock(return_value=None)
 
-        self.assertFalse(job.model_cache.refresh_print_cache())
+        self.assertIsNone(job.model_cache.refresh_print_cache())
 
         job.model_cache._remote_media_source.assert_not_called()
 

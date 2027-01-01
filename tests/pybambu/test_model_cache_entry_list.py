@@ -13,8 +13,10 @@ import os
 import tempfile
 import unittest
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
+from zipfile import ZipFile
 
 from pybambu.media_sources import RemoteMediaFile
 from pybambu.model_cache import ModelCache
@@ -22,13 +24,15 @@ from pybambu.model_cache_file import CachedModelFile
 
 
 def make_model(name, size=100):
+    filename = name if name.endswith(".3mf") else f"{name}.3mf"
     return RemoteMediaFile(
-        name=name,
-        path=f"/{name}",
+        name=filename,
+        path=f"/{filename}",
         size=size,
         media_type="model",
         source="tcp6000",
         storage="emmc",
+        modified=datetime.fromtimestamp(1000, tz=UTC),
     )
 
 
@@ -89,6 +93,21 @@ class TestInitialPopulation(EntryListTestBase):
 
         self.assertEqual([entry.base_name for entry in entries], ["300-legacy"])
         self.assertEqual(entries[0].model_size, 300)
+        self.assertTrue(entries[0].manifest_path.is_file())
+
+    def test_a_legacy_3mf_gets_its_missing_sidecars_extracted(self):
+        path = self.cache_dir / "300-legacy.3mf"
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr("Metadata/slice_info.config", b"<config/>")
+            archive.writestr("Metadata/plate_1.png", b"cover")
+        path.write_bytes(buffer.getvalue())
+
+        entry = self.cache._model_entries[0]
+
+        self.assertTrue(entry.manifest_path.is_file())
+        self.assertTrue((self.cache_dir / "300-legacy.slice_info.config").is_file())
+        self.assertTrue((self.cache_dir / "300-legacy.plate.1.png").is_file())
 
     def test_the_list_is_ordered_newest_first(self):
         self.write_model("old", size=100, mtime=1000)
@@ -105,6 +124,31 @@ class TestInitialPopulation(EntryListTestBase):
 
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0].base_name, "100-orphan")
+
+    def test_a_manifest_directory_is_reported_and_not_silently_ignored(self):
+        manifest = self.cache_dir / "invalid.manifest"
+        manifest.mkdir()
+
+        with patch("pybambu.model_cache_file.LOGGER") as logger:
+            self.assertEqual(
+                CachedModelFile.list_from_directory(self.cache_dir),
+                [],
+            )
+
+        logger.error.assert_called_once_with(
+            "Ignoring cache manifest that is not a file: %s", manifest
+        )
+
+    def test_manifest_and_model_paths_create_the_same_entry(self):
+        model = self.write_model("same", size=100)
+        manifest = self.write_manifest("same", size=100)
+
+        from_model = CachedModelFile(model)
+        from_manifest = CachedModelFile(manifest)
+
+        self.assertEqual(from_model.model_path, from_manifest.model_path)
+        self.assertEqual(from_model.manifest_path, from_manifest.manifest_path)
+        self.assertEqual(from_model.base_name, from_manifest.base_name)
 
     def test_a_missing_cache_directory_populates_nothing(self):
         """A cache whose directory did not exist yet stays unpopulated, so a
@@ -129,6 +173,7 @@ class TestInitialPopulation(EntryListTestBase):
         entries = CachedModelFile.list_from_directory(self.cache_dir)
 
         self.assertEqual([entry.base_name for entry in entries], ["200-new", "100-old"])
+        self.assertTrue(all(entry.manifest_path.is_file() for entry in entries))
 
 
 class TestReconciliationWithPrinter(EntryListTestBase):
@@ -233,11 +278,55 @@ class TestReconciliationWithPrinter(EntryListTestBase):
         self.assertEqual(list(self.cache_dir.iterdir()), [])
 
     def test_a_listed_entry_keeps_its_files(self):
-        self.write_model("kept", size=100)
+        self.write_model("kept", size=100, mtime=1000)
 
         self.cache._refresh_model_entries_from_printer([make_model("kept", size=100)])
 
         self.assertTrue((self.cache_dir / "100-kept.3mf").exists())
+
+    def test_changed_remote_modified_time_replaces_the_cached_entry(self):
+        initial = RemoteMediaFile(
+            name="job.3mf",
+            path="/job.3mf",
+            size=100,
+            media_type="model",
+            source="tcp6000",
+            storage="emmc",
+            modified=datetime.fromtimestamp(1000, tz=UTC),
+        )
+        self.cache._refresh_model_entries_from_printer([initial])
+        entry = self.cache._model_entries[0]
+        stale_files = [
+            entry.model_path,
+            self.cache_dir / "100-job.plate.1.png",
+            self.cache_dir / "100-job.plate.1.gcode",
+            self.cache_dir / "100-job.slice_info.config",
+        ]
+        for path in stale_files:
+            path.write_bytes(b"stale")
+        recorded = entry.recorded
+        recorded["metadata_complete"] = True
+        recorded["assets"] = [path.name for path in stale_files]
+        entry.manifest_path.write_text(json.dumps(recorded))
+
+        changed = RemoteMediaFile(
+            name="job.3mf",
+            path="/job.3mf",
+            size=100,
+            media_type="model",
+            source="tcp6000",
+            storage="emmc",
+            modified=datetime.fromtimestamp(2000, tz=UTC),
+        )
+        self.cache._refresh_model_entries_from_printer([changed])
+
+        replacement = self.cache._model_entries[0]
+        self.assertEqual(replacement.printer_modified, 2000)
+        self.assertTrue(replacement.manifest_path.is_file())
+        self.assertNotIn("metadata_complete", replacement.recorded)
+        self.assertNotIn("assets", replacement.recorded)
+        for path in stale_files:
+            self.assertFalse(path.exists(), path)
 
     def test_a_changed_remote_size_creates_a_distinct_entry(self):
         (self.cache_dir / "job.3mf").write_bytes(b"x" * 100)
@@ -274,7 +363,7 @@ class TestReconciliationWithPrinter(EntryListTestBase):
     def test_an_entry_kept_by_its_legacy_spelling_survives(self):
         """The listing's unprefixed spelling finds the same entry as the
         size-prefixed name the cache wrote it under."""
-        self.write_model("job", size=100)
+        self.write_model("job", size=100, mtime=1000)
 
         legacy = RemoteMediaFile(
             name="100-job.3mf",
@@ -283,6 +372,7 @@ class TestReconciliationWithPrinter(EntryListTestBase):
             media_type="model",
             source="tcp6000",
             storage="emmc",
+            modified=datetime.fromtimestamp(1000, tz=UTC),
         )
         self.cache._refresh_model_entries_from_printer([legacy])
 
@@ -353,9 +443,7 @@ class TestRefreshPassReconciles(EntryListTestBase):
         self.cache._remote_media_source = MagicMock(return_value=source)
         self.client._device.supports_feature.return_value = False
 
-        found_new = self.cache.refresh_print_cache()
-
-        self.assertFalse(found_new)
+        self.cache.refresh_print_cache()
         self.assertTrue(manifest.exists())
         self.assertFalse(self.cache.model_refresh_needed)
 

@@ -133,7 +133,9 @@ class TestFtpsMetadataPass(unittest.TestCase):
             "Metadata/plate_1.json": b"{}",
             "Metadata/pick_1.png": b"pick",
             "Metadata/plate_1.gcode.md5": b"md5",
-            "Metadata/project_settings.config": b"settings",
+            "Metadata/project_settings.config": (
+                b'{\n  "filaments": [\n    {"id": "1"}\n  ]\n}\n'
+            ),
             "Metadata/slice_info.config": b"<config />",
             "3D/3dmodel.model": b"<model />",
         }
@@ -153,6 +155,10 @@ class TestFtpsMetadataPass(unittest.TestCase):
         self.assertEqual(
             (self.cache_dir / "1000-job.3dmodel.model").read_bytes(), b"<model />"
         )
+        self.assertEqual(
+            (self.cache_dir / "1000-job.project_settings.config").read_bytes(),
+            b'{"filaments": [{"id": "1"}]}',
+        )
         self.assertFalse((self.cache_dir / "3D").exists())
 
     def test_older_archive_does_not_keep_slice_info(self):
@@ -167,7 +173,7 @@ class TestFtpsMetadataPass(unittest.TestCase):
 
         self.assertTrue((self.cache_dir / "1000-job.plate.1.png").is_file())
         self.assertFalse((self.cache_dir / "1000-job.slice_info.config").exists())
-        self.assertFalse((self.cache_dir / "1000-job.gcode").exists())
+        self.assertFalse((self.cache_dir / "1000-job.plate.1.gcode").exists())
         self.assertTrue(self.reader.stop_at_gcode)
 
     def test_gcode_is_kept_only_when_requested(self):
@@ -180,7 +186,9 @@ class TestFtpsMetadataPass(unittest.TestCase):
             include_gcode=True,
         )
 
-        self.assertEqual((self.cache_dir / "1000-job.gcode").read_bytes(), b"gcode")
+        self.assertEqual(
+            (self.cache_dir / "1000-job.plate.1.gcode").read_bytes(), b"gcode"
+        )
         self.assertEqual(
             (self.cache_dir / "1000-job.plate.2.gcode").read_bytes(),
             b"other",
