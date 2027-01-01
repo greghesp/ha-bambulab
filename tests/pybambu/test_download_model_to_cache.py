@@ -106,6 +106,20 @@ class DownloadModelToCacheTest(unittest.TestCase):
         self.assertFalse(model_path.exists())
         self.assertFalse(entry.manifest_path.exists())
 
+    def test_passes_progress_callback_to_the_download(self):
+        self.land()
+        self.cache._list_remote_models = MagicMock(return_value=[make_model("job.3mf")])
+        progress_callback = MagicMock()
+
+        self.cache.download_model_to_cache("/job.3mf", progress_callback)
+
+        self.assertIs(
+            self.cache._download_model_file_from_remote.call_args.kwargs[
+                "progress_callback"
+            ],
+            progress_callback,
+        )
+
     def test_an_unknown_path_fetches_nothing(self):
         self.cache._list_remote_models = MagicMock(return_value=[make_model("job.3mf")])
 

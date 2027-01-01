@@ -337,7 +337,24 @@ class ModelCache:
             by_model[entry.model_path] = entry
         kept: list[CachedModelFile] = []
         listed: set[Path] = set()
-        for remote_file in remote_files:
+        preferred_paths = ("/mnt/sdcard", "/media/usb0")
+        ranked_files = sorted(
+            remote_files,
+            key=lambda file: (
+                file.path.replace("\\", "/").lower().startswith(preferred_paths),
+                file.sort_time,
+            ),
+            reverse=True,
+        )
+        selected_files = []
+        seen_files: set[tuple[str, int]] = set()
+        for remote_file in ranked_files:
+            identity = (remote_file.basename.lower(), int(remote_file.size))
+            if identity in seen_files:
+                continue
+            seen_files.add(identity)
+            selected_files.append(remote_file)
+        for remote_file in selected_files:
             model_path = CachedModelFile.model_path_from_remote(
                 self._print_cache_dir(), remote_file
             )
@@ -1657,7 +1674,9 @@ class ModelCache:
         self._ftpThread = thread
         thread.start()
 
-    def download_model_to_cache(self, remote_path: str) -> str | None:
+    def download_model_to_cache(
+        self, remote_path: str, progress_callback=None
+    ) -> str | None:
         """Fetch one of the printer's 3mfs on demand, by its printer path.
 
         The cache's own passes fetch what the limits would keep; this fetches
@@ -1691,7 +1710,12 @@ class ModelCache:
             remote_file = matches[0]
             entry = CachedModelFile.from_remote(self._print_cache_dir(), remote_file)
             result = self._download_model_file_from_remote(
-                source, remote_file, 1, 1, entry=entry
+                source,
+                remote_file,
+                1,
+                1,
+                entry=entry,
+                progress_callback=progress_callback,
             )
             if result is None:
                 # The printer refused this one.
@@ -1707,7 +1731,9 @@ class ModelCache:
         finally:
             self._close_remote_media_source(source)
 
-    def download_timelapse_to_cache(self, remote_path: str) -> str | None:
+    def download_timelapse_to_cache(
+        self, remote_path: str, progress_callback=None
+    ) -> str | None:
         """Fetch one printer timelapse on demand and pin it."""
         LOGGER.debug(f"download_timelapse_to_cache: {remote_path}")
         source = self._remote_media_source()
@@ -1746,6 +1772,8 @@ class ModelCache:
                 if last_percentage == percentage:
                     return
                 self._job._report_video_download_percentage(int(percentage))
+                if progress_callback:
+                    progress_callback(int(percentage))
                 current_time = time.monotonic()
                 if (
                     percentage < 100
@@ -1879,7 +1907,14 @@ class ModelCache:
         """Whether a model is stored in one of the printer's reprintable folders."""
         normalized = remote_path.replace("\\", "/").lstrip("/")
         path = PurePosixPath("/", normalized)
-        return path.parent in (PurePosixPath("/"), PurePosixPath("/cache"))
+        return path.parent in (
+            PurePosixPath("/"),
+            PurePosixPath("/cache"),
+            PurePosixPath("/mnt/sdcard"),
+            PurePosixPath("/mnt/sdcard/cache"),
+            PurePosixPath("/media/usb0"),
+            PurePosixPath("/media/usb0/cache"),
+        )
 
     def _delete_cache_entry(self, file_path: Path) -> int:
         """Delete one cached file with its sidecars and partial download.

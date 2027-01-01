@@ -59,6 +59,7 @@ from .payload_processors import create_processor_stores
 from .pybambu.bambu_cloud import BambuCloud
 from .pybambu.const import SWAPTEK_TOOL_COUNT
 from .pybambu.utils import normalize_service_target
+from .websocket import async_register_websocket_commands
 
 
 class PrintHistoryAPIView(HomeAssistantView):
@@ -560,6 +561,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Do this before anything slow or that can fail, so that dashboards opened while
     # Home Assistant is starting can already load the cards.
     await _async_update_card_registration(hass)
+    async_register_websocket_commands(hass)
 
     # Load the trusted/rejected payload processor lists before anything can raise
     # the approval repair issue for a discovered proxy.
@@ -633,8 +635,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "force_filament_sync": SupportsResponse.NONE,
         "clear_file_cache": SupportsResponse.NONE,
         "delete_cached_file": SupportsResponse.NONE,
-        "download_model_to_cache": SupportsResponse.NONE,
-        "download_timelapse_to_cache": SupportsResponse.NONE,
     }
     for command in services:
         hass.services.async_register(

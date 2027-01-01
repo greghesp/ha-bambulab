@@ -132,6 +132,59 @@ class TestInitialPopulation(EntryListTestBase):
 
 
 class TestReconciliationWithPrinter(EntryListTestBase):
+    def test_preferred_storage_wins_duplicate_local_model_path(self):
+        old_external = RemoteMediaFile(
+            name="job.3mf",
+            path="/mnt/sdcard/job.3mf",
+            size=100,
+            media_type="model",
+            source="tcp6000",
+            storage="sdcard",
+            modified=datetime.fromtimestamp(1000, tz=UTC),
+        )
+        newer_other = RemoteMediaFile(
+            name="job.3mf",
+            path="/cache/job.3mf",
+            size=100,
+            media_type="model",
+            source="tcp6000",
+            storage="emmc",
+            modified=datetime.fromtimestamp(3000, tz=UTC),
+        )
+
+        self.cache._refresh_model_entries_from_printer([newer_other, old_external])
+
+        self.assertEqual(len(self.cache._model_entries), 1)
+        self.assertEqual(
+            self.cache._model_entries[0].remote_file().path, old_external.path
+        )
+
+    def test_newest_file_wins_within_preferred_storage_paths(self):
+        old_usb = RemoteMediaFile(
+            name="job.3mf",
+            path="/media/usb0/job.3mf",
+            size=100,
+            media_type="model",
+            source="tcp6000",
+            storage="usb",
+            modified=datetime.fromtimestamp(1000, tz=UTC),
+        )
+        newer_sdcard = RemoteMediaFile(
+            name="job.3mf",
+            path="/mnt/sdcard/job.3mf",
+            size=100,
+            media_type="model",
+            source="tcp6000",
+            storage="sdcard",
+            modified=datetime.fromtimestamp(3000, tz=UTC),
+        )
+
+        self.cache._refresh_model_entries_from_printer([old_usb, newer_sdcard])
+
+        self.assertEqual(
+            self.cache._model_entries[0].remote_file().path, newer_sdcard.path
+        )
+
     def test_a_printer_file_gains_a_starting_entry(self):
         """A file the printer lists and the cache holds no entry for gets its
         starting entry from the manifest the passes have written for it."""

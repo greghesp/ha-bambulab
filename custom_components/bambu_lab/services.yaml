@@ -123,7 +123,6 @@ print_project_file:
       required: true
       selector:
         text:
-
 skip_objects:
   name: Skip objects
   description: Skip objects currently being printed
@@ -471,47 +470,6 @@ delete_cached_file:
       description: >-
         The file path relative to the printer cache, beginning with prints/ or
         timelapse/. Do not include the printer serial prefix from the file listing.
-      required: true
-      selector:
-        text:
-
-download_model_to_cache:
-  name: Download Model To Cache
-  description: >-
-    Download one of the printer's 3MF models into the Home Assistant cache.
-    The path must be the model's path on the printer, such as /cache/model.3mf
-    or /model.3mf, as shown in the print history listing.
-  fields:
-    device_id:
-      name: Printer
-      description: The printer holding the model to download.
-      required: true
-      selector:
-        device:
-          integration: bambu_lab
-    path:
-      name: Printer model path
-      description: >-
-        The model's path on the printer, beginning with /. Do not include the
-        printer serial prefix from the file listing.
-      required: true
-      selector:
-        text:
-download_timelapse_to_cache:
-  name: Download Timelapse To Cache
-  description: >-
-    Download one printer timelapse into the Home Assistant cache.
-  fields:
-    device_id:
-      name: Printer
-      description: The printer holding the timelapse to download.
-      required: true
-      selector:
-        device:
-          integration: bambu_lab
-    path:
-      name: Printer timelapse path
-      description: The timelapse path on the printer, beginning with /.
       required: true
       selector:
         text:

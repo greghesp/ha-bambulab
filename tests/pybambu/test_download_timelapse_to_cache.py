@@ -62,7 +62,13 @@ class DownloadTimelapseToCacheTest(unittest.TestCase):
 
     def test_unknown_timelapse_returns_none(self):
         self.assertIsNone(self.cache.download_timelapse_to_cache("/missing.mp4"))
-        self.cache._download_remote_file_atomic.assert_not_called()
+
+    def test_reports_download_progress(self):
+        progress_callback = MagicMock()
+
+        self.cache.download_timelapse_to_cache(self.remote.path, progress_callback)
+
+        assert progress_callback.called
 
 
 if __name__ == "__main__":

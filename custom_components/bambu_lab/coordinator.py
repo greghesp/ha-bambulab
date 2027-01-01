@@ -491,18 +491,12 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             if data.get("service") in (
                 "clear_file_cache",
                 "delete_cached_file",
-                "download_model_to_cache",
-                "download_timelapse_to_cache",
             ):
                 # Cache maintenance is local and is not blocked by MQTT encryption.
                 if data.get("service") == "clear_file_cache":
                     result = await self._service_call_clear_file_cache(data)
                 elif data.get("service") == "delete_cached_file":
                     result = await self._service_call_delete_cached_file(data)
-                elif data.get("service") == "download_model_to_cache":
-                    result = await self._service_call_download_model_to_cache(data)
-                else:
-                    result = await self._service_call_download_timelapse_to_cache(data)
             else:
                 result = self._run_service_call(data)
         except HomeAssistantError as err:
@@ -614,33 +608,6 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
                 result["error"],
             )
         return result["success"]
-
-    async def _service_call_download_model_to_cache(self, data: dict) -> bool:
-        remote_path = data.get("path")
-        if not isinstance(remote_path, str) or not remote_path:
-            LOGGER.error("download_model_to_cache: missing required path")
-            return False
-
-        local_path = await self.download_model_to_cache(remote_path)
-        if local_path is None:
-            LOGGER.warning("download_model_to_cache: could not fetch '%s'", remote_path)
-            return False
-        LOGGER.info("Downloaded %s to the cache", remote_path)
-        return True
-
-    async def _service_call_download_timelapse_to_cache(self, data: dict) -> bool:
-        remote_path = data.get("path")
-        if not isinstance(remote_path, str) or not remote_path:
-            LOGGER.error("download_timelapse_to_cache: missing required path")
-            return False
-        local_path = await self.download_timelapse_to_cache(remote_path)
-        if local_path is None:
-            LOGGER.warning(
-                "download_timelapse_to_cache: could not fetch '%s'", remote_path
-            )
-            return False
-        LOGGER.info("Downloaded timelapse %s to the cache", remote_path)
-        return True
 
     def _service_call_skip_objects(self, data: dict):
         # All command templates are deep-copied before mutation - filling in the shared
@@ -2050,15 +2017,22 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         LOGGER.info("Deleted cached file %s (%d files)", relative_path, deleted_count)
         return {"success": True, "deleted_count": deleted_count}
 
-    async def download_model_to_cache(self, remote_path: str) -> str | None:
+    async def download_model_to_cache(
+        self, remote_path: str, progress_callback=None
+    ) -> str | None:
         """Fetch one of the printer's 3mfs into the local cache."""
-        return await self.get_model().print_job.async_download_model_to_cache(
-            remote_path
+        print_job = self.get_model().print_job
+        if progress_callback is None:
+            return await print_job.async_download_model_to_cache(remote_path)
+        return await print_job.async_download_model_to_cache(
+            remote_path, progress_callback
         )
 
-    async def download_timelapse_to_cache(self, remote_path: str) -> str | None:
+    async def download_timelapse_to_cache(
+        self, remote_path: str, progress_callback=None
+    ) -> str | None:
         return await self.get_model().print_job.async_download_timelapse_to_cache(
-            remote_path
+            remote_path, progress_callback
         )
 
 

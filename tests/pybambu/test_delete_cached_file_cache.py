@@ -287,8 +287,13 @@ class TestCacheHistory(unittest.TestCase):
             ("\\job.3mf", True),
             ("/cache/job.3mf", True),
             ("\\cache\\job.3mf", True),
+            ("/mnt/sdcard/job.3mf", True),
+            ("/mnt/sdcard/cache/job.3mf", True),
+            ("/media/usb0/job.3mf", True),
+            ("/media/usb0/cache/job.3mf", True),
             ("/archive/job.3mf", False),
             ("/cache/archive/job.3mf", False),
+            ("/media/usb0/archive/job.3mf", False),
         ):
             with self.subTest(remote_path=remote_path):
                 self.assertEqual(self.cache._reprint_ready(remote_path), expected)
