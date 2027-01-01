@@ -1198,6 +1198,8 @@ class ModelCache:
             entry.record_extraction(
                 entry.sidecar_paths, cls._default_plate_image(model_path)
             )
+            if entry.slice_info_exists() and entry.thumbnail_path.is_file():
+                entry.record_metadata_complete()
             entry.sync_sidecar_times([entry.manifest_path])
         except OSError as err:
             LOGGER.debug(
@@ -1515,6 +1517,7 @@ class ModelCache:
                 file for file in listed_files if "Metadata" not in file.path
             )
             self._refresh_model_entries_from_printer(remote_files)
+            found_new = self._extract_missing_model_sidecars() or found_new
             entries = self._model_entries_newest_first()
             total = len(entries)
 
@@ -1582,7 +1585,6 @@ class ModelCache:
         # by the next refresh trigger, not by an immediate completion-chain loop.
         self._model_refresh_needed = False
 
-        self._extract_missing_model_sidecars()
         return found_new
 
     def _is_cache_enabled(self):

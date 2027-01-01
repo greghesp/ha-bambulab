@@ -1588,7 +1588,7 @@ CLOUD_TASK_RETRY_DELAYS = (15, 30, 60, 120, 300, 600)
 
 
 # Files kept in the local print history and timelapse caches. A sidecar shares its primary
-# file's base name and is removed along with it.
+# file's base name but remains when the downloaded primary file is deleted.
 @dataclass
 class PrintJob:
     """Return all information related content"""

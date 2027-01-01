@@ -354,8 +354,9 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         """A full extraction records what it wrote in {name}.manifest."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
 
-        self.cache.refresh_print_cache()
+        found_new = self.cache.refresh_print_cache()
 
+        self.assertTrue(found_new)
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
@@ -374,6 +375,29 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
         self.assertAlmostEqual(manifest["model_mtime"], model_path.stat().st_mtime)
+
+    def test_existing_model_metadata_is_extracted_before_remote_fetch(self):
+        """A listed cached 3mf initializes its sidecars without a metadata fetch."""
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+        modified = datetime.fromtimestamp(1500, tz=UTC)
+        self.cache._list_remote_models.return_value = [
+            make_model("Cube.gcode.3mf", size=2147, modified=modified)
+        ]
+        self.cache._tcp6000_metadata_pass = MagicMock()
+
+        found_new = self.cache.refresh_print_cache()
+
+        self.assertTrue(found_new)
+        manifest = json.loads(
+            (model_path.parent / "2147-Cube.gcode.manifest").read_text()
+        )
+        self.assertEqual(manifest["model_size"], 2147)
+        self.assertEqual(manifest["model_name"], "Cube.gcode.3mf")
+        self.assertEqual(manifest["model_modified"], 1500)
+        self.assertEqual(manifest["effective_time"], 1500)
+        self.assertTrue(manifest["metadata_complete"])
+        self.assertTrue((model_path.parent / "2147-Cube.gcode.plate.1.png").is_file())
+        self.cache._tcp6000_metadata_pass.assert_not_called()
 
     def test_a_rewritten_model_is_extracted_again_even_with_a_current_manifest(self):
         """A version-matched manifest no longer matching the 3mf's time means the
