@@ -67,7 +67,7 @@ BAMBU_LAB_CARDS = [
     {
         'name': 'Bambu Lab Cards',
         'filename': 'ha-bambulab-cards.js',
-        'version': '1.0.16'
+        'version': '1.0.17'
     }
 ]
 # fmt: on
