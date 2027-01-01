@@ -62,6 +62,13 @@ if TYPE_CHECKING:
 FILENAME_ILLEGAL_CHARS = '/\\:*?"<>|'
 
 
+def _sidecar_content(entry_name: str, content: bytes) -> bytes:
+    """Compact project settings before storing them in the local cache."""
+    if entry_name.replace("\\", "/").lower() == "metadata/project_settings.config":
+        return b"".join(line.lstrip(b" ") for line in content.splitlines())
+    return content
+
+
 def encode_illegal_filename_chars(name: str) -> str:
     """The spelling the printer uses on disk for a model name: illegal characters as lowercase hex."""
     return "".join(
@@ -915,7 +922,7 @@ class ModelCache:
                 continue
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(content)
+                target.write_bytes(_sidecar_content(entry_pattern, content))
             except OSError as err:
                 LOGGER.debug(
                     f"Could not write the SUB_FILE metadata sidecar {target.name}: {err}"
@@ -1030,7 +1037,15 @@ class ModelCache:
             if target.exists():
                 continue
             try:
-                os.replace(source_path, target)
+                if (
+                    entry_name.replace("\\", "/").lower()
+                    == "metadata/project_settings.config"
+                ):
+                    target.write_bytes(
+                        _sidecar_content(entry_name, source_path.read_bytes())
+                    )
+                else:
+                    os.replace(source_path, target)
                 landed = True
             except OSError as err:
                 LOGGER.debug(f"Could not move metadata entry {entry_name}: {err}")
@@ -1162,6 +1177,15 @@ class ModelCache:
 
         def write(entry_name: str, target: Path) -> None:
             nonlocal written
+            if (
+                entry_name.replace("\\", "/").lower()
+                == "metadata/project_settings.config"
+            ):
+                target.write_bytes(
+                    _sidecar_content(entry_name, archive.read(entry_name))
+                )
+                written += 1
+                return
             with (
                 archive.open(entry_name) as entry,
                 open(target, "wb") as out,

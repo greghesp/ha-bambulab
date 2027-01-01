@@ -753,7 +753,10 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             archive.writestr("Metadata/top_1.png", b"top")
             archive.writestr("Metadata/plate_1.json", b"{}")
             archive.writestr("Metadata/plate_1.gcode.md5", b"checksum")
-            archive.writestr("Metadata/project_settings.config", b"settings")
+            archive.writestr(
+                "Metadata/project_settings.config",
+                b'{\n  "filaments": [\n    {"id": "1"}\n  ]\n}\n',
+            )
             archive.writestr("Metadata/model_settings.config", b"model")
             archive.writestr("Metadata/filament_sequence.json", b"[]")
             archive.writestr("Metadata/cut_information.xml", b"<cut/>")
@@ -772,7 +775,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             "2147-Cube.gcode.plate.1.png": b"cover",
             "2147-Cube.gcode.plate.1.json": b"{}",
             "2147-Cube.gcode.plate.1.gcode.md5": b"checksum",
-            "2147-Cube.gcode.project_settings.config": b"settings",
+            "2147-Cube.gcode.project_settings.config": b'{"filaments": [{"id": "1"}]}',
             "2147-Cube.gcode.slice_info.config": b"<config/>",
         }
         for name, content in expected.items():
@@ -1574,6 +1577,9 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
                 {
                     "metadata/plate_1.gcode": b"one",
                     "metadata/plate_2.gcode": b"two",
+                    "metadata/project_settings.config": (
+                        b'{\n  "filaments": [\n    {"id": "1"}\n  ]\n}\n'
+                    ),
                 },
                 1,
             ),
@@ -1589,6 +1595,10 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         cache_dir = self.cache_path / "prints" / "cache"
         self.assertEqual((cache_dir / "2048-model.plate.1.gcode").read_bytes(), b"one")
         self.assertEqual((cache_dir / "2048-model.plate.2.gcode").read_bytes(), b"two")
+        self.assertEqual(
+            (cache_dir / "2048-model.project_settings.config").read_bytes(),
+            b'{"filaments": [{"id": "1"}]}',
+        )
 
     def test_no_slice_info_falls_back_to_plate_one(self):
         remote = make_model("model.3mf", size=2048)
