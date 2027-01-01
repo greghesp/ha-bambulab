@@ -1047,7 +1047,7 @@ class ModelCache:
     def _ftps_remove_staging(target_dir: Path, remote_file: RemoteMediaFile) -> None:
         """Remove the staging directories the streaming pass may have created
         under the entry's directory."""
-        for name in ("Metadata", "_rels"):
+        for name in ("Metadata", "3D", "_rels"):
             directory = target_dir / name
             try:
                 if directory.is_dir():

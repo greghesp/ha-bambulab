@@ -153,6 +153,7 @@ class TestFtpsMetadataPass(unittest.TestCase):
         self.assertEqual(
             (self.cache_dir / "1000-job.3dmodel.model").read_bytes(), b"<model />"
         )
+        self.assertFalse((self.cache_dir / "3D").exists())
 
     def test_older_archive_does_not_keep_slice_info(self):
         self.run_pass(
