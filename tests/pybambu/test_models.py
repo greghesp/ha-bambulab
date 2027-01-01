@@ -1260,6 +1260,20 @@ class TestInfo(unittest.TestCase):
         self.assertEqual(self.info.active_nozzle_diameter, 0.4)
         self.assertEqual(self.info.active_nozzle_type, "hardened_steel")
 
+    def test_calibration_queries_do_not_change_installed_nozzle(self):
+        data = self.test_data["push_all"]
+        self.client._device.extruder.print_update(data)
+        self.info.print_update(data)
+
+        for diameter in ("0.2", "0.4", "0.6", "0.8"):
+            self.info.print_update(
+                {"command": "extrusion_cali_get", "nozzle_diameter": diameter}
+            )
+            self.assertEqual(self.info.active_nozzle_diameter, 0.4)
+
+        self.info.print_update({"command": "push_status", "nozzle_diameter": "0.6"})
+        self.assertEqual(self.info.active_nozzle_diameter, 0.6)
+
     def test_info_update_upgrade_state_none(self):
         # Regression test for https://github.com/greghesp/ha-bambulab/issues/2057
         # The printer can send "upgrade_state": null (rather than omitting the key)
