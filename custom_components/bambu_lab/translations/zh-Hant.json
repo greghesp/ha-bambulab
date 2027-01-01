@@ -88,10 +88,9 @@
           "skip_local_mqtt": "略過本機 MQTT 連線測試（不建議）：",
           "host": "印表機本機 IP 位址：",
           "access_code": "存取碼：",
-          "print_cache_count": "快取至 Home Assistant 的模型數量（-1 表示無限制）：",
-          "timelapse_cache_count": "快取至 Home Assistant 的縮時攝影影片數量（-1 表示無限制）：",
           "usage_hours": "目前使用時數（選填）：",
-          "print_cache_max_mb": "快取模型的最大總大小（以 MB 為單位）（0 表示無大小限制）："
+          "enable_model_cache": "快取模型元資料以用於列印歷史記錄和重新列印（當印表機允許時）：",
+          "enable_timelapse_cache": "快取延時拍攝縮圖："
         },
         "sections": {
           "advanced": {
@@ -112,10 +111,9 @@
           "serial": "序號：",
           "host": "印表機本機 IP 位址：",
           "access_code": "存取碼：",
-          "print_cache_count": "快取至 Home Assistant 的模型數量（-1 表示無限制）：",
-          "timelapse_cache_count": "快取至 Home Assistant 的縮時攝影影片數量（-1 表示無限制）：",
           "usage_hours": "目前使用時數（選填）：",
-          "print_cache_max_mb": "快取模型的最大總大小（以 MB 為單位）（0 表示無大小限制）："
+          "enable_model_cache": "快取模型元資料以用於列印歷史記錄和重新列印（當印表機允許時）：",
+          "enable_timelapse_cache": "快取延時拍攝縮圖："
         },
         "sections": {
           "advanced": {
@@ -220,10 +218,9 @@
           "access_code": "存取碼：",
           "local_mqtt": "直接連線至印表機 MQTT：",
           "skip_local_mqtt": "略過本機 MQTT 連線測試（不建議）：",
-          "print_cache_count": "快取至 Home Assistant 的模型數量（-1 表示無限制）：",
-          "timelapse_cache_count": "快取至 Home Assistant 的縮時攝影影片數量（-1 表示無限制）：",
           "usage_hours": "目前使用時數（選填）：",
-          "print_cache_max_mb": "快取模型的最大總大小（以 MB 為單位）（0 表示無大小限制）："
+          "enable_model_cache": "快取模型元資料以用於列印歷史記錄和重新列印（當印表機允許時）：",
+          "enable_timelapse_cache": "快取延時拍攝縮圖："
         },
         "sections": {
           "advanced": {
@@ -243,10 +240,9 @@
         "data": {
           "host": "印表機本機 IP 位址：",
           "access_code": "存取碼：",
-          "print_cache_count": "快取至 Home Assistant 的模型數量（-1 表示無限制）：",
-          "timelapse_cache_count": "快取至 Home Assistant 的縮時攝影影片數量（-1 表示無限制）：",
           "usage_hours": "目前使用時數（選填）：",
-          "print_cache_max_mb": "快取模型的最大總大小（以 MB 為單位）（0 表示無大小限制）："
+          "enable_model_cache": "快取模型元資料以用於列印歷史記錄和重新列印（當印表機允許時）：",
+          "enable_timelapse_cache": "快取延時拍攝縮圖："
         },
         "sections": {
           "advanced": {
@@ -1512,6 +1508,9 @@
       },
       "laser_power_rating": {
         "name": "雷射額定功率"
+      },
+      "video_download_percentage": {
+        "name": "延時拍攝下載"
       }
     },
     "camera": {

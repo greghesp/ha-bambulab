@@ -64,6 +64,7 @@ from .payload_processors import create_processor_stores
 from .pybambu.bambu_cloud import BambuCloud
 from .pybambu.const import SWAPTEK_TOOL_COUNT
 from .pybambu.utils import normalize_service_target
+from .websocket import async_register_websocket_commands
 
 CONF_KEEP_CARDS = "keep_cards_registered"
 DATA_KEEP_CARDS = f"{DOMAIN}_keep_cards_registered"
@@ -316,9 +317,9 @@ class FileCacheFileView(HomeAssistantView):
             return web.json_response({"error": "Internal server error"}, status=500)
 
 
-def _resolve_cached_print_upload_paths(
+def _resolve_cached_print_upload_path(
     cache_root: Path, cache_path: object
-) -> tuple[Path, str] | None:
+) -> str | None:
     """Resolve a dashboard cache path without allowing it outside the shared cache."""
     if (
         not isinstance(cache_path, str)
@@ -347,8 +348,7 @@ def _resolve_cached_print_upload_paths(
     if not local_path.is_file() or local_path.suffix.lower() != ".3mf":
         return None
 
-    remote_path = "/" + PurePosixPath(*relative_path.parts[2:]).as_posix()
-    return local_path, remote_path
+    return local_path
 
 
 class EnsureCacheFileAPIView(HomeAssistantView):
@@ -366,17 +366,25 @@ class EnsureCacheFileAPIView(HomeAssistantView):
             data = await request.json()
             serial = data.get("serial")
             cache_path = data.get("cache_path")
+            remote_path = data.get("remote_path")
             expected_size = data.get("expected_size")
             LOGGER.info(
-                f"EnsureCacheFileAPIView called: serial={serial}, cache_path={cache_path}, expected_size={expected_size}"
+                f"EnsureCacheFileAPIView called: serial={serial}, cache_path={cache_path}, remote_path={remote_path}, expected_size={expected_size}"
             )
-            if not serial or not cache_path or expected_size is None:
+            if not serial or not cache_path or not expected_size or remote_path is None:
                 return web.json_response(
                     {
                         "error": "Missing required parameters: serial, cache_path, expected_size"
                     },
                     status=400,
                 )
+            if (
+                not isinstance(remote_path, str)
+                or not remote_path.startswith("/")
+                or ".." in PurePosixPath(remote_path).parts
+                or not remote_path.lower().endswith(".3mf")
+            ):
+                return web.json_response({"error": "Invalid remote path"}, status=400)
 
             # Find the coordinator for this serial
             coordinator = None
@@ -394,14 +402,11 @@ class EnsureCacheFileAPIView(HomeAssistantView):
 
             model = coordinator.get_model()
             base_cache_path = Path(coordinator.get_file_cache_directory()).parent
-            upload_paths = _resolve_cached_print_upload_paths(
-                base_cache_path, cache_path
-            )
-            if upload_paths is None:
+            local_path = _resolve_cached_print_upload_path(base_cache_path, cache_path)
+            if local_path is None:
                 return web.json_response(
                     {"error": "Invalid cached print path"}, status=400
                 )
-            local_path, remote_path = upload_paths
             LOGGER.debug(
                 f"EnsureCacheFileAPIView: local_path={local_path}, remote_path={remote_path}"
             )
@@ -582,6 +587,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Do this before anything slow or that can fail, so that dashboards opened while
     # Home Assistant is starting can already load the cards.
     await _async_update_card_registration(hass)
+    async_register_websocket_commands(hass)
 
     # Load the trusted/rejected payload processor lists before anything can raise
     # the approval repair issue for a discovered proxy.

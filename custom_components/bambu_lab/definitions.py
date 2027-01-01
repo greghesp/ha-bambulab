@@ -667,6 +667,16 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         ),
     ),
     BambuLabSensorEntityDescription(
+        key="video_download_percentage",
+        translation_key="video_download_percentage",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:percent",
+        value_fn=lambda self: (
+            self.coordinator.get_model().print_job.video_download_percentage
+        ),
+    ),
+    BambuLabSensorEntityDescription(
         key="speed_profile",
         translation_key="speed_profile",
         icon="mdi:speedometer",
@@ -816,12 +826,12 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
         icon="mdi:filmstrip",
         available_fn=lambda self: True,
         value_fn=lambda self: (
-            self.coordinator.get_model().print_job.last_timelapse_name
+            self.coordinator.get_model().print_job.model_cache.last_timelapse_name
         ),
         extra_attributes=lambda self: {
-            "path": self.coordinator.get_model().print_job.last_timelapse_path,
+            "path": self.coordinator.get_model().print_job.model_cache.last_timelapse_path,
             "url": self.coordinator.get_local_media_url(
-                self.coordinator.get_model().print_job.last_timelapse_path
+                self.coordinator.get_model().print_job.model_cache.last_timelapse_path
             ),
         },
     ),

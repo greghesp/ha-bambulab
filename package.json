@@ -1,6 +1,7 @@
 {
   "private": true,
   "scripts": {
-    "tests": "bash tests/run_tests.sh"
+    "tests": "bash tests/run_tests.sh",
+    "lint": "uv run --no-project --python 3.14 --with ruff==0.17.6 -- python scripts/lint_changed_lines.py"
   }
 }

@@ -1,20 +1,22 @@
-"""Run Ruff, but only report problems on lines changed since a base ref.
+"""Run Ruff on every file a PR adds or modifies.
 
-Most of the existing code predates Ruff, so a whole-repo check would fail on
-every PR and a whole-repo reformat would conflict with every open PR. Instead
-this checks just the lines a PR adds or modifies:
+The whole files, not just the changed lines: a PR is expected to leave the
+files it touches fully clean, so pre-existing findings in a touched file have
+to be fixed too. Files untouched by the PR are never checked, so a whole-repo
+check would still fail on older code and a reformat would still conflict with
+every open PR.
 
-- `ruff check` findings whose range touches a changed line
-- `ruff format` hunks that overlap a changed line
+- `ruff check` over each changed file
+- `ruff format` over each changed file
 
 Usage (from the repo root, with ruff on PATH):
 
     python scripts/lint_changed_lines.py [--fix] [BASE_REF]   # default: origin/main
 
 Locally this compares the working tree (including uncommitted edits) against
-the merge base with BASE_REF. `--fix` formats only the changed lines (via
-`ruff format --range`); lint findings are listed for fixing by hand, because
-`ruff check --fix` would also rewrite untouched lines elsewhere in the file.
+the merge base with BASE_REF. `--fix` formats the whole changed files; lint
+findings are listed for fixing by hand, because `ruff check --fix` rewrites
+files wholesale and can bury the real change in noise.
 
 `--fix` refuses to run on a Python older than Ruff's `target-version`: the
 formatter writes syntax for that target (e.g. `except A, B:` on 3.14), which an
@@ -96,10 +98,6 @@ def fix_blocked_reason(running, target):
     )
 
 
-def touches(lines, start, end):
-    return any(n in lines for n in range(start, end + 1))
-
-
 def lint_findings(ruff, changed):
     result = run(
         [*ruff, "check", "--output-format=json", "--force-exclude", *changed],
@@ -113,8 +111,7 @@ def lint_findings(ruff, changed):
         # `changed` uses git's forward-slash paths; on Windows relpath returns backslashes.
         path = os.path.relpath(d["filename"], REPO_ROOT).replace(os.sep, "/")
         start, end = d["location"]["row"], d["end_location"]["row"]
-        if touches(changed.get(path, ()), start, end):
-            findings.append((path, start, end, f"ruff {d['code']}", lint_message(d)))
+        findings.append((path, start, end, f"ruff {d['code']}", lint_message(d)))
     return findings
 
 
@@ -135,52 +132,29 @@ def diff_hunks(diff):
     ).strip("\n")
 
 
-def blocks(lines):
-    """Collapse a set of line numbers into contiguous (start, end) ranges."""
-    out = []
-    for n in sorted(lines):
-        if out and n == out[-1][1] + 1:
-            out[-1][1] = n
-        else:
-            out.append([n, n])
-    return out
-
-
 def format_findings(ruff, changed, fix):
-    # --range formats only the changed lines, so fixing a PR never reformats
-    # the untouched rest of a file (which would bury the real change in noise).
     findings = []
-    for path, lines in changed.items():
-        for start, end in blocks(lines):
-            mode = [] if fix else ["--diff"]
-            result = run(
-                [
-                    *ruff,
-                    "format",
-                    *mode,
-                    "--force-exclude",
-                    # The end position is exclusive (line:1), so end on the
-                    # line after the block to include all of its last line.
-                    f"--range={start}-{end + 1}",
+    for path in changed:
+        mode = [] if fix else ["--diff"]
+        result = run(
+            [*ruff, "format", *mode, "--force-exclude", path],
+            check=False,
+        )
+        if result.returncode not in (0, 1):
+            sys.exit(f"ruff format failed on {path}:\n{result.stderr}")
+        if not fix and result.returncode == 1:
+            findings.append(
+                (
                     path,
-                ],
-                check=False,
-            )
-            if result.returncode not in (0, 1):
-                sys.exit(f"ruff format failed on {path}:\n{result.stderr}")
-            if not fix and result.returncode == 1:
-                findings.append(
-                    (
-                        path,
-                        start,
-                        end,
-                        "ruff format",
-                        "Ruff would format these lines like this "
-                        "(- is yours, + is Ruff's):\n"
-                        f"{diff_hunks(result.stdout)}\n"
-                        "`python scripts/lint_changed_lines.py --fix` applies it.",
-                    )
+                    1,
+                    1,
+                    "ruff format",
+                    "Ruff would format this file like this "
+                    "(- is yours, + is Ruff's):\n"
+                    f"{diff_hunks(result.stdout)}\n"
+                    "`python scripts/lint_changed_lines.py --fix` applies it.",
                 )
+            )
     return findings
 
 
@@ -216,7 +190,7 @@ def write_step_summary(findings):
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if not summary:
         return
-    out = [f"## Ruff: {len(findings)} problem(s) on changed lines\n"]
+    out = [f"## Ruff: {len(findings)} problem(s)\n"]
     for path, start, end, title, message in findings:
         where = f"{path}:{start}" if start == end else f"{path}:{start}-{end}"
         first, _, rest = message.partition("\n")
@@ -245,7 +219,7 @@ def main():
 
     changed = changed_lines(base_ref)
     if not changed:
-        print(f"No changed Python lines since {base_ref}.")
+        print(f"No changed Python files since {base_ref}.")
         return 0
 
     # Format first so the lint pass sees the formatted lines. Formatting can
@@ -262,15 +236,15 @@ def main():
 
     if findings:
         print(
-            f"\n{len(findings)} problem(s) on changed lines in {len(changed)} file(s). "
-            "`python scripts/lint_changed_lines.py --fix` formats changed lines; "
+            f"\n{len(findings)} problem(s) in {len(changed)} file(s). "
+            "`python scripts/lint_changed_lines.py --fix` formats the files; "
             "fix the lint findings above by hand."
         )
         return 1
     if fix:
-        print(f"Formatted changed lines in {len(changed)} file(s) - review and commit.")
+        print(f"Formatted {len(changed)} file(s) - review and commit.")
         return 0
-    print(f"Ruff is clean on changed lines in {len(changed)} file(s).")
+    print(f"Ruff is clean on the {len(changed)} changed file(s).")
     return 0
 
 

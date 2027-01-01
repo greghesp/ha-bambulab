@@ -11,8 +11,9 @@ import asyncio
 import json
 import logging
 import threading
-from concurrent.futures import Future
+from concurrent.futures import Future, ThreadPoolExecutor
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -25,6 +26,25 @@ from custom_components.bambu_lab.payload_processors import (
     PROCESS_PAYLOAD_SERVICE,
     PayloadProcessor,
 )
+
+# Stands in for Home Assistant's executor: payloads delivered back into the client
+# run off the event loop there, and the tests must wait for that hop too.
+_executor = ThreadPoolExecutor(max_workers=4)
+
+
+def _run_in_thread(func, *args):
+    """Run func on a worker thread, returning a future that completes when it does.
+
+    Stands in for Home Assistant's executor hop: payloads delivered back into the
+    client run off the event loop there, so the tests must wait for that hop too.
+    """
+    loop = asyncio.get_event_loop()
+    return loop.run_in_executor(_executor, func, *args)
+
+
+def _create_background_task(target, name):
+    """Stands in for Home Assistant's: it takes a name, and only a coroutine."""
+    return asyncio.get_running_loop().create_task(target, name=name)
 
 
 class _ProcessorServices:
@@ -62,7 +82,15 @@ def _make_coordinator(services, client=None, domains=None, local_mqtt=True):
     loop_thread = threading.Thread(target=loop.run_forever, daemon=True)
     loop_thread.start()
     processor = object.__new__(PayloadProcessor)
-    processor.hass = SimpleNamespace(services=services, loop=loop, data={})
+    processor.hass = SimpleNamespace(
+        services=services,
+        loop=loop,
+        data={},
+        # Feeding a payload back into the client hops onto an executor thread, the
+        # way it does in Home Assistant; the tests wait for that hop in _drain_chains.
+        async_add_executor_job=_run_in_thread,
+        async_create_background_task=_create_background_task,
+    )
     processor._last_rewrite_error = None
     processor.local_mqtt = local_mqtt
     processor.domains = (
@@ -87,16 +115,22 @@ def _settle(outcome, coordinator, payload, to_printer):
 
 
 async def _drain_chains(coordinator):
-    """Wait for every chain task the proxy has scheduled to deliver its payload."""
-    pending = []
-    for task in coordinator._pending:
-        # Chains pushed from a worker thread are concurrent.futures futures.
-        pending.append(
-            task
-            if isinstance(task, asyncio.Future)
-            else asyncio.wrap_future(task, loop=asyncio.get_running_loop())
-        )
-    if pending:
+    """Wait for every chain task the proxy has scheduled to deliver its payload.
+
+    Delivery of a from-printer payload is itself a background task that hops onto an
+    executor thread, so draining is repeated until nothing new is pending: a chain can
+    schedule its delivery only once it has finished."""
+    for _ in range(2):
+        pending = []
+        for task in coordinator._pending:
+            # Chains pushed from a worker thread are concurrent.futures futures.
+            pending.append(
+                task
+                if isinstance(task, asyncio.Future)
+                else asyncio.wrap_future(task, loop=asyncio.get_running_loop())
+            )
+        if not pending:
+            return pending
         await asyncio.gather(*pending, return_exceptions=True)
     return pending
 
@@ -713,3 +747,24 @@ def test_a_trusted_domain_gets_no_repair_issue(monkeypatch):
     processor.discover()
 
     # No issue was created; discover() ran clean.
+
+
+def test_a_printer_message_from_off_the_loop_is_delivered_once_and_directly():
+    """paho calls the proxy from a thread with no event loop. Queuing a worker and then
+    calling a loop-only method raised there, so the client processed each message twice.
+    """
+    handled = []
+    processor = object.__new__(PayloadProcessor)
+    processor.hass = MagicMock()
+    processor.domains = []
+    processor.local_mqtt = True
+    processor._pending = set()
+    processor.client = SimpleNamespace(
+        _serial="TESTSERIAL", handle_received=handled.append
+    )
+
+    processor('{"print": {"layer": 1}}', False)
+
+    assert len(handled) == 1
+    processor.hass.async_add_executor_job.assert_not_called()
+    processor.hass.async_create_background_task.assert_not_called()

@@ -1,0 +1,155 @@
+"""Tests for ModelCache.download_model_to_cache."""
+
+import json
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock
+
+from pybambu.media_sources import RemoteMediaFile, Tcp6000MediaSource
+from pybambu.model_cache import ModelCache
+from pybambu.model_cache_file import CachedModelFile
+
+
+def make_model(name, size=100, path=None):
+    return RemoteMediaFile(
+        name=name,
+        path=path or f"/{name}",
+        size=size,
+        media_type="model",
+        source="tcp6000",
+        storage="emmc",
+    )
+
+
+class DownloadModelToCacheTest(unittest.TestCase):
+    def setUp(self):
+        self._temp_dir = tempfile.TemporaryDirectory()
+        self.cache_path = Path(self._temp_dir.name)
+        client = MagicMock()
+        client.cache_path = str(self.cache_path)
+        client._test_mode = False
+        client.model_download_enabled = True
+        client.callback = MagicMock()
+        print_job = MagicMock()
+        print_job._client = client
+        self.client = client
+        self.cache = ModelCache(print_job)
+        # Spec'd as a Tcp6000MediaSource so the metadata-only fetch's isinstance
+        # check dispatches to the SUB_FILE pass, like a real TCP6000 printer.
+        self.source = MagicMock(spec=Tcp6000MediaSource)
+        self.source.name = "tcp6000"
+        self.cache._remote_media_source = MagicMock(return_value=self.source)
+        self.cache._close_remote_media_source = MagicMock()
+        self.cache._list_remote_models = MagicMock(return_value=[])
+        self.cache._download_model_file_from_remote = MagicMock(return_value=None)
+
+    def tearDown(self):
+        self._temp_dir.cleanup()
+
+    def land(self, name="job.3mf", size=100):
+        """The file the mocked download leaves on disk, as the real one would."""
+        remote = make_model(name, size=size)
+        model_path = CachedModelFile.from_remote(
+            self.cache._print_cache_dir(), remote
+        ).model_path
+        model_path.parent.mkdir(parents=True, exist_ok=True)
+        model_path.write_bytes(b"x" * size)
+
+        def download(
+            source,
+            remote_file,
+            index,
+            total,
+            progress_callback=None,
+            entry=None,
+        ):
+            return str(
+                (
+                    entry
+                    or CachedModelFile.from_remote(
+                        self.cache._print_cache_dir(), remote_file
+                    )
+                ).model_path
+            )
+
+        self.cache._download_model_file_from_remote = MagicMock(side_effect=download)
+        return model_path
+
+    def test_fetches_the_named_file_and_updates_effective_time(self):
+        model_path = self.land()
+        self.cache._list_remote_models = MagicMock(
+            return_value=[make_model("other.3mf"), make_model("job.3mf")]
+        )
+
+        result = self.cache.download_model_to_cache("/job.3mf")
+
+        self.assertEqual(result, str(model_path))
+        manifest = json.loads(CachedModelFile(model_path).manifest_path.read_text())
+        self.assertAlmostEqual(manifest["effective_time"], time.time(), delta=2)
+        # The file's presence on disk is the whole "is it cached" story now.
+        self.assertTrue(model_path.is_file())
+        # A landed file updates the cache silently; nothing announces it.
+        self.client.callback.assert_not_called()
+
+    def test_removes_every_file_of_the_entry(self):
+        model_path = self.land()
+        self.cache._list_remote_models = MagicMock(return_value=[make_model("job.3mf")])
+        self.cache.download_model_to_cache("/job.3mf")
+        remote = make_model("job.3mf")
+        entry = CachedModelFile.from_remote(self.cache._print_cache_dir(), remote)
+
+        entry.record_remote(remote)
+        entry.remove()
+
+        self.assertFalse(model_path.exists())
+        self.assertFalse(entry.manifest_path.exists())
+
+    def test_passes_progress_callback_to_the_download(self):
+        self.land()
+        self.cache._list_remote_models = MagicMock(return_value=[make_model("job.3mf")])
+        progress_callback = MagicMock()
+
+        self.cache.download_model_to_cache("/job.3mf", progress_callback)
+
+        self.assertIs(
+            self.cache._download_model_file_from_remote.call_args.kwargs[
+                "progress_callback"
+            ],
+            progress_callback,
+        )
+
+    def test_an_unknown_path_fetches_nothing(self):
+        self.cache._list_remote_models = MagicMock(return_value=[make_model("job.3mf")])
+
+        self.assertIsNone(self.cache.download_model_to_cache("/other.3mf"))
+
+        self.cache._download_model_file_from_remote.assert_not_called()
+        self.client.callback.assert_not_called()
+
+    def test_a_refused_download_fetches_nothing_further(self):
+        self.cache._list_remote_models = MagicMock(return_value=[make_model("job.3mf")])
+
+        self.assertIsNone(self.cache.download_model_to_cache("/job.3mf"))
+
+        self.cache._download_model_file_from_remote.assert_called_once()
+
+    def test_nothing_is_fetched_when_the_cache_is_off(self):
+        self.land()
+        self.client.model_download_enabled = False
+
+        self.assertIsNone(self.cache.download_model_to_cache("/job.3mf"))
+
+        self.cache._download_model_file_from_remote.assert_not_called()
+
+    def test_nothing_is_fetched_without_a_media_source(self):
+        self.cache._remote_media_source = MagicMock(return_value=None)
+
+        self.assertIsNone(self.cache.download_model_to_cache("/job.3mf"))
+
+        self.cache._download_model_file_from_remote.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

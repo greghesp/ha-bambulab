@@ -517,8 +517,8 @@ def test_form_keeps_the_typed_code_after_an_error(monkeypatch):
         "host": NEW_IP,
         "access_code": "33333333",
         "local_mqtt": True,
-        "print_cache_count": "1",
-        "timelapse_cache_count": "1",
+        "enable_model_cache": True,
+        "enable_timelapse_cache": True,
         "usage_hours": "0",
         "advanced": {"disable_ssl_verify": False, "enable_firmware_update": False},
     }

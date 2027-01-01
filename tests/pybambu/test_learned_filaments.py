@@ -1,19 +1,15 @@
-import io
 import json
 import os
 import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import MagicMock
-from zipfile import ZipFile
 
 from pybambu.learned_filaments import (
     LearnedFilamentStore,
     get_learned_filament_store,
     parse_project_settings,
 )
-from pybambu.media_sources import Tcp6000MediaSource
-from pybambu.models import AMSTray, ExternalSpool, PrintJob, SlicerSettings
+from pybambu.models import AMSTray, ExternalSpool, SlicerSettings
 from pybambu.utils import get_filament_name
 
 
@@ -154,23 +150,15 @@ class TestLearnedFilamentStore(unittest.TestCase):
             get_learned_filament_store(None), get_learned_filament_store(None)
         )
 
-    def test_learn_from_3mf(self):
-        buf = io.BytesIO()
-        with ZipFile(buf, "w") as archive:
-            archive.writestr("Metadata/project_settings.config", _project_settings())
-        buf.seek(0)
+    def test_learn_from_project_settings_payload(self):
         store = LearnedFilamentStore(None)
-        with ZipFile(buf) as archive:
-            self.assertTrue(store.learn_from_3mf(archive))
+        self.assertTrue(store.learn_from_project_settings(_project_settings()))
         self.assertIn("P9816594", store.filaments)
 
-    def test_learn_from_3mf_without_settings(self):
-        buf = io.BytesIO()
-        with ZipFile(buf, "w") as archive:
-            archive.writestr("Metadata/slice_info.config", "<config/>")
-        buf.seek(0)
-        with ZipFile(buf) as archive:
-            self.assertFalse(LearnedFilamentStore(None).learn_from_3mf(archive))
+    def test_learn_from_invalid_payload(self):
+        self.assertFalse(
+            LearnedFilamentStore(None).learn_from_project_settings(b"not json")
+        )
 
 
 class _FakeCloud:
@@ -322,86 +310,6 @@ class TestLoadedTraysAreRenamed(unittest.TestCase):
         client.slicer_settings.learned.learn_from_project_settings(_project_settings())
 
         client.callback.assert_not_called()
-
-
-class TestLearnsFromActiveMetadataOverTcp6000(unittest.TestCase):
-    """P2S/X1/H2 keep the running job's Metadata on a RAM drive only TCP 6000 can read."""
-
-    def _download(self, remote_files):
-        def download(_source, remote_file, local_path, progress_callback=None):
-            if remote_file.path not in remote_files:
-                raise FileNotFoundError(remote_file.path)
-            Path(local_path).parent.mkdir(parents=True, exist_ok=True)
-            Path(local_path).write_bytes(remote_files[remote_file.path])
-            return len(remote_files[remote_file.path])
-
-        return download
-
-    def _run(self, remote_files):
-        client = MagicMock()
-        print_job = PrintJob(client)
-        print_job.gcode_file = "/data/Metadata/plate_1.gcode"
-        print_job.plate_idx = 1
-        print_job.ams_mapping = []
-        source = MagicMock()
-        source.name = Tcp6000MediaSource.name
-        with tempfile.TemporaryDirectory() as temp_dir:
-            client.cache_path = temp_dir
-            print_job._download_remote_file_atomic = MagicMock(
-                side_effect=self._download(remote_files)
-            )
-            result = print_job._try_active_metadata_from_printer([source])
-        return client, print_job, result
-
-    def test_project_settings_are_learned(self):
-        client, _, result = self._run(
-            {
-                "/data/Metadata/slice_info.config": b'<config><plate><metadata key="index" value="1" /></plate></config>',
-                "/data/Metadata/project_settings.config": _project_settings(),
-            }
-        )
-
-        self.assertTrue(result)
-        client.slicer_settings.learned.learn_from_project_settings.assert_called_once_with(
-            _project_settings()
-        )
-
-    def test_a_learning_failure_does_not_stop_the_metadata(self):
-        client = MagicMock()
-        client.slicer_settings.learned.learn_from_project_settings.side_effect = (
-            RuntimeError("boom")
-        )
-        remote_files = {
-            "/data/Metadata/slice_info.config": b'<config><plate><metadata key="index" value="1" />'
-            b'<metadata key="weight" value="12.5" /></plate></config>',
-            "/data/Metadata/project_settings.config": _project_settings(),
-        }
-        print_job = PrintJob(client)
-        print_job.gcode_file = "/data/Metadata/plate_1.gcode"
-        print_job.plate_idx = 1
-        print_job.ams_mapping = []
-        source = MagicMock()
-        source.name = Tcp6000MediaSource.name
-        with tempfile.TemporaryDirectory() as temp_dir:
-            client.cache_path = temp_dir
-            print_job._download_remote_file_atomic = MagicMock(
-                side_effect=self._download(remote_files)
-            )
-            self.assertTrue(print_job._try_active_metadata_from_printer([source]))
-
-        self.assertEqual(print_job.print_weight, 12.5)
-
-    def test_missing_project_settings_still_loads_the_metadata(self):
-        client, print_job, result = self._run(
-            {
-                "/data/Metadata/slice_info.config": b'<config><plate><metadata key="index" value="1" />'
-                b'<metadata key="weight" value="7.5" /></plate></config>',
-            }
-        )
-
-        self.assertTrue(result)
-        self.assertEqual(print_job.print_weight, 7.5)
-        client.slicer_settings.learned.learn_from_project_settings.assert_not_called()
 
 
 if __name__ == "__main__":

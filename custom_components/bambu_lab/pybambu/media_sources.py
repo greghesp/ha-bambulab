@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ftplib
 import hashlib
+import io
 import json
 import os
 import random
@@ -10,6 +11,7 @@ import socket
 import ssl
 import struct
 import time
+import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -19,13 +21,16 @@ from typing import Any
 from .const import LOGGER
 
 ProgressCallback = Callable[[int], None]
-TCP6000_PROBE_TTL_SECONDS = 300
 INTERNAL_STORAGES = {"internal", "emmc"}
 EXTERNAL_STORAGES = {"", "external", "udisk", "sdcard", "usb"}
 
 
 class RemoteMediaError(Exception):
     """Raised when a remote media source cannot complete an operation."""
+
+
+class _StreamAborted(Exception):
+    """Internal: the streaming reader stopped the transfer."""
 
 
 @dataclass(frozen=True)
@@ -71,49 +76,18 @@ def storage_cache_segment(storage: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", canonical_storage(storage))
 
 
-def source_priority(source: str) -> int:
-    if source == Tcp6000MediaSource.name:
-        return 2
-    if source == Ftps990MediaSource.name:
-        return 1
-    return 0
-
-
-def dedupe_remote_files(files: Iterable[RemoteMediaFile]) -> list[RemoteMediaFile]:
-    """Deduplicate path aliases while preserving distinct storage volumes."""
-    by_key: dict[tuple[str, str, int, str], RemoteMediaFile] = {}
-    for file in files:
-        normalized_path = file.path.replace("\\", "/").strip("/").lower()
-        key = (
-            canonical_storage(file.storage),
-            normalized_path or file.basename.lower(),
-            file.size,
-            file.media_type,
-        )
-        existing = by_key.get(key)
-        if existing is None:
-            by_key[key] = file
-            continue
-
-        file_priority = source_priority(file.source)
-        existing_priority = source_priority(existing.source)
-        if file_priority > existing_priority:
-            by_key[key] = file
-        elif file_priority == existing_priority and file.sort_time > existing.sort_time:
-            by_key[key] = file
-
-    return list(by_key.values())
-
-
 def sort_newest_first(files: Iterable[RemoteMediaFile]) -> list[RemoteMediaFile]:
     return sorted(
         files,
-        key=lambda file: (file.sort_time, source_priority(file.source), file.size),
+        key=lambda file: (file.sort_time, file.size),
         reverse=True,
     )
 
 
 class RemoteMediaSource:
+    # Whether the printer says it will serve files from its internal model folders.
+    allow_internal_model_download: bool = False
+
     name = "remote"
 
     def list_files(
@@ -223,6 +197,23 @@ class Ftps990MediaSource(RemoteMediaSource):
             self._ftp = self._client.ftp_connection()
         return self._ftp
 
+    def _drop_connection(self) -> None:
+        """Abandon the cached FTPS connection and let the next _connection()
+        reconnect.
+
+        A RETR stopped early - a streamed transfer the reader cut short -
+        leaves the control channel out of step: ftplib never drains the rest
+        of the data connection, so the printer's transfer-complete reply is
+        missed and the next command on that connection fails. A fresh
+        connection per streamed file is the safe reset."""
+        ftp = self._ftp
+        self._ftp = None
+        if ftp is not None:
+            try:
+                ftp.close()
+            except Exception:
+                pass
+
     def list_files(
         self,
         media_type: str,
@@ -258,8 +249,14 @@ class Ftps990MediaSource(RemoteMediaSource):
                         else None
                     ),
                 )
-            except Exception as e:
-                LOGGER.debug(f"FTPS list failed for {path}: {type(e)} Args: {e}")
+            except ftplib.error_perm as e:
+                # The printer answered that it can't list this folder.
+                LOGGER.debug(f"FTPS list refused for {path}: {e}")
+            except Exception:
+                # No answer is not an empty folder: the caller must not take the
+                # missing files as deleted. The connection can't be trusted either.
+                self._drop_connection()
+                raise
         return files
 
     def download_file(
@@ -267,8 +264,38 @@ class Ftps990MediaSource(RemoteMediaSource):
         remote_file: RemoteMediaFile,
         local_path: str | Path,
         progress_callback: ProgressCallback | None = None,
+        streaming_reader=None,
     ) -> int:
+        """Download a remote file over FTPS.
+
+        With a ``streaming_reader`` (a StreamingZipReader) the transfer is
+        fed through the reader instead of written to disk: the reader keeps
+        the entries it is told to and stops the transfer as soon as it says
+        so - which is how the metadata pass stops at the archive's gcode
+        without moving the rest of it. No size check applies to a streamed
+        transfer: the reader only saw a prefix of the archive.
+        """
         ftp = self._connection()
+        if streaming_reader is not None:
+            total_downloaded = 0
+
+            def read_with_stream(data: bytes) -> None:
+                nonlocal total_downloaded, streaming_reader
+                total_downloaded += len(data)
+                if not streaming_reader.feed(data):
+                    # The reader stopped: abort the FTP transfer.
+                    raise _StreamAborted()
+
+            try:
+                ftp.retrbinary(f"RETR {remote_file.path}", read_with_stream)
+            except _StreamAborted:
+                pass
+            finally:
+                # An aborted or failed transfer leaves the connection unusable.
+                self._drop_connection()
+            streaming_reader.feed(None)
+            return total_downloaded
+
         expected_size = int(remote_file.size or ftp.size(remote_file.path))
         target = Path(local_path)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -312,6 +339,10 @@ MTYPE_CTRL_SETUP = 12291
 MTYPE_CTRL_JSON = 12289
 RESULT_CONTINUE = 1
 RESULT_OK = 0
+# The printer's SUB_FILE answer for a member its 3mf archive does not hold:
+# result=14 with 'size': 0. Not an error to escalate - the member is simply
+# absent - but a batch request naming such a member fails as a whole.
+RESULT_MEMBER_NOT_FOUND = 14
 
 
 def _build_frame_header(payload_len: int, magic: int, seq: int) -> bytes:
@@ -436,6 +467,7 @@ def _parse_tcp6000_modified(item: dict[str, Any]) -> datetime | None:
 
 class Tcp6000MediaSource(RemoteMediaSource):
     name = "tcp6000"
+    _logged_internal_model_download = False
 
     def __init__(
         self, client, connect_timeout: float = 5.0, command_timeout: float = 20.0
@@ -446,13 +478,12 @@ class Tcp6000MediaSource(RemoteMediaSource):
         self._ssl: ssl.SSLSocket | None = None
         self._frame_seq = random.randint(1, 0x7FFFFFFF)
         self._cmd_seq = 1
-        client_storages = getattr(client, "tcp6000_media_storages", None)
-        if client_storages:
-            self._ability_storages = list(client_storages)
-        elif getattr(client, "tcp6000_media_supported", None) is True:
-            self._ability_storages = []
-        else:
-            self._ability_storages: list[str] | None = None
+        # Bumped whenever a request is sent on a session whose pending replies
+        # were never read (a timed-out read, a session left open by a previous
+        # operation). Replies of the earlier generations are stale; skipping
+        # them is expected, so they are not logged.
+        self._session_gen = 0
+        self._ability_storages: list[str] | None = None
 
     def _next_frame_seq(self) -> int:
         seq = self._frame_seq
@@ -503,9 +534,8 @@ class Tcp6000MediaSource(RemoteMediaSource):
     def _send_frame(self, magic: int, payload: bytes) -> None:
         if self._ssl is None:
             raise RemoteMediaError("TCP 6000 session is not connected")
-        self._ssl.sendall(
-            _build_frame_header(len(payload), magic, self._next_frame_seq())
-        )
+        header = _build_frame_header(len(payload), magic, self._next_frame_seq())
+        self._ssl.sendall(header)
         if payload:
             self._ssl.sendall(payload)
 
@@ -557,6 +587,9 @@ class Tcp6000MediaSource(RemoteMediaSource):
 
     def _send_ctrl_request(self, cmdtype: int, req: dict[str, Any]) -> int:
         self._connect()
+        # A reply of a previous request that timed out is still to come; the
+        # generation marks it stale so the read below skips it quietly.
+        self._session_gen += 1
         sequence = self._next_cmd_seq()
         self._send_frame(
             MAGIC_CTRL,
@@ -573,16 +606,19 @@ class Tcp6000MediaSource(RemoteMediaSource):
         deadline = time.monotonic() + (
             timeout if timeout is not None else self._command_timeout
         )
+        generation = self._session_gen
         while time.monotonic() < deadline:
             remaining = max(0.1, deadline - time.monotonic())
             _magic, _seq, payload = self._read_frame(timeout=remaining)
             reply, binary = _split_json_and_binary(payload)
             if not reply:
                 continue
-            if int(reply.get("sequence", -1)) != sequence:
-                LOGGER.debug(
-                    f"Skipping stale TCP 6000 frame for sequence {reply.get('sequence')}"
-                )
+            if (
+                int(reply.get("sequence", -1)) != sequence
+                or generation != self._session_gen
+            ):
+                # A reply of a timed-out or superseded request: expected noise,
+                # not logged, because the session was torn down on purpose.
                 continue
             if int(reply.get("cmdtype", cmdtype)) != cmdtype:
                 LOGGER.debug(
@@ -593,17 +629,6 @@ class Tcp6000MediaSource(RemoteMediaSource):
         raise RemoteMediaError(
             f"TCP 6000 timed out waiting for cmdtype={cmdtype} sequence={sequence}"
         )
-
-    def probe(self) -> list[str]:
-        self._connect()
-        try:
-            self._ability_storages = self.media_ability()
-        except Exception as e:
-            LOGGER.debug(
-                f"TCP 6000 media ability failed after setup, using storage fallbacks: {e}"
-            )
-            self._ability_storages = []
-        return self._ability_storages
 
     def media_ability(self) -> list[str]:
         sequence = self._send_ctrl_request(
@@ -617,6 +642,18 @@ class Tcp6000MediaSource(RemoteMediaSource):
             )
 
         reply_body = reply.get("reply")
+        # The flag is left out altogether when the printer will refuse, and it can
+        # change while the printer is running, so it is read from every session.
+        self.allow_internal_model_download = (
+            isinstance(reply_body, dict)
+            and reply_body.get("allow_internal_model_download") is True
+        )
+        if not Tcp6000MediaSource._logged_internal_model_download:
+            Tcp6000MediaSource._logged_internal_model_download = True
+            LOGGER.debug(
+                "Internal model download is %s",
+                "enabled" if self.allow_internal_model_download else "disabled",
+            )
         storages: list[str] = []
         if isinstance(reply_body, list):
             storages = [str(item) for item in reply_body]
@@ -635,7 +672,7 @@ class Tcp6000MediaSource(RemoteMediaSource):
                         break
 
         self._ability_storages = ordered_unique(storages)
-        LOGGER.debug(f"TCP 6000 media ability storages: {self._ability_storages}")
+        # LOGGER.debug(f"TCP 6000 media ability storages: {self._ability_storages}")
         return self._ability_storages
 
     def _storage_candidates(self, media_type: str) -> list[str]:
@@ -680,6 +717,16 @@ class Tcp6000MediaSource(RemoteMediaSource):
         search_paths: list[str] | None = None,
     ) -> list[RemoteMediaFile]:
         files: list[RemoteMediaFile] = []
+        # Some firmwares ignore the storage parameter and return the same listing
+        # for every name (see scripts/tcp6000_list_files.py); dedup by path so a
+        # file listed under several storage aliases is only returned once.
+        seen_paths: set[str] = set()
+        # The printer's own sample models (/userdata/model/bbl/) are never worth
+        # caching, and are filtered out here so listings count only real models.
+        built_in_prefix = "/userdata/model/bbl/"
+        # Per-storage failures are probe noise: most storage names don't exist on
+        # most printers. Only log them when every attempt fails.
+        failures: list[str] = []
         for storage in self._storage_candidates(media_type):
             req: dict[str, Any] = {
                 "type": media_type,
@@ -694,9 +741,7 @@ class Tcp6000MediaSource(RemoteMediaSource):
                 reply, _binary = self._read_matching_reply(1, sequence, timeout=15.0)
                 result = int(reply.get("result", -1))
                 if result != RESULT_OK:
-                    LOGGER.debug(
-                        f"TCP 6000 LIST_INFO failed for {media_type}/{storage}: result={result}"
-                    )
+                    failures.append(f"{media_type}/{storage}: result={result}")
                     continue
                 raw_files = (reply.get("reply") or {}).get("file_lists", [])
                 if not isinstance(raw_files, list):
@@ -718,11 +763,19 @@ class Tcp6000MediaSource(RemoteMediaSource):
                     extension = os.path.splitext(basename)[1].lower()
                     if extension not in extensions:
                         continue
+                    path = path or basename
+                    if path in seen_paths:
+                        continue
+                    if media_type == "model" and path.replace(
+                        "\\", "/"
+                    ).lower().startswith(built_in_prefix):
+                        continue
+                    seen_paths.add(path)
                     item_storage = str(item.get("storage") or "")
                     files.append(
                         RemoteMediaFile(
                             name=basename,
-                            path=path or basename,
+                            path=path,
                             size=int(item.get("size") or 0),
                             media_type=media_type,
                             source=self.name,
@@ -731,11 +784,36 @@ class Tcp6000MediaSource(RemoteMediaSource):
                         )
                     )
             except Exception as e:
-                LOGGER.debug(
-                    f"TCP 6000 list failed for {media_type}/{storage}: {type(e)} Args: {e}"
-                )
+                failures.append(f"{media_type}/{storage}: {type(e).__name__}: {e}")
 
-        return dedupe_remote_files(files)
+        if failures and not files:
+            LOGGER.debug(
+                f"TCP 6000 list found nothing for {media_type}; every storage "
+                f"attempt failed: {'; '.join(failures)}"
+            )
+
+        return files
+
+    @staticmethod
+    def read_zip_entries(data: bytes) -> tuple[dict[str, bytes], dict[str, str]]:
+        """The entries of a SUB_FILE zip reply, by lower-cased entry name.
+
+        The reply is a zip archive holding the requested members. Returns the entry
+        contents and, separately, the archive's full name-to-name mapping so a
+        caller can see which requested entries the archive actually provided."""
+        entries: dict[str, bytes] = {}
+        names: dict[str, str] = {}
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                names = {name.lower(): name for name in archive.namelist()}
+                for entry_name in names.values():
+                    with archive.open(entry_name) as member:
+                        entries[entry_name.lower()] = member.read()
+        except zipfile.BadZipFile as e:
+            raise RemoteMediaError(
+                "SUB_FILE reply was not a readable zip archive"
+            ) from e
+        return entries, names
 
     @staticmethod
     def _download_request(remote_file: RemoteMediaFile) -> dict[str, Any]:
@@ -813,10 +891,136 @@ class Tcp6000MediaSource(RemoteMediaSource):
             )
         return bytes_written
 
-    def close(self) -> None:
+    def fetch_metadata_entries(
+        self,
+        remote_file: RemoteMediaFile,
+        entry_patterns: list[str],
+        known_members: frozenset[str] = frozenset(),
+        optional_members: frozenset[str] = frozenset(),
+    ) -> tuple[dict[str, bytes], int]:
+        """Entries from inside the printer's 3mf, without downloading the file.
+
+        SUB_FILE (cmdtype 2) takes the members as '<3mf path>#<member>' paths and
+        zips them into one reply, the way Bambu Studio's file list reads a model's
+        details. Members whose presence in the archive is uncertain are requested
+        one per call, never in a batch: the X1C answers result=14 - 'size': 0 -
+        for the whole request when even one named member is not in the archive,
+        so a batch fails entirely over a member that is simply absent. Asked one
+        at a time, a missing member costs nothing: the refusal is eaten silently
+        and the caller keeps the entries that were served. Patterns listed in
+        known_members - the ones the caller can prove are in the archive, from
+        what the discovery members named - go as one batch, since members that
+        all exist cost one request instead of many. Patterns listed in
+        optional_members are known members some archives simply do not carry:
+        their result=14 absence is not logged. Every storage the printer says it has is tried in turn -
+        a 3mf on internal storage is not served as external, and vice versa.
+        Returns the archive's entries keyed by lower-cased entry name, empty when
+        the archive holds none of the requested members, along with how many
+        SUB_FILE requests were needed. Raises RemoteMediaError when no storage
+        served any member."""
+        merged: dict[str, bytes] = {}
+        requests = 0
+        optional = {m.lower() for m in optional_members}
+        batch = [p for p in entry_patterns if p.lower() in known_members]
+        if batch:
+            requests += 1
+            merged.update(self._fetch_metadata_paths(remote_file, batch))
+            if not merged:
+                # The batch was refused whole: at least one named member is not
+                # in the archive. Probe its members one at a time so the rest
+                # still land - one absence costs requests, not the batch.
+                for pattern in batch:
+                    requests += 1
+                    entries = self._fetch_metadata_paths(remote_file, [pattern])
+                    if entries:
+                        merged.update(entries)
+        for pattern in entry_patterns:
+            if pattern.lower() in known_members:
+                continue
+            if pattern.lower() in merged:
+                # An earlier request already served this member; asking again
+                # would only duplicate the wire traffic.
+                continue
+            requests += 1
+            entries = self._fetch_metadata_paths(
+                remote_file,
+                [pattern],
+                log_missing=pattern.lower() not in optional,
+            )
+            if entries:
+                merged.update(entries)
+        if not merged:
+            raise RemoteMediaError(
+                f"TCP 6000 SUB_FILE found none of {len(entry_patterns)} members "
+                f"of {remote_file.path} on any storage"
+            )
+        return merged, requests
+
+    def _fetch_metadata_paths(
+        self,
+        remote_file: RemoteMediaFile,
+        patterns: list[str],
+        log_missing: bool = True,
+    ) -> dict[str, bytes]:
+        """The named members of one 3mf, over every storage. Returns their
+        entries keyed by lower-cased entry name, empty when no storage serves
+        them. The caller passes only members known to be in the archive as one
+        batch, and single uncertain members on their own: a result=14 refusal
+        names a member the archive does not hold and is eaten."""
+        paths = [f"{remote_file.path}#{pattern}" for pattern in patterns]
+        for storage in self._storage_candidates(remote_file.media_type):
+            req: dict[str, Any] = {
+                "paths": paths,
+                "zip": True,
+                "api_version": 2,
+            }
+            if storage:
+                req["storage"] = storage
+            try:
+                sequence = self._send_ctrl_request(2, req)
+                # SUB_FILE can span multiple frames like download_file; accumulate
+                # until the final RESULT_OK frame.
+                data = bytearray()
+                while True:
+                    reply, chunk = self._read_matching_reply(2, sequence, timeout=30.0)
+                    data.extend(chunk)
+                    result = int(reply.get("result", -1))
+                    if result == RESULT_CONTINUE:
+                        continue
+                    if result != RESULT_OK:
+                        if result == RESULT_MEMBER_NOT_FOUND:
+                            # The archive does not hold at least one of these
+                            # members. Normal for a sidecar like
+                            # filament_sequence.json: eaten silently.
+                            if log_missing:
+                                LOGGER.debug(
+                                    f"TCP 6000 SUB_FILE member not found for "
+                                    f"{remote_file.path}: {', '.join(patterns)}"
+                                )
+                            return {}
+                        raise RemoteMediaError(
+                            f"SUB_FILE result={result} reply={reply.get('reply')}"
+                        )
+                    if not data:
+                        raise RemoteMediaError("SUB_FILE reply was empty")
+                    break
+                entries, _names = self.read_zip_entries(bytes(data))
+            except (RemoteMediaError, OSError) as e:
+                LOGGER.debug(
+                    f"TCP 6000 SUB_FILE failed for {remote_file.path} "
+                    f"on storage {storage!r}: {type(e).__name__}: {e}"
+                )
+                continue
+            return entries
+        return {}
+
+    def _close_session(self) -> None:
         if self._ssl is not None:
             try:
                 self._ssl.close()
             except Exception:
                 pass
             self._ssl = None
+
+    def close(self) -> None:
+        self._close_session()

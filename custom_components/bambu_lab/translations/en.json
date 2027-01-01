@@ -109,9 +109,8 @@
           "skip_local_mqtt": "Skip local mqtt connection test (not recommended):",
           "host": "Local Printer IP Address:",
           "access_code": "Access Code:",
-          "print_cache_count": "Number of models to cache to home assistant (-1 for unlimited, 0 for none):",
-          "print_cache_max_mb": "Maximum total size of cached models in MB (0 for no size limit):",
-          "timelapse_cache_count": "Number of timelapse videos to cache to home assistant (-1 for unlimited):",
+          "enable_model_cache": "Cache model metadata for print history and reprinting (when printer allows):",
+          "enable_timelapse_cache": "Cache timelapse thumbnails:",
           "usage_hours": "Current usage hours (optional):"
         },
         "sections": {
@@ -133,9 +132,8 @@
           "serial": "Serial Number:",
           "host": "Local Printer IP Address:",
           "access_code": "Access Code:",
-          "print_cache_count": "Number of models to cache to home assistant (-1 for unlimited, 0 for none):",
-          "print_cache_max_mb": "Maximum total size of cached models in MB (0 for no size limit):",
-          "timelapse_cache_count": "Number of timelapse videos to cache to home assistant (-1 for unlimited):",
+          "enable_model_cache": "Cache model metadata for print history and reprinting (when printer allows):",
+          "enable_timelapse_cache": "Cache timelapse thumbnails:",
           "usage_hours": "Current usage hours (optional):"
         },
         "sections": {
@@ -261,9 +259,8 @@
           "access_code": "Access Code:",
           "local_mqtt": "Connect directly to printer mqtt:",
           "skip_local_mqtt": "Skip local mqtt connection test (not recommended):",
-          "print_cache_count": "Number of models to cache to home assistant (-1 for unlimited, 0 for none):",
-          "print_cache_max_mb": "Maximum total size of cached models in MB (0 for no size limit):",
-          "timelapse_cache_count": "Number of timelapse videos to cache to home assistant (-1 for unlimited):",
+          "enable_model_cache": "Cache model metadata for print history and reprinting (when printer allows):",
+          "enable_timelapse_cache": "Cache timelapse thumbnails:",
           "usage_hours": "Current usage hours (optional):"
         },
         "sections": {
@@ -284,9 +281,8 @@
         "data": {
           "host": "Local Printer IP Address:",
           "access_code": "Access Code:",
-          "print_cache_count": "Number of models to cache to home assistant (-1 for unlimited, 0 for none):",
-          "print_cache_max_mb": "Maximum total size of cached models in MB (0 for no size limit):",
-          "timelapse_cache_count": "Number of timelapse videos to cache to home assistant (-1 for unlimited):",
+          "enable_model_cache": "Cache model metadata for print history and reprinting (when printer allows):",
+          "enable_timelapse_cache": "Cache timelapse thumbnails:",
           "usage_hours": "Current usage hours (optional):"
         },
         "sections": {
@@ -781,6 +777,9 @@
       },
       "model_download_percentage": {
         "name": "Model download"
+      },
+      "video_download_percentage": {
+        "name": "Timelapse download"
       },
       "speed_profile": {
         "name": "Speed profile",

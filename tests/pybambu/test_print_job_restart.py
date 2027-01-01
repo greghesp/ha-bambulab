@@ -8,6 +8,7 @@ of the last observed ams_mapping kept in the integration's file cache for older 
 
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from datetime import datetime
@@ -59,6 +60,16 @@ class _PrintJobTestCase(unittest.TestCase):
         self._cache = tempfile.TemporaryDirectory()
         self.addCleanup(self._cache.cleanup)
         self.client = self._make_client()
+        self._jobs = []
+
+    def tearDown(self):
+        # The restart record is kept by a background thread; let it finish before
+        # the temporary cache directory goes away.
+        for job in self._jobs:
+            self.assertTrue(job._wait_for_record_thread())
+        # A record left by one test's job must not leak into the next test's
+        # restart: both jobs share this test case's cache directory.
+        shutil.rmtree(os.path.join(self._cache.name, "prints"), ignore_errors=True)
 
     def _make_client(self):
         client = MagicMock()
@@ -73,6 +84,7 @@ class _PrintJobTestCase(unittest.TestCase):
         job = PrintJob(client or self.client)
         job._update_task_data = MagicMock()
         job._download_timelapse = MagicMock()
+        self._jobs.append(job)
         return job
 
 
@@ -112,6 +124,8 @@ class PersistedAmsMappingTest(_PrintJobTestCase):
         job.print_update({"ams_mapping": list(ams_mapping)})
         job.print_update(_running_status(gcode_state="PREPARE", **status))
         job.print_update(_running_status(**status))
+        # The record is kept by a background thread; make sure it is on disk.
+        self.assertTrue(job._wait_for_record_thread())
 
     def _restart(self):
         """A fresh client and PrintJob sharing the same file cache, as after an HA restart."""
@@ -122,6 +136,7 @@ class PersistedAmsMappingTest(_PrintJobTestCase):
 
         job = self._restart()
         job.print_update(_running_status())
+        self.assertTrue(job._wait_for_record_thread())
 
         self.assertEqual(job.ams_mapping, [4, 2])
         job._parse_and_apply_model_metadata(SLICE_INFO)
@@ -136,7 +151,9 @@ class PersistedAmsMappingTest(_PrintJobTestCase):
 
         job = self._restart()
         job.print_update(_running_status())
+        self.assertTrue(job._wait_for_record_thread())
 
+        self.assertEqual(job.ams_mapping, [4, 2])
         self.assertEqual(job.start_time, first.start_time)
 
     def test_mapping_from_another_print_is_not_restored(self):
@@ -201,6 +218,7 @@ class PersistedAmsMappingTest(_PrintJobTestCase):
         first.print_update({"gcode_state": "FINISH"})
         first.print_update(_running_status(gcode_state="PREPARE"))
         first.print_update(_running_status())
+        self.assertTrue(first._wait_for_record_thread())
 
         self.assertFalse(os.path.exists(self._record_path()))
         job = self._restart()
@@ -210,7 +228,9 @@ class PersistedAmsMappingTest(_PrintJobTestCase):
     def test_record_left_from_a_print_that_ended_while_ha_was_down_is_deleted(self):
         self._start_print(self._new_print_job())
 
-        self._restart().print_update({"gcode_state": "IDLE"})
+        restarted = self._restart()
+        restarted.print_update({"gcode_state": "IDLE"})
+        self.assertTrue(restarted._wait_for_record_thread())
 
         self.assertFalse(os.path.exists(self._record_path()))
 
@@ -232,6 +252,7 @@ class PersistedAmsMappingTest(_PrintJobTestCase):
         job.print_update(_running_status(subtask_name=""))
         self.assertEqual(job.ams_mapping, [])
         job.print_update({"subtask_name": "Benchy"})
+        self.assertTrue(job._wait_for_record_thread())
 
         self.assertEqual(job.ams_mapping, [4, 2])
 
@@ -239,6 +260,7 @@ class PersistedAmsMappingTest(_PrintJobTestCase):
         job = self._new_print_job()
         self._start_print(job, task_id="0")
         job.print_update({"task_id": "12345"})
+        self.assertTrue(job._wait_for_record_thread())
 
         with open(self._record_path()) as f:
             record = json.load(f)
@@ -287,7 +309,9 @@ class PersistedAmsMappingTest(_PrintJobTestCase):
         self.assertEqual(job.ams_mapping, [])
 
     def test_record_contents(self):
-        self._start_print(self._new_print_job())
+        job = self._new_print_job()
+        self._start_print(job)
+        self.assertTrue(job._wait_for_record_thread())
 
         with open(
             os.path.join(self._cache.name, "prints", "active_print_job.json")

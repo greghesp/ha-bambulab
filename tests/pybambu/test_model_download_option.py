@@ -1,10 +1,4 @@
-"""Issue #2443: a print cache count of 0 stops downloading each print's model.
-
-Users who only want status entities (on eMMC-based hosts like the Home
-Assistant Green) asked for a way to stop the integration writing the 3mf and
-the G-code extracted from it to disk on every print. Setting "Number of models
-to cache" to 0 skips the printer download; cloud task data is still used.
-"""
+"""Cache switches control automatic model and timelapse downloads."""
 
 import tempfile
 import unittest
@@ -28,21 +22,36 @@ def _client(**config):
 class ModelDownloadFlagTest(unittest.TestCase):
     def test_on_by_default(self):
         self.assertTrue(_client().model_download_enabled)
+        self.assertTrue(_client().timelapse_download_enabled)
 
-    def test_on_for_any_nonzero_cache_count(self):
-        for count in (-1, 1, 100):
-            with self.subTest(count=count):
-                self.assertTrue(_client(print_cache_count=count).model_download_enabled)
+    def test_model_cache_can_be_disabled(self):
+        client = _client(enable_model_cache=False)
 
-    def test_cache_count_zero_turns_it_off(self):
-        client = _client(print_cache_count=0)
         self.assertFalse(client.model_download_enabled)
-        self.assertEqual(0, client._print_cache_count)
-        # Browsing the printer's files on request is unaffected.
         self.assertTrue(client.ftp_enabled)
 
-    def test_cache_count_zero_from_the_options_string(self):
-        self.assertFalse(_client(print_cache_count="0").model_download_enabled)
+    def test_timelapse_cache_can_be_disabled(self):
+        client = _client(enable_timelapse_cache=False)
+
+        self.assertFalse(client.timelapse_download_enabled)
+        self.assertTrue(client.ftp_enabled)
+
+    def test_legacy_zero_counts_disable_the_caches(self):
+        client = _client(print_cache_count=0, timelapse_cache_count="0")
+
+        self.assertFalse(client.model_download_enabled)
+        self.assertFalse(client.timelapse_download_enabled)
+
+    def test_new_switches_override_legacy_counts(self):
+        client = _client(
+            enable_model_cache=True,
+            print_cache_count=0,
+            enable_timelapse_cache=False,
+            timelapse_cache_count=10,
+        )
+
+        self.assertTrue(client.model_download_enabled)
+        self.assertFalse(client.timelapse_download_enabled)
 
     def test_never_on_without_a_host(self):
         client = _client(host="")
@@ -64,7 +73,9 @@ class PrintStartDownloadTest(unittest.TestCase):
         client._device.supports_feature.return_value = False
         job = PrintJob(client)
         job._download_task_data_from_cloud = MagicMock()
-        job._download_task_data_from_printer = MagicMock()
+        job.model_cache._find_cached_model = MagicMock(return_value=None)
+        job.model_cache.refresh_print_cache_async = MagicMock()
+        job.model_cache._apply_model_from_cache = MagicMock(return_value=False)
         job._download_timelapse = MagicMock()
         job._restore_active_print_record = MagicMock()
         return job
@@ -79,17 +90,28 @@ class PrintStartDownloadTest(unittest.TestCase):
 
         self._start_print(job)
 
-        job._download_task_data_from_printer.assert_called()
+        job.model_cache.refresh_print_cache_async.assert_called()
 
     def test_model_is_not_downloaded_when_turned_off(self):
         job = self._job(model_download_enabled=False)
 
         self._start_print(job)
 
-        job._download_task_data_from_printer.assert_not_called()
+        # The refresh is still requested, but refresh_print_cache() itself returns
+        # without touching the printer when downloads are turned off.
         # Cloud task data (cover image, weight) is still fetched, and at print
         # start rather than waiting for a download that will never happen.
         job._download_task_data_from_cloud.assert_called()
+
+    def test_refresh_print_cache_returns_without_downloading_when_turned_off(self):
+        """The internal gate: with downloads off the refresh must not reach the
+        printer, even when a task-name update requested it."""
+        job = self._job(model_download_enabled=False)
+        job.model_cache._remote_media_source = MagicMock(return_value=None)
+
+        self.assertFalse(job.model_cache.refresh_print_cache())
+
+        job.model_cache._remote_media_source.assert_not_called()
 
     def test_cloud_task_is_still_not_trusted_for_local_prints(self):
         """The newest cloud task can be an older job, so turning the download off

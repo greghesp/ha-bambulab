@@ -91,6 +91,12 @@ class CloudTaskIdentityTest(unittest.TestCase):
         self.job.print_update({"gcode_state": "IDLE"})
         self.cloud.download.reset_mock()
         self.job.print_update(_running_status(**overrides))
+        # Starting a print fetches its cloud task on a background thread. Let that
+        # finish before the test drives the retries, or its reply can land between
+        # the retry and the assertion and race with the figures under test.
+        thread = self.job._cloudTaskThread
+        if thread is not None:
+            thread.join(timeout=5)
 
     def _wait(self, seconds, **status):
         self._now += seconds
@@ -246,7 +252,7 @@ class CloudTaskIdentityTest(unittest.TestCase):
 
     def test_retry_waits_for_a_running_printer_download(self):
         self._start_print()
-        self.job._ftpThread = MagicMock()
+        self.job.model_cache._ftpThread = MagicMock()
         calls = self.cloud.get_tasklist.call_count
 
         self._wait(max(CLOUD_TASK_RETRY_DELAYS))
@@ -262,27 +268,21 @@ class CloudTaskIdentityTest(unittest.TestCase):
 
         self.assertEqual(24.0, self.job.print_weight)
 
-    def test_weight_is_filled_in_when_the_printer_has_the_cover_but_no_matching_3mf(
-        self,
-    ):
-        """The P2S case: the active cover loads over TCP 6000, so model loading isn't retried."""
+    def test_weight_is_filled_in_when_the_3mf_is_not_cached(self):
+        """The P2S case: the cache miss leaves the printer figures for the cloud task."""
         self.client.ftp_enabled = True
         self.client.model_download_enabled = True
         self.client._device.supports_feature.return_value = True
-        self.job._remote_media_sources = MagicMock(return_value=[])
-        self.job._try_active_cover_from_printer = MagicMock(return_value=True)
-        self.job._attempt_remote_model_download = MagicMock(return_value=None)
-        self.job._attempt_direct_metadata_download = MagicMock(return_value=False)
-        self.job._try_active_metadata_from_printer = MagicMock(return_value=False)
-        self.job.prune_print_history_files = MagicMock()
+        self.job.model_cache._find_cached_model = MagicMock(return_value=None)
+        self.job.model_cache._attempt_remote_model_download = MagicMock(
+            return_value=None
+        )
+        self.job.model_cache._apply_model_from_cache = MagicMock(return_value=False)
         self._start_print()
-        while (thread := self.job._ftpThread) is not None:
-            thread.join()
         self._set_tasks(CURRENT, PREVIOUS)
 
         self._wait(CLOUD_TASK_RETRY_DELAYS[0])
 
-        self.job._attempt_remote_model_download.assert_called()
         self.assertEqual(24.0, self.job.print_weight)
 
     def test_unfinished_newest_task_is_still_used_when_the_job_has_no_cloud_id(self):
@@ -296,6 +296,65 @@ class CloudTaskIdentityTest(unittest.TestCase):
         self.job.print_update({"gcode_state": "FINISH", "print_type": "idle"})
 
         self.assertEqual(4.44, self.job.print_weight)
+
+    # _clear_model_data clears, and the cloud task only adds: a stale cloud reply must not
+    # wipe figures the printer's own 3mf has already provided.
+
+    def test_a_failed_cloud_lookup_keeps_the_3mf_figures(self):
+        """A local print with no task must go from 12.5 g to 0 only if nothing else has figures."""
+        self.client.ftp_enabled = True
+        self.job._print_type = "local"
+        self.job.print_weight = 12.5
+        self.job.print_length = 800.0
+        self.job._ams_print_weights[2] = 12.5
+        self.client._device.cover_image.set_image.reset_mock()
+
+        self.job._apply_cloud_task(None)
+
+        self.assertEqual(12.5, self.job.print_weight)
+        self.assertEqual(800.0, self.job.print_length)
+        self.assertEqual({2: 12.5}, self.job._ams_print_weights)
+        self.client._device.cover_image.set_image.assert_not_called()
+
+    def test_a_previous_jobs_task_does_not_empty_the_ams_usage(self):
+        self.client.ftp_enabled = True
+        self.job._print_type = "local"
+        self.job.print_weight = 12.5
+        self.job._ams_print_weights[2] = 12.5
+        self.job._ams_print_lengths[2] = 800.0
+
+        self.job._apply_cloud_task(PREVIOUS)
+
+        self.assertEqual(12.5, self.job.print_weight)
+        self.assertEqual({2: 12.5}, self.job._ams_print_weights)
+        self.assertEqual({2: 800.0}, self.job._ams_print_lengths)
+
+    def test_a_local_print_takes_nothing_from_the_cloud_with_ftp(self):
+        self.client.ftp_enabled = True
+        self.job._print_type = "local"
+
+        self.job._apply_cloud_task(CURRENT)
+
+        self.assertEqual(0, self.job.print_weight)
+        self.assertEqual({}, self.job._ams_print_weights)
+        self.assertEqual("unknown", self.job.print_bed_type)
+        self.cloud.download.assert_not_called()
+        self.client._device.cover_image.set_image.assert_not_called()
+
+    def test_ams_usage_is_replaced_only_when_the_task_has_some(self):
+        self.job._print_type = "cloud"
+        self.job._ams_print_weights[1] = 30.0
+        self.job._ams_print_lengths[1] = 5.0
+
+        # The task has amsDetailMapping, so its usage replaces what the 3mf left.
+        task = dict(CURRENT)
+        task["amsDetailMapping"] = [{"ams": 2, "weight": 24.0}]
+        self.job._apply_cloud_task(task)
+        self.assertEqual({2: 24.0}, self.job._ams_print_weights)
+
+        # A task with amsDetailMapping empty keeps what was there.
+        self.job._apply_cloud_task({**task, "amsDetailMapping": []})
+        self.assertEqual({2: 24.0}, self.job._ams_print_weights)
 
 
 if __name__ == "__main__":

@@ -37,8 +37,8 @@ USER_INPUT = {
     "host": "",
     "skip_local_mqtt": True,
     "access_code": "12345678",
-    "print_cache_count": "100",
-    "timelapse_cache_count": "1",
+    "enable_model_cache": True,
+    "enable_timelapse_cache": True,
     "usage_hours": "0",
     "advanced": {"disable_ssl_verify": False, "enable_firmware_update": False},
 }

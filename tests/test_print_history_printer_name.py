@@ -28,8 +28,12 @@ PRINT_FILE = {
     "size_human": "10 B",
     "modified": "2026-12-14T10:00:00",
     "thumbnail_path": None,
+    "slice_info_path": None,
 }
-VIDEO_FILE = {**PRINT_FILE, "filename": "job.mp4", "type": "timelapse"}
+VIDEO_FILE = {
+    key: value for key, value in PRINT_FILE.items() if key != "slice_info_path"
+}
+VIDEO_FILE.update({"filename": "job.mp4", "type": "timelapse"})
 
 REGISTRY_DEVICE = SimpleNamespace(
     id="device-id",

@@ -511,12 +511,12 @@ class BambuClient:
             self._mock = True
         self._usage_hours = config.get("usage_hours", 0)
         self._username = config.get("username", "")
-        # 0 means no print models are downloaded from the printer at all; only cloud task data is used.
-        self._print_cache_count = max(-1, int(config.get("print_cache_count", 1)))
-        # Total size limit for the print cache in MB. 0 means no size limit (count limit only).
-        self._print_cache_max_mb = max(0, int(config.get("print_cache_max_mb", 0)))
-        self._timelapse_cache_count = max(
-            -1, int(config.get("timelapse_cache_count", 0))
+        self._enable_model_cache = config.get(
+            "enable_model_cache", int(config.get("print_cache_count", 1)) != 0
+        )
+        self._enable_timelapse_cache = config.get(
+            "enable_timelapse_cache",
+            int(config.get("timelapse_cache_count", 1)) != 0,
         )
         self._disable_ssl_verify = config.get("disable_ssl_verify", False)
         self._cache_path = config.get(
@@ -524,9 +524,6 @@ class BambuClient:
         )
         # Shared by all printers so a custom filament learned on one names trays on the others.
         self.custom_filament_store_path = config.get("custom_filament_store_path")
-        self._tcp6000_media_supported = None
-        self._tcp6000_media_storages = []
-        self._tcp6000_media_probe_time = 0.0
         # What the printer last answered port 990 with in cleartext, so the warning isn't repeated.
         self._ftps_cleartext_reply_warned: str | None = None
 
@@ -686,7 +683,12 @@ class BambuClient:
     @property
     def model_download_enabled(self):
         """Whether each print's 3mf (and the G-code in it) is downloaded from the printer."""
-        return self._enable_ftp and self._print_cache_count != 0
+        return self._enable_ftp and self._enable_model_cache
+
+    @property
+    def timelapse_download_enabled(self):
+        """Whether timelapse videos and thumbnails are downloaded from the printer."""
+        return self._enable_ftp and self._enable_timelapse_cache
 
     @property
     def local_tls_context(self):
@@ -694,52 +696,6 @@ class BambuClient:
             return create_insecure_ssl_context()
         else:
             return create_local_ssl_context()
-
-    @property
-    def tcp6000_media_supported(self):
-        return self._tcp6000_media_supported
-
-    @property
-    def tcp6000_media_storages(self):
-        return self._tcp6000_media_storages
-
-    def probe_remote_media_sources(self, force: bool = False) -> bool:
-        """Probe TCP 6000 media support without listing or downloading files."""
-        from .media_sources import TCP6000_PROBE_TTL_SECONDS
-
-        now = time.time()
-        if (
-            not force
-            and self._tcp6000_media_supported is not None
-            and now - self._tcp6000_media_probe_time < TCP6000_PROBE_TTL_SECONDS
-        ):
-            return self._tcp6000_media_supported
-        if self._mock or not self.ftp_enabled:
-            self._tcp6000_media_supported = False
-            self._tcp6000_media_storages = []
-            self._tcp6000_media_probe_time = now
-            return False
-
-        try:
-            from .media_sources import Tcp6000MediaSource
-
-            source = Tcp6000MediaSource(self, connect_timeout=3.0, command_timeout=5.0)
-            try:
-                self._tcp6000_media_storages = source.probe()
-                self._tcp6000_media_supported = True
-                LOGGER.debug(
-                    f"TCP 6000 media probe succeeded: {self._tcp6000_media_storages}"
-                )
-                return True
-            finally:
-                source.close()
-        except Exception as e:
-            self._tcp6000_media_supported = False
-            self._tcp6000_media_storages = []
-            LOGGER.debug(f"TCP 6000 media probe failed: {type(e)} Args: {e}")
-            return False
-        finally:
-            self._tcp6000_media_probe_time = now
 
     def setup_tls(self):
         if self._local_mqtt:
@@ -777,10 +733,6 @@ class BambuClient:
             self.client.username_pw_set("bblp", password=self._access_code)
         else:
             self.client.username_pw_set(self._username, password=self._auth_token)
-
-        await self._device.print_job.async_prune_print_history_files()
-        await self._device.print_job.async_prune_timelapse_files()
-        await loop.run_in_executor(None, self.probe_remote_media_sources)
 
         LOGGER.debug("Starting MQTT listener thread")
         self._mqtt = MqttThread(self)
@@ -1223,17 +1175,21 @@ class BambuClient:
                 LOGGER.debug(message.payload)
                 return
 
-            # X1 mqtt payload is inconsistent. Adjust it for consistent logging.
-            clean_msg = re.sub(r"\\n *", "", str(message.payload))
-            # And adjust all payload to be meet proper json syntax instead of being pythonized so I can feed it directly into an online json prettifier
-            clean_msg = re.sub(r"\'", '"', str(clean_msg))
-            clean_msg = re.sub(r"True", "true", str(clean_msg))
-            clean_msg = re.sub(r"False", "false", str(clean_msg))
+            log_successful_data = False
+            if log_successful_data:
+                # X1 mqtt payload is inconsistent. Adjust it for consistent logging.
+                clean_msg = re.sub(r"\\n *", "", str(message.payload))
+                # And adjust all payload to be meet proper json syntax instead of being pythonized so I can feed it directly into an online json prettifier
+                clean_msg = re.sub(r"\'", '"', str(clean_msg))
+                clean_msg = re.sub(r"True", "true", str(clean_msg))
+                clean_msg = re.sub(r"False", "false", str(clean_msg))
+                LOGGER.debug(f"try_on_message: Got '{clean_msg}'")
+            else:
+                LOGGER.debug("try_on_message: Received payload from printer.")
 
-            LOGGER.debug(f"try_on_message: Got '{clean_msg}'")
             info = json_data.get("info")
             if isinstance(info, dict) and info.get("command") == "get_version":
-                LOGGER.debug("Got Version Command Data")
+                LOGGER.debug("Got get_version data")
                 self._device.info_update(data=info)
                 self.received_info = True
             print_data = json_data.get("print")
@@ -1242,6 +1198,7 @@ class BambuClient:
                 and print_data.get("command", "") == "push_status"
                 and print_data.get("msg", 0) == 0
             ):
+                LOGGER.debug("Got push_all data")
                 self._device.print_update(data=print_data)
                 self.received_push = True
             # Observe system command is not needed here because it is not an initial message.
@@ -1275,7 +1232,7 @@ class BambuClient:
             self.client.connect(host, self._port)
             self.client.loop_start()
             LOGGER.debug("Waiting for reponse.")
-            return_result = result.get(timeout=10)
+            return_result = result.get(timeout=30)
             if return_result == 0:
                 LOGGER.debug("Connection test was successful")
             else:

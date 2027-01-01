@@ -541,7 +541,7 @@ Replace every `a1b2c3d4e5f6g7h8i9j0` with your printer's device ID. Drop any row
 <Property name="action" type="bambu_lab.clear_file_cache" required>
   Deletes the 3MF models, cover images and timelapse videos the integration has cached in Home Assistant for a printer. This empties the print history and timelapse lists in the cards and frees the disk space they used. Nothing on the printer is deleted, and a model is downloaded again the next time it is printed.
 
-  To keep the cache small automatically instead, lower the print and timelapse cache counts in the printer's integration options, or set a maximum print cache size in MB there.
+  To avoid any caching size cost, turn off the cache options in the printer's integration options.
 
     ```yaml
     action: bambu_lab.clear_file_cache
@@ -567,7 +567,7 @@ Replace every `a1b2c3d4e5f6g7h8i9j0` with your printer's device ID. Drop any row
 
 ## Delete Cached File
 <Property name="action" type="bambu_lab.delete_cached_file" required>
-  Deletes one cached 3MF model or timelapse video, along with its related sidecar files such as cover images, from the integration's local cache in Home Assistant. Nothing on the printer is deleted, and the file is downloaded again if it is needed again.
+  Deletes one downloaded 3MF model or timelapse video from the integration's local cache in Home Assistant. Its metadata, thumbnails, and other sidecar files remain so the history entry is retained. An entry whose primary file is not downloaded cannot be deleted. Nothing on the printer is deleted, and the file can be downloaded again if needed.
 
     ```yaml
     action: bambu_lab.delete_cached_file
@@ -588,6 +588,58 @@ Replace every `a1b2c3d4e5f6g7h8i9j0` with your printer's device ID. Drop any row
     <Property name="path" type="string" required>
       The cached file path relative to the printer cache, beginning with `prints/` (for example `prints/cache/model.3mf`) or `timelapse/` (for example `timelapse/video.mp4`). Do not include the printer serial prefix from the file listing.
     </Property>
+  </Accordion>
+</Property>
+
+## Download Model To Cache
+<Property name="action" type="bambu_lab.download_model_to_cache" required>
+  Downloads one of the printer's 3MF models into the integration's local cache in Home Assistant. Nothing on the printer is changed.
+
+    ```yaml
+    action: bambu_lab.download_model_to_cache
+    data:
+      device_id: a1b2c3d4e5f6g7h8i9j0
+      path: /cache/model.3mf
+    ```
+
+    The `data` object should contain the following properties:
+
+  <Accordion title="data" defaultOpen>
+    <Property name="device_id" type="string" required>
+      The printer holding the model to download.
+    </Property>
+
+    ---
+
+    <Property name="path" type="string" required>
+      The model's path on the printer, beginning with `/` (for example `/cache/model.3mf`), as shown in the print history listing. Do not include the printer serial prefix.
+    </Property>
+
+  </Accordion>
+</Property>
+
+## Download Timelapse To Cache
+<Property name="action" type="bambu_lab.download_timelapse_to_cache" required>
+  Downloads one printer timelapse into the integration's local cache. Nothing on the printer is changed.
+
+    ```yaml
+    action: bambu_lab.download_timelapse_to_cache
+    data:
+      device_id: a1b2c3d4e5f6g7h8i9j0
+      path: /timelapse/video.mp4
+    ```
+
+  <Accordion title="data" defaultOpen>
+    <Property name="device_id" type="string" required>
+      The printer holding the timelapse to download.
+    </Property>
+
+    ---
+
+    <Property name="path" type="string" required>
+      The timelapse path on the printer, beginning with `/`.
+    </Property>
+
   </Accordion>
 </Property>
 

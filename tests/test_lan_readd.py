@@ -27,8 +27,8 @@ USER_INPUT = {
     "host": "192.168.1.50",
     "serial": "serial1",
     "access_code": "87654321",
-    "print_cache_count": "100",
-    "timelapse_cache_count": "1",
+    "enable_model_cache": True,
+    "enable_timelapse_cache": True,
     "usage_hours": "0",
     "advanced": {"disable_ssl_verify": True, "enable_firmware_update": False},
 }

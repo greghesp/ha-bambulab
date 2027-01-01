@@ -88,10 +88,9 @@
           "host": "Adresse IP de l’imprimante locale :",
           "access_code": "Code d'accès",
           "usage_hours": "Heures d'utilisation actuelles (facultatif) :",
-          "print_cache_count": "Nombre de modèles à mettre en cache dans Home Assistant (-1 pour illimité) :",
-          "timelapse_cache_count": "Nombre de vidéos timelapse à mettre en cache dans Home Assistant (-1 pour illimité) :",
           "skip_local_mqtt": "Ignorer le test de connexion mqtt local (non recommandé) :",
-          "print_cache_max_mb": "Taille totale maximale des modèles mis en cache en Mo (0 pour aucune limite de taille) :"
+          "enable_model_cache": "Mettre en cache les métadonnées du modèle pour l'historique d'impression et la réimpression (lorsque l'imprimante le permet) :",
+          "enable_timelapse_cache": "Cacher les vignettes timelapse :"
         },
         "sections": {
           "advanced": {
@@ -113,9 +112,8 @@
           "host": "Adresse IP de l’imprimante locale :",
           "access_code": "Code d'accès",
           "usage_hours": "Heures d'utilisation actuelles (facultatif) :",
-          "print_cache_count": "Nombre de modèles à mettre en cache dans Home Assistant (-1 pour illimité) :",
-          "timelapse_cache_count": "Nombre de vidéos timelapse à mettre en cache dans Home Assistant (-1 pour illimité) :",
-          "print_cache_max_mb": "Taille totale maximale des modèles mis en cache en Mo (0 pour aucune limite de taille) :"
+          "enable_model_cache": "Mettre en cache les métadonnées du modèle pour l'historique d'impression et la réimpression (lorsque l'imprimante le permet) :",
+          "enable_timelapse_cache": "Cacher les vignettes timelapse :"
         },
         "sections": {
           "advanced": {
@@ -220,10 +218,9 @@
           "access_code": "Code d'accès :",
           "local_mqtt": "Connectez-vous directement à l'imprimante mqtt :",
           "usage_hours": "Heures d'utilisation actuelles (facultatif) :",
-          "print_cache_count": "Nombre de modèles à mettre en cache dans Home Assistant (-1 pour illimité) :",
-          "timelapse_cache_count": "Nombre de vidéos timelapse à mettre en cache dans Home Assistant (-1 pour illimité) :",
           "skip_local_mqtt": "Ignorer le test de connexion mqtt local (non recommandé) :",
-          "print_cache_max_mb": "Taille totale maximale des modèles mis en cache en Mo (0 pour aucune limite de taille) :"
+          "enable_model_cache": "Mettre en cache les métadonnées du modèle pour l'historique d'impression et la réimpression (lorsque l'imprimante le permet) :",
+          "enable_timelapse_cache": "Cacher les vignettes timelapse :"
         },
         "sections": {
           "advanced": {
@@ -244,9 +241,8 @@
           "host": "Adresse IP de l’imprimante locale :",
           "access_code": "Code d'accès",
           "usage_hours": "Heures d'utilisation actuelles (facultatif) :",
-          "print_cache_count": "Nombre de modèles à mettre en cache dans Home Assistant (-1 pour illimité) :",
-          "timelapse_cache_count": "Nombre de vidéos timelapse à mettre en cache dans Home Assistant (-1 pour illimité) :",
-          "print_cache_max_mb": "Taille totale maximale des modèles mis en cache en Mo (0 pour aucune limite de taille) :"
+          "enable_model_cache": "Mettre en cache les métadonnées du modèle pour l'historique d'impression et la réimpression (lorsque l'imprimante le permet) :",
+          "enable_timelapse_cache": "Cacher les vignettes timelapse :"
         },
         "sections": {
           "advanced": {
@@ -1512,6 +1508,9 @@
       },
       "laser_power_rating": {
         "name": "Puissance laser"
+      },
+      "video_download_percentage": {
+        "name": "Téléchargement accéléré"
       }
     },
     "camera": {

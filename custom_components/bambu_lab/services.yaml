@@ -123,7 +123,6 @@ print_project_file:
       required: true
       selector:
         text:
-
 skip_objects:
   name: Skip objects
   description: Skip objects currently being printed
@@ -423,10 +422,12 @@ force_filament_sync:
 clear_file_cache:
   name: Clear File Cache
   description: >-
-    Delete the 3MF models, cover images and timelapses this integration has cached
-    in Home Assistant for a printer. This empties the print history and timelapse
-    lists and frees disk space. Nothing on the printer itself is deleted; a model is
-    downloaded again the next time it is printed.
+    Delete the 3MF models or the timelapse videos this integration has cached
+    in Home Assistant for a printer, freeing disk space. Cover images, other
+    sidecar files and the entries themselves are kept, so the print history and
+    timelapse lists keep showing their entries. Nothing on the printer itself is
+    deleted, and the cleared files are not downloaded again, even if they are
+    reprinted.
   fields:
     device_id:
       name: Printer
@@ -453,9 +454,11 @@ clear_file_cache:
 delete_cached_file:
   name: Delete Cached File
   description: >-
-    Delete one cached print model or timelapse and its related sidecar files from
-    Home Assistant. The path must be relative to the printer cache, such as
-    prints/cache/model.3mf or timelapse/video.mp4. Nothing on the printer is deleted.
+    Delete one downloaded print model or timelapse from Home Assistant. Its
+    metadata, thumbnails, and other sidecar files remain in the history entry.
+    Entries whose primary file is not downloaded cannot be deleted. The path must
+    be relative to the printer cache, such as prints/cache/model.3mf or
+    timelapse/video.mp4. Nothing on the printer is deleted.
   fields:
     device_id:
       name: Printer

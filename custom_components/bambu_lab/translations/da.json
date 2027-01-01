@@ -88,10 +88,9 @@
           "host": "Lokal printer-IP-adresse:",
           "access_code": "Adgangskode:",
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
-          "print_cache_count": "Antal modeller til cache til hjemmeassistent (-1 for ubegrænset):",
-          "timelapse_cache_count": "Antal Timelapse-videoer til cache til hjemmeassistent (-1 for ubegrænset):",
           "skip_local_mqtt": "Spring lokal mqtt-forbindelsestest over (anbefales ikke):",
-          "print_cache_max_mb": "Maksimal samlet størrelse af cachelagrede modeller i MB (0 for ingen størrelsesgrænse):"
+          "enable_model_cache": "Cachemodel-metadata til udskriftshistorik og genudskrivning (når printeren tillader det):",
+          "enable_timelapse_cache": "Cache timelapse thumbnails:"
         },
         "sections": {
           "advanced": {
@@ -113,9 +112,8 @@
           "host": "Lokal printer-IP-adresse:",
           "access_code": "Adgangskode:",
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
-          "print_cache_count": "Antal modeller til cache til hjemmeassistent (-1 for ubegrænset):",
-          "timelapse_cache_count": "Antal Timelapse-videoer til cache til hjemmeassistent (-1 for ubegrænset):",
-          "print_cache_max_mb": "Maksimal samlet størrelse af cachelagrede modeller i MB (0 for ingen størrelsesgrænse):"
+          "enable_model_cache": "Cachemodel-metadata til udskriftshistorik og genudskrivning (når printeren tillader det):",
+          "enable_timelapse_cache": "Cache timelapse thumbnails:"
         },
         "sections": {
           "advanced": {
@@ -220,10 +218,9 @@
           "access_code": "Adgangskode:",
           "local_mqtt": "Tilslut direkte til printeren mqtt:",
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
-          "print_cache_count": "Antal modeller til cache til hjemmeassistent (-1 for ubegrænset):",
-          "timelapse_cache_count": "Antal Timelapse-videoer til cache til hjemmeassistent (-1 for ubegrænset):",
           "skip_local_mqtt": "Spring lokal mqtt-forbindelsestest over (anbefales ikke):",
-          "print_cache_max_mb": "Maksimal samlet størrelse af cachelagrede modeller i MB (0 for ingen størrelsesgrænse):"
+          "enable_model_cache": "Cachemodel-metadata til udskriftshistorik og genudskrivning (når printeren tillader det):",
+          "enable_timelapse_cache": "Cache timelapse thumbnails:"
         },
         "sections": {
           "advanced": {
@@ -244,9 +241,8 @@
           "host": "Lokal printer-IP-adresse:",
           "access_code": "Adgangskode:",
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
-          "print_cache_count": "Antal modeller til cache til hjemmeassistent (-1 for ubegrænset):",
-          "timelapse_cache_count": "Antal Timelapse-videoer til cache til hjemmeassistent (-1 for ubegrænset):",
-          "print_cache_max_mb": "Maksimal samlet størrelse af cachelagrede modeller i MB (0 for ingen størrelsesgrænse):"
+          "enable_model_cache": "Cachemodel-metadata til udskriftshistorik og genudskrivning (når printeren tillader det):",
+          "enable_timelapse_cache": "Cache timelapse thumbnails:"
         },
         "sections": {
           "advanced": {
@@ -1512,6 +1508,9 @@
       },
       "laser_power_rating": {
         "name": "Laserstyrke"
+      },
+      "video_download_percentage": {
+        "name": "Timelapse download"
       }
     },
     "camera": {

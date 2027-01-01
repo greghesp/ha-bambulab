@@ -89,7 +89,6 @@ class RackTrayMappingTest(unittest.TestCase):
 class RackPrintJobTest(unittest.TestCase):
     def setUp(self):
         cache = tempfile.TemporaryDirectory()
-        self.addCleanup(cache.cleanup)
         client = MagicMock()
         client.cache_path = cache.name
         client.ftp_enabled = True
@@ -103,6 +102,12 @@ class RackPrintJobTest(unittest.TestCase):
         self.job = PrintJob(client)
         self.job._update_task_data = MagicMock()
         self.job._download_timelapse = MagicMock()
+        # The record is written by a background thread; wait for it before the
+        # temp dir is torn down, or the write races the cleanup. Cleanups run
+        # last-in-first-out, so register the dir cleanup first and the wait
+        # after it: the wait runs before the dir goes away.
+        self.addCleanup(cache.cleanup)
+        self.addCleanup(self.job._wait_for_record_thread)
 
     def _running(self, **status):
         self.job.print_update(

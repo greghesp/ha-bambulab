@@ -26,7 +26,7 @@ def _ruff_finding(path_parts, row):
     }
 
 
-def test_lint_finding_on_a_changed_line_is_reported(monkeypatch):
+def test_lint_finding_in_a_changed_file_is_reported(monkeypatch):
     finding = _ruff_finding(["custom_components", "bambu_lab", "sensor.py"], 3)
     monkeypatch.setattr(
         lint_changed_lines,
@@ -109,12 +109,13 @@ def test_step_summary_lists_every_finding(monkeypatch, tmp_path):
     lint_changed_lines.write_step_summary(findings)
 
     text = summary.read_text(encoding="utf-8")
-    assert "## Ruff: 2 problem(s) on changed lines" in text
+    assert "## Ruff: 2 problem(s)" in text
     assert "### `a.py:3` ruff F401\n\nmsg\n\n- Suggested fix: do it" in text
     assert "```diff\n-x=1\n+x = 1\n```\n\nrun --fix" in text
 
 
-def test_lint_finding_on_an_unchanged_line_is_ignored(monkeypatch):
+def test_lint_finding_elsewhere_in_a_changed_file_is_reported(monkeypatch):
+    """Whole-file lint: an old finding on a line the PR didn't touch is still a finding."""
     finding = _ruff_finding(["custom_components", "bambu_lab", "sensor.py"], 10)
     monkeypatch.setattr(
         lint_changed_lines,
@@ -123,7 +124,11 @@ def test_lint_finding_on_an_unchanged_line_is_ignored(monkeypatch):
     )
     changed = {"custom_components/bambu_lab/sensor.py": {3}}
 
-    assert lint_changed_lines.lint_findings(["ruff"], changed) == []
+    findings = lint_changed_lines.lint_findings(["ruff"], changed)
+
+    assert [f[:4] for f in findings] == [
+        ("custom_components/bambu_lab/sensor.py", 10, 10, "ruff F401")
+    ]
 
 
 def test_ruff_target_python_reads_pyproject():

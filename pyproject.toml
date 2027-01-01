@@ -22,3 +22,6 @@ select = [
 ignore = [
     "E501", # line length - the formatter owns this
 ]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"

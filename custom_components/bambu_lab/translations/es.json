@@ -88,10 +88,9 @@
           "host": "Dirección de IP Local de la Impresora:",
           "access_code": "Código de Acceso:",
           "usage_hours": "Cantidad de horas de uso (opcional):",
-          "print_cache_count": "Número de modelos para almacenar en caché al asistente de inicio (-1 para ilimitado):",
-          "timelapse_cache_count": "Número de videos de tiempo de tiempo para almacenar en caché al asistente de inicio (-1 para ilimitado):",
           "skip_local_mqtt": "Omita la prueba de conexión mqtt local (no recomendado):",
-          "print_cache_max_mb": "Tamaño total máximo de modelos almacenados en caché en MB (0 sin límite de tamaño):"
+          "enable_model_cache": "Metadatos del modelo de caché para el historial de impresión y la reimpresión (cuando la impresora lo permite):",
+          "enable_timelapse_cache": "Miniaturas de timelapse de caché:"
         },
         "sections": {
           "advanced": {
@@ -113,9 +112,8 @@
           "host": "Dirección de IP Local de la Impresora:",
           "access_code": "Código de Acceso:",
           "usage_hours": "Cantidad de horas de uso (opcional):",
-          "print_cache_count": "Número de modelos para almacenar en caché al asistente de inicio (-1 para ilimitado):",
-          "timelapse_cache_count": "Número de videos de tiempo de tiempo para almacenar en caché al asistente de inicio (-1 para ilimitado):",
-          "print_cache_max_mb": "Tamaño total máximo de modelos almacenados en caché en MB (0 sin límite de tamaño):"
+          "enable_model_cache": "Metadatos del modelo de caché para el historial de impresión y la reimpresión (cuando la impresora lo permite):",
+          "enable_timelapse_cache": "Miniaturas de timelapse de caché:"
         },
         "sections": {
           "advanced": {
@@ -220,10 +218,9 @@
           "access_code": "Código de Acceso:",
           "local_mqtt": "Conéctese directamente a la impresora mqtt:",
           "usage_hours": "Cantidad de horas de uso (opcional):",
-          "print_cache_count": "Número de modelos para almacenar en caché al asistente de inicio (-1 para ilimitado):",
-          "timelapse_cache_count": "Número de videos de tiempo de tiempo para almacenar en caché al asistente de inicio (-1 para ilimitado):",
           "skip_local_mqtt": "Omita la prueba de conexión mqtt local (no recomendado):",
-          "print_cache_max_mb": "Tamaño total máximo de modelos almacenados en caché en MB (0 sin límite de tamaño):"
+          "enable_model_cache": "Metadatos del modelo de caché para el historial de impresión y la reimpresión (cuando la impresora lo permite):",
+          "enable_timelapse_cache": "Miniaturas de timelapse de caché:"
         },
         "sections": {
           "advanced": {
@@ -244,9 +241,8 @@
           "host": "Dirección de IP Local de la Impresora:",
           "access_code": "Código de Acceso:",
           "usage_hours": "Cantidad de horas de uso (opcional):",
-          "print_cache_count": "Número de modelos para almacenar en caché al asistente de inicio (-1 para ilimitado):",
-          "timelapse_cache_count": "Número de videos de tiempo de tiempo para almacenar en caché al asistente de inicio (-1 para ilimitado):",
-          "print_cache_max_mb": "Tamaño total máximo de modelos almacenados en caché en MB (0 sin límite de tamaño):"
+          "enable_model_cache": "Metadatos del modelo de caché para el historial de impresión y la reimpresión (cuando la impresora lo permite):",
+          "enable_timelapse_cache": "Miniaturas de timelapse de caché:"
         },
         "sections": {
           "advanced": {
@@ -1512,6 +1508,9 @@
       },
       "laser_power_rating": {
         "name": "Clasificación de potencia del láser"
+      },
+      "video_download_percentage": {
+        "name": "Descarga de lapso de tiempo"
       }
     },
     "camera": {

@@ -23,7 +23,6 @@ from zipfile import ZipFile
 
 from .const import FILAMENT_NAMES, LOGGER
 
-PROJECT_SETTINGS_ENTRY = "Metadata/project_settings.config"
 _STORE_VERSION = 1
 
 
@@ -142,12 +141,6 @@ class LearnedFilamentStore:
         with self._lock:
             self._ensure_loaded()
             return dict(self._filaments)
-
-    def learn_from_3mf(self, archive: ZipFile) -> bool:
-        if PROJECT_SETTINGS_ENTRY not in archive.namelist():
-            LOGGER.debug("3mf has no project_settings.config; no filaments to learn")
-            return False
-        return self.learn_from_project_settings(archive.read(PROJECT_SETTINGS_ENTRY))
 
     def learn_from_project_settings(self, payload: bytes) -> bool:
         """Record custom filaments from a project_settings.config. Returns True if anything changed."""
