@@ -454,9 +454,11 @@ clear_file_cache:
 delete_cached_file:
   name: Delete Cached File
   description: >-
-    Delete one cached print model or timelapse and its related sidecar files from
-    Home Assistant. The path must be relative to the printer cache, such as
-    prints/cache/model.3mf or timelapse/video.mp4. Nothing on the printer is deleted.
+    Delete one downloaded print model or timelapse from Home Assistant. Its
+    metadata, thumbnails, and other sidecar files remain in the history entry.
+    Entries whose primary file is not downloaded cannot be deleted. The path must
+    be relative to the printer cache, such as prints/cache/model.3mf or
+    timelapse/video.mp4. Nothing on the printer is deleted.
   fields:
     device_id:
       name: Printer

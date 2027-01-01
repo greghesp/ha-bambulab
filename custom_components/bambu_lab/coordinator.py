@@ -2008,7 +2008,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         return files
 
     async def delete_cached_file(self, relative_path: str) -> dict[str, Any]:
-        """Delete one cached print model or timelapse and its sidecars."""
+        """Delete a downloaded print model or timelapse, keeping its metadata."""
         deleted_count, ok = await self.get_model().print_job.async_delete_cached_file(
             relative_path
         )

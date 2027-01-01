@@ -160,9 +160,8 @@ class TestDeleteCachedFile(unittest.TestCase):
 
 
 class TestDeletedEntryRefetch(unittest.TestCase):
-    """Deleting an entry leaves no state behind, and the refresh pass never
-    downloads 3mf or video files on its own - so a deleted model simply
-    becomes a printer-only entry, and nothing lands again by itself."""
+    """Deleting a primary file leaves the entry in history, and the refresh
+    pass never downloads 3mf or video files on its own."""
 
     def setUp(self):
         self._temp_dir = tempfile.TemporaryDirectory()

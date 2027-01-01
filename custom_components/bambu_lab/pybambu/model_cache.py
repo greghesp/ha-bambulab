@@ -151,17 +151,16 @@ class ModelCache:
     MODEL_DOWNLOAD_PROGRESS_INTERVAL = 10.0
 
     # Files kept in the local print history and timelapse caches. A sidecar shares its
-    # primary file's base name and is removed along with it.
+    # primary file's base name but remains when the downloaded primary file is deleted.
     PRINT_CACHE_EXTENSIONS = [".3mf"]
     # {name}.manifest records the printer's size, name and path of the 3mf, and
     # which sidecars a full asset extraction wrote for it, with the version of
     # that extraction scheme. The SUB_FILE pass writes it for a 3mf whose metadata
     # sidecars landed while the 3mf is still off the printer, so the cache's size
     # accounting counts the 3mf before it lands. It is the only extra file of an
-    # entry: deleting an entry takes its sidecars with it, and the manifest
-    # that records the printer's copy - and whose name enumerates the entry -
-    # stays behind. A missing manifest or a mismatched version means the full
-    # extraction runs again.
+    # entry: deleting a downloaded primary file leaves the sidecars and manifest
+    # in place, with the manifest still enumerating the entry. A missing manifest
+    # or a mismatched version means the full extraction runs again.
     # The manifest's content and fields are CachedModelFile's own;
     # the cache never reads or writes them directly.
     TIMELAPSE_CACHE_EXTENSIONS = [".mp4", ".avi", ".mov"]
@@ -1891,11 +1890,12 @@ class ModelCache:
         return file_path
 
     def delete_cached_file(self, relative_path: str) -> tuple[int, bool]:
-        """Delete one cached model and its sidecars, or one timelapse video.
+        """Delete one downloaded model or timelapse video, keeping its metadata.
 
         relative_path is relative to the cache root, e.g. "prints/cache/name.3mf" or
-        "timelapse/name.mp4". Returns (deleted_count, True) on success; the path is
-        rejected with (0, False) unless it names a cached file pybambu itself wrote.
+        "timelapse/name.mp4". The manifest, thumbnails and other sidecars remain so
+        the entry stays in history. Returns (deleted_count, True) on success; a path
+        with no downloaded primary file is rejected with (0, False).
         """
         file_path = self._resolve_cached_file_path(relative_path)
         if file_path is None:
