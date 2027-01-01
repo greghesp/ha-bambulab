@@ -233,7 +233,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         # Its metadata pass already completed, with the slice info and the
         # cover of its set on disk: there is nothing left to fetch.
         (cached.model_path.with_name("cached.slice_info.config")).write_bytes(b"x")
-        cached.cover_path().write_bytes(b"x")
+        cached.thumbnail_path.write_bytes(b"x")
         cached.record_metadata_complete()
 
         found_new = self.cache.refresh_print_cache()
@@ -811,7 +811,7 @@ class TestDownloadTimelapseAsync(ModelCacheTestBase):
         captured, capture = self._capture_thread()
 
         with unittest.mock.patch.object(
-            ModelCache, "_async_download_timelapse", side_effect=capture
+            ModelCache, "_async_download_timelapse_metadata", side_effect=capture
         ) as download_mock:
             self.cache.download_timelapse_async()
         captured["thread"].join(5)
@@ -824,7 +824,7 @@ class TestDownloadTimelapseAsync(ModelCacheTestBase):
 
         with unittest.mock.patch.object(
             ModelCache,
-            "_async_download_timelapse",
+            "_async_download_timelapse_metadata",
             side_effect=lambda *args: (capture(), False)[1],
         ):
             self.cache.download_timelapse_async()
@@ -844,7 +844,9 @@ class TestDownloadTimelapseAsync(ModelCacheTestBase):
 
         self.cache._timelapse_refresh_needed = True
         with unittest.mock.patch.object(
-            ModelCache, "_async_download_timelapse", side_effect=raise_after_capture
+            ModelCache,
+            "_async_download_timelapse_metadata",
+            side_effect=raise_after_capture,
         ):
             self.cache.download_timelapse_async()
         captured["thread"].join(5)
@@ -861,7 +863,9 @@ class TestDownloadTimelapseAsync(ModelCacheTestBase):
             started.set()
             release.wait(5)
 
-        self.cache._async_download_timelapse = MagicMock(side_effect=slow_download)
+        self.cache._async_download_timelapse_metadata = MagicMock(
+            side_effect=slow_download
+        )
 
         self.cache.download_timelapse_async()
         first = self.cache._ftpThread
@@ -872,7 +876,7 @@ class TestDownloadTimelapseAsync(ModelCacheTestBase):
 
         release.set()
         first.join(5)
-        self.cache._async_download_timelapse.assert_called_once_with()
+        self.cache._async_download_timelapse_metadata.assert_called_once_with()
 
 
 class TestAsyncDownloadTimelapse(ModelCacheTestBase):
@@ -885,7 +889,7 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
             self.cache._download_remote_file_atomic = MagicMock()
         self.cache._timelapse_refresh_needed = True
         while self.cache._timelapse_refresh_needed:
-            self.cache._async_download_timelapse()
+            self.cache._async_download_timelapse_metadata()
 
     def download_writes(self, source, remote_file, local_path, **kwargs):
         local_path.parent.mkdir(parents=True, exist_ok=True)
@@ -944,7 +948,7 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
         )
         self.assertFalse(self.cache._timelapse_refresh_needed)
 
-    def test_cached_file_records_path_without_download(self):
+    def test_cached_file_is_not_recorded_as_a_new_download(self):
         video = make_video("cached.mp4")
         local = self.touch_cached_video("cached.mp4")
         os.utime(local, None)
@@ -958,8 +962,8 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
             if call.args[1].name.endswith(".mp4")
         ]
         self.assertEqual(video_downloads, [])
-        self.assertEqual(self.cache.last_timelapse_path, str(local))
-        self.client.callback.assert_any_call("event_timelapse_downloaded")
+        self.assertIsNone(self.cache.last_timelapse_path)
+        self.client.callback.assert_not_called()
 
     def test_cached_path_not_overwritten_when_already_set(self):
         video = make_video("cached.mp4")
@@ -1042,7 +1046,7 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
     def test_closes_source_even_without_candidates(self):
         self.cache._collect_remote_files = MagicMock(return_value=[])
 
-        self.cache._async_download_timelapse()
+        self.cache._async_download_timelapse_metadata()
 
         self.cache._close_remote_media_source.assert_called_once()
 

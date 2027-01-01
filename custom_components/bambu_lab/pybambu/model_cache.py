@@ -1660,22 +1660,16 @@ class ModelCache:
         self._ftpThread = thread
         thread.start()
 
-    def download_model_to_cache(
-        self, remote_path: str, metadata_only: bool = False
-    ) -> str | None:
+    def download_model_to_cache(self, remote_path: str) -> str | None:
         """Fetch one of the printer's 3mfs on demand, by its printer path.
 
         The cache's own passes fetch what the limits would keep; this fetches
         what the caller asked for, whatever the limits say. Landing the file
         advances its effective time so normal cache aging sees it as recent.
-        With metadata_only, the 3mf itself is never downloaded: like the cache's
-        own metadata passes, the sidecars and cover image are pulled off the
-        printer instead - with SUB_FILE on a TCP6000 printer and a stop-at-gcode
-        stream on ftps990 - and the entry stays metadata-only.
         Returns the landed file's path, or None if the cache is off, no such
         file is on the printer, or the printer refused it.
         """
-        LOGGER.debug(f"download_model_to_cache: {remote_path} {metadata_only}")
+        LOGGER.debug(f"download_model_to_cache: {remote_path}")
         if not self._client.model_download_enabled:
             # Nothing is downloaded when the print cache count is 0.
             return None
@@ -1699,8 +1693,6 @@ class ModelCache:
                 return None
             remote_file = matches[0]
             entry = CachedModelFile.from_remote(self._print_cache_dir(), remote_file)
-            if metadata_only:
-                return self._download_model_metadata_only(source, remote_file, entry)
             result = self._download_model_file_from_remote(
                 source, remote_file, 1, 1, entry=entry
             )
@@ -1718,45 +1710,8 @@ class ModelCache:
         finally:
             self._close_remote_media_source(source)
 
-    def _download_model_metadata_only(
-        self,
-        source: RemoteMediaSource,
-        remote_file: RemoteMediaFile,
-        entry: CachedModelFile,
-    ) -> str | None:
-        """Pull one 3mf's metadata sidecars and cover for an on-demand request.
-
-        Uses the same passes the cache's own refresh makes - SUB_FILE on a
-        TCP6000 printer, a stop-at-gcode stream on ftps990 - so the 3mf itself
-        never comes off the printer. Returns the entry's path if anything landed.
-        """
-        use_tcp6000 = isinstance(source, Tcp6000MediaSource)
-        if use_tcp6000:
-            try:
-                landed, _requests = self._tcp6000_metadata_pass(
-                    remote_file, source, entry
-                )
-            except (RemoteMediaError, OSError) as err:
-                LOGGER.debug(
-                    f"Metadata pass for '{remote_file.path}' failed: {type(err).__name__}: {err}"
-                )
-                return None
-        else:
-            landed = self._ftps_metadata_pass(remote_file, source, entry)
-        if not landed:
-            return None
-        if all(
-            existing.model_path != entry.model_path for existing in self._model_entries
-        ):
-            self._model_entries = [*self._model_entries, entry]
-        return str(entry.model_path)
-
     def download_timelapse_to_cache(self, remote_path: str) -> str | None:
-        """Fetch one printer timelapse on demand and pin it.
-
-        With thumbnail_only, the video itself is not downloaded: only its cover
-        image is, and the entry is left without a video.
-        """
+        """Fetch one printer timelapse on demand and pin it."""
         LOGGER.debug(f"download_timelapse_to_cache: {remote_path}")
         source = self._remote_media_source()
         if source is None:

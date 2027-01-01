@@ -56,7 +56,7 @@ class TestLastTimelapse(unittest.TestCase):
             return_value=[remote]
         )
 
-        self.print_job._async_download_timelapse()
+        self.print_job.model_cache._async_download_timelapse_metadata()
 
         expected = self.print_job.model_cache._timelapse_cache_path(remote)
         self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
@@ -143,7 +143,7 @@ class TestLastTimelapse(unittest.TestCase):
         # A download that fails part way must not leave the percentage below 100.
         self.assertEqual(self.print_job.video_download_percentage, 100)
 
-    def test_cached_file_still_records_path(self):
+    def test_cached_file_is_not_treated_as_a_new_download(self):
         remote = _remote_file()
         local = self.print_job.model_cache._timelapse_cache_path(remote)
         self._write_local(None, remote, local)
@@ -151,7 +151,7 @@ class TestLastTimelapse(unittest.TestCase):
             return_value=[remote]
         )
 
-        self.print_job._async_download_timelapse()
+        self.print_job.model_cache._async_download_timelapse_metadata()
 
         video_downloads = [
             call
@@ -159,13 +159,13 @@ class TestLastTimelapse(unittest.TestCase):
             if call.args[1].name.endswith(".mp4")
         ]
         self.assertEqual(video_downloads, [])
-        self.assertEqual(self.print_job.model_cache.last_timelapse_path, str(local))
-        self.assertIn("event_timelapse_downloaded", self._callbacks())
+        self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
+        self.assertNotIn("event_timelapse_downloaded", self._callbacks())
 
     def test_no_candidates_leaves_path_unset_and_fires_no_event(self):
         self.print_job.model_cache._collect_remote_files = MagicMock(return_value=[])
 
-        self.print_job._async_download_timelapse()
+        self.print_job.model_cache._async_download_timelapse_metadata()
 
         self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
         self.assertNotIn("event_timelapse_downloaded", self._callbacks())

@@ -35,7 +35,6 @@ class ClearCacheMarkersTest(unittest.TestCase):
             "prints/2048-pending.manifest",
             b'{"version": 1, "model_size": 2048, "remote_path": "/pending.3mf"}',
         )
-        self.assertEqual(len(self.cache.list_cached_files("prints")), 2)
 
         self.cache.clear_print_history_files()
 
@@ -50,7 +49,6 @@ class ClearCacheMarkersTest(unittest.TestCase):
     def test_clearing_timelapses_deletes_only_the_videos(self):
         video = self.write("timelapse/video.mp4")
         thumbnail = self.write("timelapse/video.jpg")
-        self.assertEqual(self.cache.list_cached_files("timelapse"), [video])
 
         self.cache.clear_timelapse_files()
 

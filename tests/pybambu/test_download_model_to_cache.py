@@ -136,35 +136,6 @@ class DownloadModelToCacheTest(unittest.TestCase):
 
         self.cache._download_model_file_from_remote.assert_not_called()
 
-    def test_metadata_only_runs_the_metadata_pass_instead_of_a_download(self):
-        remote = make_model("job.3mf")
-        self.cache._list_remote_models = MagicMock(return_value=[remote])
-        entry = CachedModelFile.from_remote(self.cache._print_cache_dir(), remote)
-        self.cache._tcp6000_metadata_pass = MagicMock(return_value=(True, 2))
-
-        result = self.cache.download_model_to_cache("/job.3mf", metadata_only=True)
-
-        self.assertEqual(result, str(entry.model_path))
-        self.cache._tcp6000_metadata_pass.assert_called_once()
-        self.cache._download_model_file_from_remote.assert_not_called()
-        manifest = json.loads(entry.manifest_path.read_text())
-        # The metadata pass ran, but the entry is not made newer for cache
-        # aging - an on-demand metadata fetch changes nothing about it.
-        self.assertNotIn("effective_time", manifest)
-        # Nothing announces the landed metadata; the cache updates silently.
-        self.client.callback.assert_not_called()
-
-    def test_metadata_only_reports_a_pass_that_landed_nothing(self):
-        remote = make_model("job.3mf")
-        self.cache._list_remote_models = MagicMock(return_value=[remote])
-        self.cache._tcp6000_metadata_pass = MagicMock(return_value=(False, 1))
-
-        self.assertIsNone(
-            self.cache.download_model_to_cache("/job.3mf", metadata_only=True)
-        )
-
-        self.client.callback.assert_not_called()
-
 
 if __name__ == "__main__":
     unittest.main()

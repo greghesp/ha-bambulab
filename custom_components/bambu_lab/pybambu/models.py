@@ -2474,15 +2474,11 @@ class PrintJob:
         alike, newest first. Blocking."""
         return self.model_cache.get_print_history()
 
-    async def async_download_model_to_cache(
-        self, remote_path: str, metadata_only: bool = False
-    ) -> str | None:
+    async def async_download_model_to_cache(self, remote_path: str) -> str | None:
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(
             None,
-            lambda: self.model_cache.download_model_to_cache(
-                remote_path, metadata_only=metadata_only
-            ),
+            lambda: self.model_cache.download_model_to_cache(remote_path),
         )
 
     async def async_download_timelapse_to_cache(self, remote_path: str) -> str | None:

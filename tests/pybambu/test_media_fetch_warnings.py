@@ -136,7 +136,7 @@ class TestTimelapseDownloadWarning(unittest.TestCase):
         )
 
         with self.assertLogs(LOGGER_NAME, level="DEBUG") as logs:
-            self.print_job._async_download_timelapse()
+            self.print_job.model_cache._async_download_timelapse_metadata()
 
         self.assertEqual(_warnings(logs), [])
 

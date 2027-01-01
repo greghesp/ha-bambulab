@@ -478,11 +478,9 @@ delete_cached_file:
 download_model_to_cache:
   name: Download Model To Cache
   description: >-
-    Download one of the printer's 3MF models into the Home Assistant cache,
-    bypassing the cache's count and size limits. The downloaded file is exempt
-    from pruning and stays in the cache. The path must be the model's path on the
-    printer, such as /cache/model.3mf or /model.3mf, as shown in the print
-    history listing.
+    Download one of the printer's 3MF models into the Home Assistant cache.
+    The path must be the model's path on the printer, such as /cache/model.3mf
+    or /model.3mf, as shown in the print history listing.
   fields:
     device_id:
       name: Printer
@@ -499,20 +497,10 @@ download_model_to_cache:
       required: true
       selector:
         text:
-    metadata_only:
-      name: Metadata only
-      description: >-
-        Fetch only the model's metadata and image files, not the 3MF itself.
-      required: false
-      default: false
-      selector:
-        boolean:
-
 download_timelapse_to_cache:
   name: Download Timelapse To Cache
   description: >-
-    Download one printer timelapse into the Home Assistant cache and pin it so
-    the configured timelapse count does not prune it.
+    Download one printer timelapse into the Home Assistant cache.
   fields:
     device_id:
       name: Printer
@@ -527,11 +515,3 @@ download_timelapse_to_cache:
       required: true
       selector:
         text:
-    thumbnail_only:
-      name: Thumbnail only
-      description: >-
-        Fetch only the timelapse's cover image, not the video itself.
-      required: false
-      default: false
-      selector:
-        boolean:

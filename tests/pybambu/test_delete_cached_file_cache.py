@@ -197,7 +197,7 @@ class TestDeletedEntryRefetch(unittest.TestCase):
             return_value=[deleted_remote, other_remote]
         )
 
-        found_new = self.cache._async_download_timelapse()
+        found_new = self.cache._async_download_timelapse_metadata()
 
         # Nothing lands on its own: the pass only fetches the missing
         # thumbnails. The deleted video is gone and stays gone.
@@ -221,7 +221,7 @@ class TestDeletedEntryRefetch(unittest.TestCase):
         local.write_bytes(b"x" * 100)
         self.cache._collect_remote_files = MagicMock(return_value=[remote])
 
-        found_new = self.cache._async_download_timelapse()
+        found_new = self.cache._async_download_timelapse_metadata()
 
         # The cached video itself is honoured; a missing thumbnail may still land.
         self.assertFalse(
@@ -233,7 +233,7 @@ class TestDeletedEntryRefetch(unittest.TestCase):
         self.assertFalse(found_new)
 
 
-class TestListCachedFiles(unittest.TestCase):
+class TestCacheHistory(unittest.TestCase):
     def setUp(self):
         self._temp_dir = tempfile.TemporaryDirectory()
         self.cache_path = Path(self._temp_dir.name)
@@ -244,105 +244,38 @@ class TestListCachedFiles(unittest.TestCase):
     def tearDown(self):
         self._temp_dir.cleanup()
 
-    def test_lists_primary_files_newest_first(self):
-        old_model = self.cache_path / "prints" / "old.3mf"
-        new_model = self.cache_path / "prints" / "cache" / "new.3mf"
-        old_video = self.cache_path / "timelapse" / "cache" / "old.mp4"
-        new_video = self.cache_path / "timelapse" / "cache" / "new.mp4"
-        for path in (old_model, new_model, old_video, new_video):
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(b"x")
-        # Sidecars are not listed as primary files.
-        (old_model.parent / "old.png").write_bytes(b"x")
-        (new_model.parent / "new.jpg").write_bytes(b"x")
-        os.utime(old_model, (1000, 1000))
-        os.utime(new_model, (2000, 2000))
-        os.utime(old_video, (1000, 1000))
-        os.utime(new_video, (2000, 2000))
-
-        prints = self.cache.list_cached_files("prints")
-        timelapses = self.cache.list_cached_files("timelapse")
-
-        self.assertEqual(prints, [new_model, old_model])
-        self.assertEqual(timelapses, [new_video, old_video])
-
-    def test_lists_sidecar_only_entries_by_their_manifest(self):
-        # A 3mf whose sidecars landed while it is still on the printer: the
-        # manifest reserves its size, and the entry is listed through it.
-        landed = self.cache_path / "prints" / "cache" / "9000-landed.3mf"
-        landed.parent.mkdir(parents=True)
-        landed.write_bytes(b"x")
-        reserved = self.cache_path / "prints" / "cache" / "4096-pending.3mf"
-        (reserved.parent / "4096-pending.manifest").write_text(
-            '{"version": 1, "model_size": 4096, "remote_path": "/pending.3mf"}'
-        )
-        # A manifest without a recorded size still lists its entry.
-        (self.cache_path / "prints" / "cache" / "0-empty.manifest").write_text(
-            '{"version": 1}'
-        )
-        os.utime(landed, (1000, 1000))
-        os.utime(reserved.parent / "4096-pending.manifest", (2000, 2000))
-
-        prints = self.cache.list_cached_files("prints")
-
-        empty = self.cache_path / "prints" / "cache" / "0-empty.3mf"
-        self.assertEqual(prints, [empty, reserved, landed])
-
-    def test_a_reserved_entry_lands_once_the_3mf_arrives(self):
-        # The 3mf exists: one entry, listed by the file's own time.
-        reserved = self.cache_path / "prints" / "cache" / "4096-pending.3mf"
-        reserved.parent.mkdir(parents=True)
-        reserved.write_bytes(b"x" * 4096)
-        (reserved.parent / "4096-pending.manifest").write_text(
-            '{"version": 1, "model_size": 4096, "remote_path": "/pending.3mf"}'
-        )
-
-        self.assertEqual(self.cache.list_cached_files("prints"), [reserved])
-
-    def test_unknown_type_is_empty(self):
-        self.assertEqual(self.cache.list_cached_files("gcode"), [])
-        self.assertEqual(self.cache.list_cached_files(""), [])
-
-    def test_missing_cache_directory_is_empty(self):
-        self.assertEqual(self.cache.list_cached_files("prints"), [])
-
-    def test_metadata_size_and_time_include_sidecars(self):
+    def test_print_history_includes_cached_file_size_and_time(self):
         model = self.cache_path / "prints" / "job.3mf"
         model.parent.mkdir(parents=True)
         model.write_bytes(b"12345")
         (model.parent / "job.png").write_bytes(b"12")
+        (model.parent / "job.manifest").write_text(
+            '{"version": 1, "model_size": 5, "model_name": "job.3mf", '
+            '"remote_path": "/job.3mf"}'
+        )
         os.utime(model, (1000, 1000))
+        os.utime(model.parent / "job.manifest", (1000, 1000))
 
-        entries = self.cache.cached_files_metadata("prints")
+        entries = self.cache.get_print_history()
 
         self.assertEqual(
             entries,
             [
                 {
+                    "name": "job.3mf",
+                    "thumbnail_path": model.with_suffix(".jpg"),
                     "path": model,
                     "size": 7,
-                    "remote_path": "",
+                    "remote_path": "/job.3mf",
                     "modified": 1000.0,
+                    "cached": True,
                 }
             ],
         )
 
-    def test_metadata_time_of_a_sidecar_only_entry_is_its_manifest(self):
-        # The 3mf is still on the printer; the manifest and a landed sidecar
-        # stand in for it.
-        cache_dir = self.cache_path / "prints" / "cache"
-        cache_dir.mkdir(parents=True)
-        (cache_dir / "4096-pending.manifest").write_text(
-            '{"version": 1, "model_size": 4096, "remote_path": "/pending.3mf"}'
-        )
-        os.utime(cache_dir / "4096-pending.manifest", (2000, 2000))
-        (cache_dir / "4096-pending.plate.1.png").write_bytes(b"x")
-        os.utime(cache_dir / "4096-pending.plate.1.png", (3000, 3000))
-
-        entries = self.cache.cached_files_metadata("prints")
-
-        self.assertEqual(entries[0]["path"], cache_dir / "4096-pending.3mf")
-        self.assertEqual(entries[0]["modified"], 3000.0)
+    def test_missing_cache_directory_is_empty(self):
+        self.assertEqual(self.cache.get_print_history(), [])
+        self.assertEqual(self.cache.get_timelapse_history(), [])
 
 
 if __name__ == "__main__":
