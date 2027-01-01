@@ -912,10 +912,7 @@ class ModelCache:
         # The pass is only complete once its whole metadata set is on disk:
         # the slice info and the cover image among it. A sparse archive leaves
         # the entry to be retried on the next refresh rather than stamped..
-        if (
-            entry.sidecar_paths_slice_info_exists()
-            and self._cover_path(model_path).is_file()
-        ):
+        if entry.slice_info_exists() and self._cover_path(model_path).is_file():
             # This also stamps every file that did land.
             entry.record_metadata_complete()
         return landed, request_count
@@ -1826,25 +1823,24 @@ class ModelCache:
     def get_print_history(self) -> list[dict[str, Any]]:
         """What the print history listing shows about the cache's print entries,
         newest first."""
-        cache_dir = Path(self._client.cache_path) / "prints"
-        if not cache_dir.is_dir():
-            return []
-        result: list[tuple[float, dict[str, Any]]] = []
+        result = []
         for entry in self._model_entries_newest_first():
-            name = entry.model_name
-            if not name:
-                # Nothing ever recorded the printer's copy: the entry has no
-                # name or date to show, so there is nothing to list.
+            if not entry.thumbnail_path.is_file():
                 continue
             result.append(
                 {
-                    "name": entry.model_name,
-                    "thumbnail_path": entry.thumbnail_path,
-                    "path": entry.model_path,
+                    "filename": entry.model_name,
+                    "path": self._history_path(entry.model_path),
+                    "thumbnail_path": self._history_path(entry.thumbnail_path),
+                    "slice_info_path": self._history_path(entry.slice_info_path),
+                    "path_exists": entry.model_path.is_file(),
+                    "slice_info_path_exists": entry.slice_info_exists(),
                     "remote_path": entry.remote_file().path,
+                    "type": "prints",
                     "size": entry.local_size_bytes(),
-                    "modified": entry.stamp,
+                    "modified": datetime.fromtimestamp(entry.stamp).isoformat(),
                     "cached": not entry.model_download_needed(),
+                    "reprint_ready": self._reprint_ready(entry.remote_file().path),
                 }
             )
         return result
@@ -1853,18 +1849,37 @@ class ModelCache:
         """List of the cached timelapse entries together with whether they video is cached."""
         result = []
         for entry in self._timelapse_entries_newest_first():
+            if not entry.thumbnail_path.is_file():
+                continue
             result.append(
                 {
-                    "name": entry.video_name,
-                    "thumbnail_path": entry.thumbnail_path,
-                    "path": entry.model_path,
+                    "filename": entry.video_name,
+                    "path": self._history_path(entry.model_path),
+                    "thumbnail_path": self._history_path(entry.thumbnail_path),
+                    "path_exists": entry.model_path.is_file(),
                     "remote_path": entry.remote_file().path,
+                    "type": "timelapse",
                     "size": entry.local_size_bytes(),
-                    "modified": entry.stamp,
+                    "modified": datetime.fromtimestamp(entry.stamp).isoformat(),
                     "cached": not entry.video_download_needed(),
                 }
             )
         return result
+
+    def _history_path(self, path: Path | None) -> str | None:
+        """Return a cached file path in the form expected by the file-cache API."""
+        if path is None:
+            return None
+        cache_root = Path(self._client.cache_path)
+        relative_path = path.relative_to(cache_root)
+        return str(PurePosixPath(cache_root.name, *relative_path.parts))
+
+    @staticmethod
+    def _reprint_ready(remote_path: str) -> bool:
+        """Whether a model is stored in one of the printer's reprintable folders."""
+        normalized = remote_path.replace("\\", "/").lstrip("/")
+        path = PurePosixPath("/", normalized)
+        return path.parent in (PurePosixPath("/"), PurePosixPath("/cache"))
 
     def _delete_cache_entry(self, file_path: Path) -> int:
         """Delete one cached file with its sidecars and partial download.

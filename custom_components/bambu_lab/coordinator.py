@@ -5,7 +5,6 @@ import copy
 import json
 import re
 import time
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -2008,11 +2007,10 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
     def _get_cached_files(self, file_type: str) -> list[dict[str, Any]]:
         """Turn what pybambu reports about one cache type into the API's file
         entries. Which files the cache holds, and their sidecars' sizes and
-        times, is pybambu's knowledge; this only adds the thumbnail lookup and
-        the API's path and size formatting. The print history also lists the
+        times, is pybambu's knowledge; this only adds the API's size formatting.
+        The print history also lists the
         printer-only entries - a manifest standing in for a 3mf that stays on
         the printer - with its name and date, no thumbnail and no file path."""
-        cache_root = Path(self.get_file_cache_directory())
         print_job = self.get_model().print_job
         if file_type == "prints":
             entries = print_job.get_print_history()
@@ -2023,15 +2021,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
 
         files = []
         for entry in entries:
-            file_path = entry["path"]
+            file_info = entry.copy()
 
-            # Look for thumbnail
-            thumbnail_path = None
-            for thumb_name in (".jpg", ".png", ".jpeg"):
-                thumb_path = file_path.with_name(file_path.stem + thumb_name)
-                if thumb_path.exists():
-                    thumbnail_path = thumb_path
-                    break
             size_bytes = entry["size"]
             if size_bytes < 1024:
                 size_human = f"{size_bytes} B"
@@ -2042,25 +2033,7 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             else:
                 size_human = f"{size_bytes / (1024 * 1024 * 1024):.1f} GB"
 
-            # Build API path relative to cache root (preserves subdirs like 'cache/')
-            api_path = (
-                f"{self.get_model().info.serial}/{file_path.relative_to(cache_root)}"
-            )
-            api_thumbnail_path = None
-            if thumbnail_path:
-                api_thumbnail_path = f"{self.get_model().info.serial}/{thumbnail_path.relative_to(cache_root)}"
-
-            file_info = {
-                "filename": file_path.name,
-                "path": api_path,
-                "remote_path": entry.get("remote_path"),
-                "type": file_type,
-                "size": size_bytes,
-                "size_human": size_human,
-                "modified": datetime.fromtimestamp(entry["modified"]).isoformat(),
-                "thumbnail_path": api_thumbnail_path,
-                "cached": True,
-            }
+            file_info["size_human"] = size_human
 
             files.append(file_info)
 

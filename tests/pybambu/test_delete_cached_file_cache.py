@@ -3,6 +3,7 @@
 import os
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -262,16 +263,35 @@ class TestCacheHistory(unittest.TestCase):
             entries,
             [
                 {
-                    "name": "job.3mf",
-                    "thumbnail_path": model.with_suffix(".jpg"),
-                    "path": model,
+                    "filename": "job.3mf",
+                    "thumbnail_path": f"{self.cache_path.name}/prints/job.png",
+                    "slice_info_path": (
+                        f"{self.cache_path.name}/prints/job.slice_info.config"
+                    ),
+                    "path": f"{self.cache_path.name}/prints/job.3mf",
+                    "path_exists": True,
+                    "slice_info_path_exists": False,
+                    "type": "prints",
                     "size": 7,
                     "remote_path": "/job.3mf",
-                    "modified": 1000.0,
+                    "modified": datetime.fromtimestamp(1000).isoformat(),
                     "cached": True,
+                    "reprint_ready": True,
                 }
             ],
         )
+
+    def test_print_history_reprint_ready_requires_root_or_cache(self):
+        for remote_path, expected in (
+            ("/job.3mf", True),
+            ("\\job.3mf", True),
+            ("/cache/job.3mf", True),
+            ("\\cache\\job.3mf", True),
+            ("/archive/job.3mf", False),
+            ("/cache/archive/job.3mf", False),
+        ):
+            with self.subTest(remote_path=remote_path):
+                self.assertEqual(self.cache._reprint_ready(remote_path), expected)
 
     def test_missing_cache_directory_is_empty(self):
         self.assertEqual(self.cache.get_print_history(), [])

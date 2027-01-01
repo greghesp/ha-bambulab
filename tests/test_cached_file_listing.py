@@ -21,9 +21,11 @@ def test_get_cached_files_scans_in_executor_and_preserves_metadata(tmp_path):
     print_dir = cache_root / "prints" / "cache"
     print_dir.mkdir(parents=True)
     model_file = print_dir / "job.3mf"
-    thumbnail_file = print_dir / "job.jpg"
+    thumbnail_file = print_dir / "job.png"
+    slice_info_file = print_dir / "job.slice_info.config"
     model_file.write_bytes(b"mock 3mf")
     thumbnail_file.write_bytes(b"mock thumbnail")
+    slice_info_file.write_bytes(b"<config />")
     (print_dir / "job.manifest").write_text(
         json.dumps(
             {
@@ -73,10 +75,24 @@ def test_get_cached_files_scans_in_executor_and_preserves_metadata(tmp_path):
     assert files[0]["filename"] == "job.3mf"
     assert files[0]["path"] == "SERIAL/prints/cache/job.3mf"
     assert files[0]["type"] == "prints"
-    # The size counts the thumbnail sidecar pruned with the file.
-    assert files[0]["size"] == len(b"mock 3mf") + len(b"mock thumbnail")
-    assert files[0]["thumbnail_path"] == "SERIAL/prints/cache/job.jpg"
+    # The size counts the model and its locally available sidecars.
+    assert files[0]["size"] == (
+        len(b"mock 3mf") + len(b"mock thumbnail") + len(b"<config />")
+    )
+    assert files[0]["thumbnail_path"] == "SERIAL/prints/cache/job.png"
+    assert files[0]["path_exists"] is True
+    assert files[0]["slice_info_path_exists"] is True
+    assert files[0]["slice_info_path"] == "SERIAL/prints/cache/job.slice_info.config"
     assert Path(cache_root / files[0]["path"].removeprefix("SERIAL/")).is_file()
+
+    slice_info_file.unlink()
+    files = BambuDataUpdateCoordinator._get_cached_files(coordinator, "prints")
+    assert files[0]["slice_info_path"] == "SERIAL/prints/cache/job.slice_info.config"
+    assert files[0]["slice_info_path_exists"] is False
+
+    thumbnail_file.unlink()
+    files = BambuDataUpdateCoordinator._get_cached_files(coordinator, "prints")
+    assert files == []
 
 
 def test_get_cached_files_lists_only_downloaded_timelapse_bytes(tmp_path):
@@ -116,3 +132,9 @@ def test_get_cached_files_lists_only_downloaded_timelapse_bytes(tmp_path):
     assert len(files) == 1
     assert files[0]["size"] == len(b"thumbnail") + len(b"video")
     assert files[0]["path"] == "SERIAL/timelapse/video.mp4"
+    assert files[0]["path_exists"] is True
+    assert "slice_info_path" not in files[0]
+
+    thumbnail.unlink()
+    files = BambuDataUpdateCoordinator._get_cached_files(coordinator, "timelapse")
+    assert files == []

@@ -161,7 +161,12 @@ class CachedModelFile:
 
     @property
     def thumbnail_path(self) -> Path:
-        return self.model_path.with_suffix(".jpg")
+        return self.model_path.with_suffix(".png")
+
+    @property
+    def slice_info_path(self) -> Path:
+        """The path of the cached slice info sidecar."""
+        return self.primary_file.parent / f"{self.base_name}.slice_info.config"
 
     # -- the manifest's content ------------------------------------------------
 
@@ -203,11 +208,9 @@ class CachedModelFile:
         """Whether an entry still needs its metadata files downloaded."""
         return self._recorded.get(CACHE_METADATA_COMPLETE_FIELD) is not True
 
-    def sidecar_paths_slice_info_exists(self) -> bool:
+    def slice_info_exists(self) -> bool:
         """Whether the archive's slice info sidecar is next to the 3mf."""
-        return (
-            self.primary_file.parent / f"{self.base_name}.slice_info.config"
-        ).is_file()
+        return self.slice_info_path.is_file()
 
     def model_download_needed(self) -> bool:
         """Whether the entry's 3mf still has to come off the printer.
@@ -221,7 +224,7 @@ class CachedModelFile:
             return True
         return (
             self.remote_source == Ftps990MediaSource.name
-            and not self.sidecar_paths_slice_info_exists()
+            and not self.slice_info_exists()
         )
 
     @property
