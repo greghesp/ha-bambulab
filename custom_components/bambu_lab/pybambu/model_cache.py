@@ -17,6 +17,7 @@ owns the print job. Any _client references get skipped during the serialization.
 
 from __future__ import annotations
 
+import glob
 import html
 import os
 import re
@@ -1093,6 +1094,9 @@ class ModelCache:
         extracted = 0
         extracted_for = 0
         for entry in self._model_entries:
+            if not self._client.settings.get("download_gcode"):
+                if self._remove_extracted_gcodes(entry):
+                    touched = True
             if not entry.model_path.is_file():
                 continue
             if not entry.sidecars_up_to_date():
@@ -1107,6 +1111,23 @@ class ModelCache:
             if entry.sync_sidecar_times():
                 touched = True
         return touched
+
+    @staticmethod
+    def _remove_extracted_gcodes(entry: CachedModelFile) -> bool:
+        """Remove every extracted G-code sidecar belonging to one cache entry."""
+        removed = False
+        pattern = f"{glob.escape(entry.base_name)}*.gcode"
+        for path in entry.model_path.parent.glob(pattern):
+            if not path.is_file():
+                continue
+            try:
+                path.unlink()
+                removed = True
+            except FileNotFoundError:
+                pass
+            except OSError as err:
+                LOGGER.error(f"Failed to delete {path}: {err}")
+        return removed
 
     @classmethod
     def _extract_model_sidecars(cls, entry: CachedModelFile) -> int:
