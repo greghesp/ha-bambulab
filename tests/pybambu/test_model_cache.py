@@ -399,6 +399,44 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.assertTrue((model_path.parent / "2147-Cube.gcode.plate.1.png").is_file())
         self.cache._tcp6000_metadata_pass.assert_not_called()
 
+    def test_disabling_gcode_removes_existing_sidecars_during_refresh(self):
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+        self.client.settings["download_gcode"] = False
+        gcode_paths = (
+            model_path.with_name("2147-Cube.gcode.gcode"),
+            model_path.with_name("2147-Cube.gcode.plate.2.gcode"),
+        )
+        for path in gcode_paths:
+            path.write_bytes(b"gcode")
+        manifest = model_path.with_name("2147-Cube.gcode.manifest")
+        manifest.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "assets": [path.name for path in gcode_paths],
+                    "model_mtime": model_path.stat().st_mtime,
+                    "model_name": "Cube.gcode.3mf",
+                    "metadata_complete": True,
+                }
+            )
+        )
+
+        found_new = self.cache.refresh_print_cache()
+
+        self.assertTrue(found_new)
+        for path in gcode_paths:
+            self.assertFalse(path.exists(), path)
+
+    def test_enabling_gcode_keeps_existing_sidecars_during_refresh(self):
+        model_path = self._write_cached_3mf("Cube.gcode.3mf")
+        self.client.settings["download_gcode"] = True
+        gcode = model_path.with_name("2147-Cube.gcode.gcode")
+        gcode.write_bytes(b"gcode")
+
+        self.cache.refresh_print_cache()
+
+        self.assertTrue(gcode.exists())
+
     def test_a_rewritten_model_is_extracted_again_even_with_a_current_manifest(self):
         """A version-matched manifest no longer matching the 3mf's time means the
         3mf was rewritten, so the sidecars it now carries are extracted again."""

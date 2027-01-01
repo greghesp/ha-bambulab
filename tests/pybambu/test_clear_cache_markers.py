@@ -1,4 +1,5 @@
 import json
+import logging
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,6 +47,17 @@ class ClearCacheMarkersTest(unittest.TestCase):
         # story now, and the entry is enumerated off the manifest alone.
         self.assertNotIn("state", json.loads(manifest.read_text()))
 
+    def test_clearing_print_history_ignores_missing_payloads(self):
+        manifest = self.write(
+            "prints/2048-pending.manifest",
+            b'{"version": 1, "model_size": 2048, "remote_path": "/pending.3mf"}',
+        )
+
+        with self.assertNoLogs("custom_components.bambu_lab.pybambu", logging.ERROR):
+            self.cache.clear_print_history_files()
+
+        self.assertTrue(manifest.exists())
+
     def test_clearing_timelapses_deletes_only_the_videos(self):
         video = self.write("timelapse/video.mp4")
         thumbnail = self.write("timelapse/video.jpg")
@@ -68,6 +80,17 @@ class ClearCacheMarkersTest(unittest.TestCase):
         self.assertTrue(thumbnail.exists())
         self.assertTrue(manifest.exists())
         self.assertFalse(Path(manifest).with_suffix(".mp4").exists())
+
+    def test_clearing_timelapses_ignores_missing_payloads(self):
+        manifest = self.write(
+            "timelapse/video.manifest",
+            b'{"model_size": 4096, "model_name": "video.mp4"}',
+        )
+
+        with self.assertNoLogs("custom_components.bambu_lab.pybambu", logging.ERROR):
+            self.cache.clear_timelapse_files()
+
+        self.assertTrue(manifest.exists())
 
 
 if __name__ == "__main__":
