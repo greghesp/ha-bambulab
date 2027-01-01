@@ -262,10 +262,10 @@ class TestCacheHistory(unittest.TestCase):
         model = self.cache_path / "prints" / "job.3mf"
         model.parent.mkdir(parents=True)
         model.write_bytes(b"12345")
-        (model.parent / "job.png").write_bytes(b"12")
+        (model.parent / "job.plate.1.png").write_bytes(b"12")
         (model.parent / "job.manifest").write_text(
             '{"version": 1, "model_size": 5, "model_name": "job.3mf", '
-            '"remote_path": "/job.3mf"}'
+            '"remote_path": "/job.3mf", "thumbnail_path": "job.plate.1.png"}'
         )
         os.utime(model, (1000, 1000))
         os.utime(model.parent / "job.manifest", (1000, 1000))
@@ -277,7 +277,9 @@ class TestCacheHistory(unittest.TestCase):
             [
                 {
                     "filename": "job.3mf",
-                    "thumbnail_path": f"{self.cache_path.name}/prints/job.png",
+                    "thumbnail_path": (
+                        f"{self.cache_path.name}/prints/job.plate.1.png"
+                    ),
                     "slice_info_path": (
                         f"{self.cache_path.name}/prints/job.slice_info.config"
                     ),

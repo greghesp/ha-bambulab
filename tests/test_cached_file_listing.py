@@ -21,7 +21,7 @@ def test_get_cached_files_scans_in_executor_and_preserves_metadata(tmp_path):
     print_dir = cache_root / "prints" / "cache"
     print_dir.mkdir(parents=True)
     model_file = print_dir / "job.3mf"
-    thumbnail_file = print_dir / "job.png"
+    thumbnail_file = print_dir / "job.plate.1.png"
     slice_info_file = print_dir / "job.slice_info.config"
     model_file.write_bytes(b"mock 3mf")
     thumbnail_file.write_bytes(b"mock thumbnail")
@@ -33,6 +33,7 @@ def test_get_cached_files_scans_in_executor_and_preserves_metadata(tmp_path):
                 "model_size": len(b"mock 3mf"),
                 "model_name": "job.3mf",
                 "remote_path": "/job.3mf",
+                "thumbnail_path": thumbnail_file.name,
             }
         )
     )
@@ -79,7 +80,7 @@ def test_get_cached_files_scans_in_executor_and_preserves_metadata(tmp_path):
     assert files[0]["size"] == (
         len(b"mock 3mf") + len(b"mock thumbnail") + len(b"<config />")
     )
-    assert files[0]["thumbnail_path"] == "SERIAL/prints/cache/job.png"
+    assert files[0]["thumbnail_path"] == "SERIAL/prints/cache/job.plate.1.png"
     assert files[0]["path_exists"] is True
     assert files[0]["slice_info_path_exists"] is True
     assert files[0]["slice_info_path"] == "SERIAL/prints/cache/job.slice_info.config"

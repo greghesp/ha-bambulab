@@ -234,6 +234,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         # cover of its set on disk: there is nothing left to fetch.
         (cached.model_path.with_name("cached.slice_info.config")).write_bytes(b"x")
         cached.thumbnail_path.write_bytes(b"x")
+        cached.record_thumbnail(cached.thumbnail_path)
         cached.record_metadata_complete()
 
         found_new = self.cache.refresh_print_cache()
@@ -361,6 +362,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         self.assertEqual(manifest["version"], 1)
         self.assertIn("2147-Cube.gcode.plate.1.png", manifest["assets"])
         self.assertIn("2147-Cube.gcode.slice_info.config", manifest["assets"])
+        self.assertEqual(manifest["thumbnail_path"], "2147-Cube.gcode.plate.1.png")
 
     def test_the_manifest_carries_the_model_time_it_was_extracted_from(self):
         """The manifest records the 3mf's time so a later rewrite of it is noticed."""
@@ -1770,9 +1772,7 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         self.assertFalse(self.cache.model_refresh_needed)
 
     def test_the_sidecar_becomes_the_default_cover_when_the_rels_names_none(self):
-        """A TCP6000 entry always ends up with the plate-independent cover:
-        when the relationship file names no thumbnail, the first plate image
-        is copied over to {name}.png, like the FTPS pass."""
+        """The first plate image is selected when the relationship names none."""
         remote = make_model("model.3mf", size=4096)
         rels = b"<Relationships />"
         self.tcp_source.fetch_metadata_entries.side_effect = [
@@ -1789,7 +1789,9 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
 
         cache_dir = self.cache_path / "prints" / "cache"
-        self.assertEqual((cache_dir / "4096-model.png").read_bytes(), b"one")
+        manifest = json.loads((cache_dir / "4096-model.manifest").read_text())
+        self.assertEqual(manifest["thumbnail_path"], "4096-model.plate.1.png")
+        self.assertFalse((cache_dir / "4096-model.png").exists())
 
     def test_refresh_never_runs_the_pass_on_a_printer_without_tcp6000(self):
         """A P1S over ftps990 has no way to read one member out of a 3mf: the

@@ -345,10 +345,9 @@ class TestPrintJob(unittest.TestCase):
             result = self.print_job._apply_model_from_cache()
 
             self.assertTrue(result)
-            # The plate-independent thumbnail {name}.png keeps the cover the slice
-            # info's first plate carries: plate 1 was never sliced, so it is plate 4's.
-            with open(os.path.join(temp_dir, "current.png"), "rb") as thumbnail:
-                self.assertEqual(thumbnail.read(), b"sliced-plate-cover")
+            manifest = json.loads(Path(temp_dir, "current.manifest").read_text())
+            self.assertEqual(manifest["thumbnail_path"], "current.plate.4.png")
+            self.assertFalse(Path(temp_dir, "current.png").exists())
 
         self.client._device.cover_image.set_image.assert_called_once_with(
             b"sliced-plate-cover"
@@ -572,17 +571,14 @@ class TestPrintJob(unittest.TestCase):
         self.assertEqual(self.print_job.print_bed_type, "textured_plate")
         self.assertEqual(gcode, b"plate-3-gcode")
 
-    def test_multi_plate_3mf_match_copies_the_active_plate_over_the_thumbnail(self):
-        """The print history serves {name}.png with no plate index, so a match on
-        plate 3 copies its cover over the thumbnail, stamped to the 3mf's time."""
+    def test_multi_plate_3mf_match_points_thumbnail_at_the_active_plate(self):
+        """A print match updates the manifest to the active plate image."""
         self._parse_multi_plate_3mf(plate_idx=3)
 
         cache_dir = Path(self.client.cache_path) / "prints"
-        with open(cache_dir / "Current print.png", "rb") as thumbnail:
-            self.assertEqual(thumbnail.read(), b"plate-3-cover")
-        model_mtime = (cache_dir / "Current print.3mf").stat().st_mtime
-        thumbnail_mtime = (cache_dir / "Current print.png").stat().st_mtime
-        self.assertAlmostEqual(model_mtime, thumbnail_mtime, delta=1)
+        manifest = json.loads((cache_dir / "Current print.manifest").read_text())
+        self.assertEqual(manifest["thumbnail_path"], "Current print.plate.3.png")
+        self.assertFalse((cache_dir / "Current print.png").exists())
 
     def test_multi_plate_3mf_back_on_plate_1_restores_the_extracted_thumbnail(self):
         """A print that ended on another plate leaves the thumbnail showing that
@@ -594,14 +590,14 @@ class TestPrintJob(unittest.TestCase):
         self._parse_multi_plate_3mf(plate_idx=3)
 
         cache_dir = Path(self.client.cache_path) / "prints"
-        with open(cache_dir / "Current print.png", "rb") as thumbnail:
-            self.assertEqual(thumbnail.read(), b"plate-3-cover")
+        manifest = json.loads((cache_dir / "Current print.manifest").read_text())
+        self.assertEqual(manifest["thumbnail_path"], "Current print.plate.3.png")
 
         self.print_job.plate_idx = 1
         self.assertTrue(self.print_job._apply_model_from_cache())
 
-        with open(cache_dir / "Current print.png", "rb") as thumbnail:
-            self.assertEqual(thumbnail.read(), b"plate-1-cover")
+        manifest = json.loads((cache_dir / "Current print.manifest").read_text())
+        self.assertEqual(manifest["thumbnail_path"], "Current print.plate.1.png")
 
     def test_metadata_accumulates_filaments_in_same_slot(self):
         self.client._device.external_spool[0].active = False

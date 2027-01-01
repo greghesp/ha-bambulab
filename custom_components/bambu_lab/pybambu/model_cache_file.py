@@ -32,6 +32,7 @@ MODEL_CACHE_ASSETS_VERSION = 1
 CACHE_MODEL_MODIFIED_FIELD = "model_modified"
 CACHE_EFFECTIVE_TIME_FIELD = "effective_time"
 CACHE_METADATA_COMPLETE_FIELD = "metadata_complete"
+CACHE_THUMBNAIL_PATH_FIELD = "thumbnail_path"
 # Every sidecar a cached 3mf carries next to it, by name template: {name} is
 # the cached 3mf's base name, {plates} a plate the archive sliced. The
 # archive entry patterns are looked up case-insensitively; a pattern with no
@@ -39,9 +40,6 @@ CACHE_METADATA_COMPLETE_FIELD = "metadata_complete"
 # archive never provides directly - {name}.manifest is the extraction's own
 # record. The plate-keyed patterns are written for every sliced plate, not
 # only the cover's: a plate's cover image is its {name}.plate.{plates}.png.
-# The plate-independent cover - {name}.png, the print history's thumbnail -
-# is written by copying plate 1's cover out of the archive, not extracted
-# from an entry itself.
 MODEL_CACHE_SIDECARS = [
     ("{name}.plate.{plates}.png", "Metadata/plate_{plates}.png"),
     ("{name}.plate.{plates}.json", "Metadata/plate_{plates}.json"),
@@ -161,6 +159,9 @@ class CachedModelFile:
 
     @property
     def thumbnail_path(self) -> Path:
+        recorded = self._recorded.get(CACHE_THUMBNAIL_PATH_FIELD)
+        if isinstance(recorded, str) and recorded:
+            return self.primary_file.parent / Path(recorded).name
         return self.model_path.with_suffix(".png")
 
     @property
@@ -206,7 +207,11 @@ class CachedModelFile:
 
     def metadata_download_needed(self) -> bool:
         """Whether an entry still needs its metadata files downloaded."""
-        return self._recorded.get(CACHE_METADATA_COMPLETE_FIELD) is not True
+        recorded = self._recorded
+        return (
+            recorded.get(CACHE_METADATA_COMPLETE_FIELD) is not True
+            or CACHE_THUMBNAIL_PATH_FIELD not in recorded
+        )
 
     def slice_info_exists(self) -> bool:
         """Whether the archive's slice info sidecar is next to the 3mf."""
@@ -345,7 +350,15 @@ class CachedModelFile:
         recorded[CACHE_EFFECTIVE_TIME_FIELD] = datetime.now(UTC).timestamp()
         self._write_recorded(recorded)
 
-    def record_extraction(self, sidecars_on_disk: list[Path]) -> None:
+    def record_thumbnail(self, thumbnail_path: Path) -> None:
+        """Record the sidecar used as the entry's print history thumbnail."""
+        recorded = self._recorded
+        recorded[CACHE_THUMBNAIL_PATH_FIELD] = thumbnail_path.name
+        self._write_recorded(recorded)
+
+    def record_extraction(
+        self, sidecars_on_disk: list[Path], thumbnail_path: Path | None = None
+    ) -> None:
         """Record what a full asset extraction wrote, as the extraction's own
         manifest: the version of the scheme, the sidecars the 3mf now carries,
         the 3mf's time.
@@ -370,6 +383,11 @@ class CachedModelFile:
                 "remote_path": recorded.get("remote_path", ""),
                 "remote_source": recorded.get("remote_source", ""),
                 "remote_storage": recorded.get("remote_storage", ""),
+                **(
+                    {CACHE_THUMBNAIL_PATH_FIELD: thumbnail_path.name}
+                    if thumbnail_path is not None
+                    else {}
+                ),
             }
         )
         self._stamp_files()

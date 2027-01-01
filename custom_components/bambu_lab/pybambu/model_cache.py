@@ -849,10 +849,6 @@ class ModelCache:
             include_slice_info=include_slice_info,
             include_gcode=include_gcode,
         )
-        if cover and cover.lower() not in {p.lower() for p in patterns}:
-            # The printer's own cover: request it under the plate-independent
-            # target the extraction writes ({name}.png), like the archive copy.
-            patterns.append(cover)
         # Everything the slice info and the relationship file prove is in the
         # archive - each plate's image, its pick image, the cover - plus the
         # sidecars sliced archives always carry (the small/no-light/top images,
@@ -902,10 +898,6 @@ class ModelCache:
         for entry_pattern in patterns:
             content = entries.get(entry_pattern.lower())
             target = targets.get(entry_pattern.lower())
-            if target is None and entry_pattern.lower() == cover.lower():
-                # The cover has no plate-indexed template of its own: it takes
-                # the plate-independent name.
-                target = model_path.parent / f"{model_path.name[: -len('.3mf')]}.png"
             if content is None or target is None:
                 continue
             if target.exists():
@@ -922,14 +914,15 @@ class ModelCache:
                 continue
             landed = True
         if landed:
-            # Like the FTPS pass, the archive's relationship file is the cover
-            # when it names one; otherwise the first plate image is copied over
-            # as the print history's thumbnail, so the entry always has one.
-            self._write_default_cover(model_path)
+            thumbnail = targets.get(cover.lower()) if cover else None
+            if thumbnail is None or not thumbnail.is_file():
+                thumbnail = self._default_plate_image(model_path)
+            if thumbnail is not None:
+                entry.record_thumbnail(thumbnail)
         # The pass is only complete once its whole metadata set is on disk:
-        # the slice info and the cover image among it. A sparse archive leaves
+        # the slice info and the chosen plate image among it. A sparse archive leaves
         # the entry to be retried on the next refresh rather than stamped..
-        if entry.slice_info_exists() and self._cover_path(model_path).is_file():
+        if entry.slice_info_exists() and entry.thumbnail_path.is_file():
             # This also stamps every file that did land.
             entry.record_metadata_complete()
         return landed, request_count
@@ -990,7 +983,9 @@ class ModelCache:
         self._ftps_remove_staging(target_dir, remote_file)
         if landed:
             entry.record_remote(remote_file)
-            self._write_default_cover(model_path)
+            thumbnail = self._default_plate_image(model_path)
+            if thumbnail is not None:
+                entry.record_thumbnail(thumbnail)
         # Mark a successful, possibly sparse, pass complete. This stamps any
         # sidecars and the cover that landed to the printer's time.
         # A transfer that was cut off or unreadable is tried again next refresh.
@@ -1033,41 +1028,21 @@ class ModelCache:
         return landed
 
     @staticmethod
-    def _cover_path(model_path: Path) -> Path:
-        """The entry's plate-independent cover - {name}.png, the print history's
-        thumbnail - next to the 3mf."""
-        return model_path.with_name(f"{model_path.name[: -len('.3mf')]}.png")
-
-    @staticmethod
-    def _write_default_cover(model_path: Path) -> None:
-        """Copy one plate image of a metadata pass to the entry's
-        plate-independent cover, {name}.png, the print history's thumbnail.
-
-        The plate images carry the archive's own plate_{N} name under either
-        sidecar naming - the FTPS pass's plate_{N} and the SUB_FILE pass's
-        plate.{N} - so both are enumerated and the first is copied over;
-        never an existing cover, which stays. The copy is stamped to the
-        printer's time of the 3mf by the manifest record that follows it in
-        the pass."""
+    def _default_plate_image(model_path: Path) -> Path | None:
+        """The first extracted plate image belonging to a model."""
         base = model_path.name[: -len(".3mf")]
-        target = model_path.with_name(f"{base}.png")
-        if target.exists():
-            return
         plate = re.compile(
             rf"{re.escape(base)}\.(?:plate_\d+|plate\.\d+)\.png$",
             re.IGNORECASE,
         )
-        try:
-            source = next(
+        return next(
+            (
                 path
                 for path in sorted(model_path.parent.iterdir())
-                if plate.search(path.name)
-            )
-            shutil.copyfile(source, target)
-        except StopIteration:
-            return
-        except OSError as err:
-            LOGGER.debug(f"Could not write the cover image of {model_path.name}: {err}")
+                if path.is_file() and plate.search(path.name)
+            ),
+            None,
+        )
 
     @staticmethod
     def _ftps_remove_staging(target_dir: Path, remote_file: RemoteMediaFile) -> None:
@@ -1165,23 +1140,6 @@ class ModelCache:
                 shutil.copyfileobj(entry, out)
             written += 1
 
-        def write_default_cover() -> None:
-            # The print history's thumbnail is {name}.png, next to no plate
-            # index: a copy of the archive's plate_1.png, written once the
-            # plate-keyed sidecars are in. An archive that sliced no plate 1 is
-            # left without a thumbnail rather than guessed at.
-            target = model_path.with_name(f"{model_base}.png")
-            if target.exists():
-                return
-            # As a default, find the first plate image and write that as the cover image
-            # so we always have something to show in the print history even if we never
-            # observed the print to know which was actually the active plate.
-            for plate in plates:
-                entry_name = by_lower.get(f"metadata/plate_{plate}.png")
-                if entry_name is not None:
-                    write(entry_name, target)
-                    return
-
         def write_plate(template: str, entry_pattern: str, plates: list[str]) -> None:
             # A plate-keyed target is never rewritten: no wrong file is known to
             # sit there, so a sidecar already on disk stays.
@@ -1220,7 +1178,6 @@ class ModelCache:
                     )
                     if entry_name is not None:
                         write(entry_name, target)
-                write_default_cover()
         except Exception as e:
             LOGGER.debug(
                 f"Could not restore the missing sidecars of {model_path.name}: "
@@ -1239,7 +1196,9 @@ class ModelCache:
         # printer's size and path the SUB_FILE pass recorded are carried over:
         # they describe the 3mf this extraction ran on.
         try:
-            entry.record_extraction(entry.sidecar_paths)
+            entry.record_extraction(
+                entry.sidecar_paths, cls._default_plate_image(model_path)
+            )
             entry.sync_sidecar_times([entry.manifest_path])
         except OSError as err:
             LOGGER.debug(
@@ -1277,24 +1236,15 @@ class ModelCache:
                     break
         return indexes
 
-    def _sync_active_cover_image(self, model_path: Path, plate: str) -> None:
-        """Make {name}.png, the print history's thumbnail, show the matched print's plate.
-
-        The thumbnail is served with no plate index, so the match copies the
-        print's own {name}.plate.{plates}.png over it, stamped to the 3mf's time.
-        """
+    def _select_active_cover_image(self, model_path: Path, plate: str) -> None:
+        """Point the print history thumbnail at the matched print's plate."""
         base = model_path.name[: -len(".3mf")]
-        cover = model_path.with_name(f"{base}.png")
         plate_cover = model_path.with_name(f"{base}.plate.{plate}.png")
-        try:
-            if not plate_cover.is_file():
-                return
-            shutil.copyfile(plate_cover, cover)
-            entry = self._model_entry_for_path(model_path)
-            if entry is not None:
-                entry.sync_sidecar_times([cover])
-        except OSError as e:
-            LOGGER.debug(f"Could not sync the cover image of {model_path.name}: {e}")
+        if not plate_cover.is_file():
+            return
+        entry = self._model_entry_for_path(model_path)
+        if entry is not None:
+            entry.record_thumbnail(plate_cover)
 
     def _extract_active_gcode(self, model_path: Path, plate: str) -> str | None:
         """Extract the plate's sliced gcode next to the cached 3mf, if that plate
@@ -1353,7 +1303,7 @@ class ModelCache:
         if selected.is_file():
             os.utime(selected, None)
         self._prune_extracted_gcodes(selected, plate)
-        self._sync_active_cover_image(selected, plate)
+        self._select_active_cover_image(selected, plate)
         return str(selected)
 
     def _find_cached_model_candidates(self) -> list[Path]:

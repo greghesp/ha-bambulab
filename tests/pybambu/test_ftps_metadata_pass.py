@@ -79,10 +79,7 @@ class TestFtpsMetadataPass(unittest.TestCase):
         return landed, entry
 
     def test_a_staged_plate_image_becomes_the_cover_stamped_to_the_3mf(self):
-        """The pass enumerates the staged <size>-<basename>.plate_<N>.png
-        files and copies one over to the plate-independent {name}.png; the
-        manifest's record stamps it - and every sidecar - to the printer's
-        time of the 3mf."""
+        """The manifest points at a staged plate image without making a copy."""
         landed, entry = self.run_pass(
             {
                 "Metadata/plate_1.png": b"one",
@@ -94,15 +91,16 @@ class TestFtpsMetadataPass(unittest.TestCase):
         )
 
         self.assertTrue(landed)
-        cover = self.cache_dir / "1000-job.png"
+        cover = self.cache_dir / "1000-job.plate.1.png"
         self.assertTrue(cover.is_file())
-        self.assertIn(cover.read_bytes(), (b"one", b"two"))
+        self.assertEqual(cover.read_bytes(), b"one")
         # The manifest records the printer's copy, path and time, and the
         # metadata-complete flag goes in last.
         recorded = json.loads((self.cache_dir / "1000-job.manifest").read_text())
         self.assertEqual(recorded["model_size"], 1000)
         self.assertEqual(recorded["remote_path"], "/job.3mf")
         self.assertEqual(recorded["metadata_complete"], True)
+        self.assertEqual(recorded["thumbnail_path"], cover.name)
         # The cover and the staged sidecars are stamped to the printer's time.
         self.assertAlmostEqual(cover.stat().st_mtime, PRINTER_TS, delta=1)
         self.assertAlmostEqual(
@@ -113,16 +111,21 @@ class TestFtpsMetadataPass(unittest.TestCase):
         # The cover belongs to the entry: it is in entry_paths, so the stamp
         # and the size accounting see it.
         self.assertIn(cover, entry.entry_paths)
+        self.assertFalse((self.cache_dir / "1000-job.png").exists())
 
-    def test_an_existing_cover_is_never_overwritten(self):
-        """A cover already on disk is left alone, like every other sidecar."""
-        landed, _entry = self.run_pass(
+    def test_an_existing_legacy_cover_is_not_used_as_the_thumbnail(self):
+        """A legacy copied cover remains untouched but is not newly selected."""
+        landed, entry = self.run_pass(
             {"Metadata/plate_1.png": b"one", "Metadata/plate_1.gcode": b"gcode"},
             cover=b"original",
         )
 
         self.assertTrue(landed)
         self.assertEqual((self.cache_dir / "1000-job.png").read_bytes(), b"original")
+        self.assertEqual(
+            json.loads(entry.manifest_path.read_text())["thumbnail_path"],
+            "1000-job.plate.1.png",
+        )
 
     def test_ftps_uses_the_same_metadata_names_as_tcp6000(self):
         entries = {
