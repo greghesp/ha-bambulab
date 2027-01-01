@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 
 from pybambu.media_sources import RemoteMediaError, RemoteMediaFile, Tcp6000MediaSource
 from pybambu.model_cache import ModelCache
-from pybambu.model_cache_file import CachedModelFile
+from pybambu.model_cache_file import MODEL_CACHE_ASSETS_VERSION, CachedModelFile
 
 LOGGER_NAME = "pybambu"
 DEFAULT_MODEL_MODIFIED = datetime.fromtimestamp(0, tz=UTC)
@@ -360,7 +360,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
-        self.assertEqual(manifest["version"], 1)
+        self.assertEqual(manifest["version"], MODEL_CACHE_ASSETS_VERSION)
         self.assertIn("2147-Cube.gcode.plate.1.png", manifest["assets"])
         self.assertIn("2147-Cube.gcode.slice_info.config", manifest["assets"])
         self.assertEqual(manifest["thumbnail_path"], "2147-Cube.gcode.plate.1.png")
@@ -422,7 +422,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         lands on the 3mf's time."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         (model_path.parent / "2147-Cube.gcode.manifest").write_text(
-            json.dumps({"version": 1, "assets": []})
+            json.dumps({"version": MODEL_CACHE_ASSETS_VERSION, "assets": []})
         )
         for name in (
             "2147-Cube.gcode.plate.1.png",
@@ -503,7 +503,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
-        self.assertEqual(manifest["version"], 1)
+        self.assertEqual(manifest["version"], MODEL_CACHE_ASSETS_VERSION)
 
     def test_a_stale_version_extracts_the_missing_sidecars_without_rewriting(self):
         """A cache written by another version is re-extracted, but an extraction
@@ -549,7 +549,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         manifest = json.loads(
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
-        self.assertEqual(manifest["version"], 1)
+        self.assertEqual(manifest["version"], MODEL_CACHE_ASSETS_VERSION)
 
     def test_an_up_to_date_assets_manifest_skips_the_extraction(self):
         """With a manifest at the current version, no sidecar is scanned or written."""
@@ -557,7 +557,7 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         (model_path.parent / "2147-Cube.gcode.manifest").write_text(
             json.dumps(
                 {
-                    "version": 1,
+                    "version": MODEL_CACHE_ASSETS_VERSION,
                     "assets": [],
                     "model_mtime": model_path.stat().st_mtime,
                 }

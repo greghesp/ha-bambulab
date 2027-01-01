@@ -17,6 +17,7 @@ import os
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
+from zlib import crc32
 
 from .const import LOGGER
 from .media_sources import Ftps990MediaSource, RemoteMediaFile
@@ -25,7 +26,7 @@ from .media_sources import Ftps990MediaSource, RemoteMediaFile
 MODEL_CACHE_ASSETS_SUFFIX = ".manifest"
 # The version of the extraction scheme the manifest records: a missing manifest
 # or a mismatched version means the full asset extraction runs again.
-MODEL_CACHE_ASSETS_VERSION = 1
+MODEL_CACHE_ASSETS_VERSION = 2
 # The manifest field recording the entry's age for cache ordering. It starts
 # at the printer's modification time and advances when the user explicitly
 # downloads or otherwise reuses it.
@@ -252,12 +253,43 @@ class CachedModelFile:
         """The media source the entry's printer file came from."""
         return str(self._recorded.get("remote_source") or "")
 
-    def record_metadata_complete(self) -> None:
+    @staticmethod
+    def _title_source(record: dict) -> list:
+        """Keep the original identity even when record_remote refreshes a manifest."""
+        return [
+            record.get(key)
+            for key in (
+                "remote_source",
+                "remote_storage",
+                "remote_path",
+                "model_size",
+                CACHE_MODEL_MODIFIED_FIELD,
+            )
+        ]
+
+    @classmethod
+    def matches_recorded_source(cls, record: dict) -> bool:
+        return record.get("title_source") == cls._title_source(record)
+
+    def record_metadata_complete(self, slice_crc: int | None = None) -> None:
         """Record that the entry's metadata pass has completed."""
         recorded = self._recorded
         recorded[CACHE_METADATA_COMPLETE_FIELD] = True
+        # A full extraction already recorded its program and slice evidence.
+        # SUB_FILE keeps existing sidecars, so never relabel an older source.
+        if recorded.get("programs") is None:
+            recorded.setdefault("title_source", self._title_source(recorded))
+            recorded["slice_crc"] = slice_crc
         self._write_recorded(recorded)
         self._stamp_files()
+
+    def record_partial_title(self, slice_crc: int | None) -> None:
+        """Remember a title's source without marking sparse metadata complete."""
+        recorded = self._recorded
+        if "title_source" not in recorded:
+            recorded["title_source"] = self._title_source(recorded)
+            recorded["slice_crc"] = slice_crc
+            self._write_recorded(recorded)
 
     @property
     def model_size(self) -> int:
@@ -305,6 +337,19 @@ class CachedModelFile:
         it is the authoritative record of a file the printer still holds,
         whether the SUB_FILE pass reserved it or a download just landed."""
         recorded = self._recorded
+        # Preserve the original printer identity of a warm metadata-only
+        # cache from before title matching, before updating the listing.
+        if (
+            recorded.get(CACHE_METADATA_COMPLETE_FIELD)
+            and "title_source" not in recorded
+        ):
+            recorded["title_source"] = self._title_source(recorded)
+            try:
+                recorded["slice_crc"] = crc32(
+                    self.model_path.with_suffix(".slice_info.config").read_bytes()
+                )
+            except OSError:
+                recorded["slice_crc"] = None
         recorded.setdefault("version", MODEL_CACHE_ASSETS_VERSION)
         recorded["model_size"] = int(remote_file.size)
         recorded["model_name"] = remote_file.basename
@@ -357,7 +402,12 @@ class CachedModelFile:
         self._write_recorded(recorded)
 
     def record_extraction(
-        self, sidecars_on_disk: list[Path], thumbnail_path: Path | None = None
+        self,
+        sidecars_on_disk: list[Path],
+        thumbnail_path: Path | None = None,
+        *,
+        slice_crc: int | None = None,
+        programs: dict | None = None,
     ) -> None:
         """Record what a full asset extraction wrote, as the extraction's own
         manifest: the version of the scheme, the sidecars the 3mf now carries,
@@ -370,6 +420,9 @@ class CachedModelFile:
         self._write_recorded(
             {
                 "version": MODEL_CACHE_ASSETS_VERSION,
+                "title_source": self._title_source(recorded),
+                "slice_crc": slice_crc,
+                "programs": programs,
                 "assets": sorted(
                     path.name for path in sidecars_on_disk if path.is_file()
                 ),
