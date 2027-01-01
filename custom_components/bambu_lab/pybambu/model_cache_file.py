@@ -15,7 +15,7 @@ import glob
 import json
 import os
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .const import LOGGER
@@ -211,6 +211,21 @@ class CachedModelFile:
     def slice_info_exists(self) -> bool:
         """Whether the archive's slice info sidecar is next to the 3mf."""
         return self.slice_info_path.is_file()
+
+    def reprint_ready(self) -> bool:
+        """Whether a model is cached locally or on a reprintable printer path."""
+        if self.model_path.is_file():
+            return True
+        normalized = self.remote_file().path.replace("\\", "/").lstrip("/")
+        path = PurePosixPath("/", normalized)
+        return path.parent in (
+            PurePosixPath("/"),
+            PurePosixPath("/cache"),
+            PurePosixPath("/mnt/sdcard"),
+            PurePosixPath("/mnt/sdcard/cache"),
+            PurePosixPath("/media/usb0"),
+            PurePosixPath("/media/usb0/cache"),
+        )
 
     def model_download_needed(self) -> bool:
         """Whether the entry's 3mf still has to come off the printer.

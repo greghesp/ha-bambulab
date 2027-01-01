@@ -286,7 +286,7 @@ class ModelCache:
             return list(self._timelapse_entries)
         return sorted(
             self._timelapse_entries,
-            key=lambda entry: entry.effective_time,
+            key=lambda entry: entry.printer_modified,
             reverse=True,
         )
 
@@ -1794,7 +1794,6 @@ class ModelCache:
             )
             download_progress_callback(100)
             entry.record_landed(remote_file)
-            entry.mark_effective_now()
             if all(
                 existing.model_path != entry.model_path
                 for existing in self._timelapse_entries
@@ -1868,7 +1867,7 @@ class ModelCache:
                     "size": entry.local_size_bytes(),
                     "modified": datetime.fromtimestamp(entry.stamp).isoformat(),
                     "cached": not entry.model_download_needed(),
-                    "reprint_ready": self._reprint_ready(entry.remote_file().path),
+                    "reprint_ready": entry.reprint_ready(),
                 }
             )
         return result
@@ -1888,7 +1887,9 @@ class ModelCache:
                     "remote_path": entry.remote_file().path,
                     "type": "timelapse",
                     "size": entry.local_size_bytes(),
-                    "modified": datetime.fromtimestamp(entry.stamp).isoformat(),
+                    "modified": datetime.fromtimestamp(
+                        entry.printer_modified
+                    ).isoformat(),
                     "cached": not entry.video_download_needed(),
                 }
             )
@@ -1902,27 +1903,21 @@ class ModelCache:
         relative_path = path.relative_to(cache_root)
         return str(PurePosixPath(cache_root.name, *relative_path.parts))
 
-    @staticmethod
-    def _reprint_ready(remote_path: str) -> bool:
-        """Whether a model is stored in one of the printer's reprintable folders."""
-        normalized = remote_path.replace("\\", "/").lstrip("/")
-        path = PurePosixPath("/", normalized)
-        return path.parent in (
-            PurePosixPath("/"),
-            PurePosixPath("/cache"),
-            PurePosixPath("/mnt/sdcard"),
-            PurePosixPath("/mnt/sdcard/cache"),
-            PurePosixPath("/media/usb0"),
-            PurePosixPath("/media/usb0/cache"),
-        )
-
     def _delete_cache_entry(self, file_path: Path) -> int:
-        """Delete one cached file with its sidecars and partial download.
-        Returns how many files were removed."""
-        entry_type = (
-            CachedTimelapseFile if "timelapse" in file_path.parts else CachedModelFile
-        )
-        return entry_type(file_path).remove()
+        """Delete one cache payload and partial download, retaining its metadata."""
+        deleted_count = 0
+        for path in (
+            file_path,
+            file_path.with_name(f"{file_path.name}.part"),
+        ):
+            try:
+                path.unlink()
+                deleted_count += 1
+            except FileNotFoundError:
+                pass
+            except OSError as err:
+                LOGGER.error(f"Failed to delete {path}: {err}")
+        return deleted_count
 
     def _resolve_cached_file_path(self, relative_path: str) -> Path | None:
         """A cached file inside the cache root, or None if the path isn't one.
@@ -1946,7 +1941,7 @@ class ModelCache:
         return file_path
 
     def delete_cached_file(self, relative_path: str) -> tuple[int, bool]:
-        """Delete one cached model or timelapse and its sidecars.
+        """Delete one cached model and its sidecars, or one timelapse video.
 
         relative_path is relative to the cache root, e.g. "prints/cache/name.3mf" or
         "timelapse/name.mp4". Returns (deleted_count, True) on success; the path is
@@ -1956,21 +1951,6 @@ class ModelCache:
         if file_path is None:
             return 0, False
         if not file_path.is_file():
-            # A sidecar-only entry: the manifest stands in for the 3mf, and its
-            # basename - the manifest's - names the sidecars to take with it.
-            entry_type = (
-                CachedTimelapseFile
-                if "timelapse" in file_path.parts
-                else CachedModelFile
-            )
-            entry = entry_type(file_path)
-            if self._manifest_model_size(entry) > 0:
-                # The sidecars - the manifest included - are deleted with the
-                # entry: its 3mf is still on the printer and its name is
-                # recorded by the printer's listing.
-                deleted_count = entry.remove()
-                self._client.callback("event_printer_data_update")
-                return deleted_count, True
             return 0, False
 
         deleted_count = self._delete_cache_entry(file_path)

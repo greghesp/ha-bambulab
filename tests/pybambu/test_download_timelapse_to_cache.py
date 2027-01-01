@@ -2,8 +2,8 @@
 
 import json
 import tempfile
-import time
 import unittest
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -28,6 +28,7 @@ class DownloadTimelapseToCacheTest(unittest.TestCase):
             media_type="timelapse",
             source="tcp6000",
             storage="internal",
+            modified=datetime.fromtimestamp(1000, tz=UTC),
         )
         self.cache._collect_remote_files = MagicMock(return_value=[self.remote])
         self.cache._download_timelapse_thumbnail = MagicMock()
@@ -42,14 +43,15 @@ class DownloadTimelapseToCacheTest(unittest.TestCase):
         local_path.write_bytes(b"x" * remote_file.size)
         return remote_file.size
 
-    def test_downloads_and_updates_timelapse_effective_time(self):
+    def test_download_keeps_timelapse_printer_modified_time(self):
         result = self.cache.download_timelapse_to_cache(self.remote.path)
 
         self.assertIsNotNone(result)
         entry = CachedTimelapseFile(Path(result))
         self.assertTrue(entry.model_path.is_file())
         manifest = json.loads(entry.manifest_path.read_text())
-        self.assertAlmostEqual(manifest["effective_time"], time.time(), delta=2)
+        self.assertEqual(manifest["effective_time"], 1000)
+        self.assertEqual(manifest["model_modified"], 1000)
 
     def test_a_new_remote_entry_counts_only_cached_files(self):
         entry = CachedTimelapseFile.from_remote(

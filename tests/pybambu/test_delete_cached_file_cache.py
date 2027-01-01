@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 
 from pybambu.media_sources import RemoteMediaFile
 from pybambu.model_cache import ModelCache
+from pybambu.model_cache_file import CachedModelFile
 
 
 def make_client(cache_path):
@@ -44,7 +45,7 @@ class TestDeleteCachedFile(unittest.TestCase):
         path.write_bytes(b"x" * size)
         return path
 
-    def test_deletes_model_with_sidecars(self):
+    def test_deletes_model_but_keeps_sidecars(self):
         model = self.touch_cached_model("100-job.gcode.3mf")
         for sidecar in (
             "100-job.gcode.png",
@@ -59,24 +60,40 @@ class TestDeleteCachedFile(unittest.TestCase):
         deleted, ok = self.cache.delete_cached_file("prints/100-job.gcode.3mf")
 
         self.assertTrue(ok)
-        # The model, its sidecars, the partial download and the manifest all go.
-        self.assertEqual(deleted, 7)
+        self.assertEqual(deleted, 2)
         self.assertFalse(model.exists())
         self.assertFalse((model.parent / "100-job.gcode.3mf.part").exists())
-        self.assertEqual(list(model.parent.iterdir()), [])
+        self.assertEqual(
+            sorted(path.name for path in model.parent.iterdir()),
+            [
+                "100-job.gcode.manifest",
+                "100-job.gcode.plate.1.json",
+                "100-job.gcode.plate.1.png",
+                "100-job.gcode.png",
+                "100-job.gcode.slice_info.config",
+            ],
+        )
 
-    def test_deletes_timelapse_with_sidecar(self):
+    def test_deletes_timelapse_video_but_keeps_thumbnail(self):
         video = self.touch_cached_video("video.mp4", subdir="cache")
-        (video.parent / "video.jpg").write_bytes(b"x")
+        thumbnail = video.with_suffix(".jpg")
+        thumbnail.write_bytes(b"x")
+        manifest = video.with_suffix(".manifest")
+        manifest.write_text(
+            '{"model_name": "video.mp4", "remote_path": "/timelapse/video.mp4", '
+            '"model_modified": 1000, "effective_time": 1000}'
+        )
 
         deleted, ok = self.cache.delete_cached_file("timelapse/cache/video.mp4")
 
         self.assertTrue(ok)
-        self.assertEqual(deleted, 2)
+        self.assertEqual(deleted, 1)
         self.assertFalse(video.exists())
-        self.assertFalse((video.parent / "video.jpg").exists())
-        # The video entry has no manifest of its own to leave behind.
-        self.assertEqual(list(video.parent.iterdir()), [])
+        self.assertTrue(thumbnail.exists())
+        self.assertTrue(manifest.exists())
+        history = self.cache.get_timelapse_history()[0]
+        self.assertEqual(history["path_exists"], False)
+        self.assertEqual(history["modified"], datetime.fromtimestamp(1000).isoformat())
 
     def test_rejects_paths_outside_the_caches(self):
         self.cache.delete_cached_file("../secrets")
@@ -94,9 +111,7 @@ class TestDeleteCachedFile(unittest.TestCase):
 
         self.assertEqual((deleted, ok), (0, False))
 
-    def test_deletes_a_sidecar_only_entry_by_its_manifest(self):
-        # The 3mf is still on the printer; the manifest reserves its size and
-        # the sidecars have landed through SUB_FILE.
+    def test_sidecar_only_model_reports_nothing_to_delete(self):
         prints_dir = self.cache_path / "prints"
         prints_dir.mkdir(parents=True, exist_ok=True)
         (prints_dir / "2048-pending.manifest").write_text(
@@ -107,13 +122,11 @@ class TestDeleteCachedFile(unittest.TestCase):
 
         deleted, ok = self.cache.delete_cached_file("prints/2048-pending.3mf")
 
-        self.assertTrue(ok)
-        self.assertEqual(deleted, 3)
-        # The sidecars and the reservation manifest are gone with the entry:
-        # its 3mf is still on the printer, and the printer's listing names it.
-        self.assertFalse(prints_dir.joinpath("2048-pending.png").exists())
-        self.assertFalse(prints_dir.joinpath("2048-pending.plate.1.png").exists())
-        self.assertEqual(list(prints_dir.iterdir()), [])
+        self.assertFalse(ok)
+        self.assertEqual(deleted, 0)
+        self.assertTrue(prints_dir.joinpath("2048-pending.manifest").exists())
+        self.assertTrue(prints_dir.joinpath("2048-pending.png").exists())
+        self.assertTrue(prints_dir.joinpath("2048-pending.plate.1.png").exists())
 
     def test_rejects_a_sidecar_only_entry_that_records_no_size(self):
         # A manifest with no reservation is not a pending entry: the 3mf's path
@@ -296,7 +309,23 @@ class TestCacheHistory(unittest.TestCase):
             ("/media/usb0/archive/job.3mf", False),
         ):
             with self.subTest(remote_path=remote_path):
-                self.assertEqual(self.cache._reprint_ready(remote_path), expected)
+                entry = CachedModelFile(self.cache_path / "prints" / "100-job.3mf")
+                entry.record_remote(
+                    RemoteMediaFile(
+                        name="job.3mf",
+                        path=remote_path,
+                        size=100,
+                        media_type="model",
+                        source="tcp6000",
+                    )
+                )
+                self.assertEqual(entry.reprint_ready(), expected)
+
+    def test_cached_model_is_reprint_ready_from_any_remote_path(self):
+        entry = CachedModelFile(self.cache_path / "prints" / "job.3mf")
+        entry.model_path.parent.mkdir(parents=True)
+        entry.model_path.write_bytes(b"model")
+        self.assertTrue(entry.reprint_ready())
 
     def test_missing_cache_directory_is_empty(self):
         self.assertEqual(self.cache.get_print_history(), [])
