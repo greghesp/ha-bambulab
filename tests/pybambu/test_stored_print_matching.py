@@ -619,17 +619,64 @@ def test_corrupt_checksum_cannot_confirm_program(job):
     assert not job.print_weight
 
 
-def test_existing_metadata_without_title_manifest_matches_offline(job):
+@pytest.mark.parametrize("cache", ["tcp", "ftps", "full", "warm"])
+def test_valid_but_stale_slice_weight_cannot_match(job, cache):
     path = cached(job)
-    source = minimal(job, path)
+    with ZipFile(path) as archive:
+        current = archive.read("Metadata/slice_info.config")
+    if cache == "ftps":
+        ftps(job, path)
+        remote = job.model_cache._list_remote_models.return_value[0]
+        path = CachedModelFile.model_path_from_remote(
+            job.model_cache._print_cache_dir(), remote
+        )
+    elif cache != "full":
+        minimal(job, path)
+        if cache == "warm":
+            job.refresh_print_cache()
+
+    # Both files describe plate 2 and have the same size and valid XML.
+    stale = current.replace(b'value="60"', b'value="90"')
+    assert stale != current
+    path.with_suffix(".slice_info.config").write_bytes(stale)
+    refresh(job)
+    assert not job._task_match_done
+    assert not job.print_weight
+
+
+def test_stale_slice_cannot_hide_a_competing_plate(job):
+    other = cached(job, "other.3mf", ((2, 90, b"other"),))
+    with ZipFile(other) as archive:
+        current = archive.read("Metadata/slice_info.config")
+    minimal(job, cached(job), other)
+    other.with_suffix(".slice_info.config").write_bytes(
+        current.replace(b'value="2"', b'value="1"')
+    )
+    refresh(job)
+    assert not job._task_match_done
+    assert not job.print_weight
+
+
+@pytest.mark.parametrize("legacy", ["same", "stale", "unrelated"])
+def test_legacy_metadata_cannot_verify_its_own_slice(job, legacy):
+    path = cached(job, title="Other" if legacy == "unrelated" else REPORTED)
+    paths = [path]
+    if legacy == "unrelated":
+        paths.append(cached(job, "current.3mf"))
+    source = minimal(job, *paths)
     job.refresh_print_cache()
     manifest = path.with_suffix(".manifest")
     record = json.loads(manifest.read_text())
     del record["title_source"], record["slice_crc"]
+    record["version"] = 1
     manifest.write_text(json.dumps(record))
+    if legacy == "stale":
+        xml = path.with_suffix(".slice_info.config")
+        xml.write_bytes(xml.read_bytes().replace(b'value="60"', b'value="90"'))
     source.fetch_metadata_entries.reset_mock()
     assert not refresh(job)
-    assert job.print_weight == 60
+    assert job.print_weight == (60 if legacy == "unrelated" else 0)
+    assert json.loads(manifest.read_text()).get("slice_crc") is None
     source.fetch_metadata_entries.assert_not_called()
 
 

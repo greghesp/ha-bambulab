@@ -2810,7 +2810,9 @@ class PrintJob:
                     f"{model_base_name}.plate.{active_plate_number}.gcode",
                 ]
                 if matched_plate and matched_plate != "1":
-                    # In the minimal cache the unnumbered program belongs to plate 1.
+                    # Metadata downloads store plate 1 as {base}.gcode and
+                    # later plates as {base}.plate.{n}.gcode. Never report
+                    # plate 1 when the matched plate's file is missing.
                     gcode_names = gcode_names[1:]
                 self.gcode_file_downloaded = next(
                     (name for name in gcode_names if (model_dir / name).is_file()),

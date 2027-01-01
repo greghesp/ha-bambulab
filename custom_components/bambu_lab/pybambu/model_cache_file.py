@@ -17,7 +17,6 @@ import os
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
-from zlib import crc32
 
 from .const import LOGGER
 from .media_sources import Ftps990MediaSource, RemoteMediaFile
@@ -337,19 +336,15 @@ class CachedModelFile:
         it is the authoritative record of a file the printer still holds,
         whether the SUB_FILE pass reserved it or a download just landed."""
         recorded = self._recorded
-        # Preserve the original printer identity of a warm metadata-only
-        # cache from before title matching, before updating the listing.
+        # An older entry can rule out an unrelated title. Its slice file
+        # cannot verify itself. Only a metadata pass or archive can supply
+        # the expected CRC for a same-title match.
         if (
             recorded.get(CACHE_METADATA_COMPLETE_FIELD)
             and "title_source" not in recorded
         ):
             recorded["title_source"] = self._title_source(recorded)
-            try:
-                recorded["slice_crc"] = crc32(
-                    self.model_path.with_suffix(".slice_info.config").read_bytes()
-                )
-            except OSError:
-                recorded["slice_crc"] = None
+            recorded["slice_crc"] = None
         recorded.setdefault("version", MODEL_CACHE_ASSETS_VERSION)
         recorded["model_size"] = int(remote_file.size)
         recorded["model_name"] = remote_file.basename
