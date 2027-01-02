@@ -90,7 +90,7 @@
           "usage_hours": "Cantidad de horas de uso (opcional):",
           "skip_local_mqtt": "Omita la prueba de conexión mqtt local (no recomendado):",
           "enable_model_cache": "Metadatos del modelo de caché para el historial de impresión y la reimpresión (cuando la impresora lo permite):",
-          "enable_timelapse_cache": "Miniaturas de timelapse de caché:"
+          "timelapse_cache": "Caché de lapso de tiempo:"
         },
         "sections": {
           "advanced": {
@@ -113,7 +113,7 @@
           "access_code": "Código de Acceso:",
           "usage_hours": "Cantidad de horas de uso (opcional):",
           "enable_model_cache": "Metadatos del modelo de caché para el historial de impresión y la reimpresión (cuando la impresora lo permite):",
-          "enable_timelapse_cache": "Miniaturas de timelapse de caché:"
+          "timelapse_cache": "Caché de lapso de tiempo:"
         },
         "sections": {
           "advanced": {
@@ -220,7 +220,7 @@
           "usage_hours": "Cantidad de horas de uso (opcional):",
           "skip_local_mqtt": "Omita la prueba de conexión mqtt local (no recomendado):",
           "enable_model_cache": "Metadatos del modelo de caché para el historial de impresión y la reimpresión (cuando la impresora lo permite):",
-          "enable_timelapse_cache": "Miniaturas de timelapse de caché:"
+          "timelapse_cache": "Caché de lapso de tiempo:"
         },
         "sections": {
           "advanced": {
@@ -242,7 +242,7 @@
           "access_code": "Código de Acceso:",
           "usage_hours": "Cantidad de horas de uso (opcional):",
           "enable_model_cache": "Metadatos del modelo de caché para el historial de impresión y la reimpresión (cuando la impresora lo permite):",
-          "enable_timelapse_cache": "Miniaturas de timelapse de caché:"
+          "timelapse_cache": "Caché de lapso de tiempo:"
         },
         "sections": {
           "advanced": {
@@ -1572,6 +1572,14 @@
       "options": {
         "allow": "Permitir",
         "disallow": "Bloquear"
+      }
+    },
+    "timelapse_cache": {
+      "options": {
+        "none": "Sin caché",
+        "thumbnails": "Solo miniaturas",
+        "latest_cleanup": "Miniaturas, timelapse más reciente y versiones anteriores eliminadas automáticamente",
+        "latest_keep": "Miniaturas, timelapse más reciente, más antiguas nunca eliminadas"
       }
     }
   },

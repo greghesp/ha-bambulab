@@ -47,7 +47,9 @@ def test_get_cached_files_scans_in_executor_and_preserves_metadata(tmp_path):
 
     # get_file_cache_directory() returns the per-serial cache root, so the
     # cache object must scan from there as well.
-    job = SimpleNamespace(_client=SimpleNamespace(cache_path=str(cache_root)))
+    job = SimpleNamespace(
+        _client=SimpleNamespace(cache_path=str(cache_root), settings={})
+    )
     cache = ModelCache(job)
     print_job = SimpleNamespace(
         get_print_history=cache.get_print_history,
@@ -116,7 +118,9 @@ def test_get_cached_files_lists_only_downloaded_timelapse_bytes(tmp_path):
         )
     )
 
-    job = SimpleNamespace(_client=SimpleNamespace(cache_path=str(cache_root)))
+    job = SimpleNamespace(
+        _client=SimpleNamespace(cache_path=str(cache_root), settings={})
+    )
     cache = ModelCache(job)
     coordinator = SimpleNamespace(
         get_file_cache_directory=lambda: str(cache_root),

@@ -20,6 +20,7 @@ from pybambu.model_cache_file import (
 
 LOGGER_NAME = "pybambu"
 DEFAULT_MODEL_MODIFIED = datetime.fromtimestamp(0, tz=UTC)
+DEFAULT_VIDEO_MODIFIED = datetime.fromtimestamp(1000, tz=UTC)
 
 
 def make_client(cache_path, **overrides):
@@ -51,7 +52,14 @@ def make_model(
     )
 
 
-def make_video(name, size=100, source="tcp6000", storage="emmc", path=None):
+def make_video(
+    name,
+    size=100,
+    source="tcp6000",
+    storage="emmc",
+    path=None,
+    modified=DEFAULT_VIDEO_MODIFIED,
+):
     return RemoteMediaFile(
         name=name,
         path=path or f"/timelapse/{name}",
@@ -59,7 +67,7 @@ def make_video(name, size=100, source="tcp6000", storage="emmc", path=None):
         media_type="timelapse",
         source=source,
         storage=storage,
-        modified=datetime.fromtimestamp(1000, tz=UTC),
+        modified=modified,
     )
 
 
@@ -1009,6 +1017,88 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
             if call.args[1].name.endswith(".jpg")
         ]
         self.assertEqual(thumbnails, ["video_0.jpg", "video_1.jpg", "video_2.jpg"])
+
+    def test_keeps_downloaded_video_when_it_disappears_from_printer(self):
+        video = make_video("kept.mp4")
+        local = self.cache._timelapse_cache_path(video)
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_bytes(b"video")
+        self.cache._refresh_timelapse_entries_from_printer([video])
+        self.client.settings["enable_download_latest_timelapse"] = True
+
+        self.cache._refresh_timelapse_entries_from_printer([])
+
+        self.assertTrue(local.is_file())
+        self.assertIn(
+            local, [entry.model_path for entry in self.cache._timelapse_entries]
+        )
+
+    def test_removes_thumbnail_only_entry_when_it_disappears_from_printer(self):
+        video = make_video("removed.mp4")
+        self.cache._refresh_timelapse_entries_from_printer([video])
+        entry = self.cache._timelapse_entries[0]
+        entry.thumbnail_path.write_bytes(b"thumbnail")
+        self.client.settings["enable_download_latest_timelapse"] = True
+
+        self.cache._refresh_timelapse_entries_from_printer([])
+
+        self.assertFalse(entry.manifest_path.exists())
+        self.assertFalse(entry.thumbnail_path.exists())
+        self.assertEqual(self.cache._timelapse_entries, [])
+
+    def test_downloads_latest_video_in_full_when_requested(self):
+        video = make_video("latest.mp4")
+        self.cache._download_latest_timelapse_needed = True
+        self.cache._collect_remote_files = MagicMock(return_value=[video])
+        self.cache._download_remote_file_atomic = MagicMock(
+            side_effect=self.download_writes
+        )
+
+        found_new = self.cache._async_download_timelapse_metadata()
+
+        local = self.cache._timelapse_cache_path(video)
+        self.assertTrue(found_new)
+        self.assertEqual(local.read_bytes(), b"v" * video.size)
+        self.assertEqual(self.cache.last_timelapse_path, str(local))
+        self.client.callback.assert_any_call("event_timelapse_downloaded")
+
+    def test_legacy_latest_timelapse_setting_is_accepted(self):
+        self.client.settings["download_latest_timelapse_enabled"] = True
+
+        cache = ModelCache(self.print_job)
+
+        self.assertTrue(cache._download_latest_timelapse_needed)
+
+    def test_full_download_requires_timelapse_cache(self):
+        self.client.timelapse_download_enabled = False
+        self.client.settings["download_latest_timelapse_enabled"] = True
+        self.cache._async_download_timelapse_metadata = MagicMock()
+
+        self.cache.download_timelapse_async()
+
+        self.cache._async_download_timelapse_metadata.assert_not_called()
+
+    def test_automatic_cleanup_removes_only_older_videos(self):
+        older = make_video("older.mp4", modified=datetime.fromtimestamp(1000, tz=UTC))
+        newer = make_video("newer.mp4", modified=datetime.fromtimestamp(2000, tz=UTC))
+        self.cache._download_latest_timelapse_needed = True
+        self.client.settings["enable_automatic_timelapse_cleanup"] = True
+        self.cache._collect_remote_files = MagicMock(return_value=[older, newer])
+        self.cache._download_remote_file_atomic = MagicMock(
+            side_effect=self.download_writes
+        )
+        self.cache._refresh_timelapse_entries_from_printer([older, newer])
+        for entry in self.cache._timelapse_entries:
+            entry.model_path.write_bytes(b"video")
+            entry.thumbnail_path.write_bytes(b"thumbnail")
+
+        self.cache._async_download_timelapse_metadata()
+
+        self.assertFalse(self.cache._timelapse_cache_path(older).is_file())
+        self.assertTrue(self.cache._timelapse_cache_path(newer).is_file())
+        self.assertTrue(
+            self.cache._timelapse_cache_path(older).with_suffix(".jpg").is_file()
+        )
 
     def test_initializes_every_thumbnail_across_passes(self):
         videos = [make_video(f"video_{index}.mp4") for index in range(4)]

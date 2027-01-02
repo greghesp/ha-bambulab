@@ -908,7 +908,7 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
 
     if config_entry.version == 2:
         if not _is_printer_entry(config_entry):
-            hass.config_entries.async_update_entry(config_entry, version=3)
+            hass.config_entries.async_update_entry(config_entry, version=4)
             LOGGER.debug("Migration to version %s successful", config_entry.version)
             return True
 
@@ -951,7 +951,24 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
         # Disable entities that are now disabled by default, but only if the
         # user still has them enabled (disabled_by is None). Entities the user
         # or integration already disabled are left alone.
-        disable_ids = {f"{serial}_{key}" for key in _DISABLED_BY_DEFAULT_KEYS}
+        options = dict(getattr(config_entry, "options", {}))
+        enable_download_latest_timelapse = (
+            bool(options["enable_download_latest_timelapse"])
+            if "enable_download_latest_timelapse" in options
+            else bool(options["download_latest_timelapse_enabled"])
+            if "download_latest_timelapse_enabled" in options
+            else int(options.get("timelapse_cache_count", 0)) != 0
+        )
+        options["enable_download_latest_timelapse"] = enable_download_latest_timelapse
+        options.setdefault(
+            "enable_automatic_timelapse_cleanup",
+            int(options.get("timelapse_cache_count", 0)) > 0,
+        )
+        options.pop("download_latest_timelapse_enabled", None)
+        disabled_keys = set(_DISABLED_BY_DEFAULT_KEYS)
+        if not enable_download_latest_timelapse:
+            disabled_keys.add("last_timelapse")
+        disable_ids = {f"{serial}_{key}" for key in disabled_keys}
 
         @callback
         def _disable_if_enabled(reg_entry: er.RegistryEntry) -> dict[str, Any] | None:
@@ -964,11 +981,28 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
 
         await er.async_migrate_entries(hass, config_entry.entry_id, _disable_if_enabled)
 
-        hass.config_entries.async_update_entry(config_entry, version=3)
+        hass.config_entries.async_update_entry(config_entry, options=options, version=3)
+        LOGGER.debug("Migration to version %s successful", config_entry.version)
+
+    if config_entry.version == 3:
+        options = dict(getattr(config_entry, "options", {}))
+        if "enable_download_latest_timelapse" not in options:
+            options["enable_download_latest_timelapse"] = bool(
+                options.get(
+                    "download_latest_timelapse_enabled",
+                    int(options.get("timelapse_cache_count", 0)) != 0,
+                )
+            )
+        options.setdefault(
+            "enable_automatic_timelapse_cleanup",
+            int(options.get("timelapse_cache_count", 0)) > 0,
+        )
+        options.pop("download_latest_timelapse_enabled", None)
+        hass.config_entries.async_update_entry(config_entry, options=options, version=4)
         LOGGER.debug("Migration to version %s successful", config_entry.version)
 
     # When adding the next version, structure is as:
-    # if config_entry.version == 3:
+    # if config_entry.version == 4:
     # not elif so that each upgrade step runs serially to upgrade from 1 to 2 to 3 to 4.
 
     return True

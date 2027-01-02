@@ -1,4 +1,4 @@
-"""v2 -> v3 migration: swaptek fan unique_ids and default-disabled entities.
+"""Config entry migration checks for printer entities and option settings.
 
 Optional entity checks, they need HA.
 """
@@ -18,6 +18,7 @@ from custom_components.bambu_lab import (
     _SWAPTEK_LEGACY_TO_CANONICAL,
     async_migrate_entry,
 )
+from custom_components.bambu_lab.definitions import PRINTER_SENSORS
 from custom_components.bambu_lab.pybambu.const import Printers
 
 SERIAL = "TESTSERIAL"
@@ -87,7 +88,7 @@ def make_registry(entries):
     return registry
 
 
-def migrate(data, entries=(), version=2, disabled_keys=None):
+def migrate(data, entries=(), version=2, disabled_keys=None, options=None):
     """Run async_migrate_entry against fake registry entries.
 
     The patched async_migrate_entries applies each callback to every entry in
@@ -104,7 +105,12 @@ def migrate(data, entries=(), version=2, disabled_keys=None):
             for name, value in updates.items():
                 setattr(reg, "unique_id" if name == "new_unique_id" else name, value)
 
-    entry = SimpleNamespace(version=version, data=dict(data), entry_id="TESTENTRY")
+    entry = SimpleNamespace(
+        version=version,
+        data=dict(data),
+        options=dict(options or {}),
+        entry_id="TESTENTRY",
+    )
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr("custom_components.bambu_lab.er.async_get", lambda hass: registry)
@@ -142,7 +148,7 @@ def test_swaptek_legacy_ids_become_canonical():
     expected = {f"{SERIAL}_{new}" for new in _SWAPTEK_LEGACY_TO_CANONICAL.values()}
     expected.add(f"{SERIAL}_filter_state")
     assert {e.unique_id for e in entries} == expected
-    assert updated_versions(hass) == [3]
+    assert updated_versions(hass) == [3, 4]
     registry.async_remove.assert_not_called()
 
 
@@ -155,7 +161,7 @@ def test_canonical_entry_alongside_legacy_drops_the_stale_one():
 
     registry.async_remove.assert_called_once_with("sensor.part_fan")
     assert entries == [canonical]
-    assert updated_versions(hass) == [3]
+    assert updated_versions(hass) == [3, 4]
 
 
 def test_non_swaptek_printer_does_not_rename_ids():
@@ -166,7 +172,7 @@ def test_non_swaptek_printer_does_not_rename_ids():
     assert {e.unique_id for e in entries} == {
         f"{SERIAL}_{old}" for old in _SWAPTEK_LEGACY_TO_CANONICAL
     }
-    assert updated_versions(hass) == [3]
+    assert updated_versions(hass) == [3, 4]
 
 
 # --- default-disabled entities -----------------------------------------------
@@ -180,7 +186,7 @@ def test_enabled_entity_is_disabled_by_integration(data, key):
     hass, entry, registry, entries = migrate(data, [enabled])
 
     assert enabled.disabled_by == INTEGRATION
-    assert updated_versions(hass) == [3]
+    assert updated_versions(hass) == [3, 4]
 
 
 def test_already_disabled_entities_are_left_alone():
@@ -218,16 +224,89 @@ def test_rename_runs_before_disable():
     assert legacy.disabled_by == INTEGRATION
 
 
+@pytest.mark.parametrize("legacy_count", [None, "0"])
+def test_no_timelapse_cache_defaults_off_and_disables_sensor(legacy_count):
+    options = {} if legacy_count is None else {"timelapse_cache_count": legacy_count}
+    sensor = reg_entry("last_timelapse")
+
+    _, entry, _, _ = migrate(NON_SWAPTEK_DATA, [sensor], options=options)
+
+    assert entry.options["enable_download_latest_timelapse"] is False
+    assert entry.options["enable_automatic_timelapse_cleanup"] is False
+    assert "download_latest_timelapse_enabled" not in entry.options
+    assert sensor.disabled_by == INTEGRATION
+
+
+@pytest.mark.parametrize("legacy_count", [1, 10, "10"])
+def test_positive_timelapse_cache_enables_cleanup(legacy_count):
+    sensor = reg_entry("last_timelapse")
+
+    _, entry, _, _ = migrate(
+        NON_SWAPTEK_DATA,
+        [sensor],
+        options={"timelapse_cache_count": legacy_count},
+    )
+
+    assert entry.options["enable_download_latest_timelapse"] is True
+    assert entry.options["enable_automatic_timelapse_cleanup"] is True
+    assert sensor.disabled_by is None
+
+
+def test_unlimited_legacy_timelapse_cache_defaults_on_without_disabling_sensor():
+    sensor = reg_entry("last_timelapse")
+
+    _, entry, _, _ = migrate(
+        NON_SWAPTEK_DATA,
+        [sensor],
+        options={"timelapse_cache_count": "-1"},
+    )
+
+    assert entry.options["enable_download_latest_timelapse"] is True
+    assert entry.options["enable_automatic_timelapse_cleanup"] is False
+    assert "download_latest_timelapse_enabled" not in entry.options
+    assert sensor.disabled_by is None
+
+
+def test_migration_replaces_legacy_latest_timelapse_setting():
+    _, entry, _, _ = migrate(
+        NON_SWAPTEK_DATA,
+        version=3,
+        options={"download_latest_timelapse_enabled": True},
+    )
+
+    assert entry.options["enable_download_latest_timelapse"] is True
+    assert "download_latest_timelapse_enabled" not in entry.options
+
+
+def test_v3_positive_timelapse_count_enables_cleanup():
+    _, entry, _, _ = migrate(
+        NON_SWAPTEK_DATA,
+        version=3,
+        options={"timelapse_cache_count": "5"},
+    )
+
+    assert entry.options["enable_download_latest_timelapse"] is True
+    assert entry.options["enable_automatic_timelapse_cleanup"] is True
+
+
+def test_last_timelapse_is_disabled_by_default_for_new_entities():
+    description = next(
+        sensor for sensor in PRINTER_SENSORS if sensor.key == "last_timelapse"
+    )
+
+    assert description.entity_registry_enabled_default is False
+
+
 # --- version chaining and early exits -----------------------------------------
 
 
-def test_v1_entry_chains_through_v2_to_v3():
+def test_v1_entry_chains_through_v2_to_v4():
     enabled = reg_entry(DISABLED_KEY)
 
     hass, entry, registry, entries = migrate(V1_DATA, [enabled], version=1)
 
-    assert updated_versions(hass) == [2, 3]
-    assert entry.version == 3
+    assert updated_versions(hass) == [2, 3, 4]
+    assert entry.version == 4
     assert entry.data == {"device_type": Printers.X1C, "serial": SERIAL}
     assert enabled.disabled_by == INTEGRATION
 
@@ -237,14 +316,14 @@ def test_account_entries_migrate_without_printer_data(data):
     hass, entry, registry, entries = migrate(data, [reg_entry(DISABLED_KEY)])
 
     assert registry.migrate_calls == 0, "the entity registry must not be touched"
-    assert updated_versions(hass) == [3]
+    assert updated_versions(hass) == [4]
 
 
 def test_already_current_entry_is_not_migrated():
     # A user who re-enabled an entity after upgrading must not have it disabled again.
     reenabled = reg_entry(DISABLED_KEY)
 
-    hass, entry, registry, entries = migrate(PRINTER_DATA, [reenabled], version=3)
+    hass, entry, registry, entries = migrate(PRINTER_DATA, [reenabled], version=4)
 
     hass.config_entries.async_update_entry.assert_not_called()
     assert registry.migrate_calls == 0
@@ -253,7 +332,7 @@ def test_already_current_entry_is_not_migrated():
 
 def test_future_entry_version_is_rejected():
     hass = make_hass()
-    entry = SimpleNamespace(version=4, data=dict(PRINTER_DATA), entry_id="TESTENTRY")
+    entry = SimpleNamespace(version=5, data=dict(PRINTER_DATA), entry_id="TESTENTRY")
 
     assert asyncio.run(async_migrate_entry(hass, entry)) is False
     hass.config_entries.async_update_entry.assert_not_called()

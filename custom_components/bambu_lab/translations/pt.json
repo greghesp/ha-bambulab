@@ -90,7 +90,7 @@
           "access_code": "Código de Acesso:",
           "usage_hours": "Horas de utilização atuais (opcional):",
           "enable_model_cache": "Metadados do modelo de cache para histórico de impressão e reimpressão (quando a impressora permitir):",
-          "enable_timelapse_cache": "Miniaturas de lapso de tempo em cache:"
+          "timelapse_cache": "Cache de lapso de tempo:"
         },
         "sections": {
           "advanced": {
@@ -113,7 +113,7 @@
           "access_code": "Código de Acesso:",
           "usage_hours": "Horas de utilização atuais (opcional):",
           "enable_model_cache": "Metadados do modelo de cache para histórico de impressão e reimpressão (quando a impressora permitir):",
-          "enable_timelapse_cache": "Miniaturas de lapso de tempo em cache:"
+          "timelapse_cache": "Cache de lapso de tempo:"
         },
         "sections": {
           "advanced": {
@@ -220,7 +220,7 @@
           "skip_local_mqtt": "Saltar teste de ligação MQTT local (não recomendado):",
           "usage_hours": "Horas de utilização atuais (opcional):",
           "enable_model_cache": "Metadados do modelo de cache para histórico de impressão e reimpressão (quando a impressora permitir):",
-          "enable_timelapse_cache": "Miniaturas de lapso de tempo em cache:"
+          "timelapse_cache": "Cache de lapso de tempo:"
         },
         "sections": {
           "advanced": {
@@ -242,7 +242,7 @@
           "access_code": "Código de Acesso:",
           "usage_hours": "Horas de utilização atuais (opcional):",
           "enable_model_cache": "Metadados do modelo de cache para histórico de impressão e reimpressão (quando a impressora permitir):",
-          "enable_timelapse_cache": "Miniaturas de lapso de tempo em cache:"
+          "timelapse_cache": "Cache de lapso de tempo:"
         },
         "sections": {
           "advanced": {
@@ -1572,6 +1572,14 @@
       "options": {
         "allow": "Permitir",
         "disallow": "Bloquear"
+      }
+    },
+    "timelapse_cache": {
+      "options": {
+        "none": "Sem cache",
+        "thumbnails": "Apenas miniaturas",
+        "latest_cleanup": "Miniaturas, lapso de tempo mais recente, antigas removidas automaticamente",
+        "latest_keep": "Miniaturas, lapso de tempo mais recente, antigas nunca removidas"
       }
     }
   },

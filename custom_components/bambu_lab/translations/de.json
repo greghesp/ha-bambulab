@@ -90,7 +90,7 @@
           "usage_hours": "Aktuelle Nutzungsstunden (optional):",
           "skip_local_mqtt": "Lokalen MQTT-Verbindungstest überspringen (nicht empfohlen):",
           "enable_model_cache": "Modellmetadaten für den Druckverlauf und das erneute Drucken zwischenspeichern (sofern der Drucker dies zulässt):",
-          "enable_timelapse_cache": "Miniaturansichten des Cache-Zeitraffers:"
+          "timelapse_cache": "Zeitraffer-Cache:"
         },
         "sections": {
           "advanced": {
@@ -113,7 +113,7 @@
           "access_code": "Zugangscode",
           "usage_hours": "Aktuelle Nutzungsstunden (optional):",
           "enable_model_cache": "Modellmetadaten für den Druckverlauf und das erneute Drucken zwischenspeichern (sofern der Drucker dies zulässt):",
-          "enable_timelapse_cache": "Miniaturansichten des Cache-Zeitraffers:"
+          "timelapse_cache": "Zeitraffer-Cache:"
         },
         "sections": {
           "advanced": {
@@ -220,7 +220,7 @@
           "usage_hours": "Aktuelle Nutzungsstunden (optional):",
           "skip_local_mqtt": "Lokalen MQTT-Verbindungstest überspringen (nicht empfohlen):",
           "enable_model_cache": "Modellmetadaten für den Druckverlauf und das erneute Drucken zwischenspeichern (sofern der Drucker dies zulässt):",
-          "enable_timelapse_cache": "Miniaturansichten des Cache-Zeitraffers:"
+          "timelapse_cache": "Zeitraffer-Cache:"
         },
         "sections": {
           "advanced": {
@@ -242,7 +242,7 @@
           "access_code": "Zugangscode",
           "usage_hours": "Aktuelle Nutzungsstunden (optional):",
           "enable_model_cache": "Modellmetadaten für den Druckverlauf und das erneute Drucken zwischenspeichern (sofern der Drucker dies zulässt):",
-          "enable_timelapse_cache": "Miniaturansichten des Cache-Zeitraffers:"
+          "timelapse_cache": "Zeitraffer-Cache:"
         },
         "sections": {
           "advanced": {
@@ -1572,6 +1572,14 @@
       "options": {
         "allow": "Erlauben",
         "disallow": "Block"
+      }
+    },
+    "timelapse_cache": {
+      "options": {
+        "none": "Kein Cache",
+        "thumbnails": "Nur Miniaturansichten",
+        "latest_cleanup": "Miniaturansichten, aktueller Zeitraffer, ältere automatisch entfernt",
+        "latest_keep": "Miniaturansichten, aktueller Zeitraffer, ältere nie entfernt"
       }
     }
   },

@@ -90,7 +90,7 @@
           "usage_hours": "Aktuálne hodiny používania (voliteľné):",
           "skip_local_mqtt": "Preskočiť test miestneho pripojenia mqtt (neodporúča sa):",
           "enable_model_cache": "Ukladať metadáta modelu do vyrovnávacej pamäte pre históriu tlače a opätovnú tlač (ak to tlačiareň umožňuje):",
-          "enable_timelapse_cache": "Ukladať do vyrovnávacej pamäte miniatúry časozberu:"
+          "timelapse_cache": "Časozberná vyrovnávacia pamäť:"
         },
         "sections": {
           "advanced": {
@@ -113,7 +113,7 @@
           "access_code": "Prístupový kód:",
           "usage_hours": "Aktuálne hodiny používania (voliteľné):",
           "enable_model_cache": "Ukladať metadáta modelu do vyrovnávacej pamäte pre históriu tlače a opätovnú tlač (ak to tlačiareň umožňuje):",
-          "enable_timelapse_cache": "Ukladať do vyrovnávacej pamäte miniatúry časozberu:"
+          "timelapse_cache": "Časozberná vyrovnávacia pamäť:"
         },
         "sections": {
           "advanced": {
@@ -220,7 +220,7 @@
           "usage_hours": "Aktuálne hodiny používania (voliteľné):",
           "skip_local_mqtt": "Preskočiť test miestneho pripojenia mqtt (neodporúča sa):",
           "enable_model_cache": "Ukladať metadáta modelu do vyrovnávacej pamäte pre históriu tlače a opätovnú tlač (ak to tlačiareň umožňuje):",
-          "enable_timelapse_cache": "Ukladať do vyrovnávacej pamäte miniatúry časozberu:"
+          "timelapse_cache": "Časozberná vyrovnávacia pamäť:"
         },
         "sections": {
           "advanced": {
@@ -242,7 +242,7 @@
           "access_code": "Prístupový kód:",
           "usage_hours": "Aktuálne hodiny používania (voliteľné):",
           "enable_model_cache": "Ukladať metadáta modelu do vyrovnávacej pamäte pre históriu tlače a opätovnú tlač (ak to tlačiareň umožňuje):",
-          "enable_timelapse_cache": "Ukladať do vyrovnávacej pamäte miniatúry časozberu:"
+          "timelapse_cache": "Časozberná vyrovnávacia pamäť:"
         },
         "sections": {
           "advanced": {
@@ -1572,6 +1572,14 @@
       "options": {
         "allow": "Povoliť",
         "disallow": "Blokovať"
+      }
+    },
+    "timelapse_cache": {
+      "options": {
+        "none": "Žiadna vyrovnávacia pamäť",
+        "thumbnails": "Iba miniatúry",
+        "latest_cleanup": "Miniatúry, posledný časozber, staršie automaticky odstránené",
+        "latest_keep": "Miniatúry, najnovšie timelapse, staršie neboli odstránené"
       }
     }
   },

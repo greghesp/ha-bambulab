@@ -24,6 +24,7 @@ class TestLastTimelapse(unittest.TestCase):
         self.cache = Path(self.tmp.name)
         self.client = MagicMock()
         self.client.cache_path = str(self.cache)
+        self.client.settings = {}
         self.client._test_mode = False
         self.print_job = PrintJob(self.client)
         self.client._device.print_job = self.print_job
@@ -147,11 +148,12 @@ class TestLastTimelapse(unittest.TestCase):
         remote = _remote_file()
         local = self.print_job.model_cache._timelapse_cache_path(remote)
         self._write_local(None, remote, local)
+        self.print_job.model_cache._download_latest_timelapse_needed = True
         self.print_job.model_cache._collect_remote_files = MagicMock(
             return_value=[remote]
         )
 
-        self.print_job.model_cache._async_download_timelapse_metadata()
+        found_new = self.print_job.model_cache._async_download_timelapse_metadata()
 
         video_downloads = [
             call
@@ -159,7 +161,8 @@ class TestLastTimelapse(unittest.TestCase):
             if call.args[1].name.endswith(".mp4")
         ]
         self.assertEqual(video_downloads, [])
-        self.assertIsNone(self.print_job.model_cache.last_timelapse_path)
+        self.assertFalse(found_new)
+        self.assertEqual(self.print_job.model_cache.last_timelapse_path, str(local))
         self.assertNotIn("event_timelapse_downloaded", self._callbacks())
 
     def test_no_candidates_leaves_path_unset_and_fires_no_event(self):

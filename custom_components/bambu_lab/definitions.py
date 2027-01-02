@@ -61,6 +61,7 @@ from .pybambu.const import (
     SDCARD_STATUS,
     SPEED_PROFILE,
     SWAPTEK_TOOL_COUNT,
+    UNKNOWN_TRAY_LABEL,
     FansEnum,
     Features,
     Printers,
@@ -834,6 +835,7 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
                 self.coordinator.get_model().print_job.model_cache.last_timelapse_path
             ),
         },
+        entity_registry_enabled_default=False,
     ),
     BambuLabSensorEntityDescription(
         key="end_time",
@@ -1603,21 +1605,23 @@ def _ams_tray_attributes(
         "ctype": tray.ctype,
         "dry_temp": tray.dry_temp,
         "dry_time": tray.dry_time,
-        "empty": tray.empty,
+        "empty": tray.empty and not tray.unassigned_spool,
         "in_extruder": model.ams.is_slot_loaded(ams_index, tray_index),
-        "unknown": tray.unknown,
+        "unknown": tray.unassigned_spool or tray.unknown,
         "state": tray.state,
         "filament_id": tray.idx,
         **({"k_value": tray.k} if model.supports_feature(Features.K_VALUE) else {}),
         "tray_weight": tray.tray_weight,
-        "name": tray.name,
+        "name": tray.display_name,
         "nozzle_temp_min": tray.nozzle_temp_min,
         "nozzle_temp_max": tray.nozzle_temp_max,
         "remain": tray.remain,
         "remain_enabled": tray.remain_enabled,
         "tag_uid": tray.tag_uid,
         "tray_uuid": tray.tray_uuid,
-        "type": _get_display_filament_type(tray.idx, tray.type),
+        "type": UNKNOWN_TRAY_LABEL
+        if tray.unassigned_spool
+        else _get_display_filament_type(tray.idx, tray.type),
     }
 
 
@@ -1630,7 +1634,7 @@ def _tray_sensor(
         translation_placeholders={"tray_number": str(display_number)},
         icon="mdi:printer-3d-nozzle",
         value_fn=lambda self, idx=tray_index: (
-            self.coordinator.get_model().ams.data[self.index].tray[idx].name
+            self.coordinator.get_model().ams.data[self.index].tray[idx].display_name
         ),
         extra_attributes=lambda self: _ams_tray_attributes(
             self.coordinator.get_model(), self.index, tray_index, display_number

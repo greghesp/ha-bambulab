@@ -309,6 +309,9 @@ class ModelCache:
         # cache doesn't want one - the first pass's listing settles it either way.
         self._model_refresh_needed = True
         self._timelapse_refresh_needed = True
+        self._download_latest_timelapse_needed = self._setting_enabled(
+            "enable_download_latest_timelapse"
+        )
         # A reset can invalidate an in-flight refresh even when the next
         # print has identical task fields.
         self._listing_generation = 0
@@ -321,6 +324,18 @@ class ModelCache:
         # stays unpopulated so a later look finds its files.
         self._model_entries_lazy: list[CachedModelFile] | None = None
         self._timelapse_entries_lazy: list[CachedTimelapseFile] | None = None
+
+    def _setting_enabled(self, name: str) -> bool:
+        settings = self._client.settings
+        legacy_names = {
+            "enable_download_latest_timelapse": "download_latest_timelapse_enabled"
+        }
+        if name in settings:
+            return bool(settings[name])
+        legacy_name = legacy_names.get(name)
+        if legacy_name in settings:
+            return bool(settings[legacy_name])
+        return False
 
     @property
     def _model_entries(self) -> list[CachedModelFile]:
@@ -391,7 +406,13 @@ class ModelCache:
             listed.add(model_path)
         for entry in entries:
             if entry.model_path not in listed:
-                entry.remove()
+                if (
+                    self._setting_enabled("enable_download_latest_timelapse")
+                    and entry.model_path.is_file()
+                ):
+                    kept.append(entry)
+                else:
+                    entry.remove()
         self._timelapse_entries = kept
 
     def _print_cache_dir(self) -> Path:
@@ -2258,6 +2279,37 @@ class ModelCache:
                         index,
                         len(entries),
                     )
+            if self._download_latest_timelapse_needed and entries:
+                entry = entries[0]
+                downloaded = False
+                if entry.video_download_needed():
+                    LOGGER.debug(
+                        "Downloading latest timelapse '%s'", entry.remote_file().path
+                    )
+                    self._job._report_video_download_percentage(0)
+                    try:
+                        self._download_remote_file_atomic(
+                            source,
+                            entry.remote_file(),
+                            entry.model_path,
+                            progress_callback=(
+                                self._job._report_video_download_percentage
+                            ),
+                        )
+                    except Exception:
+                        self._job._report_video_download_percentage(100)
+                        raise
+                    self._job._report_video_download_percentage(100)
+                    entry.record_landed(entry.remote_file())
+                    downloaded = True
+                if entry.model_path.is_file():
+                    self.last_timelapse_path = str(entry.model_path)
+                    if downloaded:
+                        self._client.callback("event_timelapse_downloaded")
+                        found_new = True
+            if self._client.settings.get("enable_automatic_timelapse_cleanup", False):
+                for entry in entries[1:]:
+                    entry.model_path.unlink(missing_ok=True)
 
             self._timelapse_refresh_needed = False
         finally:

@@ -90,7 +90,7 @@
           "access_code": "Přístupový kód:",
           "usage_hours": "Aktuální počet provozních hodin (volitelné):",
           "enable_model_cache": "Ukládat metadata modelu do mezipaměti pro historii tisku a opakovaný tisk (pokud to tiskárna umožňuje):",
-          "enable_timelapse_cache": "Mezipaměť časosběrných miniatur:"
+          "timelapse_cache": "Časosběrná mezipaměť:"
         },
         "sections": {
           "advanced": {
@@ -113,7 +113,7 @@
           "access_code": "Přístupový kód:",
           "usage_hours": "Aktuální počet provozních hodin (volitelné):",
           "enable_model_cache": "Ukládat metadata modelu do mezipaměti pro historii tisku a opakovaný tisk (pokud to tiskárna umožňuje):",
-          "enable_timelapse_cache": "Mezipaměť časosběrných miniatur:"
+          "timelapse_cache": "Časosběrná mezipaměť:"
         },
         "sections": {
           "advanced": {
@@ -220,7 +220,7 @@
           "skip_local_mqtt": "Přeskočit test místního připojení MQTT (nedoporučuje se):",
           "usage_hours": "Aktuální počet provozních hodin (volitelné):",
           "enable_model_cache": "Ukládat metadata modelu do mezipaměti pro historii tisku a opakovaný tisk (pokud to tiskárna umožňuje):",
-          "enable_timelapse_cache": "Mezipaměť časosběrných miniatur:"
+          "timelapse_cache": "Časosběrná mezipaměť:"
         },
         "sections": {
           "advanced": {
@@ -242,7 +242,7 @@
           "access_code": "Přístupový kód:",
           "usage_hours": "Aktuální počet provozních hodin (volitelné):",
           "enable_model_cache": "Ukládat metadata modelu do mezipaměti pro historii tisku a opakovaný tisk (pokud to tiskárna umožňuje):",
-          "enable_timelapse_cache": "Mezipaměť časosběrných miniatur:"
+          "timelapse_cache": "Časosběrná mezipaměť:"
         },
         "sections": {
           "advanced": {
@@ -1572,6 +1572,14 @@
       "options": {
         "allow": "Povolit",
         "disallow": "Blok"
+      }
+    },
+    "timelapse_cache": {
+      "options": {
+        "none": "Žádná mezipaměť",
+        "thumbnails": "Pouze miniatury",
+        "latest_cleanup": "Miniatury, nejnovější timelapse, starší automaticky odstraněny",
+        "latest_keep": "Miniatury, nejnovější timelapse, starší nikdy odstraněny"
       }
     }
   },

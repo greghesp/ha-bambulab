@@ -90,7 +90,7 @@
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
           "skip_local_mqtt": "Spring lokal mqtt-forbindelsestest over (anbefales ikke):",
           "enable_model_cache": "Cachemodel-metadata til udskriftshistorik og genudskrivning (når printeren tillader det):",
-          "enable_timelapse_cache": "Cache timelapse thumbnails:"
+          "timelapse_cache": "Timelapse cache:"
         },
         "sections": {
           "advanced": {
@@ -113,7 +113,7 @@
           "access_code": "Adgangskode:",
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
           "enable_model_cache": "Cachemodel-metadata til udskriftshistorik og genudskrivning (når printeren tillader det):",
-          "enable_timelapse_cache": "Cache timelapse thumbnails:"
+          "timelapse_cache": "Timelapse cache:"
         },
         "sections": {
           "advanced": {
@@ -220,7 +220,7 @@
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
           "skip_local_mqtt": "Spring lokal mqtt-forbindelsestest over (anbefales ikke):",
           "enable_model_cache": "Cachemodel-metadata til udskriftshistorik og genudskrivning (når printeren tillader det):",
-          "enable_timelapse_cache": "Cache timelapse thumbnails:"
+          "timelapse_cache": "Timelapse cache:"
         },
         "sections": {
           "advanced": {
@@ -242,7 +242,7 @@
           "access_code": "Adgangskode:",
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
           "enable_model_cache": "Cachemodel-metadata til udskriftshistorik og genudskrivning (når printeren tillader det):",
-          "enable_timelapse_cache": "Cache timelapse thumbnails:"
+          "timelapse_cache": "Timelapse cache:"
         },
         "sections": {
           "advanced": {
@@ -1572,6 +1572,14 @@
       "options": {
         "allow": "Tillade",
         "disallow": "Blok"
+      }
+    },
+    "timelapse_cache": {
+      "options": {
+        "none": "Ingen cache",
+        "thumbnails": "Kun miniaturebilleder",
+        "latest_cleanup": "Miniaturer, seneste timelapse, ældre automatisk fjernet",
+        "latest_keep": "Miniaturer, seneste timelapse, ældre aldrig fjernet"
       }
     }
   },
