@@ -90,8 +90,7 @@
           "access_code": "存取碼：",
           "usage_hours": "目前使用時數（選填）：",
           "enable_model_cache": "快取模型元資料以用於列印歷史記錄和重新列印（當印表機允許時）：",
-          "enable_timelapse_cache": "快取延時拍攝縮圖：",
-          "download_latest_timelapse_enabled": "自動下載最新的縮時影片。需要啟用延時快取（上面）："
+          "timelapse_cache": "延時拍攝快取："
         },
         "sections": {
           "advanced": {
@@ -114,8 +113,7 @@
           "access_code": "存取碼：",
           "usage_hours": "目前使用時數（選填）：",
           "enable_model_cache": "快取模型元資料以用於列印歷史記錄和重新列印（當印表機允許時）：",
-          "enable_timelapse_cache": "快取延時拍攝縮圖：",
-          "download_latest_timelapse_enabled": "自動下載最新的縮時影片。需要啟用延時快取（上面）："
+          "timelapse_cache": "延時拍攝快取："
         },
         "sections": {
           "advanced": {
@@ -222,8 +220,7 @@
           "skip_local_mqtt": "略過本機 MQTT 連線測試（不建議）：",
           "usage_hours": "目前使用時數（選填）：",
           "enable_model_cache": "快取模型元資料以用於列印歷史記錄和重新列印（當印表機允許時）：",
-          "enable_timelapse_cache": "快取延時拍攝縮圖：",
-          "download_latest_timelapse_enabled": "自動下載最新的縮時影片。需要啟用延時快取（上面）："
+          "timelapse_cache": "延時拍攝快取："
         },
         "sections": {
           "advanced": {
@@ -245,8 +242,7 @@
           "access_code": "存取碼：",
           "usage_hours": "目前使用時數（選填）：",
           "enable_model_cache": "快取模型元資料以用於列印歷史記錄和重新列印（當印表機允許時）：",
-          "enable_timelapse_cache": "快取延時拍攝縮圖：",
-          "download_latest_timelapse_enabled": "自動下載最新的縮時影片。需要啟用延時快取（上面）："
+          "timelapse_cache": "延時拍攝快取："
         },
         "sections": {
           "advanced": {
@@ -1576,6 +1572,14 @@
       "options": {
         "allow": "允許",
         "disallow": "堵塞"
+      }
+    },
+    "timelapse_cache": {
+      "options": {
+        "none": "無緩存",
+        "thumbnails": "僅縮圖",
+        "latest_cleanup": "縮圖、最新的間隔拍攝、舊的自動刪除",
+        "latest_keep": "縮圖，最新的間隔拍攝，舊的從未刪除"
       }
     }
   },
