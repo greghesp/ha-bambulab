@@ -835,6 +835,7 @@ PRINTER_SENSORS: tuple[BambuLabSensorEntityDescription, ...] = (
                 self.coordinator.get_model().print_job.model_cache.last_timelapse_path
             ),
         },
+        entity_registry_enabled_default=False,
     ),
     BambuLabSensorEntityDescription(
         key="end_time",

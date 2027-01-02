@@ -90,7 +90,8 @@
           "usage_hours": "Aktualny czas pracy (opcjonalnie):",
           "skip_local_mqtt": "Pomiń test połączenia lokalnego mqtt (niezalecane):",
           "enable_model_cache": "Metadane modelu pamięci podręcznej dla historii drukowania i ponownego drukowania (jeśli drukarka na to pozwala):",
-          "enable_timelapse_cache": "Miniaturki timelapse w pamięci podręcznej:"
+          "enable_timelapse_cache": "Miniaturki timelapse w pamięci podręcznej:",
+          "download_latest_timelapse_enabled": "Automatycznie pobierz najnowszy film poklatkowy. Wymaga włączenia buforowania timelapse (powyżej):"
         },
         "sections": {
           "advanced": {
@@ -113,7 +114,8 @@
           "access_code": "Kod dostępu:",
           "usage_hours": "Aktualny czas pracy (opcjonalnie):",
           "enable_model_cache": "Metadane modelu pamięci podręcznej dla historii drukowania i ponownego drukowania (jeśli drukarka na to pozwala):",
-          "enable_timelapse_cache": "Miniaturki timelapse w pamięci podręcznej:"
+          "enable_timelapse_cache": "Miniaturki timelapse w pamięci podręcznej:",
+          "download_latest_timelapse_enabled": "Automatycznie pobierz najnowszy film poklatkowy. Wymaga włączenia buforowania timelapse (powyżej):"
         },
         "sections": {
           "advanced": {
@@ -220,7 +222,8 @@
           "usage_hours": "Aktualny czas pracy (opcjonalnie):",
           "skip_local_mqtt": "Pomiń test połączenia lokalnego mqtt (niezalecane):",
           "enable_model_cache": "Metadane modelu pamięci podręcznej dla historii drukowania i ponownego drukowania (jeśli drukarka na to pozwala):",
-          "enable_timelapse_cache": "Miniaturki timelapse w pamięci podręcznej:"
+          "enable_timelapse_cache": "Miniaturki timelapse w pamięci podręcznej:",
+          "download_latest_timelapse_enabled": "Automatycznie pobierz najnowszy film poklatkowy. Wymaga włączenia buforowania timelapse (powyżej):"
         },
         "sections": {
           "advanced": {
@@ -242,7 +245,8 @@
           "access_code": "Kod dostępu:",
           "usage_hours": "Aktualny czas pracy (opcjonalnie):",
           "enable_model_cache": "Metadane modelu pamięci podręcznej dla historii drukowania i ponownego drukowania (jeśli drukarka na to pozwala):",
-          "enable_timelapse_cache": "Miniaturki timelapse w pamięci podręcznej:"
+          "enable_timelapse_cache": "Miniaturki timelapse w pamięci podręcznej:",
+          "download_latest_timelapse_enabled": "Automatycznie pobierz najnowszy film poklatkowy. Wymaga włączenia buforowania timelapse (powyżej):"
         },
         "sections": {
           "advanced": {

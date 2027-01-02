@@ -18,6 +18,7 @@ from custom_components.bambu_lab import (
     _SWAPTEK_LEGACY_TO_CANONICAL,
     async_migrate_entry,
 )
+from custom_components.bambu_lab.definitions import PRINTER_SENSORS
 from custom_components.bambu_lab.pybambu.const import Printers
 
 SERIAL = "TESTSERIAL"
@@ -87,7 +88,7 @@ def make_registry(entries):
     return registry
 
 
-def migrate(data, entries=(), version=2, disabled_keys=None):
+def migrate(data, entries=(), version=2, disabled_keys=None, options=None):
     """Run async_migrate_entry against fake registry entries.
 
     The patched async_migrate_entries applies each callback to every entry in
@@ -104,7 +105,12 @@ def migrate(data, entries=(), version=2, disabled_keys=None):
             for name, value in updates.items():
                 setattr(reg, "unique_id" if name == "new_unique_id" else name, value)
 
-    entry = SimpleNamespace(version=version, data=dict(data), entry_id="TESTENTRY")
+    entry = SimpleNamespace(
+        version=version,
+        data=dict(data),
+        options=dict(options or {}),
+        entry_id="TESTENTRY",
+    )
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr("custom_components.bambu_lab.er.async_get", lambda hass: registry)
@@ -216,6 +222,40 @@ def test_rename_runs_before_disable():
 
     assert legacy.unique_id == f"{SERIAL}_cooling_fan"
     assert legacy.disabled_by == INTEGRATION
+
+
+@pytest.mark.parametrize("legacy_count", [None, "0", 1, 10])
+def test_non_unlimited_timelapse_cache_defaults_off_and_disables_sensor(
+    legacy_count,
+):
+    options = {} if legacy_count is None else {"timelapse_cache_count": legacy_count}
+    sensor = reg_entry("last_timelapse")
+
+    _, entry, _, _ = migrate(NON_SWAPTEK_DATA, [sensor], options=options)
+
+    assert entry.options["download_latest_timelapse_enabled"] is False
+    assert sensor.disabled_by == INTEGRATION
+
+
+def test_unlimited_legacy_timelapse_cache_defaults_on_without_disabling_sensor():
+    sensor = reg_entry("last_timelapse")
+
+    _, entry, _, _ = migrate(
+        NON_SWAPTEK_DATA,
+        [sensor],
+        options={"timelapse_cache_count": "-1"},
+    )
+
+    assert entry.options["download_latest_timelapse_enabled"] is True
+    assert sensor.disabled_by is None
+
+
+def test_last_timelapse_is_disabled_by_default_for_new_entities():
+    description = next(
+        sensor for sensor in PRINTER_SENSORS if sensor.key == "last_timelapse"
+    )
+
+    assert description.entity_registry_enabled_default is False
 
 
 # --- version chaining and early exits -----------------------------------------

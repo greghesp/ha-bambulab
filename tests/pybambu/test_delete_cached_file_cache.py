@@ -15,6 +15,7 @@ from pybambu.model_cache_file import CachedModelFile
 def make_client(cache_path):
     client = MagicMock()
     client.cache_path = str(cache_path)
+    client.settings = {}
     client._test_mode = False
     client.model_download_enabled = True
     return client

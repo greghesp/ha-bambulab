@@ -64,12 +64,13 @@ class PrintStartDownloadTest(unittest.TestCase):
         self._cache = tempfile.TemporaryDirectory()
         self.addCleanup(self._cache.cleanup)
 
-    def _job(self, model_download_enabled):
+    def _job(self, model_download_enabled, timelapse_download_enabled=True):
         client = MagicMock()
         client.cache_path = self._cache.name
         client._test_mode = False
         client.ftp_enabled = True
         client.model_download_enabled = model_download_enabled
+        client.timelapse_download_enabled = timelapse_download_enabled
         client._device.supports_feature.return_value = False
         job = PrintJob(client)
         job._download_task_data_from_cloud = MagicMock()
@@ -134,6 +135,32 @@ class PrintStartDownloadTest(unittest.TestCase):
 
         client.bambu_cloud.download.assert_not_called()
         self.assertEqual(0, job.print_weight)
+
+    def test_print_finish_requests_timelapse_download(self):
+        job = self._job(model_download_enabled=True)
+        self._start_print(job)
+        job._download_timelapse.reset_mock()
+
+        job.print_update({"gcode_state": "FINISH"})
+
+        job._download_timelapse.assert_called_once_with()
+
+    def test_startup_requests_timelapse_download(self):
+        job = self._job(model_download_enabled=True)
+
+        job.print_update({"gcode_state": "IDLE"})
+
+        job._download_timelapse.assert_called_once_with()
+
+    def test_print_finish_does_not_request_timelapse_when_cache_is_disabled(self):
+        job = self._job(model_download_enabled=True, timelapse_download_enabled=False)
+        self._start_print(job)
+        job._download_timelapse = PrintJob._download_timelapse.__get__(job, PrintJob)
+        job.model_cache.download_timelapse_async = MagicMock()
+
+        job.print_update({"gcode_state": "FINISH"})
+
+        job.model_cache.download_timelapse_async.assert_not_called()
 
 
 if __name__ == "__main__":

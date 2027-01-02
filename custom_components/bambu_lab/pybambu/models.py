@@ -1728,7 +1728,7 @@ class PrintJob:
 
         if self.model_cache.model_refresh_needed:
             self.model_cache.refresh_print_cache_async()
-        elif file_downloaded and self.model_cache.timelapse_refresh_needed:
+        elif self.model_cache.timelapse_refresh_needed:
             self._download_timelapse()
 
     @property
@@ -2502,12 +2502,9 @@ class PrintJob:
         A download already in flight - the model pass, or a timelapse itself - holds
         the single media slot; this is then a no-op and the refresh-completed
         callbacks pick the timelapse up once that download ends."""
-        if self._client._test_mode:
+        if self._client._test_mode or not self._client.timelapse_download_enabled:
             return
         self.model_cache.download_timelapse_async()
-
-    def _async_download_timelapse(self):
-        self.model_cache._async_download_timelapse()
 
     def _match_active_model(self):
         """Run the task match against the cache, at most once per print.

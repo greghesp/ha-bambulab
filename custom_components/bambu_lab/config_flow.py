@@ -62,6 +62,12 @@ ACCOUNT_PRINTERS_MODE = "account_printers"
 BOOLEAN_SELECTOR = BooleanSelector()
 
 
+def _download_latest_timelapse_enabled(config: dict[str, Any]) -> bool:
+    if "download_latest_timelapse_enabled" in config:
+        return bool(config["download_latest_timelapse_enabled"])
+    return int(config.get("timelapse_cache_count", 0)) == -1
+
+
 def _cache_enabled(
     config: dict[str, Any], enabled_key: str, legacy_count_key: str
 ) -> bool:
@@ -758,6 +764,11 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                         "access_code": user_input["access_code"],
                         "enable_model_cache": user_input["enable_model_cache"],
                         "enable_timelapse_cache": user_input["enable_timelapse_cache"],
+                        "download_latest_timelapse_enabled": user_input.get(
+                            "download_latest_timelapse_enabled", False
+                        )
+                        if user_input["enable_timelapse_cache"]
+                        else False,
                         "usage_hours": float(user_input["usage_hours"]),
                         "disable_ssl_verify": user_input["advanced"][
                             "disable_ssl_verify"
@@ -788,6 +799,11 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         default_enable_timelapse_cache = (
             True if user_input is None else user_input["enable_timelapse_cache"]
         )
+        default_download_latest_timelapse_enabled = (
+            False
+            if user_input is None
+            else user_input.get("download_latest_timelapse_enabled", False)
+        )
         default_usage_hours = "0" if user_input is None else user_input["usage_hours"]
         default_disable_ssl_verify = (
             False
@@ -817,6 +833,12 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         fields[
             vol.Optional(
                 "enable_timelapse_cache", default=default_enable_timelapse_cache
+            )
+        ] = BOOLEAN_SELECTOR
+        fields[
+            vol.Optional(
+                "download_latest_timelapse_enabled",
+                default=default_download_latest_timelapse_enabled,
             )
         ] = BOOLEAN_SELECTOR
         fields[vol.Optional("usage_hours", default=default_usage_hours)] = (
@@ -913,6 +935,11 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                     "access_code": user_input["access_code"],
                     "enable_model_cache": user_input["enable_model_cache"],
                     "enable_timelapse_cache": user_input["enable_timelapse_cache"],
+                    "download_latest_timelapse_enabled": user_input.get(
+                        "download_latest_timelapse_enabled", False
+                    )
+                    if user_input["enable_timelapse_cache"]
+                    else False,
                     "usage_hours": float(user_input["usage_hours"]),
                     "disable_ssl_verify": user_input["advanced"]["disable_ssl_verify"],
                     "enable_firmware_update": user_input["advanced"][
@@ -950,6 +977,11 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         default_enable_timelapse_cache = (
             True if user_input is None else user_input["enable_timelapse_cache"]
         )
+        default_download_latest_timelapse_enabled = (
+            False
+            if user_input is None
+            else user_input.get("download_latest_timelapse_enabled", False)
+        )
         default_usage_hours = "0" if user_input is None else user_input["usage_hours"]
         default_disable_ssl_verify = (
             False
@@ -978,6 +1010,12 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         fields[
             vol.Optional(
                 "enable_timelapse_cache", default=default_enable_timelapse_cache
+            )
+        ] = BOOLEAN_SELECTOR
+        fields[
+            vol.Optional(
+                "download_latest_timelapse_enabled",
+                default=default_download_latest_timelapse_enabled,
             )
         ] = BOOLEAN_SELECTOR
         fields[vol.Optional("usage_hours", default=default_usage_hours)] = (
@@ -1097,6 +1135,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                 "access_code": discovery_info["access_code"],
                 "enable_model_cache": True,
                 "enable_timelapse_cache": True,
+                "download_latest_timelapse_enabled": False,
                 "usage_hours": 0.0,
                 "disable_ssl_verify": False,
                 "enable_firmware_update": False,
@@ -1501,6 +1540,15 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                     options["enable_timelapse_cache"] = user_input[
                         "enable_timelapse_cache"
                     ]
+                    options["download_latest_timelapse_enabled"] = (
+                        user_input.get(
+                            "download_latest_timelapse_enabled",
+                            _download_latest_timelapse_enabled(
+                                self._config_entry.options
+                            ),
+                        )
+                        and user_input["enable_timelapse_cache"]
+                    )
                     options.pop("print_cache_count", None)
                     options.pop("print_cache_max_mb", None)
                     options.pop("timelapse_cache_count", None)
@@ -1608,6 +1656,17 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                 "enable_timelapse_cache", default=default_enable_timelapse_cache
             )
         ] = BOOLEAN_SELECTOR
+        fields[
+            vol.Optional(
+                "download_latest_timelapse_enabled",
+                default=_download_latest_timelapse_enabled(self._config_entry.options)
+                if user_input is None
+                else user_input.get(
+                    "download_latest_timelapse_enabled",
+                    _download_latest_timelapse_enabled(self._config_entry.options),
+                ),
+            )
+        ] = BOOLEAN_SELECTOR
         fields[vol.Optional("usage_hours", default=default_usage_hours)] = (
             NUMBER_SELECTOR
         )
@@ -1673,6 +1732,13 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
                 options["access_code"] = user_input["access_code"]
                 options["enable_model_cache"] = user_input["enable_model_cache"]
                 options["enable_timelapse_cache"] = user_input["enable_timelapse_cache"]
+                options["download_latest_timelapse_enabled"] = (
+                    user_input.get(
+                        "download_latest_timelapse_enabled",
+                        _download_latest_timelapse_enabled(self._config_entry.options),
+                    )
+                    and user_input["enable_timelapse_cache"]
+                )
                 options.pop("print_cache_count", None)
                 options.pop("print_cache_max_mb", None)
                 options.pop("timelapse_cache_count", None)
@@ -1779,6 +1845,17 @@ class BambuOptionsFlowHandler(config_entries.OptionsFlow):
         fields[
             vol.Optional(
                 "enable_timelapse_cache", default=default_enable_timelapse_cache
+            )
+        ] = BOOLEAN_SELECTOR
+        fields[
+            vol.Optional(
+                "download_latest_timelapse_enabled",
+                default=_download_latest_timelapse_enabled(self._config_entry.options)
+                if user_input is None
+                else user_input.get(
+                    "download_latest_timelapse_enabled",
+                    _download_latest_timelapse_enabled(self._config_entry.options),
+                ),
             )
         ] = BOOLEAN_SELECTOR
         fields[vol.Optional("usage_hours", default=default_usage_hours)] = (

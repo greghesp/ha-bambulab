@@ -90,7 +90,8 @@
           "usage_hours": "Aktuálne hodiny používania (voliteľné):",
           "skip_local_mqtt": "Preskočiť test miestneho pripojenia mqtt (neodporúča sa):",
           "enable_model_cache": "Ukladať metadáta modelu do vyrovnávacej pamäte pre históriu tlače a opätovnú tlač (ak to tlačiareň umožňuje):",
-          "enable_timelapse_cache": "Ukladať do vyrovnávacej pamäte miniatúry časozberu:"
+          "enable_timelapse_cache": "Ukladať do vyrovnávacej pamäte miniatúry časozberu:",
+          "download_latest_timelapse_enabled": "Automaticky stiahnuť najnovšie časozberné video. Vyžaduje povolenie ukladania do vyrovnávacej pamäte s časovým odstupom (vyššie):"
         },
         "sections": {
           "advanced": {
@@ -113,7 +114,8 @@
           "access_code": "Prístupový kód:",
           "usage_hours": "Aktuálne hodiny používania (voliteľné):",
           "enable_model_cache": "Ukladať metadáta modelu do vyrovnávacej pamäte pre históriu tlače a opätovnú tlač (ak to tlačiareň umožňuje):",
-          "enable_timelapse_cache": "Ukladať do vyrovnávacej pamäte miniatúry časozberu:"
+          "enable_timelapse_cache": "Ukladať do vyrovnávacej pamäte miniatúry časozberu:",
+          "download_latest_timelapse_enabled": "Automaticky stiahnuť najnovšie časozberné video. Vyžaduje povolenie ukladania do vyrovnávacej pamäte s časovým odstupom (vyššie):"
         },
         "sections": {
           "advanced": {
@@ -220,7 +222,8 @@
           "usage_hours": "Aktuálne hodiny používania (voliteľné):",
           "skip_local_mqtt": "Preskočiť test miestneho pripojenia mqtt (neodporúča sa):",
           "enable_model_cache": "Ukladať metadáta modelu do vyrovnávacej pamäte pre históriu tlače a opätovnú tlač (ak to tlačiareň umožňuje):",
-          "enable_timelapse_cache": "Ukladať do vyrovnávacej pamäte miniatúry časozberu:"
+          "enable_timelapse_cache": "Ukladať do vyrovnávacej pamäte miniatúry časozberu:",
+          "download_latest_timelapse_enabled": "Automaticky stiahnuť najnovšie časozberné video. Vyžaduje povolenie ukladania do vyrovnávacej pamäte s časovým odstupom (vyššie):"
         },
         "sections": {
           "advanced": {
@@ -242,7 +245,8 @@
           "access_code": "Prístupový kód:",
           "usage_hours": "Aktuálne hodiny používania (voliteľné):",
           "enable_model_cache": "Ukladať metadáta modelu do vyrovnávacej pamäte pre históriu tlače a opätovnú tlač (ak to tlačiareň umožňuje):",
-          "enable_timelapse_cache": "Ukladať do vyrovnávacej pamäte miniatúry časozberu:"
+          "enable_timelapse_cache": "Ukladať do vyrovnávacej pamäte miniatúry časozberu:",
+          "download_latest_timelapse_enabled": "Automaticky stiahnuť najnovšie časozberné video. Vyžaduje povolenie ukladania do vyrovnávacej pamäte s časovým odstupom (vyššie):"
         },
         "sections": {
           "advanced": {

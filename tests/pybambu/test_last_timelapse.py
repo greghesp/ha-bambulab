@@ -24,6 +24,7 @@ class TestLastTimelapse(unittest.TestCase):
         self.cache = Path(self.tmp.name)
         self.client = MagicMock()
         self.client.cache_path = str(self.cache)
+        self.client.settings = {}
         self.client._test_mode = False
         self.print_job = PrintJob(self.client)
         self.client._device.print_job = self.print_job

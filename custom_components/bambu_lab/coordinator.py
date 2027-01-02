@@ -181,8 +181,8 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             STORAGE_DIR, LEARNED_FILAMENTS_STORAGE_FILE
         )
         config["slicer_settings_startup_delay"] = slicer_settings_startup_delay
-        # The 'download_gcode' model config setting mirrors whether the gcode file
-        # sensor entity is enabled in the entity registry.
+        # This model config setting mirrors whether its consumer sensor
+        # entity is enabled in the entity registry.
         config["download_gcode"] = self._gcode_file_entity_enabled(config["serial"])
         self.client = BambuClient(config)
         # Offers the printer's JSON payloads to registered payload processors; see
