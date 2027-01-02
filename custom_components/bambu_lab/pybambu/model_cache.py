@@ -240,7 +240,7 @@ class ModelCache:
         self._model_refresh_needed = True
         self._timelapse_refresh_needed = True
         self._download_latest_timelapse_needed = self._client.settings.get(
-            "download_latest_timelapse", False
+            "download_latest_timelapse_enabled", False
         )
         # The print cache's entries: one CachedModelFile per entry on disk,
         # populated from the manifest files on first use and kept up to date

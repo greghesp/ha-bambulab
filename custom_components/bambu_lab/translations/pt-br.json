@@ -90,7 +90,8 @@
           "usage_hours": "Horas de utilização atuais (opcional):",
           "skip_local_mqtt": "Ignore o teste de conexão mqtt local (não recomendado):",
           "enable_model_cache": "Metadados do modelo de cache para histórico de impressão e reimpressão (quando a impressora permitir):",
-          "enable_timelapse_cache": "Miniaturas de lapso de tempo em cache:"
+          "enable_timelapse_cache": "Miniaturas de lapso de tempo em cache:",
+          "download_latest_timelapse_enabled": "Baixe automaticamente o último vídeo de lapso de tempo. Requer que o cache de lapso de tempo (acima) esteja ativado:"
         },
         "sections": {
           "advanced": {
@@ -113,7 +114,8 @@
           "access_code": "Código de Acesso:",
           "usage_hours": "Horas de utilização atuais (opcional):",
           "enable_model_cache": "Metadados do modelo de cache para histórico de impressão e reimpressão (quando a impressora permitir):",
-          "enable_timelapse_cache": "Miniaturas de lapso de tempo em cache:"
+          "enable_timelapse_cache": "Miniaturas de lapso de tempo em cache:",
+          "download_latest_timelapse_enabled": "Baixe automaticamente o último vídeo de lapso de tempo. Requer que o cache de lapso de tempo (acima) esteja ativado:"
         },
         "sections": {
           "advanced": {
@@ -220,7 +222,8 @@
           "usage_hours": "Horas de utilização atuais (opcional):",
           "skip_local_mqtt": "Ignore o teste de conexão mqtt local (não recomendado):",
           "enable_model_cache": "Metadados do modelo de cache para histórico de impressão e reimpressão (quando a impressora permitir):",
-          "enable_timelapse_cache": "Miniaturas de lapso de tempo em cache:"
+          "enable_timelapse_cache": "Miniaturas de lapso de tempo em cache:",
+          "download_latest_timelapse_enabled": "Baixe automaticamente o último vídeo de lapso de tempo. Requer que o cache de lapso de tempo (acima) esteja ativado:"
         },
         "sections": {
           "advanced": {
@@ -242,7 +245,8 @@
           "access_code": "Código de Acesso:",
           "usage_hours": "Horas de utilização atuais (opcional):",
           "enable_model_cache": "Metadados do modelo de cache para histórico de impressão e reimpressão (quando a impressora permitir):",
-          "enable_timelapse_cache": "Miniaturas de lapso de tempo em cache:"
+          "enable_timelapse_cache": "Miniaturas de lapso de tempo em cache:",
+          "download_latest_timelapse_enabled": "Baixe automaticamente o último vídeo de lapso de tempo. Requer que o cache de lapso de tempo (acima) esteja ativado:"
         },
         "sections": {
           "advanced": {

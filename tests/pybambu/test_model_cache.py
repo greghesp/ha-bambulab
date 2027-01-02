@@ -1056,7 +1056,7 @@ class TestAsyncDownloadTimelapse(ModelCacheTestBase):
 
     def test_full_download_requires_timelapse_cache(self):
         self.client.timelapse_download_enabled = False
-        self.client.settings["download_latest_timelapse"] = True
+        self.client.settings["download_latest_timelapse_enabled"] = True
         self.cache._async_download_timelapse_metadata = MagicMock()
 
         self.cache.download_timelapse_async()

@@ -90,7 +90,8 @@
           "usage_hours": "Quantitat d'hores d'ús (opcional):",
           "skip_local_mqtt": "Omet la prova de connexió mqtt local (no recomanat):",
           "enable_model_cache": "Metadades del model de memòria cau per a l'historial d'impressió i la reimpressió (quan la impressora ho permet):",
-          "enable_timelapse_cache": "Miniatures de timelapse de memòria cau:"
+          "enable_timelapse_cache": "Miniatures de timelapse de memòria cau:",
+          "download_latest_timelapse_enabled": "Baixa automàticament el darrer vídeo timelapse. Requereix que la memòria cau de timelapse (a dalt) estigui activada:"
         },
         "sections": {
           "advanced": {
@@ -113,7 +114,8 @@
           "access_code": "Codi d'accés:",
           "usage_hours": "Quantitat d'hores d'ús (opcional):",
           "enable_model_cache": "Metadades del model de memòria cau per a l'historial d'impressió i la reimpressió (quan la impressora ho permet):",
-          "enable_timelapse_cache": "Miniatures de timelapse de memòria cau:"
+          "enable_timelapse_cache": "Miniatures de timelapse de memòria cau:",
+          "download_latest_timelapse_enabled": "Baixa automàticament el darrer vídeo timelapse. Requereix que la memòria cau de timelapse (a dalt) estigui activada:"
         },
         "sections": {
           "advanced": {
@@ -220,7 +222,8 @@
           "usage_hours": "Quantitat d'hores d'ús (opcional):",
           "skip_local_mqtt": "Omet la prova de connexió mqtt local (no recomanat):",
           "enable_model_cache": "Metadades del model de memòria cau per a l'historial d'impressió i la reimpressió (quan la impressora ho permet):",
-          "enable_timelapse_cache": "Miniatures de timelapse de memòria cau:"
+          "enable_timelapse_cache": "Miniatures de timelapse de memòria cau:",
+          "download_latest_timelapse_enabled": "Baixa automàticament el darrer vídeo timelapse. Requereix que la memòria cau de timelapse (a dalt) estigui activada:"
         },
         "sections": {
           "advanced": {
@@ -242,7 +245,8 @@
           "access_code": "Codi d'accés:",
           "usage_hours": "Quantitat d'hores d'ús (opcional):",
           "enable_model_cache": "Metadades del model de memòria cau per a l'historial d'impressió i la reimpressió (quan la impressora ho permet):",
-          "enable_timelapse_cache": "Miniatures de timelapse de memòria cau:"
+          "enable_timelapse_cache": "Miniatures de timelapse de memòria cau:",
+          "download_latest_timelapse_enabled": "Baixa automàticament el darrer vídeo timelapse. Requereix que la memòria cau de timelapse (a dalt) estigui activada:"
         },
         "sections": {
           "advanced": {

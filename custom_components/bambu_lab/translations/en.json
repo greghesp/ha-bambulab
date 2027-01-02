@@ -111,7 +111,7 @@
           "access_code": "Access Code:",
           "enable_model_cache": "Cache model metadata for print history and reprinting (when printer allows):",
           "enable_timelapse_cache": "Cache timelapse thumbnails for timelapse history:",
-          "download_latest_timelapse_enabled": "Automatically download latest timelapse video. Requires timelapse caching and 'Last Timelapse' entity to be enabled:",
+          "download_latest_timelapse_enabled": "Automatically download latest timelapse video. Requires timelapse caching (above) to be enabled:",
           "usage_hours": "Current usage hours (optional):"
         },
         "sections": {
@@ -135,7 +135,7 @@
           "access_code": "Access Code:",
           "enable_model_cache": "Cache model metadata for print history and reprinting (when printer allows):",
           "enable_timelapse_cache": "Cache timelapse thumbnails for timelapse history:",
-          "download_latest_timelapse_enabled": "Automatically download latest timelapse video. Requires timelapse caching and 'Last Timelapse' entity to be enabled:",
+          "download_latest_timelapse_enabled": "Automatically download latest timelapse video. Requires timelapse caching (above) to be enabled:",
           "usage_hours": "Current usage hours (optional):"
         },
         "sections": {
@@ -263,7 +263,7 @@
           "skip_local_mqtt": "Skip local mqtt connection test (not recommended):",
           "enable_model_cache": "Cache model metadata for print history and reprinting (when printer allows):",
           "enable_timelapse_cache": "Cache timelapse thumbnails for timelapse history:",
-          "download_latest_timelapse_enabled": "Automatically download latest timelapse video. Requires timelapse caching and 'Last Timelapse' entity to be enabled:",
+          "download_latest_timelapse_enabled": "Automatically download latest timelapse video. Requires timelapse caching (above) to be enabled:",
           "usage_hours": "Current usage hours (optional):"
         },
         "sections": {
@@ -286,7 +286,7 @@
           "access_code": "Access Code:",
           "enable_model_cache": "Cache model metadata for print history and reprinting (when printer allows):",
           "enable_timelapse_cache": "Cache timelapse thumbnails for timelapse history:",
-          "download_latest_timelapse_enabled": "Automatically download latest timelapse video. Requires timelapse caching and 'Last Timelapse' entity to be enabled:",
+          "download_latest_timelapse_enabled": "Automatically download latest timelapse video. Requires timelapse caching (above) to be enabled:",
           "usage_hours": "Current usage hours (optional):"
         },
         "sections": {

@@ -90,7 +90,8 @@
           "usage_hours": "Cantidad de horas de uso (opcional):",
           "skip_local_mqtt": "Omita la prueba de conexión mqtt local (no recomendado):",
           "enable_model_cache": "Metadatos del modelo de caché para el historial de impresión y la reimpresión (cuando la impresora lo permite):",
-          "enable_timelapse_cache": "Miniaturas de timelapse de caché:"
+          "enable_timelapse_cache": "Miniaturas de timelapse de caché:",
+          "download_latest_timelapse_enabled": "Descargue automáticamente el último video timelapse. Requiere habilitar el almacenamiento en caché de lapso de tiempo (arriba):"
         },
         "sections": {
           "advanced": {
@@ -113,7 +114,8 @@
           "access_code": "Código de Acceso:",
           "usage_hours": "Cantidad de horas de uso (opcional):",
           "enable_model_cache": "Metadatos del modelo de caché para el historial de impresión y la reimpresión (cuando la impresora lo permite):",
-          "enable_timelapse_cache": "Miniaturas de timelapse de caché:"
+          "enable_timelapse_cache": "Miniaturas de timelapse de caché:",
+          "download_latest_timelapse_enabled": "Descargue automáticamente el último video timelapse. Requiere habilitar el almacenamiento en caché de lapso de tiempo (arriba):"
         },
         "sections": {
           "advanced": {
@@ -220,7 +222,8 @@
           "usage_hours": "Cantidad de horas de uso (opcional):",
           "skip_local_mqtt": "Omita la prueba de conexión mqtt local (no recomendado):",
           "enable_model_cache": "Metadatos del modelo de caché para el historial de impresión y la reimpresión (cuando la impresora lo permite):",
-          "enable_timelapse_cache": "Miniaturas de timelapse de caché:"
+          "enable_timelapse_cache": "Miniaturas de timelapse de caché:",
+          "download_latest_timelapse_enabled": "Descargue automáticamente el último video timelapse. Requiere habilitar el almacenamiento en caché de lapso de tiempo (arriba):"
         },
         "sections": {
           "advanced": {
@@ -242,7 +245,8 @@
           "access_code": "Código de Acceso:",
           "usage_hours": "Cantidad de horas de uso (opcional):",
           "enable_model_cache": "Metadatos del modelo de caché para el historial de impresión y la reimpresión (cuando la impresora lo permite):",
-          "enable_timelapse_cache": "Miniaturas de timelapse de caché:"
+          "enable_timelapse_cache": "Miniaturas de timelapse de caché:",
+          "download_latest_timelapse_enabled": "Descargue automáticamente el último video timelapse. Requiere habilitar el almacenamiento en caché de lapso de tiempo (arriba):"
         },
         "sections": {
           "advanced": {

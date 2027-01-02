@@ -90,7 +90,8 @@
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
           "skip_local_mqtt": "Spring lokal mqtt-forbindelsestest over (anbefales ikke):",
           "enable_model_cache": "Cachemodel-metadata til udskriftshistorik og genudskrivning (når printeren tillader det):",
-          "enable_timelapse_cache": "Cache timelapse thumbnails:"
+          "enable_timelapse_cache": "Cache timelapse thumbnails:",
+          "download_latest_timelapse_enabled": "Download automatisk seneste timelapse-video. Kræver timelapse-cache (ovenfor) for at være aktiveret:"
         },
         "sections": {
           "advanced": {
@@ -113,7 +114,8 @@
           "access_code": "Adgangskode:",
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
           "enable_model_cache": "Cachemodel-metadata til udskriftshistorik og genudskrivning (når printeren tillader det):",
-          "enable_timelapse_cache": "Cache timelapse thumbnails:"
+          "enable_timelapse_cache": "Cache timelapse thumbnails:",
+          "download_latest_timelapse_enabled": "Download automatisk seneste timelapse-video. Kræver timelapse-cache (ovenfor) for at være aktiveret:"
         },
         "sections": {
           "advanced": {
@@ -220,7 +222,8 @@
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
           "skip_local_mqtt": "Spring lokal mqtt-forbindelsestest over (anbefales ikke):",
           "enable_model_cache": "Cachemodel-metadata til udskriftshistorik og genudskrivning (når printeren tillader det):",
-          "enable_timelapse_cache": "Cache timelapse thumbnails:"
+          "enable_timelapse_cache": "Cache timelapse thumbnails:",
+          "download_latest_timelapse_enabled": "Download automatisk seneste timelapse-video. Kræver timelapse-cache (ovenfor) for at være aktiveret:"
         },
         "sections": {
           "advanced": {
@@ -242,7 +245,8 @@
           "access_code": "Adgangskode:",
           "usage_hours": "Aktuelle brugstimer (valgfrit):",
           "enable_model_cache": "Cachemodel-metadata til udskriftshistorik og genudskrivning (når printeren tillader det):",
-          "enable_timelapse_cache": "Cache timelapse thumbnails:"
+          "enable_timelapse_cache": "Cache timelapse thumbnails:",
+          "download_latest_timelapse_enabled": "Download automatisk seneste timelapse-video. Kræver timelapse-cache (ovenfor) for at være aktiveret:"
         },
         "sections": {
           "advanced": {

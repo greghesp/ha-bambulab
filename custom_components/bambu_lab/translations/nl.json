@@ -90,7 +90,8 @@
           "usage_hours": "Huidige gebruiksduur in uren (optioneel):",
           "skip_local_mqtt": "Sla de lokale mqtt-verbindingstest over (niet aanbevolen):",
           "enable_model_cache": "Metagegevens van model in cache opslaan voor afdrukgeschiedenis en opnieuw afdrukken (wanneer de printer dit toestaat):",
-          "enable_timelapse_cache": "Timelapse-thumbnails in cache plaatsen:"
+          "enable_timelapse_cache": "Timelapse-thumbnails in cache plaatsen:",
+          "download_latest_timelapse_enabled": "Download automatisch de nieuwste timelapse-video. Vereist dat timelapse-caching (hierboven) is ingeschakeld:"
         },
         "sections": {
           "advanced": {
@@ -113,7 +114,8 @@
           "access_code": "Toegangscode:",
           "usage_hours": "Huidige gebruiksduur in uren (optioneel):",
           "enable_model_cache": "Metagegevens van model in cache opslaan voor afdrukgeschiedenis en opnieuw afdrukken (wanneer de printer dit toestaat):",
-          "enable_timelapse_cache": "Timelapse-thumbnails in cache plaatsen:"
+          "enable_timelapse_cache": "Timelapse-thumbnails in cache plaatsen:",
+          "download_latest_timelapse_enabled": "Download automatisch de nieuwste timelapse-video. Vereist dat timelapse-caching (hierboven) is ingeschakeld:"
         },
         "sections": {
           "advanced": {
@@ -220,7 +222,8 @@
           "usage_hours": "Huidige gebruiksduur in uren (optioneel):",
           "skip_local_mqtt": "Sla de lokale mqtt-verbindingstest over (niet aanbevolen):",
           "enable_model_cache": "Metagegevens van model in cache opslaan voor afdrukgeschiedenis en opnieuw afdrukken (wanneer de printer dit toestaat):",
-          "enable_timelapse_cache": "Timelapse-thumbnails in cache plaatsen:"
+          "enable_timelapse_cache": "Timelapse-thumbnails in cache plaatsen:",
+          "download_latest_timelapse_enabled": "Download automatisch de nieuwste timelapse-video. Vereist dat timelapse-caching (hierboven) is ingeschakeld:"
         },
         "sections": {
           "advanced": {
@@ -242,7 +245,8 @@
           "access_code": "Toegangscode:",
           "usage_hours": "Huidige gebruiksduur in uren (optioneel):",
           "enable_model_cache": "Metagegevens van model in cache opslaan voor afdrukgeschiedenis en opnieuw afdrukken (wanneer de printer dit toestaat):",
-          "enable_timelapse_cache": "Timelapse-thumbnails in cache plaatsen:"
+          "enable_timelapse_cache": "Timelapse-thumbnails in cache plaatsen:",
+          "download_latest_timelapse_enabled": "Download automatisch de nieuwste timelapse-video. Vereist dat timelapse-caching (hierboven) is ingeschakeld:"
         },
         "sections": {
           "advanced": {
