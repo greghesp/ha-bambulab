@@ -12,6 +12,17 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: 🚫 Validate prerelease tag
+        env:
+          RELEASE_IS_PRERELEASE: ${{ github.event.release.prerelease }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-.+$ ]] \
+            && [[ "$RELEASE_IS_PRERELEASE" != "true" ]]; then
+            echo "::error::Tag $RELEASE_TAG is a prerelease version but the release is not marked as a prerelease."
+            exit 1
+          fi
+
       - name: 🛍️ Checkout the repo
         uses: actions/checkout@v7
 
