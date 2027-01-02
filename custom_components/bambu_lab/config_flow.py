@@ -73,7 +73,7 @@ def _cache_enabled(
 ) -> bool:
     if enabled_key in config:
         return bool(config[enabled_key])
-    return int(config.get(legacy_count_key, 1)) != 0
+    return int(config.get(legacy_count_key, 0)) == -1
 
 
 NUMBER_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.NUMBER))
