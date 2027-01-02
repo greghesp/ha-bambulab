@@ -3,7 +3,7 @@
 import os
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -80,7 +80,7 @@ class TestDeleteCachedFile(unittest.TestCase):
         thumbnail.write_bytes(b"x")
         manifest = video.with_suffix(".manifest")
         manifest.write_text(
-            '{"model_name": "video.mp4", "remote_path": "/timelapse/video.mp4", '
+            '{"video_name": "video.mp4", "remote_path": "/timelapse/video.mp4", '
             '"model_modified": 1000, "effective_time": 1000}'
         )
 
@@ -194,6 +194,7 @@ class TestDeletedEntryRefetch(unittest.TestCase):
             media_type="timelapse",
             source="tcp6000",
             storage="emmc",
+            modified=datetime.fromtimestamp(1000, tz=UTC),
         )
 
     def test_videos_are_never_downloaded_by_the_refresh_pass(self):
@@ -264,7 +265,8 @@ class TestCacheHistory(unittest.TestCase):
         (model.parent / "job.plate.1.png").write_bytes(b"12")
         (model.parent / "job.manifest").write_text(
             '{"version": 1, "model_size": 5, "model_name": "job.3mf", '
-            '"remote_path": "/job.3mf", "thumbnail_path": "job.plate.1.png"}'
+            '"model_modified": 1000, "remote_path": "/job.3mf", '
+            '"thumbnail_path": "job.plate.1.png"}'
         )
         os.utime(model, (1000, 1000))
         os.utime(model.parent / "job.manifest", (1000, 1000))
@@ -318,6 +320,7 @@ class TestCacheHistory(unittest.TestCase):
                         size=100,
                         media_type="model",
                         source="tcp6000",
+                        modified=datetime.fromtimestamp(1000, tz=UTC),
                     )
                 )
                 self.assertEqual(entry.reprint_ready(), expected)

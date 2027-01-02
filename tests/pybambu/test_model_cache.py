@@ -59,6 +59,7 @@ def make_video(name, size=100, source="tcp6000", storage="emmc", path=None):
         media_type="timelapse",
         source=source,
         storage=storage,
+        modified=datetime.fromtimestamp(1000, tz=UTC),
     )
 
 
@@ -403,7 +404,8 @@ class TestRefreshPrintCache(ModelCacheTestBase):
             (model_path.parent / "2147-Cube.gcode.manifest").read_text()
         )
         self.assertEqual(manifest["model_size"], 2147)
-        self.assertEqual(manifest["model_name"], "Cube.gcode.3mf")
+        self.assertEqual(manifest["remote_path"], "/Cube.gcode.3mf")
+        self.assertNotIn("model_name", manifest)
         self.assertEqual(manifest["model_modified"], 1500)
         self.assertEqual(manifest["effective_time"], 1500)
         self.assertTrue(manifest["metadata_complete"])
@@ -463,9 +465,9 @@ class TestRefreshPrintCache(ModelCacheTestBase):
         )
         self.assertAlmostEqual(manifest["model_mtime"], model_path.stat().st_mtime)
 
-    def test_reextraction_refreshes_slice_info_and_preserves_existing_thumbnail(self):
+    def test_sidecars_are_re_stamped_even_with_an_up_to_date_manifest(self):
         """A manifest with no recorded time is not trusted: the extraction runs
-        again, refreshing slice info while preserving the thumbnail. Every sidecar
+        again, leaving the sidecars already on disk alone, and every sidecar
         lands on the 3mf's time."""
         model_path = self._write_cached_3mf("Cube.gcode.3mf")
         (model_path.parent / "2147-Cube.gcode.manifest").write_text(
@@ -482,13 +484,14 @@ class TestRefreshPrintCache(ModelCacheTestBase):
 
         self.cache.refresh_print_cache()
 
+        # Every sidecar already existed and was left alone.
         self.assertEqual(
             (model_path.parent / "2147-Cube.gcode.plate.1.png").read_bytes(),
             b"existing",
         )
         self.assertEqual(
             (model_path.parent / "2147-Cube.gcode.slice_info.config").read_bytes(),
-            b"<config/>",
+            b"existing",
         )
         for name in (
             "2147-Cube.gcode.plate.1.png",
@@ -614,6 +617,8 @@ class TestRefreshPrintCache(ModelCacheTestBase):
                     "version": MODEL_CACHE_ASSETS_VERSION,
                     "assets": [],
                     "model_mtime": model_path.stat().st_mtime,
+                    "model_modified": model_path.stat().st_mtime,
+                    "thumbnail_path": "2147-Cube.gcode.plate.1.png",
                 }
             )
         )
@@ -1500,20 +1505,25 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         self.assertEqual(manifest["remote_path"], "/model.3mf")
         self.assertFalse((cache_dir / "4096-model.3mf").exists())
 
-    def test_the_model_file_is_requested_in_the_first_batch_and_lands(self):
+    def test_the_model_file_is_requested_in_the_sidecar_batch_and_lands(self):
         """3D/3dmodel.model holds the Title the print reports its task under,
-        so it goes in the first batch - every sliced archive carries it - and
-        lands under the entry's own name."""
+        and lands under the entry's own name from the sidecar batch."""
         remote = make_model("model.3mf", size=4096)
-        reply = self.probe_reply(["1"])
-        reply["3d/3dmodel.model"] = (
-            b'<model><metadata name="Title">T</metadata></model>'
-        )
-        self.tcp_source.fetch_metadata_entries.side_effect = [(reply, 1), ({}, 1)]
+        self.tcp_source.fetch_metadata_entries.side_effect = [
+            (self.probe_reply(["1"]), 1),
+            (
+                {
+                    "3d/3dmodel.model": (
+                        b'<model><metadata name="Title">T</metadata></model>'
+                    )
+                },
+                1,
+            ),
+        ]
 
         self.cache._tcp6000_metadata_pass(remote, self.tcp_source)
 
-        members, _known = self.tcp_source.fetch_metadata_entries.call_args_list[0].args[
+        members, _known = self.tcp_source.fetch_metadata_entries.call_args_list[1].args[
             1:3
         ]
         self.assertIn("3D/3dmodel.model", members)
@@ -1632,8 +1642,7 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         self.assertNotIn("Metadata/slice_info.config", patterns)
 
     def test_the_discovery_request_is_one_batch_of_every_member(self):
-        """The relationship file, the slice info and the model file are all
-        members every sliced 3mf carries: one batch, not three requests."""
+        """The relationship file and slice info are fetched as one batch."""
         remote = make_model("model.3mf", size=2048)
         self.tcp_source.fetch_metadata_entries.side_effect = [
             (self.probe_reply(["1"]), 1),
@@ -1647,13 +1656,11 @@ class TestTcp6000MetadataPass(ModelCacheTestBase):
         ].args
         self.assertEqual(
             patterns,
-            ["_rels/.rels", "Metadata/slice_info.config", "3D/3dmodel.model"],
+            ["_rels/.rels", "Metadata/slice_info.config"],
         )
         self.assertEqual(
             known,
-            frozenset(
-                {"_rels/.rels", "metadata/slice_info.config", "3d/3dmodel.model"}
-            ),
+            frozenset({"_rels/.rels", "metadata/slice_info.config"}),
         )
 
     def test_existing_sidecars_are_left_alone(self):
@@ -1928,6 +1935,7 @@ class TestManifestReservation(ModelCacheTestBase):
                 {
                     "version": 1,
                     "model_size": size,
+                    "model_modified": 1000,
                     "remote_path": f"/{name}.3mf",
                 }
             )
@@ -1959,6 +1967,7 @@ class TestManifestReservation(ModelCacheTestBase):
             media_type="model",
             source="ftps990",
             storage="external",
+            modified=datetime.fromtimestamp(1000, tz=UTC),
         )
         source = MagicMock()
         source.name = "ftps990"

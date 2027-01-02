@@ -1,6 +1,7 @@
 """Tests for remote media source helper behavior."""
 
 import unittest
+from unittest.mock import MagicMock, patch
 
 from pybambu.media_sources import (
     RemoteMediaFile,
@@ -14,6 +15,38 @@ class FakeClient:
 
 
 class TestRemoteMediaSources(unittest.TestCase):
+    def test_tcp6000_listing_ignores_file_without_modified_time(self):
+        source = Tcp6000MediaSource(FakeClient())
+        source._storage_candidates = MagicMock(return_value=["internal"])
+        source._send_ctrl_request = MagicMock(return_value=1)
+        source._read_matching_reply = MagicMock(
+            return_value=(
+                {
+                    "result": 0,
+                    "reply": {
+                        "file_lists": [
+                            {
+                                "name": "job.3mf",
+                                "path": "/job.3mf",
+                                "size": 100,
+                            }
+                        ]
+                    },
+                },
+                None,
+            )
+        )
+
+        with patch("pybambu.media_sources.LOGGER") as logger:
+            files = source.list_files("model", [".3mf"])
+
+        self.assertEqual(files, [])
+        logger.debug.assert_called_once_with(
+            "Ignoring remote %s '%s': listing has no modification time",
+            "model",
+            "/job.3mf",
+        )
+
     def test_tcp6000_storage_candidates_cover_internal_and_external(self):
         source = Tcp6000MediaSource(FakeClient())
         source._ability_storages = ["internal"]

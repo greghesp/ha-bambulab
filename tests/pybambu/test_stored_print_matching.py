@@ -1,5 +1,6 @@
 """Stored prints can report the project's embedded title instead of its filename."""
 
+import hashlib
 import json
 import os
 from dataclasses import replace
@@ -56,6 +57,7 @@ def cached(
     title=REPORTED,
     filament="",
     suffix="",
+    include_md5=True,
 ):
     directory = Path(job._client.cache_path) / "prints/cache"
     directory.mkdir(parents=True, exist_ok=True)
@@ -73,6 +75,11 @@ def cached(
             )
             archive.writestr(f"Metadata/plate_{number}.png", b"preview")
             if program:
+                if include_md5:
+                    archive.writestr(
+                        f"Metadata/plate_{number}.gcode.md5",
+                        hashlib.md5(program, usedforsecurity=False).hexdigest(),
+                    )
                 archive.writestr(f"Metadata/plate_{number}.gcode", program)
         archive.writestr(
             "Metadata/slice_info.config",
@@ -105,13 +112,27 @@ def test_warm_cache_matches_title_after_unchanged_refresh(job):
     cache._list_remote_models.assert_called_once()
 
 
-@pytest.mark.parametrize("reported", [0, 1, 2])
-def test_path_selects_correct_program_and_usage_even_with_late_plate_idx(job, reported):
+@pytest.mark.parametrize("reported, expected", [(1, 100), (2, 60), ("2", 60)])
+def test_printer_plate_takes_priority_over_gcode_path(job, reported, expected):
     job.plate_idx = reported
     path = cached(job, plates=((1, 100, b"G1 X1"), (2, 60, b"G1 X2")))
     refresh(job)
+    assert job.print_weight == expected
+    assert (
+        path.parent / job.gcode_file_downloaded
+    ).read_bytes() == f"G1 X{reported}".encode()
+
+
+@pytest.mark.parametrize("unknown", [None, 0, "0", "", -1])
+def test_no_title_guess_before_printer_identifies_plate(job, unknown):
+    job.plate_idx = unknown
+    cached(job)
+    refresh(job)
+    assert not job._task_match_done
+    assert not job.print_weight
+    job.plate_idx = 2
+    refresh(job)
     assert job.print_weight == 60
-    assert (path.parent / job.gcode_file_downloaded).read_bytes() == b"G1 X2"
 
 
 def test_plate_idx_identifies_plate_without_active_path(job):
@@ -353,10 +374,10 @@ def test_different_filament_split_with_same_total_is_ambiguous(job):
     assert not job.print_weight
 
 
-def test_matching_checksum_sidecars_cannot_override_different_programs(job):
-    for path in (cached(job), cached(job, "copy.3mf", ((2, 60, b"G1 X3"),))):
-        path.with_suffix(".plate.2.gcode.md5").write_bytes(b"1" * 32)
+def test_full_archive_cannot_substitute_for_missing_plate_checksum(job):
+    cached(job, include_md5=False)
     refresh(job)
+    assert not job._task_match_done
     assert not job.print_weight
 
 
@@ -506,8 +527,9 @@ def test_changed_sidecars_or_source_invalidate_title(job, change):
 
 @pytest.mark.parametrize("same", [True, False])
 def test_compare_full_and_minimal_copies(job, same):
-    cached(job).with_suffix(".plate.2.gcode.md5").write_bytes(b"1" * 32)
-    minimal(job, cached(job, "copy.3mf"), checksum=(b"1" if same else b"2") * 32)
+    cached(job)
+    checksum = hashlib.md5(b"G1 X2", usedforsecurity=False).hexdigest().encode()
+    minimal(job, cached(job, "copy.3mf"), checksum=checksum if same else b"2" * 32)
     refresh(job)
     assert job.print_weight == (60 if same else 0)
 
@@ -640,8 +662,9 @@ def test_valid_but_stale_slice_weight_cannot_match(job, cache):
     assert stale != current
     path.with_suffix(".slice_info.config").write_bytes(stale)
     refresh(job)
-    assert path.with_suffix(".slice_info.config").read_bytes() == current
-    assert job.print_weight == 60
+    assert path.with_suffix(".slice_info.config").read_bytes() == stale
+    assert not job._task_match_done
+    assert not job.print_weight
 
 
 def test_stale_slice_cannot_hide_a_competing_plate(job):
@@ -667,7 +690,7 @@ def test_legacy_metadata_cannot_verify_its_own_slice(job, legacy):
     job.model_cache.refresh_print_cache()
     manifest = path.with_suffix(".manifest")
     record = json.loads(manifest.read_text())
-    record["version"] = 1
+    record.pop("title_match_eligible")
     manifest.write_text(json.dumps(record))
     if legacy == "stale":
         xml = path.with_suffix(".slice_info.config")
@@ -736,9 +759,11 @@ def test_undated_listing_cannot_confirm_a_reused_title(job, retry):
     assert not job._task_match_done
 
 
-def test_on_demand_download_before_refresh_replaces_stale_metadata(job):
+@pytest.mark.parametrize("full", [False, True])
+def test_on_demand_download_before_refresh_replaces_stale_metadata(job, full):
     # Two revisions with the same name, archive size, title and plate.
     first = cached(job)
+    old = first.read_bytes()
     source = minimal(job, first)
     cache = job.model_cache
     cache.refresh_print_cache()
@@ -748,14 +773,84 @@ def test_on_demand_download_before_refresh_replaces_stale_metadata(job):
     assert files[0].size == original.size
     data = second.read_bytes()
     second.unlink()
+    if full:
+        first.write_bytes(old)
+        os.utime(first, (original.modified.timestamp(), original.modified.timestamp()))
     files[0] = replace(files[0], modified=datetime(2026, 2, 1, tzinfo=UTC))
 
+    previous = cache._model_entry_for_path(first)
+    assert previous is not None
+
     def download(remote, target, progress_callback):
+        assert len(cache._model_entries) == 1
+        entry = cache._model_entry_for_path(first)
+        assert entry is not None and entry is not previous
+        assert entry.printer_modified == remote.modified.timestamp()
+        assert not entry.slice_info_path.exists()
+        assert not entry.model_path.exists()
         return target.write_bytes(data)
 
     source.download_file.side_effect = download
     del cache._download_model_file_from_remote
     assert cache.download_model_to_cache(original.path) == str(first)
+    assert first.read_bytes() == data
+    cache._model_entries_lazy = None
     refresh(job)
     assert job.print_weight == 90
     source.download_file.assert_called_once()
+
+
+@pytest.mark.parametrize("old_archive", [False, True])
+def test_legacy_download_with_replacement_timestamp_stays_unresolved(job, old_archive):
+    # Earlier on-demand downloads recorded the new timestamp even if the
+    # same-sized archive or its sidecars still belonged to the old revision.
+    path = cached(job)
+    cache = job.model_cache
+    cache.refresh_print_cache()
+    original = cache._list_remote_models.return_value.pop()
+    before = path.read_bytes()
+    sidecar = path.with_suffix(".slice_info.config")
+    old_xml = sidecar.read_bytes()
+    path.unlink()
+    replacement = cached(job, plates=((2, 90, b"G1 X3"),))
+    assert replacement == path
+    if old_archive:
+        path.write_bytes(before)
+    stamp = datetime(2026, 2, 1, tzinfo=UTC)
+    os.utime(path, (stamp.timestamp(), stamp.timestamp()))
+    cache._list_remote_models.return_value[0] = replace(original, modified=stamp)
+    manifest = path.with_suffix(".manifest")
+    record = json.loads(manifest.read_text())
+    record.pop("title_match_eligible")
+    record.update(model_modified=stamp.timestamp(), model_mtime=stamp.timestamp())
+    manifest.write_text(json.dumps(record))
+    cache._model_entries_lazy = None
+    refresh(job)
+    assert sidecar.read_bytes() == old_xml
+    assert not job._task_match_done
+    assert not job.print_weight
+    cache._download_model_file_from_remote.assert_not_called()
+
+
+def test_explicit_download_registers_entry_before_transfer_and_reuses_it(job):
+    cache = job.model_cache
+    cached(job, "kept.3mf")
+    cache.refresh_print_cache()
+    (kept,) = cache._model_entries
+    path = cached(job, "new.3mf")
+    remote = cache._list_remote_models.return_value[-1]
+    path.unlink()
+    cache._list_remote_models.return_value = [remote]
+    seen = []
+
+    def refuse(*args, entry, **kwargs):
+        assert cache._model_entry_for_path(path) is entry
+        assert kept in cache._model_entries
+        seen.append(entry)
+        return None
+
+    cache._download_model_file_from_remote.side_effect = refuse
+    assert cache.download_model_to_cache(remote.path) is None
+    assert cache.download_model_to_cache(remote.path) is None
+    assert seen[0] is seen[1]
+    assert len(cache._model_entries) == 2

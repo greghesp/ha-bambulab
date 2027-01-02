@@ -45,7 +45,6 @@ from .media_sources import (
     storage_cache_segment,
 )
 from .model_cache_file import (
-    MODEL_CACHE_ASSETS_VERSION,
     MODEL_CACHE_SIDECARS,
     PRINT_CACHE_EXTENSIONS,
     TIMELAPSE_CACHE_EXTENSIONS,
@@ -196,8 +195,8 @@ def _plate_usage(plate: ElementTree.Element) -> tuple | None:
         return None
 
 
-def _plate_program(path: Path, plate: str, archive_entry: dict) -> str | None:
-    """Use the stored checksum shared by both caches, or ZIP data for older 3MFs."""
+def _plate_md5(path: Path, plate: str) -> str | None:
+    """Read the plate checksum available in both metadata and full caches."""
     checksum = path.with_suffix(f".plate.{plate}.gcode.md5")
     try:
         with checksum.open("rb") as f:
@@ -206,8 +205,6 @@ def _plate_program(path: Path, plate: str, archive_entry: dict) -> str | None:
             return value.strip().lower().decode("ascii")
     except OSError:
         pass
-    if archive_entry.get("size") and "crc32" in archive_entry:
-        return f"zip:{archive_entry['crc32']}:{archive_entry['size']}"
     return None
 
 
@@ -912,15 +909,12 @@ class ModelCache:
         )
         model_path = entry.model_path
         # Discover what the archive holds: the relationship file names the cover
-        # image, the slice info names the plates, and the model file itself holds
-        # the Title the print reports its task under. One batch, since all are
+        # image and the slice info names the plates. One batch, since both
         # members every sliced 3mf carries.
         entries, requests = source.fetch_metadata_entries(
             remote_file,
-            ["_rels/.rels", "Metadata/slice_info.config", "3D/3dmodel.model"],
-            frozenset(
-                {"_rels/.rels", "metadata/slice_info.config", "3d/3dmodel.model"}
-            ),
+            ["_rels/.rels", "Metadata/slice_info.config"],
+            frozenset({"_rels/.rels", "metadata/slice_info.config"}),
         )
         cover = self._rels_thumbnail_target(entries.get("_rels/.rels"))
         slice_info = entries.get("metadata/slice_info.config")
@@ -939,27 +933,12 @@ class ModelCache:
         # members that all exist cost one request instead of many. If the batch
         # is refused whole, its members are re-probed one at a time, so one
         # absence costs requests, not the batch.
-        known = set()
-        for plate in plates:
-            known.update(
-                pattern.lower()
-                for pattern in (
-                    f"Metadata/plate_{plate}.png",
-                    f"Metadata/pick_{plate}.png",
-                    f"Metadata/plate_{plate}_small.png",
-                    f"Metadata/plate_no_light_{plate}.png",
-                    f"Metadata/top_{plate}.png",
-                    f"Metadata/plate_{plate}.json",
-                    f"Metadata/plate_{plate}.gcode.md5",
-                )
-            )
-        known.update(
-            pattern.lower()
-            for pattern in (
-                "Metadata/project_settings.config",
-                "Metadata/model_settings.config",
-            )
-        )
+        known = {
+            entry_pattern.format(plates=plate).lower()
+            for _target_template, entry_pattern in MODEL_CACHE_SIDECARS
+            for plate in plates
+            if include_slice_info or entry_pattern != "Metadata/slice_info.config"
+        }
         if cover:
             known.add(cover.lower())
         if include_gcode:
@@ -983,8 +962,8 @@ class ModelCache:
             target = targets.get(entry_pattern.lower())
             if content is None or target is None:
                 continue
-            # Fresh slice data takes precedence over a retained copy.
-            if target.exists() and target != entry.slice_info_path:
+            if target.exists():
+                # A sidecar already on disk is left alone, like the extraction.
                 landed = True
                 continue
             try:
@@ -1101,9 +1080,7 @@ class ModelCache:
             target = self._metadata_sidecar_target(model_path, entry_name)
             if target is None:
                 continue
-            if target.exists() and target != model_path.with_suffix(
-                ".slice_info.config"
-            ):
+            if target.exists():
                 continue
             try:
                 if (
@@ -1278,18 +1255,6 @@ class ModelCache:
         try:
             with ZipFile(model_path) as archive:
                 by_lower = {name.lower(): name for name in archive.namelist()}
-                programs = {}
-                for member in archive.infolist():
-                    match = re.fullmatch(
-                        r"metadata/plate_([0-9]+)\.gcode",
-                        member.filename,
-                        re.IGNORECASE,
-                    )
-                    if match:
-                        programs[match[1]] = {
-                            "size": member.file_size,
-                            "crc32": member.CRC,
-                        }
                 plate_indexes = cls._slice_info_plate_indexes(archive)
                 # Every plate the archive sliced, falling back to plate 1: the
                 # sidecars are needed for any plate MQTT can say is printing.
@@ -1305,7 +1270,7 @@ class ModelCache:
                     # A plate-independent entry extracts the same way whichever
                     # plate it would name.
                     target = model_path.with_name(template.format(name=model_base))
-                    if target.exists() and target != entry.slice_info_path:
+                    if target.exists():
                         continue
                     entry_name = by_lower.get(
                         entry_pattern.format(plates=plates[0]).lower()
@@ -1331,9 +1296,7 @@ class ModelCache:
         # they describe the 3mf this extraction ran on.
         try:
             entry.record_extraction(
-                entry.sidecar_paths,
-                cls._default_plate_image(model_path),
-                programs=programs,
+                entry.sidecar_paths, cls._default_plate_image(model_path)
             )
             if entry.slice_info_exists() and entry.thumbnail_path.is_file():
                 entry.record_metadata_complete()
@@ -1461,20 +1424,17 @@ class ModelCache:
         except OSError, ElementTree.ParseError, LookupError, ValueError:
             return None
 
-    def _active_plate_index(self) -> str:
-        """The active G-code path can identify the plate before plate_idx arrives."""
-        path = (self._job_gcode_file() or "").replace("\\", "/")
-        match = re.search(r"(?:^|/)plate_(\d+)\.gcode$", path, re.IGNORECASE)
-        return match[1] if match else str(self._job.plate_idx or "")
-
     def _match_title_plate(
         self,
         title: str,
         candidates: dict[Path, RemoteMediaFile],
         entries: dict[Path, CachedModelFile],
     ) -> tuple[Path, str] | None:
-        index = self._active_plate_index()
-        selected = signature = archive_program = None
+        # Use the printer's plate index even when a G-code path is available.
+        number = str(self._job.plate_idx or "")
+        if not re.fullmatch("[1-9][0-9]*", number):
+            return None
+        selected = signature = None
         for path, remote in candidates.items():
             entry = entries[path]
             manifest = entry.recorded
@@ -1489,50 +1449,25 @@ class ModelCache:
                 return None
             if candidate_title != title:
                 continue
-            # An undated listing cannot establish that this is still the
-            # same revision. Older manifests predate timestamp invalidation.
+            # Earlier on-demand downloads could stamp a replacement time
+            # onto old assets. A matching timestamp alone cannot repair that.
             if (
                 remote.modified is None
-                or manifest.get("version") != MODEL_CACHE_ASSETS_VERSION
+                or manifest.get("title_match_eligible") is not True
             ):
                 return None
-            data = entry.slice_info_path.read_bytes()
-            plates = _slice_plates(data)
-            if not plates or (not index and len(plates) != 1):
+            plates = _slice_plates(entry.slice_info_path.read_bytes())
+            if not plates:
                 return None
-            number = index or next(iter(plates))
-            programs = manifest.get("programs")
-            if (programs is None) == path.is_file():
-                return None  # A full extraction and a metadata pass have distinct evidence.
-            if programs is not None:
-                if (
-                    not isinstance(programs, dict)
-                    or not entry.sidecars_up_to_date()
-                    or path.stat().st_size != remote.size
-                    or programs.keys() != plates.keys()
-                ):
-                    return None
             if number not in plates:
-                continue  # Only a verified slice inventory can exclude this file.
-            program = {}
-            if programs is not None:
-                program = programs[number]
-                if (
-                    not isinstance(program, dict)
-                    or not program.get("size")
-                    or "crc32" not in program
-                ):
-                    return None
-                if archive_program is not None and archive_program != program:
-                    return None
-                archive_program = program
-            identity = _plate_program(path, number, program)
+                continue  # Only a complete slice inventory can exclude a candidate.
+            checksum = _plate_md5(path, number)
             usage = _plate_usage(plates[number])
-            if identity is None or usage is None:
+            if checksum is None or usage is None:
                 return None
-            if signature and signature != (number, identity, usage):
+            if signature and signature != (checksum, usage):
                 return None
-            signature = (number, identity, usage)
+            signature = (checksum, usage)
             if selected is None or path.is_file():
                 selected = (path, number)
         return selected
@@ -1910,15 +1845,22 @@ class ModelCache:
                 )
                 return None
             remote_file = matches[0]
-            # A download can precede the next background refresh. Check the
-            # old manifest before from_remote records the new timestamp.
+            # Reconcile only the requested entry. Check the previous stamp
+            # before recording the new one or accepting a same-size cache hit.
             model_path = CachedModelFile.model_path_from_remote(
                 self._print_cache_dir(), remote_file
             )
-            existing = self._model_entry_for_path(model_path)
-            if existing is not None and existing.remote_modified_changed(remote_file):
-                existing.remove()
-            entry = CachedModelFile.from_remote(self._print_cache_dir(), remote_file)
+            entry = self._model_entry_for_path(model_path)
+            if entry is None:
+                entry = CachedModelFile(model_path, remote_file)
+                self._model_entries = [*self._model_entries, entry]
+            elif entry.remote_modified_changed(remote_file):
+                index = self._model_entries.index(entry)
+                entry.remove()
+                entry = CachedModelFile(model_path, remote_file)
+                self._model_entries[index] = entry
+            else:
+                entry.record_remote(remote_file)
             result = self._download_model_file_from_remote(
                 source,
                 remote_file,
@@ -1932,11 +1874,6 @@ class ModelCache:
                 return None
             entry.mark_effective_now()
             self._extract_missing_model_sidecars()
-            if all(
-                existing.model_path != entry.model_path
-                for existing in self._model_entries
-            ):
-                self._model_entries = [*self._model_entries, entry]
             return result
         finally:
             self._close_remote_media_source(source)
@@ -2064,7 +2001,7 @@ class ModelCache:
                 continue
             result.append(
                 {
-                    "filename": entry.model_name,
+                    "filename": entry.remote_filename,
                     "path": self._history_path(entry.model_path),
                     "thumbnail_path": self._history_path(entry.thumbnail_path),
                     "slice_info_path": self._history_path(entry.slice_info_path),
@@ -2088,7 +2025,7 @@ class ModelCache:
                 continue
             result.append(
                 {
-                    "filename": entry.video_name,
+                    "filename": entry.remote_filename,
                     "path": self._history_path(entry.model_path),
                     "thumbnail_path": self._history_path(entry.thumbnail_path),
                     "path_exists": entry.model_path.is_file(),

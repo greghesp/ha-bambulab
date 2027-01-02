@@ -58,7 +58,16 @@ class EntryListTestBase(unittest.TestCase):
     def write_manifest(self, stem, size=100, mtime=None):
         """One {stem}.manifest: the cache's enumeration point for one entry."""
         path = self.cache_dir / f"{size}-{stem}.manifest"
-        path.write_text(json.dumps({"version": 1, "model_size": size}))
+        path.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "model_size": size,
+                    "model_modified": mtime or 1000,
+                    "thumbnail_path": f"{size}-{stem}.png",
+                }
+            )
+        )
         if mtime is not None:
             os.utime(path, (mtime, mtime))
         return path
@@ -124,6 +133,30 @@ class TestInitialPopulation(EntryListTestBase):
 
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0].base_name, "100-orphan")
+
+    def test_undated_manifest_is_rebuilt_from_local_model(self):
+        model = self.write_model("job", size=100, mtime=1500)
+        sidecar = self.cache_dir / "100-job.plate.1.png"
+        sidecar.write_bytes(b"cover")
+        manifest = self.cache_dir / "100-job.manifest"
+        manifest.write_text(
+            json.dumps(
+                {
+                    "model_name": "job.3mf",
+                    "model_size": 100,
+                    "remote_path": "/job.3mf",
+                }
+            )
+        )
+
+        entries = CachedModelFile.list_from_directory(self.cache_dir)
+
+        self.assertEqual([entry.model_path for entry in entries], [model])
+        self.assertTrue(manifest.is_file())
+        self.assertTrue(sidecar.is_file())
+        recorded = json.loads(manifest.read_text())
+        self.assertNotIn("remote_path", recorded)
+        self.assertEqual(recorded["model_modified"], 1500)
 
     def test_a_manifest_directory_is_reported_and_not_silently_ignored(self):
         manifest = self.cache_dir / "invalid.manifest"
@@ -337,6 +370,7 @@ class TestReconciliationWithPrinter(EntryListTestBase):
             media_type="model",
             source="tcp6000",
             storage="emmc",
+            modified=datetime.fromtimestamp(2000, tz=UTC),
         )
 
         self.cache._refresh_model_entries_from_printer([changed])
@@ -408,7 +442,7 @@ class TestRefreshPassReconciles(EntryListTestBase):
         newest = self.cache._model_entries_newest_first()
 
         self.assertEqual(
-            [entry.model_name for entry in newest],
+            [entry.remote_filename for entry in newest],
             ["model_1.3mf", "model_2.3mf", "model_0.3mf"],
         )
 

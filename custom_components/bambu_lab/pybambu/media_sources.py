@@ -770,6 +770,14 @@ class Tcp6000MediaSource(RemoteMediaSource):
                         "\\", "/"
                     ).lower().startswith(built_in_prefix):
                         continue
+                    modified = _parse_tcp6000_modified(item)
+                    if modified is None:
+                        LOGGER.debug(
+                            "Ignoring remote %s '%s': listing has no modification time",
+                            media_type,
+                            path,
+                        )
+                        continue
                     seen_paths.add(path)
                     item_storage = str(item.get("storage") or "")
                     files.append(
@@ -780,7 +788,7 @@ class Tcp6000MediaSource(RemoteMediaSource):
                             media_type=media_type,
                             source=self.name,
                             storage=item_storage or storage or "external",
-                            modified=_parse_tcp6000_modified(item),
+                            modified=modified,
                         )
                     )
             except Exception as e:
