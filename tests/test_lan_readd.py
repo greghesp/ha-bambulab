@@ -101,6 +101,9 @@ def test_readding_a_lan_printer_updates_the_existing_entry(monkeypatch):
         "access_code": "87654321",
         "disable_ssl_verify": True,
         "force_ip": False,
+        "enable_timelapse_cache": False,
+        "enable_download_latest_timelapse": False,
+        "enable_automatic_timelapse_cleanup": False,
     }
 
 

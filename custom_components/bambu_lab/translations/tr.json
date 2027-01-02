@@ -106,8 +106,7 @@
           "access_code": "Erişim kodu:",
           "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):",
           "enable_model_cache": "Yazdırma geçmişi ve yeniden yazdırma için model meta verilerini önbelleğe alın (yazıcı izin verdiğinde):",
-          "enable_timelapse_cache": "Zaman atlamalı küçük resimleri önbelleğe alın:",
-          "download_latest_timelapse_enabled": "En son timelapse videoyu otomatik olarak indirin. Hızlandırılmış önbelleğe almanın (yukarıdaki) etkinleştirilmesini gerektirir:"
+          "timelapse_cache": "Hızlandırılmış önbellek:"
         },
         "sections": {
           "advanced": {
@@ -130,8 +129,7 @@
           "access_code": "Erişim kodu:",
           "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):",
           "enable_model_cache": "Yazdırma geçmişi ve yeniden yazdırma için model meta verilerini önbelleğe alın (yazıcı izin verdiğinde):",
-          "enable_timelapse_cache": "Zaman atlamalı küçük resimleri önbelleğe alın:",
-          "download_latest_timelapse_enabled": "En son timelapse videoyu otomatik olarak indirin. Hızlandırılmış önbelleğe almanın (yukarıdaki) etkinleştirilmesini gerektirir:"
+          "timelapse_cache": "Hızlandırılmış önbellek:"
         },
         "sections": {
           "advanced": {
@@ -243,8 +241,7 @@
           "skip_local_mqtt": "Yerel MQTT bağlantı testini atla (önerilmez):",
           "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):",
           "enable_model_cache": "Yazdırma geçmişi ve yeniden yazdırma için model meta verilerini önbelleğe alın (yazıcı izin verdiğinde):",
-          "enable_timelapse_cache": "Zaman atlamalı küçük resimleri önbelleğe alın:",
-          "download_latest_timelapse_enabled": "En son timelapse videoyu otomatik olarak indirin. Hızlandırılmış önbelleğe almanın (yukarıdaki) etkinleştirilmesini gerektirir:"
+          "timelapse_cache": "Hızlandırılmış önbellek:"
         },
         "sections": {
           "advanced": {
@@ -266,8 +263,7 @@
           "access_code": "Erişim kodu:",
           "usage_hours": "Mevcut kullanım süresi (saat, isteğe bağlı):",
           "enable_model_cache": "Yazdırma geçmişi ve yeniden yazdırma için model meta verilerini önbelleğe alın (yazıcı izin verdiğinde):",
-          "enable_timelapse_cache": "Zaman atlamalı küçük resimleri önbelleğe alın:",
-          "download_latest_timelapse_enabled": "En son timelapse videoyu otomatik olarak indirin. Hızlandırılmış önbelleğe almanın (yukarıdaki) etkinleştirilmesini gerektirir:"
+          "timelapse_cache": "Hızlandırılmış önbellek:"
         },
         "sections": {
           "advanced": {
@@ -1576,6 +1572,14 @@
       "options": {
         "allow": "İzin ver",
         "disallow": "Engelle"
+      }
+    },
+    "timelapse_cache": {
+      "options": {
+        "none": "Önbellek yok",
+        "thumbnails": "Yalnızca küçük resimler",
+        "latest_cleanup": "Küçük resimler, en son hızlandırılmış görüntüler, eskileri otomatik olarak kaldırıldı",
+        "latest_keep": "Küçük resimler, en son timelapse, eskileri hiç kaldırılmadı"
       }
     }
   },

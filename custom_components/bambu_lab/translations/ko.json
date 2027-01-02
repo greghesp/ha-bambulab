@@ -90,8 +90,7 @@
           "usage_hours": "현재 사용 시간 (선택 사항):",
           "skip_local_mqtt": "로컬 mqtt 연결 테스트 건너뛰기(권장되지 않음):",
           "enable_model_cache": "인쇄 기록 및 재인쇄를 위한 캐시 모델 메타데이터(프린터가 허용하는 경우):",
-          "enable_timelapse_cache": "캐시 타임랩스 썸네일:",
-          "download_latest_timelapse_enabled": "최신 타임랩스 동영상을 자동으로 다운로드합니다. 타임랩스 캐싱(위)을 활성화해야 합니다."
+          "timelapse_cache": "타임랩스 캐시:"
         },
         "sections": {
           "advanced": {
@@ -114,8 +113,7 @@
           "access_code": "접근 코드:",
           "usage_hours": "현재 사용 시간 (선택 사항):",
           "enable_model_cache": "인쇄 기록 및 재인쇄를 위한 캐시 모델 메타데이터(프린터가 허용하는 경우):",
-          "enable_timelapse_cache": "캐시 타임랩스 썸네일:",
-          "download_latest_timelapse_enabled": "최신 타임랩스 동영상을 자동으로 다운로드합니다. 타임랩스 캐싱(위)을 활성화해야 합니다."
+          "timelapse_cache": "타임랩스 캐시:"
         },
         "sections": {
           "advanced": {
@@ -222,8 +220,7 @@
           "usage_hours": "현재 사용 시간 (선택 사항):",
           "skip_local_mqtt": "로컬 mqtt 연결 테스트 건너뛰기(권장되지 않음):",
           "enable_model_cache": "인쇄 기록 및 재인쇄를 위한 캐시 모델 메타데이터(프린터가 허용하는 경우):",
-          "enable_timelapse_cache": "캐시 타임랩스 썸네일:",
-          "download_latest_timelapse_enabled": "최신 타임랩스 동영상을 자동으로 다운로드합니다. 타임랩스 캐싱(위)을 활성화해야 합니다."
+          "timelapse_cache": "타임랩스 캐시:"
         },
         "sections": {
           "advanced": {
@@ -245,8 +242,7 @@
           "access_code": "접근 코드:",
           "usage_hours": "현재 사용 시간 (선택 사항):",
           "enable_model_cache": "인쇄 기록 및 재인쇄를 위한 캐시 모델 메타데이터(프린터가 허용하는 경우):",
-          "enable_timelapse_cache": "캐시 타임랩스 썸네일:",
-          "download_latest_timelapse_enabled": "최신 타임랩스 동영상을 자동으로 다운로드합니다. 타임랩스 캐싱(위)을 활성화해야 합니다."
+          "timelapse_cache": "타임랩스 캐시:"
         },
         "sections": {
           "advanced": {
@@ -1576,6 +1572,14 @@
       "options": {
         "allow": "허용하다",
         "disallow": "차단하다"
+      }
+    },
+    "timelapse_cache": {
+      "options": {
+        "none": "캐시 없음",
+        "thumbnails": "썸네일만",
+        "latest_cleanup": "썸네일, 최신 타임랩스, 이전 자동 삭제",
+        "latest_keep": "썸네일, 최신 타임랩스, 오래된 사진은 삭제되지 않음"
       }
     }
   },

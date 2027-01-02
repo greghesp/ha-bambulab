@@ -90,8 +90,7 @@
           "usage_hours": "Orari di utilizzo attuali (facoltativo):",
           "skip_local_mqtt": "Salta il test di connessione mqtt locale (non consigliato):",
           "enable_model_cache": "Metadati del modello nella cache per la cronologia di stampa e la ristampa (quando la stampante lo consente):",
-          "enable_timelapse_cache": "Cache delle miniature del timelapse:",
-          "download_latest_timelapse_enabled": "Scarica automaticamente l'ultimo video timelapse. Richiede l'abilitazione della memorizzazione nella cache timelapse (sopra):"
+          "timelapse_cache": "Cache del time-lapse:"
         },
         "sections": {
           "advanced": {
@@ -114,8 +113,7 @@
           "access_code": "Codice d'accesso",
           "usage_hours": "Orari di utilizzo attuali (facoltativo):",
           "enable_model_cache": "Metadati del modello nella cache per la cronologia di stampa e la ristampa (quando la stampante lo consente):",
-          "enable_timelapse_cache": "Cache delle miniature del timelapse:",
-          "download_latest_timelapse_enabled": "Scarica automaticamente l'ultimo video timelapse. Richiede l'abilitazione della memorizzazione nella cache timelapse (sopra):"
+          "timelapse_cache": "Cache del time-lapse:"
         },
         "sections": {
           "advanced": {
@@ -222,8 +220,7 @@
           "usage_hours": "Orari di utilizzo attuali (facoltativo):",
           "skip_local_mqtt": "Salta il test di connessione mqtt locale (non consigliato):",
           "enable_model_cache": "Metadati del modello nella cache per la cronologia di stampa e la ristampa (quando la stampante lo consente):",
-          "enable_timelapse_cache": "Cache delle miniature del timelapse:",
-          "download_latest_timelapse_enabled": "Scarica automaticamente l'ultimo video timelapse. Richiede l'abilitazione della memorizzazione nella cache timelapse (sopra):"
+          "timelapse_cache": "Cache del time-lapse:"
         },
         "sections": {
           "advanced": {
@@ -245,8 +242,7 @@
           "access_code": "Codice d'accesso",
           "usage_hours": "Orari di utilizzo attuali (facoltativo):",
           "enable_model_cache": "Metadati del modello nella cache per la cronologia di stampa e la ristampa (quando la stampante lo consente):",
-          "enable_timelapse_cache": "Cache delle miniature del timelapse:",
-          "download_latest_timelapse_enabled": "Scarica automaticamente l'ultimo video timelapse. Richiede l'abilitazione della memorizzazione nella cache timelapse (sopra):"
+          "timelapse_cache": "Cache del time-lapse:"
         },
         "sections": {
           "advanced": {
@@ -1576,6 +1572,14 @@
       "options": {
         "allow": "Permettere",
         "disallow": "Bloccare"
+      }
+    },
+    "timelapse_cache": {
+      "options": {
+        "none": "Nessuna cache",
+        "thumbnails": "Solo miniature",
+        "latest_cleanup": "Miniature, timelapse più recente, quelli più vecchi vengono rimossi automaticamente",
+        "latest_keep": "Miniature, ultimo timelapse, quelli più vecchi mai rimossi"
       }
     }
   },
