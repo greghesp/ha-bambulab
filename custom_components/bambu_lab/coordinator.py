@@ -181,9 +181,12 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
             STORAGE_DIR, LEARNED_FILAMENTS_STORAGE_FILE
         )
         config["slicer_settings_startup_delay"] = slicer_settings_startup_delay
-        # The 'download_gcode' model config setting mirrors whether the gcode file
-        # sensor entity is enabled in the entity registry.
+        # These model config settings mirror whether their consumer sensor
+        # entities are enabled in the entity registry.
         config["download_gcode"] = self._gcode_file_entity_enabled(config["serial"])
+        config["download_latest_timelapse"] = self._last_timelapse_entity_enabled(
+            config["serial"]
+        )
         self.client = BambuClient(config)
         # Offers the printer's JSON payloads to registered payload processors; see
         # payload_processors.py.
@@ -239,6 +242,14 @@ class BambuDataUpdateCoordinator(DataUpdateCoordinator):
         entity_reg = er.async_get(self._hass)
         entity_id = entity_reg.async_get_entity_id(
             "sensor", DOMAIN, f"{serial}_gcode_file"
+        )
+        return entity_id is not None and not entity_reg.async_get(entity_id).disabled
+
+    def _last_timelapse_entity_enabled(self, serial: str) -> bool:
+        """Whether the last timelapse sensor entity is enabled."""
+        entity_reg = er.async_get(self._hass)
+        entity_id = entity_reg.async_get_entity_id(
+            "sensor", DOMAIN, f"{serial}_last_timelapse"
         )
         return entity_id is not None and not entity_reg.async_get(entity_id).disabled
 

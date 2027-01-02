@@ -951,7 +951,15 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
         # Disable entities that are now disabled by default, but only if the
         # user still has them enabled (disabled_by is None). Entities the user
         # or integration already disabled are left alone.
-        disable_ids = {f"{serial}_{key}" for key in _DISABLED_BY_DEFAULT_KEYS}
+        options = dict(getattr(config_entry, "options", {}))
+        download_latest_timelapse_enabled = (
+            int(options.get("timelapse_cache_count", 0)) == -1
+        )
+        options["download_latest_timelapse_enabled"] = download_latest_timelapse_enabled
+        disabled_keys = set(_DISABLED_BY_DEFAULT_KEYS)
+        if not download_latest_timelapse_enabled:
+            disabled_keys.add("last_timelapse")
+        disable_ids = {f"{serial}_{key}" for key in disabled_keys}
 
         @callback
         def _disable_if_enabled(reg_entry: er.RegistryEntry) -> dict[str, Any] | None:
@@ -964,7 +972,7 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
 
         await er.async_migrate_entries(hass, config_entry.entry_id, _disable_if_enabled)
 
-        hass.config_entries.async_update_entry(config_entry, version=3)
+        hass.config_entries.async_update_entry(config_entry, options=options, version=3)
         LOGGER.debug("Migration to version %s successful", config_entry.version)
 
     # When adding the next version, structure is as:

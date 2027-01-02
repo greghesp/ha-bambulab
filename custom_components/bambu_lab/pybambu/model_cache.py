@@ -239,6 +239,9 @@ class ModelCache:
         # cache doesn't want one - the first pass's listing settles it either way.
         self._model_refresh_needed = True
         self._timelapse_refresh_needed = True
+        self._download_latest_timelapse_needed = self._client.settings.get(
+            "download_latest_timelapse", False
+        )
         # The print cache's entries: one CachedModelFile per entry on disk,
         # populated from the manifest files on first use and kept up to date
         # from then on - reconciled against the printer's listing on each
@@ -318,7 +321,15 @@ class ModelCache:
             listed.add(model_path)
         for entry in entries:
             if entry.model_path not in listed:
-                entry.remove()
+                if (
+                    self._client.settings.get(
+                        "download_latest_timelapse_enabled", False
+                    )
+                    and entry.model_path.is_file()
+                ):
+                    kept.append(entry)
+                else:
+                    entry.remove()
         self._timelapse_entries = kept
 
     def _print_cache_dir(self) -> Path:
@@ -2086,6 +2097,31 @@ class ModelCache:
                         index,
                         len(entries),
                     )
+            if self._download_latest_timelapse_needed and entries:
+                entry = entries[0]
+                if entry.video_download_needed():
+                    LOGGER.debug(
+                        "Downloading latest timelapse '%s'", entry.remote_file().path
+                    )
+                    self._job._report_video_download_percentage(0)
+                    try:
+                        self._download_remote_file_atomic(
+                            source,
+                            entry.remote_file(),
+                            entry.model_path,
+                            progress_callback=(
+                                self._job._report_video_download_percentage
+                            ),
+                        )
+                    except Exception:
+                        self._job._report_video_download_percentage(100)
+                        raise
+                    self._job._report_video_download_percentage(100)
+                    entry.record_landed(entry.remote_file())
+                if entry.model_path.is_file():
+                    self.last_timelapse_path = str(entry.model_path)
+                    self._client.callback("event_timelapse_downloaded")
+                    found_new = True
 
             self._timelapse_refresh_needed = False
         finally:

@@ -58,6 +58,7 @@ def make_flow(monkeypatch):
         flow = BambuOptionsFlowHandler(entry)
         flow.hass = MagicMock()
         flow.hass.async_add_executor_job = run_in_executor
+        flow.hass.config_entries.async_reload = AsyncMock()
         flow.hass.config_entries.async_entries.return_value = [entry]
         flow._ams_heater_choices = lambda: []
         return flow
@@ -92,6 +93,39 @@ def test_working_saved_account_reaches_the_printer_form(make_flow):
         return await flow.async_step_init({"printer_mode": "user@example.com"})
 
     assert asyncio.run(run())["step_id"] == "Bambu_Lan"
+
+
+def test_latest_timelapse_option_stays_editable_when_cache_is_off(make_flow):
+    flow = make_flow([PRINTER])
+    flow._config_entry.options["enable_timelapse_cache"] = False
+
+    form = asyncio.run(flow.async_step_Bambu_Lan(None))
+    schema = form["data_schema"].schema
+
+    assert (
+        schema["download_latest_timelapse_enabled"].config.get("read_only", False)
+        is False
+    )
+
+
+@pytest.mark.parametrize(
+    ("cache_enabled", "expected"),
+    [(True, True), (False, False)],
+)
+def test_latest_timelapse_option_requires_thumbnail_cache(
+    make_flow, cache_enabled, expected
+):
+    flow = make_flow([PRINTER])
+    user_input = {
+        **USER_INPUT,
+        "enable_timelapse_cache": cache_enabled,
+        "download_latest_timelapse_enabled": True,
+    }
+
+    asyncio.run(flow.async_step_Bambu_Lan(user_input))
+
+    options = flow.hass.config_entries.async_update_entry.call_args.kwargs["options"]
+    assert options["download_latest_timelapse_enabled"] is expected
 
 
 def _offered_modes(form):
