@@ -3440,7 +3440,11 @@ class Info:
                         entry.get("type", "")
                     )
         else:
-            if "nozzle_diameter" in data:
+            # K-profile queries echo the requested diameter, not the installed one.
+            if (
+                "nozzle_diameter" in data
+                and data.get("command") != "extrusion_cali_get"
+            ):
                 self.nozzle_diameters[0] = float(data["nozzle_diameter"])
             if "nozzle_type" in data:
                 self.nozzle_types[0] = data["nozzle_type"]
