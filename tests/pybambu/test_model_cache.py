@@ -1291,7 +1291,7 @@ class TestRefreshPrintCacheAsync(ModelCacheTestBase):
             self.cache.refresh_print_cache_async()
             captured["thread"].join(5)
 
-        self.print_job.model_refresh_completed.assert_called_once_with()
+        self.print_job.model_refresh_completed.assert_called_once_with(None)
 
     def test_exception_clears_refresh_needed_so_the_chain_stops(self):
         """A failed pass must not leave model_refresh_needed set: the callback
@@ -1328,7 +1328,7 @@ class TestRefreshCallbackChain(ModelCacheTestBase):
             self.cache.refresh_print_cache_async()
         captured["thread"].join(5)
 
-        self.print_job.model_refresh_completed.assert_called_once_with()
+        self.print_job.model_refresh_completed.assert_called_once_with(None)
 
 
 class TestFindCachedModel(ModelCacheTestBase):

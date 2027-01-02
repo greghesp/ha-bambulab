@@ -102,7 +102,7 @@ class IdlePrintDataTest(unittest.TestCase):
         self.job.model_refresh_completed()
         self.job.model_refresh_completed()
 
-        self.job._apply_model_from_cache.assert_called_once_with()
+        self.job._apply_model_from_cache.assert_called_once_with(None)
 
     def test_a_print_without_a_cached_model_is_matched_again_by_later_refreshes(self):
         """A failed match is not final: when a later refresh still finds no model,

@@ -88,9 +88,9 @@ def websocket_download_model_to_cache(
         connection.send_message(
             websocket_api.event_message(
                 msg["id"],
-                {
-                    "status": "complete" if local_path is not None else "error",
-                },
+                {"status": "complete"}
+                if local_path is not None
+                else {"status": "error", "message": "Model download failed"},
             )
         )
 

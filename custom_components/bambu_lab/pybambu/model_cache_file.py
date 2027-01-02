@@ -389,6 +389,8 @@ class CachedModelFile:
 
     def remote_modified_changed(self, remote_file: RemoteMediaFile) -> bool:
         """Whether the printer timestamp differs from the manifest."""
+        if remote_file.modified is None:
+            return False
         return _remote_modified_timestamp(remote_file.modified) != self.printer_modified
 
     def mark_effective_now(self) -> None:

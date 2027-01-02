@@ -433,7 +433,7 @@ class TestPrintJob(unittest.TestCase):
         # Once the pass ends with nothing more available, the match runs.
         self.print_job.model_cache._model_refresh_needed = False
         self.print_job.model_refresh_completed()
-        self.print_job._apply_model_from_cache.assert_called_once_with()
+        self.print_job._apply_model_from_cache.assert_called_once_with(None)
 
     def test_slice_info_weight_is_a_float(self):
         """The 3MF stores the weight as text; print_weight is a float everywhere else."""

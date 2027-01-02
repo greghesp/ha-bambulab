@@ -4,6 +4,8 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from custom_components.bambu_lab.const import DOMAIN
 from custom_components.bambu_lab.websocket import (
     websocket_download_model_to_cache,
@@ -11,12 +13,19 @@ from custom_components.bambu_lab.websocket import (
 )
 
 
-def test_download_model_websocket_reports_progress():
+@pytest.mark.parametrize(
+    "result, terminal",
+    [
+        ("/local/model.3mf", {"status": "complete"}),
+        (None, {"status": "error", "message": "Model download failed"}),
+    ],
+)
+def test_download_model_websocket_reports_progress(result, terminal):
     async def run():
         async def download(path, progress_callback):
             assert path == "/cache/model.3mf"
             progress_callback(42)
-            return "/local/model.3mf"
+            return result
 
         coordinator = SimpleNamespace(
             get_model=lambda: SimpleNamespace(info=SimpleNamespace(serial="SERIAL")),
@@ -51,7 +60,7 @@ def test_download_model_websocket_reports_progress():
         events = [call.args[0] for call in connection.send_message.call_args_list]
         assert events == [
             {"id": 1, "type": "event", "event": {"status": "progress", "progress": 42}},
-            {"id": 1, "type": "event", "event": {"status": "complete"}},
+            {"id": 1, "type": "event", "event": terminal},
         ]
 
     asyncio.run(run())
