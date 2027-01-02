@@ -2099,6 +2099,7 @@ class ModelCache:
                     )
             if self._download_latest_timelapse_needed and entries:
                 entry = entries[0]
+                downloaded = False
                 if entry.video_download_needed():
                     LOGGER.debug(
                         "Downloading latest timelapse '%s'", entry.remote_file().path
@@ -2118,10 +2119,12 @@ class ModelCache:
                         raise
                     self._job._report_video_download_percentage(100)
                     entry.record_landed(entry.remote_file())
+                    downloaded = True
                 if entry.model_path.is_file():
                     self.last_timelapse_path = str(entry.model_path)
-                    self._client.callback("event_timelapse_downloaded")
-                    found_new = True
+                    if downloaded:
+                        self._client.callback("event_timelapse_downloaded")
+                        found_new = True
 
             self._timelapse_refresh_needed = False
         finally:
