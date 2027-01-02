@@ -61,6 +61,13 @@ def _remote_modified_timestamp(modified: datetime) -> float:
     return modified.timestamp()
 
 
+def _write_migrated_manifest(path: Path, recorded: dict[str, Any]) -> None:
+    path.write_text(json.dumps(recorded, indent=2))
+    stamp = recorded.get(CACHE_MODEL_MODIFIED_FIELD)
+    if isinstance(stamp, (int, float)) and stamp > 0:
+        os.utime(path, (path.stat().st_atime, float(stamp)))
+
+
 class CachedModelFile:
     """One print cache entry: the 3mf, its sidecars, and the {name}.manifest
     that records the entry's files and the printer's copy.
@@ -78,6 +85,21 @@ class CachedModelFile:
     ):
         entry_path = Path(entry_path)
         if entry_path.suffix == MODEL_CACHE_MANIFEST_EXTENSION:
+            try:
+                recorded = json.loads(entry_path.read_text())
+            except (OSError, ValueError) as err:
+                raise ValueError(f"Cannot read cache manifest: {entry_path}") from err
+            if not isinstance(recorded, dict):
+                raise ValueError(f"Cannot read cache manifest: {entry_path}")
+            if CACHE_MODEL_MODIFIED_FIELD not in recorded:
+                raise ValueError(
+                    f"Cache manifest has no modification time: {entry_path}"
+                )
+            if CACHE_THUMBNAIL_PATH_FIELD not in recorded:
+                raise ValueError(f"Cache manifest has no thumbnail path: {entry_path}")
+            if "model_name" in recorded:
+                recorded.pop("model_name", None)
+                _write_migrated_manifest(entry_path, recorded)
             model_path = entry_path.with_suffix(".3mf")
         elif entry_path.suffix.lower() == ".3mf":
             model_path = entry_path
@@ -271,9 +293,10 @@ class CachedModelFile:
             return 0
 
     @property
-    def model_name(self) -> str:
-        """The printer's name of the 3mf, as the manifest recorded it."""
-        return str(self._recorded.get("model_name") or "")
+    def remote_filename(self) -> str:
+        """The remote file's filename, derived from its recorded path."""
+        remote_path = str(self._recorded.get("remote_path") or "")
+        return remote_path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
 
     @property
     def printer_modified(self) -> float:
@@ -305,7 +328,6 @@ class CachedModelFile:
         recorded = self._recorded
         recorded.setdefault("version", MODEL_CACHE_ASSETS_VERSION)
         recorded["model_size"] = int(remote_file.size)
-        recorded["model_name"] = remote_file.basename
         recorded["remote_path"] = remote_file.path
         recorded["remote_source"] = remote_file.source
         recorded["remote_storage"] = remote_file.storage
@@ -325,7 +347,7 @@ class CachedModelFile:
             else None
         )
         return RemoteMediaFile(
-            name=self.model_name,
+            name=self.remote_filename,
             path=str(recorded.get("remote_path") or ""),
             size=self.model_size,
             media_type="model",
@@ -354,7 +376,6 @@ class CachedModelFile:
         else:
             for key, value in (
                 ("model_size", size),
-                ("model_name", self.model_path.name),
                 (CACHE_MODEL_MODIFIED_FIELD, stamp),
                 (CACHE_EFFECTIVE_TIME_FIELD, stamp),
             ):
@@ -403,7 +424,6 @@ class CachedModelFile:
                 "model_size": recorded.get(
                     "model_size", self.model_path.stat().st_size
                 ),
-                "model_name": recorded.get("model_name", ""),
                 CACHE_MODEL_MODIFIED_FIELD: recorded.get(CACHE_MODEL_MODIFIED_FIELD),
                 CACHE_EFFECTIVE_TIME_FIELD: recorded.get(CACHE_EFFECTIVE_TIME_FIELD),
                 "remote_path": recorded.get("remote_path", ""),
@@ -525,7 +545,11 @@ class CachedModelFile:
                     "Ignoring cache manifest that is not a file: %s", manifest_path
                 )
                 continue
-            entry = CachedModelFile(manifest_path)
+            try:
+                entry = CachedModelFile(manifest_path)
+            except ValueError:
+                manifest_path.unlink(missing_ok=True)
+                continue
             entries.append(entry)
             seen.add(entry.manifest_path)
         for extension in PRINT_CACHE_EXTENSIONS:
@@ -601,15 +625,28 @@ class CachedTimelapseFile(CachedModelFile):
     ):
         entry_path = Path(entry_path)
         if entry_path.suffix == MODEL_CACHE_MANIFEST_EXTENSION:
-            recorded_name = ""
             try:
                 recorded = json.loads(entry_path.read_text())
-                if isinstance(recorded, dict):
-                    recorded_name = str(recorded.get("model_name") or "")
-            except OSError, ValueError:
-                pass
-            if recorded_name:
-                media_path = entry_path.with_name(recorded_name)
+            except (OSError, ValueError) as err:
+                raise ValueError(
+                    f"Cannot read timelapse manifest: {entry_path}"
+                ) from err
+            if not isinstance(recorded, dict):
+                raise ValueError(f"Cannot read timelapse manifest: {entry_path}")
+            if CACHE_MODEL_MODIFIED_FIELD not in recorded:
+                raise ValueError(
+                    f"Timelapse manifest has no modification time: {entry_path}"
+                )
+            if "model_name" in recorded:
+                recorded.pop("model_name", None)
+                _write_migrated_manifest(entry_path, recorded)
+            if (
+                remote_filename := str(recorded.get("remote_path") or "")
+                .replace("\\", "/")
+                .rstrip("/")
+                .rsplit("/", 1)[-1]
+            ):
+                media_path = entry_path.with_name(remote_filename)
             else:
                 candidates = [
                     entry_path.with_suffix(extension)
@@ -630,18 +667,9 @@ class CachedTimelapseFile(CachedModelFile):
         else:
             self._initialize_manifest()
 
-    def record_remote(self, remote_file: RemoteMediaFile) -> None:
-        """Record printer data without reserving an on-demand video."""
-        super().record_remote(remote_file)
-
     def record_landed(self, remote_file: RemoteMediaFile) -> None:
         """Record a video that has now been downloaded."""
         super().record_landed(remote_file)
-
-    @property
-    def video_name(self) -> str:
-        """The printer's name of the 3mf, as the manifest recorded it."""
-        return str(self._recorded.get("model_name") or "")
 
     @property
     def thumbnail_path(self) -> Path:
@@ -671,7 +699,11 @@ class CachedTimelapseFile(CachedModelFile):
                     "Ignoring cache manifest that is not a file: %s", manifest_path
                 )
                 continue
-            entry = CachedTimelapseFile(manifest_path)
+            try:
+                entry = CachedTimelapseFile(manifest_path)
+            except ValueError:
+                manifest_path.unlink(missing_ok=True)
+                continue
             entries.append(entry)
             seen.add(entry.manifest_path)
         for extension in TIMELAPSE_CACHE_EXTENSIONS:

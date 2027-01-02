@@ -34,7 +34,8 @@ class ClearCacheMarkersTest(unittest.TestCase):
         downloaded = self.write("prints/10-cube.gcode.3mf")
         manifest = self.write(
             "prints/2048-pending.manifest",
-            b'{"version": 1, "model_size": 2048, "remote_path": "/pending.3mf"}',
+            b'{"version": 1, "model_size": 2048, "model_modified": 1000, '
+            b'"thumbnail_path": "2048-pending.png", "remote_path": "/pending.3mf"}',
         )
 
         self.cache.clear_print_history_files()
@@ -50,7 +51,8 @@ class ClearCacheMarkersTest(unittest.TestCase):
     def test_clearing_print_history_ignores_missing_payloads(self):
         manifest = self.write(
             "prints/2048-pending.manifest",
-            b'{"version": 1, "model_size": 2048, "remote_path": "/pending.3mf"}',
+            b'{"version": 1, "model_size": 2048, "model_modified": 1000, '
+            b'"thumbnail_path": "2048-pending.png", "remote_path": "/pending.3mf"}',
         )
 
         with self.assertNoLogs("custom_components.bambu_lab.pybambu", logging.ERROR):
@@ -72,7 +74,8 @@ class ClearCacheMarkersTest(unittest.TestCase):
         thumbnail = self.write("timelapse/video.jpg")
         manifest = self.write(
             "timelapse/video.manifest",
-            b'{"model_size": 4096, "model_name": "video.mp4"}',
+            b'{"model_size": 4096, "model_modified": 1000, '
+            b'"remote_path": "/timelapse/video.mp4"}',
         )
 
         self.cache.clear_timelapse_files()
@@ -84,7 +87,8 @@ class ClearCacheMarkersTest(unittest.TestCase):
     def test_clearing_timelapses_ignores_missing_payloads(self):
         manifest = self.write(
             "timelapse/video.manifest",
-            b'{"model_size": 4096, "model_name": "video.mp4"}',
+            b'{"model_size": 4096, "model_modified": 1000, '
+            b'"remote_path": "/timelapse/video.mp4"}',
         )
 
         with self.assertNoLogs("custom_components.bambu_lab.pybambu", logging.ERROR):

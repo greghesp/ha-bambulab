@@ -845,15 +845,12 @@ class ModelCache:
         )
         model_path = entry.model_path
         # Discover what the archive holds: the relationship file names the cover
-        # image, the slice info names the plates, and the model file itself holds
-        # the Title the print reports its task under. One batch, since all are
+        # image and the slice info names the plates. One batch, since both
         # members every sliced 3mf carries.
         entries, requests = source.fetch_metadata_entries(
             remote_file,
-            ["_rels/.rels", "Metadata/slice_info.config", "3D/3dmodel.model"],
-            frozenset(
-                {"_rels/.rels", "metadata/slice_info.config", "3d/3dmodel.model"}
-            ),
+            ["_rels/.rels", "Metadata/slice_info.config"],
+            frozenset({"_rels/.rels", "metadata/slice_info.config"}),
         )
         cover = self._rels_thumbnail_target(entries.get("_rels/.rels"))
         slice_info = entries.get("metadata/slice_info.config")
@@ -872,27 +869,12 @@ class ModelCache:
         # members that all exist cost one request instead of many. If the batch
         # is refused whole, its members are re-probed one at a time, so one
         # absence costs requests, not the batch.
-        known = set()
-        for plate in plates:
-            known.update(
-                pattern.lower()
-                for pattern in (
-                    f"Metadata/plate_{plate}.png",
-                    f"Metadata/pick_{plate}.png",
-                    f"Metadata/plate_{plate}_small.png",
-                    f"Metadata/plate_no_light_{plate}.png",
-                    f"Metadata/top_{plate}.png",
-                    f"Metadata/plate_{plate}.json",
-                    f"Metadata/plate_{plate}.gcode.md5",
-                )
-            )
-        known.update(
-            pattern.lower()
-            for pattern in (
-                "Metadata/project_settings.config",
-                "Metadata/model_settings.config",
-            )
-        )
+        known = {
+            entry_pattern.format(plates=plate).lower()
+            for _target_template, entry_pattern in MODEL_CACHE_SIDECARS
+            for plate in plates
+            if include_slice_info or entry_pattern != "Metadata/slice_info.config"
+        }
         if cover:
             known.add(cover.lower())
         if include_gcode:
@@ -1850,7 +1832,7 @@ class ModelCache:
                 continue
             result.append(
                 {
-                    "filename": entry.model_name,
+                    "filename": entry.remote_filename,
                     "path": self._history_path(entry.model_path),
                     "thumbnail_path": self._history_path(entry.thumbnail_path),
                     "slice_info_path": self._history_path(entry.slice_info_path),
@@ -1874,7 +1856,7 @@ class ModelCache:
                 continue
             result.append(
                 {
-                    "filename": entry.video_name,
+                    "filename": entry.remote_filename,
                     "path": self._history_path(entry.model_path),
                     "thumbnail_path": self._history_path(entry.thumbnail_path),
                     "path_exists": entry.model_path.is_file(),
