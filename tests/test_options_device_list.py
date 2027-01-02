@@ -24,7 +24,7 @@ USER_INPUT = {
     "skip_local_mqtt": True,
     "access_code": "12345678",
     "enable_model_cache": True,
-    "enable_timelapse_cache": True,
+    "timelapse_cache": "thumbnails",
     "usage_hours": "0",
     "advanced": {"disable_ssl_verify": False, "enable_firmware_update": False},
 }
@@ -95,37 +95,76 @@ def test_working_saved_account_reaches_the_printer_form(make_flow):
     assert asyncio.run(run())["step_id"] == "Bambu_Lan"
 
 
-def test_latest_timelapse_option_stays_editable_when_cache_is_off(make_flow):
+def test_timelapse_cache_is_offered_as_four_selections(make_flow):
     flow = make_flow([PRINTER])
-    flow._config_entry.options["enable_timelapse_cache"] = False
 
     form = asyncio.run(flow.async_step_Bambu_Lan(None))
-    schema = form["data_schema"].schema
+    selector = form["data_schema"].schema["timelapse_cache"]
 
-    assert (
-        schema["download_latest_timelapse_enabled"].config.get("read_only", False)
-        is False
-    )
+    assert selector.config["mode"] == "dropdown"
+    assert [option["value"] for option in selector.config["options"]] == [
+        "none",
+        "thumbnails",
+        "latest_cleanup",
+        "latest_keep",
+    ]
 
 
 @pytest.mark.parametrize(
-    ("cache_enabled", "expected"),
-    [(True, True), (False, False)],
+    ("legacy_count", "expected"),
+    [("0", "none"), ("5", "latest_cleanup"), ("-1", "latest_keep")],
 )
-def test_latest_timelapse_option_requires_thumbnail_cache(
-    make_flow, cache_enabled, expected
+def test_legacy_timelapse_count_selects_equivalent_mode(
+    make_flow, legacy_count, expected
 ):
     flow = make_flow([PRINTER])
-    user_input = {
-        **USER_INPUT,
-        "enable_timelapse_cache": cache_enabled,
-        "download_latest_timelapse_enabled": True,
-    }
+    flow._config_entry.options["timelapse_cache_count"] = legacy_count
+
+    form = asyncio.run(flow.async_step_Bambu_Lan(None))
+    marker = next(
+        marker for marker in form["data_schema"].schema if marker == "timelapse_cache"
+    )
+
+    assert marker.default() == expected
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        ("none", (False, False, False)),
+        ("thumbnails", (True, False, False)),
+        ("latest_cleanup", (True, True, True)),
+        ("latest_keep", (True, True, False)),
+    ],
+)
+def test_timelapse_cache_selection_is_written_as_settings(make_flow, mode, expected):
+    flow = make_flow([PRINTER])
+    user_input = {**USER_INPUT, "timelapse_cache": mode}
 
     asyncio.run(flow.async_step_Bambu_Lan(user_input))
 
     options = flow.hass.config_entries.async_update_entry.call_args.kwargs["options"]
-    assert options["download_latest_timelapse_enabled"] is expected
+    assert options["enable_timelapse_cache"] is expected[0]
+    assert options["enable_download_latest_timelapse"] is expected[1]
+    assert options["enable_automatic_timelapse_cleanup"] is expected[2]
+    assert "download_latest_timelapse_enabled" not in options
+
+
+def test_legacy_latest_timelapse_setting_is_accepted_and_replaced(make_flow):
+    flow = make_flow([PRINTER])
+    flow._config_entry.options["enable_timelapse_cache"] = True
+    flow._config_entry.options["download_latest_timelapse_enabled"] = True
+    user_input = {
+        key: value for key, value in USER_INPUT.items() if key != "timelapse_cache"
+    }
+    user_input["download_latest_timelapse_enabled"] = True
+
+    asyncio.run(flow.async_step_Bambu_Lan(user_input))
+
+    options = flow.hass.config_entries.async_update_entry.call_args.kwargs["options"]
+    assert options["enable_download_latest_timelapse"] is True
+    assert options["enable_automatic_timelapse_cleanup"] is False
+    assert "download_latest_timelapse_enabled" not in options
 
 
 def _offered_modes(form):

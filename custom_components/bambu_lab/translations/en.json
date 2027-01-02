@@ -110,8 +110,7 @@
           "host": "Local Printer IP Address:",
           "access_code": "Access Code:",
           "enable_model_cache": "Cache model metadata for print history and reprinting (when printer allows):",
-          "enable_timelapse_cache": "Cache timelapse thumbnails for timelapse history:",
-          "download_latest_timelapse_enabled": "Automatically download latest timelapse video. Requires timelapse caching (above) to be enabled:",
+          "timelapse_cache": "Timelapse cache:",
           "usage_hours": "Current usage hours (optional):"
         },
         "sections": {
@@ -134,8 +133,7 @@
           "host": "Local Printer IP Address:",
           "access_code": "Access Code:",
           "enable_model_cache": "Cache model metadata for print history and reprinting (when printer allows):",
-          "enable_timelapse_cache": "Cache timelapse thumbnails for timelapse history:",
-          "download_latest_timelapse_enabled": "Automatically download latest timelapse video. Requires timelapse caching (above) to be enabled:",
+          "timelapse_cache": "Timelapse cache:",
           "usage_hours": "Current usage hours (optional):"
         },
         "sections": {
@@ -262,8 +260,7 @@
           "local_mqtt": "Connect directly to printer mqtt:",
           "skip_local_mqtt": "Skip local mqtt connection test (not recommended):",
           "enable_model_cache": "Cache model metadata for print history and reprinting (when printer allows):",
-          "enable_timelapse_cache": "Cache timelapse thumbnails for timelapse history:",
-          "download_latest_timelapse_enabled": "Automatically download latest timelapse video. Requires timelapse caching (above) to be enabled:",
+          "timelapse_cache": "Timelapse cache:",
           "usage_hours": "Current usage hours (optional):"
         },
         "sections": {
@@ -285,8 +282,7 @@
           "host": "Local Printer IP Address:",
           "access_code": "Access Code:",
           "enable_model_cache": "Cache model metadata for print history and reprinting (when printer allows):",
-          "enable_timelapse_cache": "Cache timelapse thumbnails for timelapse history:",
-          "download_latest_timelapse_enabled": "Automatically download latest timelapse video. Requires timelapse caching (above) to be enabled:",
+          "timelapse_cache": "Timelapse cache:",
           "usage_hours": "Current usage hours (optional):"
         },
         "sections": {
@@ -1561,6 +1557,14 @@
     }
   },
   "selector": {
+    "timelapse_cache": {
+      "options": {
+        "none": "No cache",
+        "thumbnails": "Thumbnails only",
+        "latest_cleanup": "Thumbnails, latest timelapse, older automatically removed",
+        "latest_keep": "Thumbnails, latest timelapse, older never removed"
+      }
+    },
     "configuration_type": {
       "options": {
         "bambu": "Bambu Lab cloud",
