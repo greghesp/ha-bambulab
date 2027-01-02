@@ -4820,6 +4820,16 @@ class AMSTray:
         self.remaining_weight_g: float | None = None
 
     @property
+    def unassigned_spool(self) -> bool:
+        """Presence mask confirms a spool despite missing state and profile."""
+        return self.empty and not self._state_reported and self.exists is True
+
+    @property
+    def display_name(self) -> str:
+        """Show a physically present, unassigned spool as unknown, not empty."""
+        return UNKNOWN_TRAY_LABEL if self.unassigned_spool else self.name
+
+    @property
     def unknown(self) -> bool:
         """True when a spool is loaded but vendor/material/colour are not assigned."""
         return not self.empty and self.name == UNKNOWN_TRAY_LABEL
