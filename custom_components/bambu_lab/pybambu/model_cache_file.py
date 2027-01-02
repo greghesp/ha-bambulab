@@ -97,9 +97,8 @@ class CachedModelFile:
                 )
             if CACHE_THUMBNAIL_PATH_FIELD not in recorded:
                 raise ValueError(f"Cache manifest has no thumbnail path: {entry_path}")
-            if "model_name" in recorded or "video_name" in recorded:
+            if "model_name" in recorded:
                 recorded.pop("model_name", None)
-                recorded.pop("video_name", None)
                 _write_migrated_manifest(entry_path, recorded)
             model_path = entry_path.with_suffix(".3mf")
         elif entry_path.suffix.lower() == ".3mf":
@@ -638,9 +637,8 @@ class CachedTimelapseFile(CachedModelFile):
                 raise ValueError(
                     f"Timelapse manifest has no modification time: {entry_path}"
                 )
-            if "model_name" in recorded or "video_name" in recorded:
+            if "model_name" in recorded:
                 recorded.pop("model_name", None)
-                recorded.pop("video_name", None)
                 _write_migrated_manifest(entry_path, recorded)
             if (
                 remote_filename := str(recorded.get("remote_path") or "")
