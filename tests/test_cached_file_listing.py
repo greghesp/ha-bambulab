@@ -32,6 +32,7 @@ def test_get_cached_files_scans_in_executor_and_preserves_metadata(tmp_path):
                 "version": 1,
                 "model_size": len(b"mock 3mf"),
                 "model_name": "job.3mf",
+                "model_modified": 1000,
                 "remote_path": "/job.3mf",
                 "thumbnail_path": thumbnail_file.name,
             }
@@ -108,7 +109,7 @@ def test_get_cached_files_lists_only_downloaded_timelapse_bytes(tmp_path):
         json.dumps(
             {
                 "model_size": 4096,
-                "model_name": "video.mp4",
+                "video_name": "video.mp4",
                 "model_modified": 2000,
                 "effective_time": 2000,
             }

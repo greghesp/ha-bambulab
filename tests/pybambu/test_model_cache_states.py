@@ -15,7 +15,7 @@ from unittest.mock import MagicMock
 
 from pybambu.media_sources import RemoteMediaFile
 from pybambu.model_cache import ModelCache
-from pybambu.model_cache_file import CachedModelFile
+from pybambu.model_cache_file import CachedModelFile, CachedTimelapseFile
 
 
 def make_model(name, size=100, modified_epoch=None):
@@ -55,7 +55,12 @@ class CacheUsageTestBase(unittest.TestCase):
 
     def write_manifest(self, stem, size=100, model_name=None, effective_time=None):
         """One {stem}.manifest: the cache's enumeration point for one entry."""
-        recorded = {"version": 1, "model_size": size}
+        recorded = {
+            "version": 1,
+            "model_size": size,
+            "model_modified": 1000,
+            "thumbnail_path": f"{size}-{stem}.png",
+        }
         if model_name is not None:
             recorded["model_name"] = model_name
         if effective_time is not None:
@@ -195,6 +200,66 @@ class TestEntryEnumeration(CacheUsageTestBase):
 
     def test_an_empty_cache_enumerates_nothing(self):
         self.assertEqual(CachedModelFile.list_from_directory(self.cache_dir), [])
+
+    def test_corrupt_model_manifest_is_deleted(self):
+        manifest = self.cache_dir / "job.manifest"
+        manifest.write_text("{invalid")
+
+        self.assertEqual(CachedModelFile.list_from_directory(self.cache_dir), [])
+        self.assertFalse(manifest.exists())
+
+
+class TestTimelapseEnumeration(CacheUsageTestBase):
+    def test_corrupt_manifest_is_logged_and_ignored(self):
+        manifest = self.cache_dir / "video.manifest"
+        manifest.write_text("{invalid")
+
+        entries = CachedTimelapseFile.list_from_directory(self.cache_dir)
+
+        self.assertEqual(entries, [])
+        self.assertFalse(manifest.exists())
+
+    def test_legacy_model_name_is_migrated_to_video_name(self):
+        manifest = self.cache_dir / "video.manifest"
+        manifest.write_text(
+            json.dumps(
+                {
+                    "model_name": "legacy.mp4",
+                    "remote_path": "/video.mp4",
+                    "model_size": 5,
+                    "model_modified": 1000,
+                }
+            )
+        )
+        os.utime(manifest, (999, 999))
+
+        entries = CachedTimelapseFile.list_from_directory(self.cache_dir)
+
+        self.assertEqual(entries[0].remote_filename, "video.mp4")
+        recorded = json.loads(manifest.read_text())
+        self.assertEqual(recorded["remote_path"], "/video.mp4")
+        self.assertNotIn("video_name", recorded)
+        self.assertNotIn("model_name", recorded)
+        self.assertEqual(manifest.stat().st_mtime, 1000)
+
+    def test_new_timelapse_manifest_uses_remote_path(self):
+        remote = RemoteMediaFile(
+            name="video.mp4",
+            path="/video.mp4",
+            size=5,
+            media_type="timelapse",
+            source="tcp6000",
+            storage="emmc",
+            modified=datetime.fromtimestamp(1000, tz=UTC),
+        )
+        video = self.cache_dir / "video.mp4"
+
+        CachedTimelapseFile(video, remote)
+
+        recorded = json.loads((self.cache_dir / "video.manifest").read_text())
+        self.assertEqual(recorded["remote_path"], "/video.mp4")
+        self.assertNotIn("video_name", recorded)
+        self.assertNotIn("model_name", recorded)
 
 
 if __name__ == "__main__":
