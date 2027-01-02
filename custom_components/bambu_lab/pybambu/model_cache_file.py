@@ -317,21 +317,6 @@ class CachedModelFile:
 
     # -- state changes ---------------------------------------------------------
 
-    def _record_for_update(self) -> dict[str, Any]:
-        """Only a clean cache entry can vouch for a new title match.
-
-        Existing manifests can describe a replacement while retaining the
-        previous file's sidecars. Leave those entries usable by filename.
-        """
-        recorded = self._recorded
-        if (
-            not recorded
-            and self.model_path.suffix.lower() in PRINT_CACHE_EXTENSIONS
-            and not any(path.is_file() for path in self.sidecar_paths)
-        ):
-            recorded["title_match_eligible"] = True
-        return recorded
-
     def record_remote(self, remote_file: RemoteMediaFile) -> None:
         """Record the printer's size, name, path and time of the 3mf in the
         manifest, keeping whatever else it records - the version of the
@@ -340,7 +325,7 @@ class CachedModelFile:
         The record overwrites what the manifest knows of the printer's copy:
         it is the authoritative record of a file the printer still holds,
         whether the SUB_FILE pass reserved it or a download just landed."""
-        recorded = self._record_for_update()
+        recorded = self._recorded
         recorded.setdefault("version", MODEL_CACHE_ASSETS_VERSION)
         recorded["model_size"] = int(remote_file.size)
         recorded["remote_path"] = remote_file.path
@@ -381,7 +366,7 @@ class CachedModelFile:
 
     def _initialize_manifest(self) -> None:
         """Ensure an entry read from disk has a manifest."""
-        recorded = self._record_for_update()
+        recorded = self._recorded
         changed = not self.manifest_path.is_file()
         try:
             stamp = self.model_path.stat().st_mtime
@@ -434,7 +419,6 @@ class CachedModelFile:
         self._write_recorded(
             {
                 "version": MODEL_CACHE_ASSETS_VERSION,
-                "title_match_eligible": recorded.get("title_match_eligible") is True,
                 "assets": sorted(
                     path.name for path in sidecars_on_disk if path.is_file()
                 ),

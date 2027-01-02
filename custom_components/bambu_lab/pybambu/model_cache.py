@@ -27,7 +27,7 @@ import time
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
@@ -208,6 +208,14 @@ def _plate_md5(path: Path, plate: str) -> str | None:
     return None
 
 
+class ModelListing(NamedTuple):
+    """Printer files before cache deduplication, valid for one refresh only."""
+
+    identity: dict
+    files: list[RemoteMediaFile]
+    generation: int
+
+
 class ModelCache:
     """Downloads and caches the printer's files: models, metadata and timelapses.
 
@@ -301,6 +309,9 @@ class ModelCache:
         # cache doesn't want one - the first pass's listing settles it either way.
         self._model_refresh_needed = True
         self._timelapse_refresh_needed = True
+        # A reset can invalidate an in-flight refresh even when the next
+        # print has identical task fields.
+        self._listing_generation = 0
         # The print cache's entries: one CachedModelFile per entry on disk,
         # populated from the manifest files on first use and kept up to date
         # from then on - reconciled against the printer's listing on each
@@ -308,8 +319,6 @@ class ModelCache:
         # is always addressable; the backing list is None until the first
         # use populates it, and a cache whose directory did not exist yet
         # stays unpopulated so a later look finds its files.
-        self._title_generation = 0
-        self._title_listing: tuple[dict, list[RemoteMediaFile]] | None = None
         self._model_entries_lazy: list[CachedModelFile] | None = None
         self._timelapse_entries_lazy: list[CachedTimelapseFile] | None = None
 
@@ -1387,20 +1396,24 @@ class ModelCache:
             None,
         )
 
-    def clear_title_listing(self) -> None:
-        self._title_generation += 1
-        self._title_listing = None
+    def invalidate_model_listing(self) -> None:
+        self._listing_generation += 1
 
-    def match_stored_title(self) -> tuple[str, str] | None:
+    def _listing_is_current(self, listing: ModelListing) -> bool:
+        return (
+            listing.generation == self._listing_generation
+            and listing.identity == self._job._active_print_identity()
+        )
+
+    def match_stored_title(self, listing: ModelListing) -> tuple[str, str] | None:
         """After a local filename miss, require evidence for the entire listing."""
-        listing = self._title_listing
-        if not listing or listing[0] != self._job._active_print_identity():
+        if not self._listing_is_current(listing):
             return None
         title = html.unescape(self._job_subtask_name() or "").strip()
         if not title or not self._client.model_download_enabled:
             return None
         candidates = {}
-        for remote in listing[1]:
+        for remote in listing.files:
             path = CachedModelFile.model_path_from_remote(
                 self._print_cache_dir(), remote
             )
@@ -1411,11 +1424,7 @@ class ModelCache:
             return None
         try:
             match = self._match_title_plate(title, candidates, entries)
-            if (
-                not match
-                or self._title_listing is not listing
-                or listing[0] != self._job._active_print_identity()
-            ):
+            if not match or not self._listing_is_current(listing):
                 return None
             path, number = match
             self._prune_extracted_gcodes(path, number)
@@ -1449,12 +1458,7 @@ class ModelCache:
                 return None
             if candidate_title != title:
                 continue
-            # Earlier on-demand downloads could stamp a replacement time
-            # onto old assets. A matching timestamp alone cannot repair that.
-            if (
-                remote.modified is None
-                or manifest.get("title_match_eligible") is not True
-            ):
+            if remote.modified is None:
                 return None
             plates = _slice_plates(entry.slice_info_path.read_bytes())
             if not plates:
@@ -1644,8 +1648,9 @@ class ModelCache:
         current_thread.name = (
             f"{self._client._device.info.device_type}-Media-{threading.get_native_id()}"
         )
+        listing = None
         try:
-            self.refresh_print_cache()
+            listing = self.refresh_print_cache()
         except Exception as e:
             LOGGER.error(f"Print cache refresh failed with exception {e}")
             # Clear the flag a failed pass leaves behind, so the callback below
@@ -1656,7 +1661,7 @@ class ModelCache:
             self._model_refresh_needed = False
         finally:
             self._ftpThread = None
-        self._job.model_refresh_completed()
+        self._job.model_refresh_completed(listing)
 
     @staticmethod
     def _model_download_key(remote_file: RemoteMediaFile) -> str:
@@ -1669,7 +1674,7 @@ class ModelCache:
             )
         )
 
-    def refresh_print_cache(self) -> None:
+    def refresh_print_cache(self) -> ModelListing | None:
         """Reconcile the cache with the printer without downloading a 3mf.
 
         The maintained entries are reconciled first. On TCP6000 printers, the
@@ -1679,8 +1684,8 @@ class ModelCache:
         that stops at the archive's gcode unless the newest gcode is enabled.
         The newest archive carries slice information; older archives retain all
         other metadata but omit it."""
-        self.clear_title_listing()
-        generation = self._title_generation
+        self.invalidate_model_listing()
+        generation = self._listing_generation
         identity = self._job._active_print_identity()
         if not self._client.model_download_enabled:
             # Nothing is downloaded when the print cache count is 0.
@@ -1766,12 +1771,9 @@ class ModelCache:
         # by the next refresh trigger, not by an immediate completion-chain loop.
         self._model_refresh_needed = False
 
-        if (
-            remote_files
-            and generation == self._title_generation
-            and self._job_subtask_name()
-        ):
-            self._title_listing = (identity, remote_files)
+        if remote_files and self._job_subtask_name():
+            return ModelListing(identity, remote_files, generation)
+        return None
 
     def _is_cache_enabled(self):
         if self._client._test_mode:
@@ -1820,7 +1822,7 @@ class ModelCache:
         what the caller asked for, whatever the limits say. Landing the file
         advances its effective time so normal cache aging sees it as recent.
         Returns the landed file's path, or None if the cache is off, no such
-        file is on the printer, or the printer refused it.
+        entry is listed in both the cache and printer, or the printer refused it.
         """
         LOGGER.debug(f"download_model_to_cache: {remote_path}")
         if not self._client.model_download_enabled:
@@ -1852,9 +1854,10 @@ class ModelCache:
             )
             entry = self._model_entry_for_path(model_path)
             if entry is None:
-                entry = CachedModelFile(model_path, remote_file)
-                self._model_entries = [*self._model_entries, entry]
-            elif entry.remote_modified_changed(remote_file):
+                # The history row can outlive its size-prefixed cache path.
+                # Let the regular refresh reconcile the printer listing.
+                return None
+            if entry.remote_modified_changed(remote_file):
                 index = self._model_entries.index(entry)
                 entry.remove()
                 entry = CachedModelFile(model_path, remote_file)

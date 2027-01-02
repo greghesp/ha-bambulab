@@ -81,6 +81,7 @@ from .filament_colors import get_filament_color_name
 from .model_cache import (
     FILENAME_ILLEGAL_CHARS,
     ModelCache,
+    ModelListing,
     # Re-exported here because tests import this from pybambu.models.
     encode_illegal_filename_chars,  # noqa: F401
 )
@@ -1698,7 +1699,7 @@ class PrintJob:
         self._active_print_record = None
         self.model_cache = ModelCache(self)
 
-    def model_refresh_completed(self) -> None:
+    def model_refresh_completed(self, listing: ModelListing | None = None) -> None:
         """Decide what to fetch next now that a model download has ended, and
         whether the task match runs.
 
@@ -1711,7 +1712,7 @@ class PrintJob:
         timelapse get its turn, and a pass that downloaded nothing means the cache
         is as full as it can get, so there is nothing to fetch."""
         if not self.model_cache.model_refresh_needed:
-            self._match_active_model()
+            self._match_active_model(listing)
         if self.model_cache.model_refresh_needed:
             self.model_cache.refresh_print_cache_async()
         elif self.model_cache.timelapse_refresh_needed:
@@ -2509,7 +2510,7 @@ class PrintJob:
     def _async_download_timelapse(self):
         self.model_cache._async_download_timelapse()
 
-    def _match_active_model(self):
+    def _match_active_model(self, listing: ModelListing | None = None):
         """Run the task match against the cache, at most once per print.
 
         The match reads the print's figures from its own 3mf; no later cache
@@ -2518,7 +2519,7 @@ class PrintJob:
         _clear_model_data, so the next print matches afresh."""
         if self._task_match_done:
             return
-        self._task_match_done = self._apply_model_from_cache()
+        self._task_match_done = self._apply_model_from_cache(listing)
 
     def _update_task_data(self):
         self._loaded_model_data = True
@@ -2538,7 +2539,7 @@ class PrintJob:
         self._cloudTaskThread = None
         self._loaded_model_data = False
         self._task_match_done = False
-        self.model_cache.clear_title_listing()
+        self.model_cache.invalidate_model_listing()
         # The previous print's refresh verdict is stale for this print: a timelapse
         # download still in flight must chain into a model pass for the new print,
         # and the flag's True makes timelapse_refresh_completed start that pass;
@@ -2718,12 +2719,16 @@ class PrintJob:
             "cloud print task instead."
         )
 
-    def _apply_model_from_cache(self) -> bool:
+    def _apply_model_from_cache(self, listing: ModelListing | None = None) -> bool:
         """Load the active print's figures from the print cache."""
         model_file_path = self._find_cached_model()
         matched_plate = None
-        if model_file_path is None and self._print_type != "cloud":
-            match = self.model_cache.match_stored_title()
+        if (
+            model_file_path is None
+            and self._print_type != "cloud"
+            and listing is not None
+        ):
+            match = self.model_cache.match_stored_title(listing)
             if match is not None:
                 model_file_path, matched_plate = match
         if model_file_path is None:

@@ -131,6 +131,9 @@ class DownloadModelToCacheTest(unittest.TestCase):
     def test_a_refused_download_fetches_nothing_further(self):
         self.cache._list_remote_models = MagicMock(return_value=[make_model("job.3mf")])
 
+        self.cache._refresh_model_entries_from_printer(
+            self.cache._list_remote_models.return_value
+        )
         self.assertIsNone(self.cache.download_model_to_cache("/job.3mf"))
 
         self.cache._download_model_file_from_remote.assert_called_once()
