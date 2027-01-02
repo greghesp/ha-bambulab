@@ -74,7 +74,8 @@ class ClearCacheMarkersTest(unittest.TestCase):
         thumbnail = self.write("timelapse/video.jpg")
         manifest = self.write(
             "timelapse/video.manifest",
-            b'{"model_size": 4096, "model_modified": 1000, "video_name": "video.mp4"}',
+            b'{"model_size": 4096, "model_modified": 1000, '
+            b'"remote_path": "/timelapse/video.mp4"}',
         )
 
         self.cache.clear_timelapse_files()
@@ -86,7 +87,8 @@ class ClearCacheMarkersTest(unittest.TestCase):
     def test_clearing_timelapses_ignores_missing_payloads(self):
         manifest = self.write(
             "timelapse/video.manifest",
-            b'{"model_size": 4096, "model_modified": 1000, "video_name": "video.mp4"}',
+            b'{"model_size": 4096, "model_modified": 1000, '
+            b'"remote_path": "/timelapse/video.mp4"}',
         )
 
         with self.assertNoLogs("custom_components.bambu_lab.pybambu", logging.ERROR):
